@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use kepler_agent_adapters::GENERIC_CLI_RUNTIME;
 use kepler_agent_runtime::{AgentRuntimeManager, RuntimeError};
+use kepler_swarm_board::{BoardError, Hub, Role};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::sync::{broadcast, Semaphore};
@@ -24,6 +25,8 @@ pub enum SwarmError {
     Worktree(#[from] WorktreeError),
     #[error("runtime error: {0}")]
     Runtime(#[from] RuntimeError),
+    #[error("board error: {0}")]
+    Board(#[from] BoardError),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,6 +45,9 @@ pub struct SwarmConfig {
     /// Remove the worktree directories of succeeded tasks (branches are kept).
     pub cleanup_worktrees: bool,
     pub output_limit: usize,
+    /// Where the swarm writes its board, its roster and its plan. `None` runs without a board.
+    #[serde(default)]
+    pub board_dir: Option<PathBuf>,
 }
 
 impl SwarmConfig {
@@ -55,6 +61,7 @@ impl SwarmConfig {
             inject_guidance: true,
             cleanup_worktrees: true,
             output_limit: 8000,
+            board_dir: None,
         }
     }
 }
@@ -132,6 +139,15 @@ pub struct SwarmReport {
     pub integration_branch: Option<String>,
     pub conflicts: Vec<String>,
     pub success: bool,
+    /// The directory whose `board.jsonl`, `members.json` and `plan.json` describe this run.
+    pub board_dir: Option<PathBuf>,
+}
+
+/// The board a run writes to, with the task id to member name map that a brief used.
+#[derive(Clone)]
+struct BoardState {
+    hub: Hub,
+    names: BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -142,6 +158,7 @@ pub struct SwarmEngine {
     cancelled: Arc<AtomicBool>,
     sessions: Arc<Mutex<Vec<Uuid>>>,
     events: broadcast::Sender<SwarmEvent>,
+    board: Arc<Mutex<Option<BoardState>>>,
 }
 
 impl SwarmEngine {
@@ -158,6 +175,7 @@ impl SwarmEngine {
             cancelled: Arc::new(AtomicBool::new(false)),
             sessions: Arc::new(Mutex::new(Vec::new())),
             events,
+            board: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -180,6 +198,7 @@ impl SwarmEngine {
     pub async fn run(&self, plan: SwarmPlan) -> Result<SwarmReport, SwarmError> {
         let waves = plan.waves()?;
         let swarm_id = Uuid::new_v4();
+        self.open_board(&plan)?;
         let semaphore = Arc::new(Semaphore::new(self.config.max_parallel.max(1)));
         let mut done: BTreeMap<String, TaskReport> = BTreeMap::new();
 
@@ -298,7 +317,47 @@ impl SwarmEngine {
             integration_branch,
             conflicts,
             success,
+            board_dir: self.config.board_dir.clone(),
         })
+    }
+
+    /// Opens the board, names the members, writes the plan and delivers one brief per task.
+    fn open_board(&self, plan: &SwarmPlan) -> Result<(), SwarmError> {
+        let Some(dir) = &self.config.board_dir else {
+            return Ok(());
+        };
+        let hub = Hub::open(dir)?;
+        hub.set_title(&plan.goal)?;
+        hub.ensure_member("coordinator", Role::Coordinator, "working");
+        let names = unique_member_names(&plan.tasks);
+        for task in &plan.tasks {
+            let name = names
+                .get(&task.id)
+                .cloned()
+                .unwrap_or_else(|| member_name(&task.id));
+            hub.ensure_member(&name, Role::Worker, "mentions");
+        }
+        write_plan(dir, plan, &names)?;
+        for task in &plan.tasks {
+            let name = names
+                .get(&task.id)
+                .cloned()
+                .unwrap_or_else(|| member_name(&task.id));
+            hub.post(
+                "coordinator",
+                &format!("@{name} {}", task.prompt),
+                None,
+                Some("brief"),
+            )?;
+        }
+        if let Ok(mut board) = self.board.lock() {
+            *board = Some(BoardState { hub, names });
+        }
+        Ok(())
+    }
+
+    fn board_snapshot(&self) -> Option<BoardState> {
+        self.board.lock().ok().and_then(|board| board.clone())
     }
 
     async fn integrate(
@@ -426,7 +485,12 @@ impl SwarmEngine {
     ) -> Result<Result<(), String>, SwarmError> {
         let prompt = self.build_prompt(task, feedback);
         let execution = self
-            .run_agent(&self.config.worker, &prompt, &worktree.path)
+            .run_agent(
+                &self.config.worker,
+                &prompt,
+                &worktree.path,
+                Some(&member_name(&task.id)),
+            )
             .await?;
         report.worker_output = tail(&execution.output, self.config.output_limit);
         if !execution.succeeded() {
@@ -465,7 +529,9 @@ impl SwarmEngine {
 
         if let Some(command) = &self.config.verify_command {
             let launch = self.verify_launch();
-            let verification = self.run_agent(&launch, command, &worktree.path).await?;
+            let verification = self
+                .run_agent(&launch, command, &worktree.path, None)
+                .await?;
             report.verify_output = Some(tail(&verification.output, self.config.output_limit));
             if !verification.succeeded() {
                 return Ok(Err(format!(
@@ -505,6 +571,7 @@ impl SwarmEngine {
             base_args: vec!["-c".to_string()],
             model: None,
             timeout_secs: self.config.worker.timeout_secs,
+            env: BTreeMap::new(),
         }
     }
 
@@ -513,8 +580,18 @@ impl SwarmEngine {
         launch: &AgentLaunch,
         prompt: &str,
         directory: &Path,
+        agent: Option<&str>,
     ) -> Result<Execution, SwarmError> {
-        let snapshot = spawn_agent(&self.manager, launch, prompt, directory).await?;
+        let mut launch = launch.clone();
+        if let (Some(dir), Some(agent)) = (&self.config.board_dir, agent) {
+            launch
+                .env
+                .insert("KEPLER_SWARM_DIR".to_string(), dir.display().to_string());
+            launch
+                .env
+                .insert("KEPLER_SWARM_AGENT".to_string(), agent.to_string());
+        }
+        let snapshot = spawn_agent(&self.manager, &launch, prompt, directory).await?;
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.push(snapshot.id);
         }
@@ -527,7 +604,144 @@ impl SwarmEngine {
     }
 
     fn emit(&self, event: SwarmEvent) {
+        if let Some(state) = self.board_snapshot() {
+            post_event(&state, &event);
+        }
         let _ = self.events.send(event);
+    }
+}
+
+/// The member name a task id gets on the board: lowercase, name characters only, never the two
+/// reserved words, never empty.
+pub fn member_name(task_id: &str) -> String {
+    let mut name = String::new();
+    for character in task_id.chars() {
+        if character.is_ascii_alphanumeric() || character == '_' || character == '-' {
+            name.push(character.to_ascii_lowercase());
+        } else {
+            name.push('-');
+        }
+    }
+    while name.contains("--") {
+        name = name.replace("--", "-");
+    }
+    let name = name.trim_matches('-').to_string();
+    if name.is_empty() {
+        return "task-1".to_string();
+    }
+    if name == "all" || name == "coordinator" {
+        return format!("task-{name}");
+    }
+    name
+}
+
+/// Every task id to a unique member name, in plan order; a collision gets the next `-N` suffix.
+fn unique_member_names(tasks: &[PlannedTask]) -> BTreeMap<String, String> {
+    let mut taken: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut names = BTreeMap::new();
+    for task in tasks {
+        let base = member_name(&task.id);
+        let mut name = base.clone();
+        let mut suffix = 2;
+        while !taken.insert(name.clone()) {
+            name = format!("{base}-{suffix}");
+            suffix += 1;
+        }
+        names.insert(task.id.clone(), name);
+    }
+    names
+}
+
+/// `plan.json`, which the panel's Overview reads without a narrator.
+fn write_plan(
+    dir: &Path,
+    plan: &SwarmPlan,
+    names: &BTreeMap<String, String>,
+) -> Result<(), SwarmError> {
+    let tasks: BTreeMap<&str, &str> = plan
+        .tasks
+        .iter()
+        .map(|task| {
+            let name = names.get(&task.id).map(String::as_str).unwrap_or("task");
+            (name, task.prompt.as_str())
+        })
+        .collect();
+    let document = serde_json::json!({
+        "goal": { "title": plan.goal, "line": "" },
+        "tasks": tasks,
+        "threads": [],
+    });
+    std::fs::create_dir_all(dir).map_err(|source| BoardError::Io {
+        path: dir.to_path_buf(),
+        source,
+    })?;
+    let path = dir.join("plan.json");
+    std::fs::write(
+        &path,
+        serde_json::to_string_pretty(&document).unwrap_or_default(),
+    )
+    .map_err(|source| BoardError::Io { path, source })?;
+    Ok(())
+}
+
+fn name_of(state: &BoardState, task_id: &str) -> String {
+    state
+        .names
+        .get(task_id)
+        .cloned()
+        .unwrap_or_else(|| member_name(task_id))
+}
+
+/// Writes one event to the board. A failed write is logged, not fatal: the task already ran, and a
+/// run that throws away its result because a log line did not land is worse than a gap in the feed.
+fn post_event(state: &BoardState, event: &SwarmEvent) {
+    let hub = &state.hub;
+    let post = |text: String| {
+        if let Err(error) = hub.post("coordinator", &text, None, None) {
+            tracing::error!(%error, "swarm board write failed");
+        }
+    };
+    match event {
+        SwarmEvent::WaveStarted { wave, tasks } => {
+            let names: Vec<String> = tasks.iter().map(|task| name_of(state, task)).collect();
+            post(format!("wave {wave}: {}", names.join(", ")));
+        }
+        SwarmEvent::TaskStarted { task_id, attempt } => {
+            let name = name_of(state, task_id);
+            hub.set_wake(&name, "working");
+            post(format!("{name}: attempt {attempt} started"));
+        }
+        SwarmEvent::TaskFinished {
+            task_id,
+            succeeded,
+            detail,
+        } => {
+            let name = name_of(state, task_id);
+            hub.set_wake(&name, "mentions");
+            if *succeeded {
+                post(format!("{name}: succeeded"));
+            } else {
+                post(format!("@coordinator {name}: failed: {detail}"));
+            }
+        }
+        SwarmEvent::Integrated { branch, conflicts } => {
+            let branch = branch.as_deref().unwrap_or("none");
+            if conflicts.is_empty() {
+                post(format!("integration branch: {branch}"));
+            } else {
+                post(format!(
+                    "@coordinator integration branch {branch}, conflicts: {}",
+                    conflicts.join(", ")
+                ));
+            }
+        }
+        SwarmEvent::Finished { success } => {
+            post(if *success {
+                "swarm finished: success".to_string()
+            } else {
+                "swarm finished: with failures".to_string()
+            });
+        }
     }
 }
 
@@ -543,6 +757,7 @@ mod tests {
             base_args: vec!["-c".to_string()],
             model: None,
             timeout_secs: Some(30),
+            env: BTreeMap::new(),
         });
         config.inject_guidance = false;
         config.max_retries = retries;
@@ -669,6 +884,88 @@ mod tests {
         assert!(report.success, "report: {report:?}");
         assert_eq!(report.tasks[0].attempts, 2);
         teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_run_can_be_read_from_its_board_afterwards() {
+        let mut cfg = config(Some("true"), 0);
+        let board = unique_dir("board");
+        cfg.board_dir = Some(board.clone());
+        let (engine, repo, root) = setup(cfg);
+
+        let report = engine
+            .run(SwarmPlan {
+                goal: "diamond".to_string(),
+                tasks: vec![
+                    task("a", "echo alpha > a.txt", &[], &["a.txt"]),
+                    task("b", "echo beta > b.txt", &[], &["b.txt"]),
+                    task("c", "cat a.txt b.txt > c.txt", &["a", "b"], &["c.txt"]),
+                ],
+            })
+            .await
+            .expect("swarm runs");
+        assert!(report.success, "report: {report:?}");
+        assert_eq!(report.board_dir.as_deref(), Some(board.as_path()));
+
+        let hub = Hub::open(&board).expect("the board exists after the run");
+        assert_eq!(hub.title(), "diamond");
+        let roster = hub.members();
+        for name in ["coordinator", "a", "b", "c"] {
+            assert!(roster.members.contains_key(name), "roster has {name}");
+        }
+        let status = hub.status();
+        for name in ["a", "b", "c"] {
+            let member = status.iter().find(|m| m.name == name).unwrap();
+            assert_eq!(member.state, "waiting", "{name} is parked after its turn");
+            assert_eq!(member.role, "worker");
+        }
+
+        let messages = hub.messages();
+        let briefs: Vec<_> = messages
+            .iter()
+            .filter(|m| m.kind.as_deref() == Some("brief"))
+            .collect();
+        assert_eq!(briefs.len(), 3);
+        assert!(briefs.iter().all(|m| m.text.starts_with('@')));
+        let text: Vec<&str> = messages.iter().map(|m| m.text.as_str()).collect();
+        for expected in [
+            "wave 0: a, b",
+            "a: attempt 1 started",
+            "a: succeeded",
+            "swarm finished: success",
+        ] {
+            assert!(
+                text.iter().any(|t| t == &expected),
+                "board has {expected:?}: {text:?}"
+            );
+        }
+        assert_eq!(messages.last().unwrap().text, "swarm finished: success");
+
+        let plan: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(board.join("plan.json")).unwrap())
+                .unwrap();
+        assert_eq!(plan["goal"]["title"], "diamond");
+        assert_eq!(plan["tasks"]["c"], "cat a.txt b.txt > c.txt");
+
+        teardown(&repo, &root);
+        let _ = std::fs::remove_dir_all(&board);
+    }
+
+    #[test]
+    fn a_member_name_is_unique_and_never_a_reserved_word() {
+        assert_eq!(member_name("API-Engineer"), "api-engineer");
+        assert_eq!(member_name("src/api.rs"), "src-api-rs");
+        assert_eq!(member_name("all"), "task-all");
+        assert_eq!(member_name("Coordinator"), "task-coordinator");
+        assert_eq!(member_name(""), "task-1");
+        let tasks = vec![
+            task("a b", "", &[], &[]),
+            task("a-b", "", &[], &[]),
+            task("ab", "", &[], &[]),
+        ];
+        let names = unique_member_names(&tasks);
+        let unique: std::collections::BTreeSet<&String> = names.values().collect();
+        assert_eq!(unique.len(), 3, "names: {names:?}");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

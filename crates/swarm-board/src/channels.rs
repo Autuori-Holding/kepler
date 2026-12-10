@@ -25,6 +25,17 @@ pub enum ChannelOp {
 }
 
 impl ChannelOp {
+    /// The word written in a control post.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Subscribe => "subscribe",
+            Self::Unsubscribe => "unsubscribe",
+            Self::List => "list",
+            Self::Archive => "archive",
+        }
+    }
+
     pub fn parse(op: &str) -> Option<Self> {
         match op {
             "create" => Some(Self::Create),
@@ -38,7 +49,7 @@ impl ChannelOp {
 }
 
 /// A channel as the channel list shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelView {
     pub name: String,
     #[serde(default)]

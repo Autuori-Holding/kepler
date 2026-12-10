@@ -19,6 +19,17 @@ pub enum Role {
 }
 
 impl Role {
+    /// From the word a file or a command line uses.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word.to_ascii_lowercase().as_str() {
+            "coordinator" => Some(Role::Coordinator),
+            "worker" => Some(Role::Worker),
+            "narrator" => Some(Role::Narrator),
+            "monitor" => Some(Role::Monitor),
+            _ => None,
+        }
+    }
+
     /// From the `role` field, falling back to the name (`narrator`, `narrator-2`, `monitor`).
     pub fn of(member_name: &str, role: Option<&str>) -> Self {
         let base = member_name

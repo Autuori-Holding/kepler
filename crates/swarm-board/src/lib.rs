@@ -17,10 +17,20 @@
 
 pub mod board;
 pub mod channels;
+pub mod hub;
+pub mod mcp;
 pub mod mentions;
 pub mod roster;
+pub mod tools;
 
 pub use board::{Board, BoardError, Control, Edge, Message};
 pub use channels::{ChannelOp, ChannelView};
+pub use hub::{role_word, state_word, Hub, MemberStatus, Waited};
 pub use mentions::{mentions, mentions_of, Mentions};
-pub use roster::{Member, MemberState, Role, RunState};
+pub use roster::{Member, MemberState, Role, Roster, RunState};
+pub use tools::ToolError;
+
+/// The board's local time, `YYYY-MM-DD HH:MM:SS`, the format `board.jsonl` carries.
+pub fn now() -> String {
+    chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+}

@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 kepler-agent-adapters = { path = "../agent-adapters" }
 kepler-agent-runtime = { path = "../agent-runtime" }
+kepler-swarm-board = { path = "../swarm-board" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

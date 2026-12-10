@@ -21,6 +21,10 @@ pub struct AgentLaunch {
     pub model: Option<String>,
     #[serde(default)]
     pub timeout_secs: Option<u64>,
+    /// Extra environment for the process: the engine sets the swarm board here, a launch profile
+    /// sets a base URL.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,7 +53,7 @@ pub(crate) async fn spawn_agent(
             invocation: InvocationRequest {
                 command: launch.command.clone(),
                 base_args: launch.base_args.clone(),
-                env: BTreeMap::new(),
+                env: launch.env.clone(),
                 allowed_tools: vec![],
                 disallowed_tools: vec![],
                 model: launch.model.clone(),
