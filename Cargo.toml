@@ -12,6 +12,7 @@ members = [
     "crates/research-engine",
     "crates/creative-engine",
     "crates/swarm-engine",
+    "crates/swarm-board",
     "crates/runner",
 ]
 

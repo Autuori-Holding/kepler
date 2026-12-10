@@ -1,0 +1,13 @@
+[package]
+name = "kepler-swarm-board"
+description = "The shared board of a multi-agent swarm: append-only feed, roster state, mentions and channels."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
