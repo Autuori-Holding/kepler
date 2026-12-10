@@ -225,7 +225,10 @@ export function AntigravityComposer({
   const closePopover = (): void => setOpenPopover(null);
   const togglePopover = (kind: ComposerPopoverKind, anchor: HTMLElement): void =>
     setOpenPopover((current) => (current?.kind === kind ? null : { kind, anchor }));
-  const switchPopover = (kind: ComposerPopoverKind, anchor: HTMLElement): void => setOpenPopover({ kind, anchor });
+  // Switching kind keeps the anchor of the button that opened the menu: the row that asks for the
+  // switch lives inside the menu and unmounts with it.
+  const switchPopover = (kind: ComposerPopoverKind): void =>
+    setOpenPopover((current) => (current ? { kind, anchor: current.anchor } : null));
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -942,7 +945,7 @@ export function AntigravityComposer({
               <button
                 type="button"
                 className="ag-popover-item"
-                onClick={(event) => switchPopover('cli', event.currentTarget)}
+                onClick={() => switchPopover('cli')}
               >
                 <span className="ag-popover-item-left">
                   <Terminal size={13} />

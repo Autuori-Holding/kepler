@@ -34,7 +34,12 @@ export function AnchoredMenu({ anchor, onClose, label, className, children }: Pr
 
   const reposition = useCallback(() => {
     const panel = panelRef.current;
-    if (!panel || !anchor) return;
+    if (!panel) return;
+    // A menu whose button was removed with its parent closes instead of jumping to the corner.
+    if (!anchor || !anchor.isConnected) {
+      onClose();
+      return;
+    }
     const rect = anchor.getBoundingClientRect();
     const placed = placePopover(
       { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
@@ -48,9 +53,10 @@ export function AnchoredMenu({ anchor, onClose, label, className, children }: Pr
       bottom: 'auto',
       width: placed.width,
       maxHeight: placed.maxHeight,
+      overflowY: 'auto',
       visibility: 'visible',
     });
-  }, [anchor]);
+  }, [anchor, onClose]);
 
   useLayoutEffect(() => {
     reposition();
