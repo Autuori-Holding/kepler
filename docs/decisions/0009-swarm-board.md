@@ -36,17 +36,27 @@ to copy, but the behavioral contract is.
 
 ## Plan
 
-1. **Board** (this pull request): `crates/swarm-board`, 22 tests. Append and reopen, a torn last line,
-   a corrupt line named by number, `since`, control posts, the mention table, channels, unread.
-2. **Tools**: `post_message`, `read_board`, `swarm_wait`, `swarm` on the agent runtime, the board as
-   the only shared state, and a test with two fake agents that hand a result over.
-3. **Runner**: `swarm-engine` posts task started, finished, rejected and integrated, and each worker's
-   brief is its first board post. A swarm run can be read afterwards from the board alone.
-4. **Panel**: the five tabs in the desktop, the Overview from `plan.json` first, then the narrator as
-   an optional member.
-5. **Browser and slash commands**: separate records. The browser becomes a tool with explicit
-   permissions and the sandbox boundary; a command is a skill with `disable-model-invocation`, not a
-   table in the app.
+1. **Board** (done): `crates/swarm-board`. Append and reopen, a torn last line, a corrupt line named
+   by number, `since`, control posts, the mention table, channels, unread. 39 unit tests.
+2. **Tools** (done): `post_message`, `read_board`, `swarm_wait`, `swarm` in one MCP server over
+   stdio, `kepler-swarm-board`, where identity is the process (`--agent`, `--role`) and no tool
+   argument can claim another name. 40 tests in the crate, one of which starts the binary and speaks
+   JSON-RPC to it. The same four tools are also in the Brain's loop (`swarm_post_message`,
+   `swarm_read_board`, `swarm_wait`, `swarm_status`), tested against the real binary.
+3. **Runner** (done): `swarm-engine` opens the board, writes `plan.json`, gives each worker its brief
+   as a post, and posts started, finished, rejected and integrated. Workers get `KEPLER_SWARM_DIR`
+   and `KEPLER_SWARM_AGENT`. 16 tests.
+4. **Panel** (done): five tabs in the desktop, reading `board.jsonl`, `members.json` and `plan.json`
+   through two read-only routes. The Overview comes from `plan.json` and the screenshots workers
+   flag, so it costs no model. The narrator stays out and optional.
+5. **Browser and slash commands** (separate records): a command is a skill with
+   `disable-model-invocation`, read into `model_invocable` (decision 0010). The browser as a tool for
+   agents waits for its own decision (0011).
+
+What is not done is the last mile of step 2: a worker launched by `swarm-engine` does not yet have
+the MCP server in its CLI configuration, because the adapters have no field for it and each CLI
+takes one differently. The server, the tools and the Brain path are proven; the engine-to-worker
+MCP handoff is not.
 
 ## Consequences
 

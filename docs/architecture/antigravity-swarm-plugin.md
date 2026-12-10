@@ -235,31 +235,44 @@ command. Le skill builtin sono l'elenco vero: `agy-customizations`, `antigravity
 
 | Pezzo di Antigravity | In Kepler oggi |
 |---|---|
-| Esecuzione parallela DAG | `crates/swarm-engine`: piani con dipendenze, worktree per task, verifier, integrazione, eventi, kill switch. Manca persistenza, rotte e planner |
+| Esecuzione parallela DAG | `crates/swarm-engine`: piani con dipendenze, worktree per task, verifier, integrazione, eventi, kill switch |
 | Orchestrator con specialisti | `desktop/src/server/brain/swarmOrchestrator.ts`: sceglie specialisti dal prompt, lancia in parallelo, verdetto |
-| Pannello live | non c'è |
-| Bacheca e menzioni | non ci sono |
-| Narratore e Overview | non ci sono |
-| Sidecar con UI | non c'è: la UI desktop è React nell'app |
-| Tool degli agenti | `crates/agent-runtime` ha sessioni, non una bacheca |
-| Browser controllato | non c'è |
-| Slash command | non ci sono |
+| Bacheca e menzioni | `crates/swarm-board`: feed, roster, menzioni, canali, archi, non letti |
+| Tool degli agenti | server MCP `kepler-swarm-board` (stdio) con `post_message`, `read_board`, `swarm_wait`, `swarm`; quattro tool anche nel giro del Brain |
+| Runner | `swarm-engine` scrive brief, onde, tentativi, esiti e integrazione sulla bacheca, e passa `KEPLER_SWARM_DIR` e `KEPLER_SWARM_AGENT` a ogni worker |
+| Pannello live | scheda Swarm nella UI desktop: Overview, Board, Members, Graph, Raw |
+| Narratore | non c'è, ed è l'ultimo: l'Overview da `plan.json` costa zero modello |
+| Sidecar con UI | non c'è: la UI desktop è React nell'app, un processo in più non serve |
+| Browser controllato | il verificatore live c'è (`browserVerifier`, canali `wcv`/`webview` ancora da portare); il browser come tool degli agenti non c'è |
+| Slash command | il motore skill legge `disable-model-invocation`; la UI non espone ancora le skill come comandi |
 
-## Il divario, e cosa portare per primo
+## Cosa è entrato, e in che ordine
 
-1. **Bacheca** (`crates/swarm-board`, fatto in questa PR): feed append-only JSONL, roster con campi
-   sconosciuti conservati, menzioni esatte, canali, archi, non letti. 22 test.
-2. **Tool**: `post_message`, `read_board`, `swarm_wait`, `swarm` sul runtime, con la bacheca come unico
-   stato condiviso. Servono prima di ogni UI: sono il motivo per cui lo swarm funziona.
-3. **Runner**: lo swarm-engine scrive un post per ogni evento (task avviato, finito, rifiutato,
-   integrato) e ogni worker legge la sua brief dalla bacheca.
-4. **Pannello**: Overview da `plan.json` (niente modello), Board, Members, Graph, Raw. Nella UI
-   desktop, non in un sidecar: React ha già il posto, e un processo in più non serve.
-5. **Narratore**: ultimo, e opzionale. Costa un membro e un modello; il `plan.json` copre il 90% del
-   valore.
-6. **Browser e comandi**: filone separato. Il browser va preso dal lato agenti (un tool che apre,
-   naviga, clicca, legge, cattura) con permessi espliciti e lo stesso confine di sandbox; i comandi
-   sono skill con `disable-model-invocation`, non una tabella.
+1. **Bacheca** (`crates/swarm-board`): feed append-only JSONL, roster con campi sconosciuti
+   conservati, menzioni esatte, canali, archi, non letti. 39 test di unità più uno che avvia il
+   binario vero e gli parla in JSON-RPC.
+2. **Tool**: il server MCP `kepler-swarm-board` con i quattro tool, e gli stessi quattro nel giro del
+   Brain (`swarm_post_message`, `swarm_read_board`, `swarm_wait`, `swarm_status`). La bacheca è
+   l'unico stato condiviso: il server la apre per processo, quindi un worker non può scrivere come un
+   altro membro.
+3. **Runner**: lo `swarm-engine` apre la bacheca, scrive `plan.json`, consegna una brief per task e
+   posta ogni evento. Un run si può rileggere dopo, dal solo `board.jsonl`.
+4. **Pannello**: cinque schede nella UI desktop. Overview da `plan.json` e dagli screenshot che i
+   worker annotano nei post, senza modello; Board, Members, Graph, Raw. Polling ogni 3 secondi.
+5. **Narratore**: non fatto, opzionale. Costa un membro e un modello.
+6. **Browser e comandi**: il browser come tool degli agenti resta un filone suo: servono permessi
+   espliciti e lo stesso confine di sandbox, e il verificatore live che c'è non è un browser
+   pilotabile. I comandi sono skill con `disable-model-invocation`: il flag è letto e salvato, manca
+   l'esposizione come comando nella UI.
+
+## Il limite vero, dichiarato
+
+Il worker di `swarm-engine` riceve la brief nel prompt e l'indirizzo della bacheca
+(`KEPLER_SWARM_DIR`, `KEPLER_SWARM_AGENT`). Perché usi i quattro tool, però, il CLI deve avere il
+server MCP in configurazione: gli adattatori oggi non hanno un campo per il file MCP, e ogni CLI lo
+passa a modo suo (`--mcp-config` per uno, un file per un altro). Finché quel campo non c'è, i tool
+sono provati sul server e sul Brain, non su un worker lanciato dall'engine. È il prossimo pezzo, non
+un dettaglio.
 
 ## Ignoti dichiarati
 
@@ -267,7 +280,10 @@ command. Le skill builtin sono l'elenco vero: `agy-customizations`, `antigravity
   sono descritti dalla skill e dai file che scrivono, non dal loro codice.
 - Il bundle del renderer non è stato estratto: l'elenco dei comandi viene dalle skill builtin, non da
   una tabella dell'app.
-- Niente è stato eseguito: nessuna prova che il pannello parli con un LS vivo. Le forme dei file
-  vengono da dati reali sul disco, non da una cattura di traffico.
+- Niente è stato eseguito contro un language server: le forme dei file vengono da dati reali sul
+  disco, non da una cattura di traffico. La bacheca nostra invece è provata: test di unità, un test
+  che avvia il binario MCP, e i test del runner che rileggono il board dopo un run.
+- I tool nel giro del Brain parlano al binario vero, non a una finta implementazione; se il binario
+  non è compilato il tool risponde con il comando per compilarlo.
 - Il codice non è copiato e non si può copiare: licenza altrui. Si impara il comportamento e si
   riscrive.
