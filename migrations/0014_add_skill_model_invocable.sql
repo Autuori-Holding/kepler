@@ -1,0 +1,2 @@
+ALTER TABLE skills_registry
+    ADD COLUMN IF NOT EXISTS model_invocable BOOLEAN NOT NULL DEFAULT TRUE;

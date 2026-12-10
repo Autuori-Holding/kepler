@@ -80,7 +80,15 @@ pub struct SkillRecord {
     pub permissions: SkillPermissions,
     pub review_status: ReviewStatus,
     pub enabled: bool,
+    /// Whether the model may load this skill by itself. A skill with `disable-model-invocation: true`
+    /// is a command the user invokes by name, and the model must not reach for it.
+    #[serde(default = "model_invocable_default")]
+    pub model_invocable: bool,
     pub created_at: DateTime<Utc>,
+}
+
+fn model_invocable_default() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -113,6 +121,7 @@ pub fn parse_skill_markdown(
     let mut description = String::new();
     let mut version = String::from("0.1.0");
     let mut compatible_clis = Vec::new();
+    let mut model_invocable = true;
     let mut body = trimmed.to_string();
 
     if let Some(after_open) = trimmed.strip_prefix("---") {
@@ -127,6 +136,9 @@ pub fn parse_skill_markdown(
                         "name" => name = val.to_string(),
                         "description" => description = val.to_string(),
                         "version" => version = val.to_string(),
+                        "disable-model-invocation" => {
+                            model_invocable = !(val.eq_ignore_ascii_case("true") || val == "1");
+                        }
                         "compatible_clis" | "clis" => {
                             compatible_clis = val
                                 .trim_matches(['[', ']'])
@@ -175,6 +187,7 @@ pub fn parse_skill_markdown(
         permissions: SkillPermissions::default(),
         review_status: ReviewStatus::Unreviewed,
         enabled: false,
+        model_invocable,
         created_at: Utc::now(),
     })
 }
@@ -337,6 +350,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_command_skill_is_not_model_invocable() {
+        let md = "---\nname: swarm\ndescription: Run a swarm.\ndisable-model-invocation: true\n---\nBody.";
+        let skill = parse_skill_markdown(
+            md,
+            SkillProvenance {
+                author: "kepler".into(),
+                license: "MIT".into(),
+                source_repo: None,
+                source_commit: None,
+            },
+        )
+        .expect("parse skill");
+        assert!(!skill.model_invocable);
+        assert_eq!(skill.slug, "swarm");
+    }
+
+    #[test]
     fn parses_skill_md_with_sha256_and_unreviewed_default() {
         let md = "---\nname: Rust Audit\ndescription: Security audit for Rust crates\nversion: 0.2.0\ncompatible_clis: [claude_code, codex]\n---\nCheck unsafe blocks.";
         let skill = parse_skill_markdown(
@@ -355,6 +385,10 @@ mod tests {
         assert!(!skill.enabled);
         assert_eq!(skill.permissions.script_policy, ScriptPolicy::Blocked);
         assert_eq!(skill.content_sha256.len(), 64);
+        assert!(
+            skill.model_invocable,
+            "a skill without the flag is model-invocable"
+        );
 
         // Unreviewed skills are blocked from adaptation
         assert!(matches!(

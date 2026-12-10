@@ -27,6 +27,7 @@ pub struct SkillDto {
     pub compatible_clis: Vec<String>,
     pub review_status: String,
     pub enabled: bool,
+    pub model_invocable: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -93,7 +94,7 @@ impl SkillsStore {
     ) -> anyhow::Result<SkillDto> {
         let review_str = review_status_str(skill.review_status);
         sqlx::query(
-            "INSERT INTO skills_registry (id, organization_id, slug, name, description, version, content_sha256, body, compatible_clis, provenance, permissions, review_status, enabled, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (organization_id, slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, version = EXCLUDED.version, content_sha256 = EXCLUDED.content_sha256, body = EXCLUDED.body, compatible_clis = EXCLUDED.compatible_clis",
+            "INSERT INTO skills_registry (id, organization_id, slug, name, description, version, content_sha256, body, compatible_clis, provenance, permissions, review_status, enabled, created_at, model_invocable) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (organization_id, slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, version = EXCLUDED.version, content_sha256 = EXCLUDED.content_sha256, body = EXCLUDED.body, compatible_clis = EXCLUDED.compatible_clis, model_invocable = EXCLUDED.model_invocable",
         )
         .bind(skill.id)
         .bind(organization_id)
@@ -109,6 +110,7 @@ impl SkillsStore {
         .bind(review_str)
         .bind(skill.enabled)
         .bind(skill.created_at)
+        .bind(skill.model_invocable)
         .execute(&self.pool)
         .await?;
 
@@ -122,6 +124,7 @@ impl SkillsStore {
             compatible_clis: skill.compatible_clis.clone(),
             review_status: review_str.into(),
             enabled: skill.enabled,
+            model_invocable: skill.model_invocable,
             created_at: skill.created_at,
         })
     }
@@ -129,7 +132,7 @@ impl SkillsStore {
     pub async fn list_records(&self, organization_id: Uuid) -> anyhow::Result<Vec<SkillRecord>> {
         self.seed_defaults_if_empty(organization_id).await?;
         let rows = sqlx::query(
-            "SELECT id, slug, name, description, version, content_sha256, body, compatible_clis, provenance, permissions, review_status, enabled, created_at FROM skills_registry WHERE organization_id = $1 ORDER BY slug ASC",
+            "SELECT id, slug, name, description, version, content_sha256, body, compatible_clis, provenance, permissions, review_status, enabled, created_at, model_invocable FROM skills_registry WHERE organization_id = $1 ORDER BY slug ASC",
         )
         .bind(organization_id)
         .fetch_all(&self.pool)
@@ -153,6 +156,7 @@ impl SkillsStore {
                     permissions,
                     review_status: parse_review_status(&review_str),
                     enabled: r.try_get(11)?,
+                    model_invocable: r.try_get(13)?,
                     created_at: r.try_get(12)?,
                 })
             })
@@ -358,6 +362,7 @@ fn to_dto(s: SkillRecord) -> SkillDto {
         compatible_clis: s.compatible_clis,
         review_status: review_status_str(s.review_status).into(),
         enabled: s.enabled,
+        model_invocable: s.model_invocable,
         created_at: s.created_at,
     }
 }
