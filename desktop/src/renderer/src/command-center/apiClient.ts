@@ -1,5 +1,6 @@
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
+import type { SwarmBoardSummary, SwarmBoardView } from '../../../shared/swarmBoard';
 import type {
   ChromeDevToolsMcpStatus,
   CuratedMcpCatalogItem,
@@ -154,6 +155,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  listSwarmBoards: () => request<{ root: string; boards: SwarmBoardSummary[] }>('/swarm/boards'),
+  swarmBoard: (id: string) => request<{ board: SwarmBoardView }>(`/swarm/boards/${encodeURIComponent(id)}`),
   listWorkflows: () => request<{ nodes: WorkflowNodeSpec[]; workflows: WorkflowSummary[] }>('/workflows'),
   proposeWorkflow: (projectId: string, brief: string) =>
     request<{ proposal: { name: string; graph: WorkflowGraph; intervalMinutes?: number; testAvailable: boolean } }>(

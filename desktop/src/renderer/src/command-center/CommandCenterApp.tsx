@@ -4,6 +4,7 @@ import {
   Code2,
   FolderKanban,
   MessageSquare,
+  Network,
   Puzzle,
   Settings,
   Workflow,
@@ -55,6 +56,7 @@ import {
 export type NavView =
   | 'mission_control'
   | 'automations'
+  | 'swarm'
   | 'plugins'
   | 'projects'
   | 'workflows'
@@ -73,6 +75,7 @@ interface NavHistoryEntry {
 const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof Workflow }> = [
   { id: 'mission_control', label: 'Conversations', group: 'Workspace', icon: MessageSquare },
   { id: 'automations', label: 'Automations', group: 'Execution', icon: Workflow },
+  { id: 'swarm', label: 'Swarm', group: 'Execution', icon: Network },
   { id: 'plugins', label: 'Plugins', group: 'Customizations', icon: Puzzle },
   { id: 'projects', label: 'Projects', group: 'Engineering', icon: FolderKanban },
   { id: 'editor', label: 'Editor', group: 'Engineering', icon: Code2 },
@@ -81,10 +84,11 @@ const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof
 
 function isStudioView(
   view: NavView,
-): view is 'mission_control' | 'automations' | 'plugins' | 'workflows' | 'settings' | 'editor' {
+): view is 'mission_control' | 'automations' | 'swarm' | 'plugins' | 'workflows' | 'settings' | 'editor' {
   return (
     view === 'mission_control' ||
     view === 'automations' ||
+    view === 'swarm' ||
     view === 'plugins' ||
     view === 'workflows' ||
     view === 'settings' ||
@@ -315,6 +319,9 @@ export function CommandCenterApp(): ReactElement {
           applyNavEntry({ ...cur, view: 'settings', settingsTab: nextSettingsTab }, true);
           return;
         }
+        case 'swarm':
+          applyNavEntry({ ...cur, view: 'swarm' }, true);
+          return;
         case 'editor':
           applyNavEntry({ ...cur, view: 'editor' }, true);
           return;

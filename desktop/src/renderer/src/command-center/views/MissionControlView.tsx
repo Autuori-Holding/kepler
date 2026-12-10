@@ -124,6 +124,7 @@ import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiSta
 import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
 import { AgentManagerInspector, type InspectorTab } from './AgentManagerInspector';
 import type { AgentsHubTab } from './AgentsHubView';
+import { SwarmBoardView } from './SwarmBoardView';
 import { AntigravityComposer, type ComposerMode, type ComposerPermissionMode } from './AntigravityComposer';
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
@@ -202,6 +203,7 @@ interface Props {
     | 'automations'
     | 'plugins'
     | 'workflows'
+    | 'swarm'
     | 'settings'
     | 'editor'
     | 'module';
@@ -221,6 +223,7 @@ type CenterMode =
   | 'automations'
   | 'plugins'
   | 'workflows'
+  | 'swarm'
   | 'module'
   | 'editor'
   | 'agent_thread'
@@ -2144,6 +2147,7 @@ export function MissionControlView({
     centerMode === 'module' ? workspaceTitle
       : centerMode === 'automations' || centerMode === 'workflows' ? 'Automations'
       : centerMode === 'plugins' ? 'Customizations'
+      : centerMode === 'swarm' ? 'Swarm'
       : centerMode === 'editor' ? 'Editor'
       : centerMode === 'settings' ? 'Settings'
       : activeWorkflow
@@ -2799,6 +2803,11 @@ export function MissionControlView({
               </div>
             )}
             {centerMode === 'module' && <div className="vdo-center-view">{workspaceContent}</div>}
+            {centerMode === 'swarm' && (
+              <div className="vdo-center-view">
+                <SwarmBoardView />
+              </div>
+            )}
             {centerMode === 'plugins' && (
               <div className="vdo-center-view">
                 <CustomizationsView

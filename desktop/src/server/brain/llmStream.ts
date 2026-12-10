@@ -36,6 +36,7 @@ import { applyDiffWithCheckpoint } from '../execution/worktreeManager';
 import { collectWorkspaceFiles, resolveConfinedRepoPath, searchWorkspaceCodebase } from '../execution/workspaceFs';
 import { inspectLiveBrowserUrl, recordBrowserVerifierSubagent } from '../execution/browserVerifier';
 import { runParallelSwarmOrchestration } from './swarmOrchestrator';
+import { boardAgent, boardDirFor, callBoardTool } from './swarmBoardTools';
 
 /**
  * Compacts long Brain conversation histories into a structured digest of earlier turns
@@ -443,6 +444,51 @@ const TOOL_SPECS: CanonicalToolSpec[] = [
       required: ['url'],
     },
   },
+  {
+    name: 'swarm_post_message',
+    description: 'Post on this conversation swarm board. Naming a member with @name is how work is handed over: the post wakes them. The board is the only channel between the members of a swarm.',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'The post. Name who must act with @name.' },
+        channel: { type: 'string', description: 'Optional channel name. Absent means main, which everyone sees.' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'swarm_read_board',
+    description: 'Read what has been said on the swarm board after a sequence number. Returns the posts and the board head for the next read.',
+    parameters: {
+      type: 'object',
+      properties: {
+        since: { type: 'integer', description: 'Last sequence number seen. 0 reads from the start.' },
+        channel: { type: 'string', description: 'One channel, or * for every channel you see.' },
+        limit: { type: 'integer', description: 'Maximum posts to return, up to 200. Default 100.' },
+      },
+    },
+  },
+  {
+    name: 'swarm_wait',
+    description: 'Sleep until somebody posts on the swarm board, or until the timeout (up to 90 seconds). Costs nothing while asleep.',
+    parameters: {
+      type: 'object',
+      properties: {
+        since: { type: 'integer', description: 'Last sequence number seen.' },
+        timeout_secs: { type: 'integer', description: 'How long to sleep at most, 1 to 90. Default 60.' },
+        channel: { type: 'string', description: 'One channel, or * for every channel you see.' },
+      },
+      required: ['since'],
+    },
+  },
+  {
+    name: 'swarm_status',
+    description: 'Who is in this swarm and what each member is doing: waiting (asleep, costs nothing), working, or killed; plus unread counts, channels and the title.',
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+  },
 ];
 
 const WORKSPACE_FUNCTION_DECLARATIONS: FunctionDeclaration[] = TOOL_SPECS.map((t) => ({
@@ -611,6 +657,78 @@ export async function executeAgentTool(
   ctx: AgentToolContext,
 ): Promise<{ output: Record<string, unknown>; label: string; summary: string; ok: boolean }> {
   const { localRoot, store, project, vertical, emitArtifact } = ctx;
+
+  if (toolName.startsWith('swarm_')) {
+    const tools: Record<string, 'post_message' | 'read_board' | 'swarm_wait' | 'swarm'> = {
+      swarm_post_message: 'post_message',
+      swarm_read_board: 'read_board',
+      swarm_wait: 'swarm_wait',
+      swarm_status: 'swarm',
+    };
+    const tool = tools[toolName];
+    const args: Record<string, unknown> = {};
+    if (tool === 'post_message') {
+      const text = typeof rawArgs.text === 'string' ? rawArgs.text.trim() : '';
+      if (!text) {
+        return {
+          ok: false,
+          label: 'Swarm board',
+          summary: 'post_message needs a text',
+          output: { error: 'The text parameter is required and must not be empty.' },
+        };
+      }
+      args.text = text;
+      if (typeof rawArgs.channel === 'string' && rawArgs.channel.trim()) args.channel = rawArgs.channel.trim();
+    }
+    if (tool === 'read_board') {
+      if (typeof rawArgs.since === 'number') args.since = Math.max(0, Math.floor(rawArgs.since));
+      if (typeof rawArgs.channel === 'string' && rawArgs.channel.trim()) args.channel = rawArgs.channel.trim();
+      if (typeof rawArgs.limit === 'number') args.limit = Math.min(200, Math.max(1, Math.floor(rawArgs.limit)));
+    }
+    if (tool === 'swarm_wait') {
+      if (typeof rawArgs.since !== 'number') {
+        return {
+          ok: false,
+          label: 'Swarm board',
+          summary: 'swarm_wait needs since',
+          output: { error: 'The since parameter is required: pass the head of your last read.' },
+        };
+      }
+      args.since = Math.max(0, Math.floor(rawArgs.since));
+      if (typeof rawArgs.timeout_secs === 'number') {
+        args.timeout_secs = Math.min(90, Math.max(1, Math.floor(rawArgs.timeout_secs)));
+      }
+      if (typeof rawArgs.channel === 'string' && rawArgs.channel.trim()) args.channel = rawArgs.channel.trim();
+    }
+    if (tool === 'swarm') {
+      args.action = 'status';
+    }
+    const dir = boardDirFor(ctx.sessionId);
+    const { agent, role } = boardAgent();
+    const waited = typeof args.timeout_secs === 'number' ? args.timeout_secs : 0;
+    const call = await callBoardTool({
+      dir,
+      agent,
+      role,
+      tool,
+      args,
+      timeoutMs: (waited + 10) * 1000,
+    });
+    const body = call.result as Record<string, unknown> | null;
+    const summary = !call.ok
+      ? (call.error ?? 'board error').slice(0, 120)
+      : tool === 'post_message'
+        ? `posted #${String(body?.seq ?? '?')}`
+        : tool === 'read_board' || tool === 'swarm_wait'
+          ? `${Array.isArray(body?.messages) ? body.messages.length : 0} post(s), head ${String(body?.head ?? '?')}`
+          : `${Array.isArray(body?.members) ? body.members.length : 0} member(s)`;
+    return {
+      ok: call.ok,
+      label: `Swarm board (${tool})`,
+      summary,
+      output: call.ok ? { ...body, boardDir: dir } : { error: call.error, boardDir: dir },
+    };
+  }
 
   if (toolName === 'query_brain_memory') {
     const topic = typeof rawArgs.topic === 'string' ? rawArgs.topic.trim().toLowerCase() : '';

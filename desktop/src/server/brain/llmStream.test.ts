@@ -11,11 +11,11 @@ import { restoreCheckpointToDisk } from '../execution/worktreeManager';
 describe('llmStream tool schema parity & history compaction', () => {
   it('derives identical tool definitions across Gemini, Anthropic, and OpenAI schemas', () => {
     const schemas = getBrainToolSchemas();
-    // The three schemas must agree; the count is whatever the code declares today (19).
+    // The three schemas must agree; the count is whatever the code declares today (23).
     const count = schemas.gemini.length;
     assert.equal(schemas.anthropic.length, count);
     assert.equal(schemas.openai.length, count);
-    assert.equal(count, 19);
+    assert.equal(count, 23);
 
     const geminiNames = schemas.gemini.map((t) => t.name);
     const anthropicNames = schemas.anthropic.map((t) => t.name);
@@ -28,6 +28,8 @@ describe('llmStream tool schema parity & history compaction', () => {
     assert.ok(geminiNames.includes('run_tests'));
     assert.ok(geminiNames.includes('spawn_subagent'));
     assert.ok(geminiNames.includes('discover_mcp_tools'));
+    assert.ok(geminiNames.includes('swarm_post_message'));
+    assert.ok(geminiNames.includes('swarm_status'));
 
     for (let i = 0; i < schemas.gemini.length; i += 1) {
       const gProps = Object.keys(schemas.gemini[i].parameters?.properties ?? {}).sort();

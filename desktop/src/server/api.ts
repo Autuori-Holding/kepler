@@ -62,6 +62,7 @@ import { createGovernorRouter } from './governor/router';
 import { createPhase9Router } from './intelligence/router';
 import { createWebParityRouter } from './execution/webParityRouter';
 import { createStoreCatalogRouter } from './storeCatalogRouter';
+import { createSwarmBoardRouter } from './swarmBoardRouter';
 import { type AuthedRequest as BaseAuthedRequest, nowIso, paramStr, str } from './routerHelpers';
 import { CommandCenterStore, WorkspaceWriteConflict, type StoredUser } from './store';
 
@@ -2889,6 +2890,9 @@ export function createApiRouter(
       allowHostWorkspace: options.allowHostWorkspace !== false,
     }),
   );
+
+  // Swarm — the board a run wrote, read by the panel
+  router.use(createSwarmBoardRouter({ requirePerm }));
 
   // Phase 13 — Unified IDE Store (MCP Servers, Plugins) & Codebase Repo Study -> Central Brain
   router.use(
