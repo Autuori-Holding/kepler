@@ -6859,6 +6859,30 @@
   max-width: 540px;
 }
 
+.kp-ag-starters {
+  margin-top: 10px;
+  padding: 0 4px;
+}
+
+.kp-ag-starters > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--cc-text-3);
+  list-style: none;
+}
+
+.kp-ag-starters > summary::-webkit-details-marker {
+  display: none;
+}
+
+.kp-ag-starters > summary::before {
+  content: '▸ ';
+}
+
+.kp-ag-starters[open] > summary::before {
+  content: '▾ ';
+}
+
 .kp-ag-action-strip {
   display: flex;
   align-items: center;

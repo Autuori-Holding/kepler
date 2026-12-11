@@ -58,6 +58,8 @@ import {
   type InstalledPlugin,
 } from '../../../../shared/storeCatalog';
 
+import { cliStateLabel, cliUnavailableReason, groupCliChoices } from '../composerCliChoices';
+
 /** Auto and the built-in Gemini models answer on the built-in key; anything else needs a route. */
 const BUILTIN_RUNNABLE_MODELS = new Set(['auto', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
 import { modelChoiceAfterCliChange, modelChoicesForCli } from '../modelChoices';
@@ -405,24 +407,14 @@ export function AntigravityComposer({
   // Changing the CLI drops a model it cannot run, so the composer never shows a selection the CLI would ignore.
   const selectCli = (cliId: string) => {
     const nextProfile = herdrCatalog.find((c) => c.id === cliId);
+    if (!nextProfile?.binaryInstalledLocally) return;
     const nextChoices = modelChoicesForCli(nextProfile, modelRoutes ?? []);
     const next = modelChoiceAfterCliChange(nextChoices, selectedModelId);
     if (next?.id !== selectedModelId) onChangeModelId?.(next?.id ?? '', next?.routeId);
     onChangeCliId(cliId);
   };
 
-  // "Installed" is what the probe can prove: the binary exists. Sign-in is not checked, so it is not claimed.
-  const cliStateLabel = (cli: HerdrCliProfile) => {
-    if (!cli.binaryInstalledLocally) return 'Not installed';
-    const version = cli.localVersion ? ` ${cli.localVersion}` : '';
-    const models =
-      (cli.models?.length ?? 0) > 0
-        ? `${cli.models?.length} models`
-        : cli.modelsOpen
-          ? 'open model list'
-          : 'own model picker';
-    return `Installed${version} · sign-in unverified · ${models}`;
-  };
+  const cliGroups = useMemo(() => groupCliChoices(herdrCatalog), [herdrCatalog]);
 
   const activePermission = useMemo(
     () => PERMISSION_OPTIONS.find((p) => p.id === permissionMode) ?? PERMISSION_OPTIONS[1],
@@ -722,6 +714,19 @@ export function AntigravityComposer({
               <span>
                 <strong>Browse / Slash Workflows</strong>
                 <span className="ag-popover-sub">/plan · /browser · /security-audit · /ci-triage</span>
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="ag-popover-item"
+            onClick={() => switchPopover('stack')}
+          >
+            <span className="ag-popover-item-left">
+              <Plug size={ICON_MD} />
+              <span>
+                <strong>Context Stack ({totalDynamicStackCount})</strong>
+                <span className="ag-popover-sub">Skills, MCP servers, plugins and Brain rules for this turn</span>
               </span>
             </span>
           </button>
@@ -1188,14 +1193,19 @@ export function AntigravityComposer({
         </AnchoredMenu>
       )}
 
-      {/* 13 Herdr CLI Picker Popover */}
+      {/* Herdr CLI Picker Popover: installed engines first, the rest with the reason they cannot run */}
       {popoverKind === 'cli' && (
         <AnchoredMenu anchor={openPopover?.anchor ?? null} onClose={closePopover} label="Select Herdr CLI engine" className="ag-popover-tall kp-popover-responsive">
           <div className="ag-popover-head">
-            <span>CLI Runtime ({herdrCatalog.length})</span>
+            <span>CLI Runtime ({cliGroups.installed.length} installed)</span>
             <span className="cc-mono">Execution</span>
           </div>
-          {herdrCatalog.map((cli) => {
+          {cliGroups.installed.length === 0 && (
+            <div className="ag-popover-sub" style={{ padding: '0 8px 6px' }}>
+              No CLI is installed on this machine yet. Install one from its own site, then reopen this menu.
+            </div>
+          )}
+          {cliGroups.installed.map((cli) => {
             const active = cli.id === dockCliId;
             return (
               <button
@@ -1220,6 +1230,39 @@ export function AntigravityComposer({
               </button>
             );
           })}
+          {cliGroups.unavailable.length > 0 && (
+            <>
+              <div className="ag-popover-head" style={{ marginTop: 6 }}>
+                <span>Other CLIs ({cliGroups.unavailable.length})</span>
+                <span className="cc-mono">not installed</span>
+              </div>
+              {cliGroups.unavailable.map((cli) => {
+                const active = cli.id === dockCliId;
+                return (
+                  <button
+                    key={cli.id}
+                    type="button"
+                    className={`ag-popover-item ${active ? 'active' : ''}`}
+                    disabled
+                    aria-disabled="true"
+                    title={cliUnavailableReason(cli)}
+                    style={{ opacity: 0.55, cursor: 'not-allowed' }}
+                  >
+                    <span className="ag-popover-item-left">
+                      <Terminal size={ICON_MD} />
+                      <span>
+                        <strong className="cc-mono" style={{ fontSize: 12 }}>{cli.name}</strong>
+                        <span className="ag-popover-sub">
+                          {cli.supportsSessionResume ? 'Session Resume' : 'Terminal'} · Not installed · {cli.binary}
+                        </span>
+                      </span>
+                    </span>
+                    {active && <Check size={ICON_MD} style={{ color: 'var(--cc-text-3)', flexShrink: 0 }} />}
+                  </button>
+                );
+              })}
+            </>
+          )}
         </AnchoredMenu>
       )}
 
@@ -1290,7 +1333,7 @@ export function AntigravityComposer({
           )}
 
           <div className="ag-popover-head" style={{ marginTop: agents.length > 0 ? 6 : 0 }}>
-            <span>Specialist Verticals ({verticals.length})</span>
+            <span>Main Agent · specialist verticals ({verticals.length})</span>
           </div>
           {verticals.map((v) => {
             const active = !selectedAgentId && v.id === selectedVerticalId;
@@ -1452,27 +1495,15 @@ export function AntigravityComposer({
           <button
             type="button"
             className={`kp-ag-control-btn ${popoverKind === 'vertical' || popoverKind === 'agent' ? 'active' : ''}`}
-            aria-label="Active agent or specialist"
+            aria-label="Main agent"
             aria-expanded={popoverKind === 'vertical' || popoverKind === 'agent'}
             onClick={(event) => togglePopover('vertical', event.currentTarget)}
           >
             <Bot size={ICON_MD} aria-hidden="true" />
             <span className="ag-picker-truncate">
-              {selectedAgent ? selectedAgent.name : activeVertical?.name || 'Auto Specialist'}
+              {selectedAgent ? selectedAgent.name : activeVertical?.name || 'Orchestrator'}
             </span>
             <ChevronDown size={ICON_SM} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className={`kp-ag-control-btn ${popoverKind === 'stack' ? 'active' : ''}`}
-            aria-label="Dynamic context stack"
-            aria-expanded={popoverKind === 'stack'}
-            title="Toggle active Plugins, MCP Servers, Skills & Brain Rules"
-            onClick={(event) => togglePopover('stack', event.currentTarget)}
-          >
-            <Plug size={ICON_MD} aria-hidden="true" />
-            <span className="ag-picker-truncate">Stack ({totalDynamicStackCount})</span>
           </button>
         </div>
 

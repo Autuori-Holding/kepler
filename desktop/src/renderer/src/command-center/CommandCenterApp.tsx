@@ -116,7 +116,7 @@ export function CommandCenterApp(): ReactElement {
   const [user, setUser] = useState<UserPublic | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
 
-  const [activeView, updateActiveView] = useState<NavView>('brain');
+  const [activeView, updateActiveView] = useState<NavView>('mission_control');
   const [automationsTab, setAutomationsTab] = useState<AutomationsTab>('workflows');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
@@ -128,7 +128,7 @@ export function CommandCenterApp(): ReactElement {
   const [navigationRevision, setNavigationRevision] = useState(0);
 
   const initialEntry: NavHistoryEntry = {
-    view: 'brain',
+    view: 'mission_control',
     automationsTab: 'workflows',
     customSubView: 'main',
     agentsTab: 'agents',

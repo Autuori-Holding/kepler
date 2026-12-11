@@ -172,7 +172,7 @@ export function ActiveWorkspaceCanvas({
             {currentProject ? `Work in ${currentProject.name}` : 'Start a new conversation'}
           </h1>
           <p className="kp-ag-hero-sub">
-            Select a workspace, branch worktree, and model — or customize skills, rules, and MCP servers in Plugins.
+            Ask the Orchestrator, or pick a specialist agent in the composer.
           </p>
         </section>
 
@@ -323,33 +323,37 @@ export function ActiveWorkspaceCanvas({
         <section className="kp-ag-composer-wrap" aria-label="Agent chat composer">
           {composerElement}
           {mcpOptionsElement}
-
-          <div className="kp-ag-action-strip" aria-label="Active customization context">
-            <span className="kp-ag-stack-meta cc-num">
-              {skillsCount} skills · {activeMcpCount} MCP · {activePluginCount} plugins · {bestPracticesCount} rules
-            </span>
-            <button type="button" className="kp-ag-text-link" onClick={onOpenMarket}>
-              Customize
-            </button>
-          </div>
         </section>
 
-        {/* Quiet 3-Item Starter Suggestions */}
-        {starters.length > 0 && (
-          <div className="kp-ag-starter-row" aria-label="Suggested prompts">
-            {starters.slice(0, 3).map((starter) => (
-              <button
-                key={starter.label}
-                type="button"
-                className="kp-ag-starter-card"
-                onClick={() => onSelectStarter(starter.prompt)}
-                title={starter.prompt}
-              >
-                <span className="kp-ag-starter-title">{starter.label}</span>
-                <span className="kp-ag-starter-desc">{starter.prompt}</span>
+        {/* Starter prompts and customization counts stay one click away, not on the first screen. */}
+        {(starters.length > 0 || skillsCount > 0) && (
+          <details className="kp-ag-starters">
+            <summary className="kp-ag-text-link">Suggested prompts and customization</summary>
+            <div className="kp-ag-action-strip" aria-label="Active customization context">
+              <span className="kp-ag-stack-meta cc-num">
+                {skillsCount} skills · {activeMcpCount} MCP · {activePluginCount} plugins · {bestPracticesCount} rules
+              </span>
+              <button type="button" className="kp-ag-text-link" onClick={onOpenMarket}>
+                Customize
               </button>
-            ))}
-          </div>
+            </div>
+            {starters.length > 0 && (
+              <div className="kp-ag-starter-row" aria-label="Suggested prompts">
+                {starters.slice(0, 3).map((starter) => (
+                  <button
+                    key={starter.label}
+                    type="button"
+                    className="kp-ag-starter-card"
+                    onClick={() => onSelectStarter(starter.prompt)}
+                    title={starter.prompt}
+                  >
+                    <span className="kp-ag-starter-title">{starter.label}</span>
+                    <span className="kp-ag-starter-desc">{starter.prompt}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </details>
         )}
 
         {/* Recent Conversations & Live Panes */}
