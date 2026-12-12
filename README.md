@@ -64,6 +64,8 @@ cd desktop && pnpm build:linux      # AppImage, deb, rpm under desktop/dist
 
 `kepler-api` supports sidecar mode on loopback (`KEPLER_PORT=0`) with per-launch `KEPLER_DESKTOP_CREDENTIAL` protection (`POST /api/v1/desktop/session`), printing `KEPLER_LISTENING_PORT=<port>` to stdout.
 
+The Orchestrator chat (`POST /api/v1/agents/{agent_id}/messages`) speaks one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and `KEPLER_MODEL`, plus `KEPLER_MODEL_API_KEY` when the provider needs one; without the first two the endpoint answers 501 and nothing is invented. `scripts/fake-model-server.py` is the fixture the smoke test uses, not a product.
+
 ## Scheduled Automations & `~/.agents/`
 
 Kepler ships with a PostgreSQL-backed automation scheduler (`migrations/0012_create_automations.sql`) and `/api/v1/automations`:

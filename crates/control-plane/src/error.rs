@@ -47,6 +47,15 @@ impl ApiError {
             message: message.to_string(),
         }
     }
+
+    /// The server is well but the feature is not configured. 501, not 500: nothing is broken, and
+    /// nothing is invented to fill the gap.
+    pub fn not_configured(message: impl Into<String>) -> Self {
+        Self {
+            code: "not_configured".to_string(),
+            message: message.into(),
+        }
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -56,6 +65,7 @@ impl IntoResponse for ApiError {
             "forbidden" => StatusCode::FORBIDDEN,
             "validation_error" => StatusCode::UNPROCESSABLE_ENTITY,
             "not_found" => StatusCode::NOT_FOUND,
+            "not_configured" => StatusCode::NOT_IMPLEMENTED,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
 

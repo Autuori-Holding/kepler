@@ -179,6 +179,9 @@ jobs:
       - name: The orchestrator is seeded once per organization
         run: cargo test -p kepler-control-plane --lib agents::store -- --nocapture
 
+      - name: The conversation is persisted and the plan is validated
+        run: cargo test -p kepler-control-plane --lib orchestrator::chat -- --nocapture
+
       - name: An automation reads the cron and reports what it found
         run: cargo test -p kepler-control-plane --lib automations -- --nocapture
 
@@ -187,11 +190,18 @@ jobs:
           KEPLER_HOST: 127.0.0.1
           KEPLER_PORT: '18082'
           API_URL: http://127.0.0.1:18082
+          # A stand-in for an OpenAI-compatible provider: the client, the SSE parser and the turn
+          # persistence are exercised end to end without a key and without a real model.
+          KEPLER_MODEL_BASE_URL: http://127.0.0.1:18083/v1
+          KEPLER_MODEL: kepler-smoke-model
+          KEPLER_SMOKE_FAKE_MODEL: '1'
         run: |
           set -euo pipefail
+          python3 ./scripts/fake-model-server.py --port 18083 > "${RUNNER_TEMP}/fake-model.log" 2>&1 &
+          model_pid=$!
           ./target/debug/kepler-api > "${RUNNER_TEMP}/kepler-api.log" 2>&1 &
           api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$api_pid" "$model_pid" 2>/dev/null || true' EXIT
           for _ in $(seq 1 40); do
             if curl -fsS "${API_URL}/health" > /dev/null; then
               break
@@ -201,6 +211,8 @@ jobs:
           if ! bash ./scripts/smoke-api.sh; then
             echo "--- kepler-api.log ---" >&2
             cat "${RUNNER_TEMP}/kepler-api.log" >&2
+            echo "--- fake-model.log ---" >&2
+            cat "${RUNNER_TEMP}/fake-model.log" >&2
             exit 1
           fi
 

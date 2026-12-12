@@ -220,6 +220,42 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
     })
 }
 
+/// Pulls the orders out of a reply. An order is a fenced block that parses; a reply that is
+/// nothing but an order counts too. Prose is never guessed into an order, because a guess would
+/// dispatch work nobody wrote.
+pub fn extract_orders(text: &str) -> Vec<String> {
+    let mut orders = Vec::new();
+    let mut current = String::new();
+    let mut in_block = false;
+
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            if in_block {
+                let candidate = current.trim().to_string();
+                if !candidate.is_empty() && parse_order(&candidate).is_ok() {
+                    orders.push(candidate);
+                }
+                current.clear();
+            }
+            in_block = !in_block;
+            continue;
+        }
+        if in_block {
+            current.push_str(line);
+            current.push('\n');
+        }
+    }
+
+    if orders.is_empty() {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() && parse_order(trimmed).is_ok() {
+            orders.push(trimmed.to_string());
+        }
+    }
+
+    orders
+}
+
 /// Parses and validates in one call. The first error is a shape error; the rest are rule breaks.
 pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
     let order = parse_order(text).map_err(|violation| vec![violation])?;
@@ -505,6 +541,26 @@ CHECK:
 
         let text = VALID.replace("model: opencode/nemotron-3-nano", "model:");
         assert!(rules(&validate_order(&text).expect_err("model")).contains(&"model"));
+    }
+
+    #[test]
+    fn extracts_orders_from_a_reply() {
+        let reply = format!(
+            "Ecco il piano.\n\n```\n{}\n```\n\nRestano aperti due punti.\n",
+            VALID.trim_end()
+        );
+        let orders = extract_orders(&reply);
+        assert_eq!(orders.len(), 1, "one fenced block is one order");
+        assert!(validate_order(&orders[0]).is_ok());
+
+        let prose = "Ecco il piano, senza blocchi.";
+        assert!(
+            extract_orders(prose).is_empty(),
+            "prose that is not an order is not dispatched"
+        );
+
+        // A reply that is nothing but an order still counts.
+        assert_eq!(extract_orders(VALID).len(), 1);
     }
 
     #[test]

@@ -29,18 +29,31 @@ It is seeded on boot and on read; `GET /api/v1/agents/orchestrator` returns it; 
 DELETE answers 403. `cargo test --workspace` with a real PostgreSQL, clippy and fmt are green, and
 `scripts/smoke-api.sh` now checks the row end to end.
 
-## #58, part 2 (next)
+## #58, part 2 (this pull request)
 
 `docs/decisions/0021-orchestrator-model-endpoint.md` is Accepted: the maintainer approved `reqwest`
 for `kepler-control-plane` on 2026-12-12 (same version as `crates/runner`, no new crate, no spend).
-The decision: the control plane speaks one configured OpenAI-compatible endpoint
-(`KEPLER_MODEL_BASE_URL`, `KEPLER_MODEL`, optional key), and the messages endpoint returns 501 without
-it.
 
-The work is: turn and event tables, `POST /api/v1/agents/{id}/messages` in SSE,
-persisting prompt/plan/tool calls/evidence, the planner writing `Order` text through
-`validate_order` and the existing dispatch, then E9 on the real desktop at 1440x900 and 390x844 with
-screenshots and the run id.
+- **The conversation is the control plane's.** `0025_orchestrator_messages.sql` adds
+  `orchestrator_turns` (one row per user or assistant message, scoped to organization, agent and
+  project) and `orchestrator_events` (`token`, `plan`, `dispatch`, `worker`, `review`, `evidence`,
+  `cost`, `done`, `error`). `GET /api/v1/agents/{agent_id}/messages` returns the thread oldest first.
+- **`POST /api/v1/agents/{agent_id}/messages`** writes the owner's turn, asks the configured model and
+  streams SSE: live `token`s, then `plan` (each fenced order through `validate_order`, with the
+  violations), then `dispatch` when the request names a `run_id` and every order is valid, then
+  `done`. An error is an `error` event, never a silent success. Without `KEPLER_MODEL_BASE_URL` and
+  `KEPLER_MODEL` it answers 501 and keeps the message.
+- **The plan uses the existing path.** The order text goes through `validate_order` and
+  `POST /runs/{run_id}/dispatch`'s own function; there is no second dispatcher. Workers, reviews,
+  evidence and cost stay on the run stream, joined by `run_id`.
+- **What is proved.** `orchestrator::chat` unit tests for the SSE parser and the order extractor, a
+  PostgreSQL case for the thread and its events, and `scripts/smoke-api.sh` end to end against
+  `scripts/fake-model-server.py`: streamed tokens, a valid plan, an order without CHECK refused as
+  `valid:false`, and the 501 path with the message persisted.
+
+Still open: the **planner** (turning an answer into orders is one step; deciding the work from the
+goal is part 3) and **E9** on the real desktop at 1440x900 and 390x844 with the run id and
+screenshots, where the composer resolves the Orchestrator id instead of the local BFF session.
 
 ## Operational note
 

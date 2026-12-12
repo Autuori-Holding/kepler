@@ -1,0 +1,444 @@
+//! The Orchestrator conversation: one turn in, one stream out.
+//!
+//! `POST /api/v1/agents/{agent_id}/messages` writes the owner's turn, asks the configured model and
+//! streams the answer as Server-Sent Events. The semantic events are persisted with the turn, so
+//! the thread survives the window and a reconnect can read what happened. The run stream stays the
+//! only place where workers, reviews, evidence and cost are reported: when a turn dispatches work,
+//! it emits `dispatch` and the thread follows the run by its id.
+
+use std::convert::Infallible;
+
+use axum::{
+    extract::{Path, Query, State},
+    http::HeaderMap,
+    response::sse::{Event, KeepAlive, Sse},
+    routing::get,
+    Json, Router,
+};
+use futures::stream::StreamExt;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use super::model::{self, ModelConfig};
+use super::store;
+use super::{ChatMessage, CreateMessagePayload, PlannedOrder, Turn, TurnEvent, ViolationSummary};
+use crate::api::guards;
+use crate::error::ApiError;
+use crate::orchestrator::orders::{extract_orders, validate_order, Order};
+use crate::state::AppState;
+
+/// How many earlier turns the model sees. Enough for a working thread, small enough that the
+/// request stays predictable.
+const HISTORY_TURNS: i64 = 20;
+const MAX_CONTENT_CHARS: usize = 32_000;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/agents/{agent_id}/messages",
+            get(list_messages).post(send_message),
+        )
+        .route(
+            "/api/v1/agents/{agent_id}/messages/{turn_id}/events",
+            get(list_turn_events),
+        )
+}
+
+#[derive(Debug, Deserialize, IntoParams, ToSchema)]
+pub struct ListMessagesParams {
+    /// The project thread to read. `None` is the organization-wide thread.
+    pub project_id: Option<Uuid>,
+    pub limit: Option<i64>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/agents/{agent_id}/messages",
+    tag = "orchestrator",
+    params(
+        ("agent_id" = Uuid, Path, description = "Agent identifier"),
+        ListMessagesParams
+    ),
+    responses(
+        (status = 200, description = "The thread, oldest first", body = Vec<Turn>),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
+        (status = 422, description = "Agent not found", body = ApiError)
+    )
+)]
+pub async fn list_messages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(agent_id): Path<Uuid>,
+    Query(params): Query<ListMessagesParams>,
+) -> Result<Json<Vec<Turn>>, ApiError> {
+    let context = guards::ensure_agent_access(&state, &headers, agent_id).await?;
+
+    if let Some(project_id) = params.project_id {
+        guards::ensure_project_access(&state, &headers, project_id).await?;
+    }
+
+    let limit = params.limit.unwrap_or(50).clamp(1, 200);
+    let turns = store::list_turns(
+        &state.db,
+        context.organization.id,
+        agent_id,
+        params.project_id,
+        limit,
+    )
+    .await
+    .map_err(ApiError::internal)?;
+
+    Ok(Json(turns))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/agents/{agent_id}/messages/{turn_id}/events",
+    tag = "orchestrator",
+    params(
+        ("agent_id" = Uuid, Path, description = "Agent identifier"),
+        ("turn_id" = Uuid, Path, description = "Turn identifier")
+    ),
+    responses(
+        (status = 200, description = "What happened inside the turn, in order", body = Vec<TurnEvent>),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
+        (status = 422, description = "The turn is not part of this agent's thread", body = ApiError)
+    )
+)]
+pub async fn list_turn_events(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((agent_id, turn_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Vec<TurnEvent>>, ApiError> {
+    let context = guards::ensure_agent_access(&state, &headers, agent_id).await?;
+
+    let turn = store::get_turn(&state.db, turn_id)
+        .await
+        .map_err(ApiError::internal)?
+        .filter(|turn| turn.agent_id == agent_id && turn.organization_id == context.organization.id)
+        .ok_or_else(|| ApiError::validation("Turn not found in this agent's thread"))?;
+
+    let events = store::list_events(&state.db, turn.id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(events))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/agents/{agent_id}/messages",
+    tag = "orchestrator",
+    params(("agent_id" = Uuid, Path, description = "Agent identifier")),
+    request_body = CreateMessagePayload,
+    responses(
+        (status = 200, description = "SSE stream: token, plan, dispatch, done, error"),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
+        (status = 422, description = "Empty message, or an unknown agent, project or run", body = ApiError),
+        (status = 501, description = "No model endpoint is configured", body = ApiError)
+    )
+)]
+pub async fn send_message(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(agent_id): Path<Uuid>,
+    Json(payload): Json<CreateMessagePayload>,
+) -> Result<Sse<impl futures::stream::Stream<Item = Result<Event, Infallible>>>, ApiError> {
+    let context = guards::ensure_agent_access(&state, &headers, agent_id).await?;
+
+    let content = payload.content.trim();
+    if content.is_empty() {
+        return Err(ApiError::validation("Send a message with some text."));
+    }
+    if content.chars().count() > MAX_CONTENT_CHARS {
+        return Err(ApiError::validation(format!(
+            "The message is longer than {MAX_CONTENT_CHARS} characters."
+        )));
+    }
+    if let Some(project_id) = payload.project_id {
+        guards::ensure_project_access(&state, &headers, project_id).await?;
+    }
+    if let Some(run_id) = payload.run_id {
+        guards::ensure_run_access(&state, &headers, run_id).await?;
+    }
+
+    let agent = state
+        .agents
+        .get(agent_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::validation("Agent not found"))?;
+    if !agent.enabled {
+        return Err(ApiError::forbidden("This agent is disabled."));
+    }
+
+    let user_turn = store::create_turn(
+        &state.db,
+        Uuid::new_v4(),
+        context.organization.id,
+        payload.project_id,
+        payload.run_id,
+        agent_id,
+        "user",
+        content,
+        chrono::Utc::now(),
+    )
+    .await
+    .map_err(ApiError::internal)?;
+
+    // The turn is written before this check: the message was received, and hiding it because the
+    // model is absent would be a lie about what the owner said.
+    let Some(config) = ModelConfig::from_env() else {
+        return Err(ApiError::not_configured(
+            "The Orchestrator has no model. Set KEPLER_MODEL_BASE_URL and KEPLER_MODEL on the server, \
+             then send the message again.",
+        ));
+    };
+
+    let turns = store::list_turns(
+        &state.db,
+        context.organization.id,
+        agent_id,
+        payload.project_id,
+        HISTORY_TURNS,
+    )
+    .await
+    .map_err(ApiError::internal)?;
+    let history: Vec<ChatMessage> = turns
+        .into_iter()
+        .map(|turn| ChatMessage {
+            role: turn.role,
+            content: turn.content,
+        })
+        .collect();
+
+    let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
+    let background = BackgroundTurn {
+        state: state.clone(),
+        organization_id: context.organization.id,
+        project_id: payload.project_id,
+        run_id: payload.run_id,
+        agent_id,
+        system_prompt: agent.system_prompt,
+        history,
+        config,
+        user_turn_id: user_turn.id,
+        tx,
+    };
+    tokio::spawn(background.run());
+
+    Ok(Sse::new(ReceiverStream::new(rx)).keep_alive(KeepAlive::default()))
+}
+
+struct BackgroundTurn {
+    state: AppState,
+    organization_id: Uuid,
+    project_id: Option<Uuid>,
+    run_id: Option<Uuid>,
+    agent_id: Uuid,
+    system_prompt: String,
+    history: Vec<ChatMessage>,
+    config: ModelConfig,
+    user_turn_id: Uuid,
+    tx: mpsc::Sender<Result<Event, Infallible>>,
+}
+
+impl BackgroundTurn {
+    async fn run(self) {
+        let assistant_turn = match store::create_turn(
+            &self.state.db,
+            Uuid::new_v4(),
+            self.organization_id,
+            self.project_id,
+            self.run_id,
+            self.agent_id,
+            "assistant",
+            "",
+            chrono::Utc::now(),
+        )
+        .await
+        {
+            Ok(turn) => turn,
+            Err(error) => {
+                self.fail(
+                    self.user_turn_id,
+                    format!("The turn could not be written: {error}"),
+                )
+                .await;
+                return;
+            }
+        };
+        let turn_id = assistant_turn.id;
+
+        let stream =
+            match model::open_stream(&self.config, &self.system_prompt, &self.history).await {
+                Ok(stream) => stream,
+                Err(error) => {
+                    self.fail(turn_id, error).await;
+                    return;
+                }
+            };
+        futures::pin_mut!(stream);
+
+        let mut answer = String::new();
+        while let Some(chunk) = stream.next().await {
+            match chunk {
+                Ok(text) => {
+                    answer.push_str(&text);
+                    // Live tokens are not one database row each: the assembled answer is written
+                    // once, when the turn ends.
+                    self.send("token", json!({"turn_id": turn_id, "text": text}))
+                        .await;
+                }
+                Err(error) => {
+                    self.finish(turn_id, &answer).await;
+                    self.fail(turn_id, error).await;
+                    return;
+                }
+            }
+        }
+
+        if answer.trim().is_empty() {
+            self.fail(turn_id, "The model ended the turn without any text.".into())
+                .await;
+            return;
+        }
+        self.finish(turn_id, &answer).await;
+
+        let plan = self.plan(turn_id, &answer).await;
+        let dispatched = self.dispatch(turn_id, &plan).await;
+
+        let done = json!({
+            "turn_id": turn_id,
+            "model": self.config.model,
+            "plan": plan.as_ref().map(|(_, valid, _)| *valid).unwrap_or(false),
+            "orders": plan.as_ref().map(|(orders, _, _)| orders.len()).unwrap_or(0),
+            "dispatched": dispatched,
+        });
+        self.note("done", done).await;
+    }
+
+    /// Reads the plan out of the answer. The plan is emitted only when the answer contained an
+    /// order: prose without an order is not a plan with zero work.
+    async fn plan(
+        &self,
+        turn_id: Uuid,
+        answer: &str,
+    ) -> Option<(Vec<PlannedOrder>, bool, Vec<Order>)> {
+        let texts = extract_orders(answer);
+        if texts.is_empty() {
+            return None;
+        }
+
+        let mut planned = Vec::with_capacity(texts.len());
+        let mut orders = Vec::new();
+        for (index, text) in texts.into_iter().enumerate() {
+            match validate_order(&text) {
+                Ok(order) => {
+                    planned.push(PlannedOrder {
+                        index: index + 1,
+                        text,
+                        valid: true,
+                        goal: order.goal.clone(),
+                        files: order.files.clone(),
+                        violations: Vec::new(),
+                    });
+                    orders.push(order);
+                }
+                Err(violations) => planned.push(PlannedOrder {
+                    index: index + 1,
+                    text,
+                    valid: false,
+                    goal: String::new(),
+                    files: Vec::new(),
+                    violations: violations.into_iter().map(ViolationSummary::from).collect(),
+                }),
+            }
+        }
+
+        let valid = !planned.is_empty() && planned.iter().all(|order| order.valid);
+        self.note(
+            "plan",
+            json!({"turn_id": turn_id, "valid": valid, "orders": planned}),
+        )
+        .await;
+
+        Some((planned, valid, orders))
+    }
+
+    /// Starts the validated plan only when the owner named a run. Without a run there is nothing to
+    /// dispatch into, and the plan stays a plan.
+    async fn dispatch(
+        &self,
+        turn_id: Uuid,
+        plan: &Option<(Vec<PlannedOrder>, bool, Vec<Order>)>,
+    ) -> usize {
+        let (Some(run_id), Some((_, true, orders))) = (self.run_id, plan) else {
+            return 0;
+        };
+
+        match super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await {
+            Ok(tasks) => {
+                let count = tasks.len();
+                self.note(
+                    "dispatch",
+                    json!({"turn_id": turn_id, "run_id": run_id, "tasks": tasks}),
+                )
+                .await;
+                count
+            }
+            Err(error) => {
+                self.fail(
+                    turn_id,
+                    format!("The plan was not dispatched: {}", error.message),
+                )
+                .await;
+                0
+            }
+        }
+    }
+
+    async fn finish(&self, turn_id: Uuid, answer: &str) {
+        let _ = store::set_content(&self.state.db, turn_id, answer).await;
+        let _ =
+            store::append_event(&self.state.db, turn_id, "token", &json!({"text": answer})).await;
+    }
+
+    async fn fail(&self, turn_id: Uuid, message: String) {
+        let _ = store::append_event(
+            &self.state.db,
+            turn_id,
+            "error",
+            &json!({"message": message}),
+        )
+        .await;
+        self.send("error", json!({"turn_id": turn_id, "message": message}))
+            .await;
+    }
+
+    /// Persists a semantic event and sends it on the wire.
+    async fn note(&self, kind: &str, payload: Value) {
+        if let Some(turn_id) = payload
+            .get("turn_id")
+            .and_then(Value::as_str)
+            .and_then(|id| id.parse::<Uuid>().ok())
+        {
+            let _ = store::append_event(&self.state.db, turn_id, kind, &payload).await;
+        }
+        self.send(kind, payload).await;
+    }
+
+    async fn send(&self, kind: &str, payload: Value) {
+        let _ = self.tx.send(Ok(sse_event(kind, payload))).await;
+    }
+}
+
+fn sse_event(kind: &str, payload: Value) -> Event {
+    Event::default().event(kind).data(payload.to_string())
+}

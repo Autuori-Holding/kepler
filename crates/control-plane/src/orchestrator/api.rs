@@ -21,6 +21,7 @@ pub fn router() -> axum::Router<AppState> {
         )
         .route("/api/v1/runs/{run_id}/dispatch", post(dispatch_run))
         .route("/api/v1/tasks/{task_id}/reviews", get(list_reviews))
+        .merge(super::chat::api::router())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
