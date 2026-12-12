@@ -353,3 +353,25 @@ checks:
     rule: "Everything imported from the old Kepler keeps its source file and its state; nothing is removed."
     check: "decision 0006 lists every source and what entered; audit confirms nothing deleted."
     source: "docs/decisions/0006-old-kepler-import.md"
+
+  # ---- Lessons from the 0.1.2 work (security, release proof, CI machine) ----
+
+  - id: M-CREDENZIALE-COSTANTE
+    rule: "A credential comparison is constant time on both sides and an empty credential never matches; the route that mints an owner token sits behind the same guard and is proved without the header."
+    check: "test: no header, a wrong header of the same length, a header of a different length and an empty credential all answer 403; token minted only with the credential."
+    source: "desktop/src/main/commandCenterWorkerApi.test.ts; crates/control-plane/src/api/auth.rs, api::auth::tests"
+
+  - id: M-PROVA-APPIMAGE
+    rule: "A packaged desktop build refuses every debugger switch on purpose, so it is proved by driving its window and reading the store it writes, never by attaching CDP."
+    check: "scripts/prova-appimage.mjs: Xvnc on a 600-899 display, click, type, Ctrl+Enter, then an assistant turn with text in the app's own SQLite; blank screen, missed click, Not Found and timeout all exit 1."
+    source: "scripts/prova-appimage.mjs; desktop/src/main/guard.ts; docs/releasing.md"
+
+  - id: M-VERSIONE-SENZA-AVVIARE
+    rule: "Never start a binary to read its version. An Electron package answers by opening a window: read the packaged metadata instead."
+    check: "version checks read package.json or the packaged archive; launching an app to probe it is treated as a defect."
+    source: "scripts/installa-kepler-locale.sh; ~/.local/bin/kepler-desktop"
+
+  - id: M-ENOSPC-MACCHINA
+    rule: "On a shared runner an ENOSPC is the machine before the code: read free space and free inodes before rerunning or touching a test."
+    check: "before a rerun of an ENOSPC job: df -h and df -i on the work directory; the job is rerun only after space is back."
+    source: "GitHub runs 48994614790, 48995310076 (12/12)"
