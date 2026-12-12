@@ -1,6 +1,6 @@
 # 0021: The Orchestrator speaks one configured model endpoint
 
-- **Status:** Proposed (needs the maintainer's go-ahead for the HTTP client dependency)
+- **Status:** Accepted (the maintainer approved the HTTP client dependency on 2026-12-12)
 - **Date:** 2026-12-12
 - **Related:** `0013-orchestrator-chat-is-the-home.md`, `docs/design/ORCHESTRATOR-MODEL.md`, issue #58
 
@@ -33,8 +33,9 @@ model lives and how the server reaches it.
 6. The endpoint is a model choice, not a vendor choice: OpenVidia on loopback, a gateway, or any
    compatible provider. A missing price stays an error for that model, never a silent zero (0020,
    point 6, and the cost work outside #58).
-7. The HTTP client is `reqwest`, already in the workspace lock through `crates/runner`. Adding it to
-   `kepler-control-plane` is a new dependency for that crate and needs the maintainer's go-ahead.
+7. The HTTP client is `reqwest`, already in the workspace lock through `crates/runner`. The
+   maintainer approved adding it to `kepler-control-plane` on 2026-12-12: same version, no new
+   crate in the workspace, no spend. It is the only dependency this decision adds.
 
 ## Consequences
 

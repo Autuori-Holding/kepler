@@ -29,15 +29,15 @@ It is seeded on boot and on read; `GET /api/v1/agents/orchestrator` returns it; 
 DELETE answers 403. `cargo test --workspace` with a real PostgreSQL, clippy and fmt are green, and
 `scripts/smoke-api.sh` now checks the row end to end.
 
-## #58, part 2 (next, blocked on one approval)
+## #58, part 2 (next)
 
-`docs/decisions/0021-orchestrator-model-endpoint.md` is Proposed. The decision: the control plane
-speaks one configured OpenAI-compatible endpoint (`KEPLER_MODEL_BASE_URL`, `KEPLER_MODEL`, optional
-key), and the messages endpoint returns 501 without it. The client is `reqwest`, already in the
-workspace lock through `crates/runner`; adding it to `kepler-control-plane` needs the maintainer's
-go-ahead, per the house rule on new dependencies.
+`docs/decisions/0021-orchestrator-model-endpoint.md` is Accepted: the maintainer approved `reqwest`
+for `kepler-control-plane` on 2026-12-12 (same version as `crates/runner`, no new crate, no spend).
+The decision: the control plane speaks one configured OpenAI-compatible endpoint
+(`KEPLER_MODEL_BASE_URL`, `KEPLER_MODEL`, optional key), and the messages endpoint returns 501 without
+it.
 
-Once approved, the work is: turn and event tables, `POST /api/v1/agents/{id}/messages` in SSE,
+The work is: turn and event tables, `POST /api/v1/agents/{id}/messages` in SSE,
 persisting prompt/plan/tool calls/evidence, the planner writing `Order` text through
 `validate_order` and the existing dispatch, then E9 on the real desktop at 1440x900 and 390x844 with
 screenshots and the run id.
