@@ -6,8 +6,8 @@ the boundaries, the data flow and the rules that keep the product one system.
 ## The system at a glance
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="kepler-overview-dark.svg">
-  <img src="kepler-overview-light.svg" alt="Kepler: the desktop chat reaches the loopback BFF through the Electron main process, the BFF reaches the model providers and the local state, and the control plane with PostgreSQL serves the same contract to the web client">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/kepler-overview-dark.svg">
+  <img src="docs/architecture/kepler-overview-light.svg" alt="Kepler: the desktop chat reaches the loopback BFF through the Electron main process, the BFF reaches the model providers and the local state, and the control plane with PostgreSQL serves the same contract to the web client">
 </picture>
 
 Every arrow is checked against the source at the commit pinned in
