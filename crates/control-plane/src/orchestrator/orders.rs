@@ -596,10 +596,17 @@ CHECK:
             "Add exactly this:\n```markdown\nStart with `npm start`.\n```\nCHECK:",
         );
         for fence in ["```", "````"] {
-            let reply = format!("Piano.\n\n{fence}\n{}\n{fence}\n\nFine.\n", inner.trim_end());
+            let reply = format!(
+                "Piano.\n\n{fence}\n{}\n{fence}\n\nFine.\n",
+                inner.trim_end()
+            );
             let orders = extract_orders(&reply);
             assert_eq!(orders.len(), 1, "fence {fence}");
-            assert!(validate_order(&orders[0]).is_ok(), "fence {fence}: {}", orders[0]);
+            assert!(
+                validate_order(&orders[0]).is_ok(),
+                "fence {fence}: {}",
+                orders[0]
+            );
             assert!(orders[0].contains("Start with"), "the inner block stays");
         }
 
