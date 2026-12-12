@@ -22,6 +22,10 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0015](0015-project-team-and-run-pinning.md) | Accepted | A project owns a team; a run pins a team version; the reviewer is a role |
 | [0016](0016-affectui-vendored.md) | Accepted | affectUI components are vendored files with a hash manifest, not a dependency |
 | [0017](0017-animated-agents.md) | Accepted | bot-avatars, thinking-orbs and border-beam are runtime dependencies for the agent surfaces |
+| [0018](0018-lessons-from-reviews.md) | Accepted | A failed review writes a draft lesson; a person makes it a rule |
+| [0019](0019-migrations-gate.md) | Accepted | A migration merges on a mechanical gate and destroys data only with the owner's word |
+| [0020](0020-automations-are-orders.md) | Accepted | An automation is a scheduled order with a visible outcome |
+| [0021](0021-orchestrator-model-endpoint.md) | Proposed | The Orchestrator speaks one configured OpenAI-compatible endpoint |
 
 
 Template:
