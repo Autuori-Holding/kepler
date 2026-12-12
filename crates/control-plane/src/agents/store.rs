@@ -556,8 +556,8 @@ mod tests {
             "the prompt keeps code out of the orchestrator"
         );
         assert!(
-            prompt.contains("reviewer"),
-            "the plan names the reviewer, not only the tasks"
+            prompt.contains("CHECK"),
+            "every order carries what proves the work, not only the steps"
         );
         assert!(
             prompt.contains("never invent a second dispatcher"),
