@@ -39,6 +39,11 @@ pub struct SwarmConfig {
     pub worker: AgentLaunch,
     /// Shell command run in the task worktree after the worker. Must exit 0.
     pub verify_command: Option<String>,
+    /// Run the verify command inside `bwrap`: no network, an empty home, the system read-only and
+    /// only the task worktree writable. The command often comes from a model. Without `bwrap` the
+    /// verification fails rather than running unprotected.
+    #[serde(default = "sandboxed")]
+    pub verify_sandbox: bool,
     /// Extra attempts after a failed worker run or failed verification.
     pub max_retries: u32,
     /// A worker that writes nothing for this many seconds is terminated and the next model in its
@@ -68,6 +73,62 @@ pub struct SwarmConfig {
     pub cost_floor_usd: Option<f64>,
 }
 
+fn sandboxed() -> bool {
+    true
+}
+
+/// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
+fn sandbox_args(worktree: &Path, home: &str) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "--unshare-all",
+        "--die-with-parent",
+        "--ro-bind",
+        "/",
+        "/",
+        "--tmpfs",
+        "/home",
+        "--tmpfs",
+        "/root",
+        "--tmpfs",
+        "/run",
+        "--tmpfs",
+        "/tmp",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+    ]
+    .iter()
+    .map(|arg| arg.to_string())
+    .collect();
+    let mut push = |values: &[&str]| args.extend(values.iter().map(|value| value.to_string()));
+    for tool in [".rustup", ".cargo/bin", ".cargo/config.toml", ".bun/bin"] {
+        let path = format!("{home}/{tool}");
+        push(&["--ro-bind-try", &path, &path]);
+    }
+    // Crates already downloaded stay readable; what a test writes there is thrown away.
+    let registry = format!("{home}/.cargo/registry");
+    if Path::new(&registry).is_dir() {
+        push(&["--overlay-src", &registry, "--tmp-overlay", &registry]);
+    }
+    let worktree = worktree.to_string_lossy();
+    push(&["--bind", &worktree, &worktree]);
+    push(&["--clearenv"]);
+    let path = format!("{home}/.cargo/bin:/usr/local/bin:/usr/bin:/bin");
+    for (name, value) in [
+        ("PATH", path.as_str()),
+        ("HOME", home),
+        ("LANG", "C.UTF-8"),
+        ("TERM", "dumb"),
+        ("CI", "1"),
+        ("CARGO_NET_OFFLINE", "true"),
+    ] {
+        push(&["--setenv", name, value]);
+    }
+    push(&["--chdir", &worktree, "--"]);
+    args
+}
+
 impl SwarmConfig {
     pub fn new(worker: AgentLaunch) -> Self {
         Self {
@@ -75,6 +136,7 @@ impl SwarmConfig {
             base_ref: "HEAD".to_string(),
             worker,
             verify_command: None,
+            verify_sandbox: true,
             max_retries: 1,
             silence_secs: Some(120),
             task_timeout_secs: Some(1800),
@@ -744,7 +806,7 @@ impl SwarmEngine {
         }
 
         if let Some(command) = task.verify.as_ref().or(self.config.verify_command.as_ref()) {
-            let launch = self.verify_launch();
+            let launch = self.verify_launch(&worktree.path);
             let verification = self
                 .run_agent(&launch, command, &worktree.path, None)
                 .await?;
@@ -781,11 +843,19 @@ impl SwarmEngine {
         prompt
     }
 
-    fn verify_launch(&self) -> AgentLaunch {
+    fn verify_launch(&self, worktree: &Path) -> AgentLaunch {
+        let (command, base_args) = if self.config.verify_sandbox {
+            let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+            let mut args = sandbox_args(worktree, &home);
+            args.extend(["sh".to_string(), "-c".to_string()]);
+            ("bwrap".to_string(), args)
+        } else {
+            ("sh".to_string(), vec!["-c".to_string()])
+        };
         AgentLaunch {
             runtime: GENERIC_CLI_RUNTIME.to_string(),
-            command: "sh".to_string(),
-            base_args: vec!["-c".to_string()],
+            command,
+            base_args,
             model: None,
             fallbacks: Vec::new(),
             timeout_secs: self.config.worker.timeout_secs,
@@ -990,7 +1060,37 @@ mod tests {
         config.inject_guidance = false;
         config.max_retries = retries;
         config.verify_command = verify.map(str::to_string);
+        // The engine tests run on runners without user namespaces; the sandbox has its own test.
+        config.verify_sandbox = false;
         config
+    }
+
+    #[test]
+    fn the_sandbox_hides_the_host_and_keeps_the_worktree_writable() {
+        if std::process::Command::new("bwrap")
+            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .status()
+            .map_or(true, |status| !status.success())
+        {
+            return;
+        }
+        let base = unique_dir("sandbox");
+        let worktree = base.join("worktree");
+        std::fs::create_dir_all(&worktree).expect("worktree");
+        std::fs::write(base.join("secret"), "x").expect("secret");
+        let home = std::env::var("HOME").expect("HOME");
+        let script = format!(
+            "test ! -e '{}' && test $(grep -c : /proc/net/dev) = 1 && test -z \"$(ls -A {home}/.ssh 2>/dev/null)\" && echo ok > made",
+            base.join("secret").display()
+        );
+        let status = std::process::Command::new("bwrap")
+            .args(sandbox_args(&worktree, &home))
+            .args(["sh", "-c", &script])
+            .status()
+            .expect("bwrap");
+        assert!(status.success(), "the command saw the host");
+        assert!(worktree.join("made").exists(), "the worktree is writable");
+        std::fs::remove_dir_all(base).expect("clean");
     }
 
     fn task(id: &str, script: &str, deps: &[&str], owned: &[&str]) -> PlannedTask {
