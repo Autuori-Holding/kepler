@@ -127,6 +127,8 @@ mod tests {
             organization_id: Uuid::new_v4(),
             project_id: None,
             name: "backend".into(),
+            slug: None,
+            system_prompt: String::new(),
             runtime: runtime.into(),
             command: command.into(),
             args: vec!["--verbose".into()],

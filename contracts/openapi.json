@@ -155,6 +155,47 @@
         }
       }
     },
+    "/api/v1/agents/orchestrator": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "The one default agent: the composer resolves its \"Main Agent\" to this id, and no fallback talks\nto a vertical behind the owner's back.",
+        "operationId": "get_orchestrator",
+        "responses": {
+          "200": {
+            "description": "The organization's default agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRegistration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agents/sessions": {
       "get": {
         "tags": [
@@ -5359,6 +5400,7 @@
           "id",
           "organization_id",
           "name",
+          "system_prompt",
           "runtime",
           "command",
           "args",
@@ -5433,6 +5475,17 @@
           },
           "runtime": {
             "type": "string"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stable name for well-known agents (`orchestrator`); `None` for a hand-registered agent."
+          },
+          "system_prompt": {
+            "type": "string",
+            "description": "The job description the agent is seeded with. Other agents keep the empty string."
           },
           "updated_at": {
             "type": "string",

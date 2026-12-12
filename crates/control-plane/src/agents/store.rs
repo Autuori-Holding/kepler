@@ -6,9 +6,12 @@ use serde_json::Value;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-use super::models::{AgentRegistration, AgentSessionEventRecord, AgentSessionRecord};
+use super::models::{
+    AgentRegistration, AgentSessionEventRecord, AgentSessionRecord, ORCHESTRATOR_NAME,
+    ORCHESTRATOR_RUNTIME, ORCHESTRATOR_SLUG, ORCHESTRATOR_SYSTEM_PROMPT,
+};
 
-const COLUMNS: &str = "id, organization_id, project_id, name, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at";
+const COLUMNS: &str = "id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at";
 const SESSION_COLUMNS: &str = "id, organization_id, project_id, run_id, task_id, agent_registration_id, runtime, program, args, working_directory, status, pid, native_session_id, exit_code, created_at, ended_at, last_heartbeat_at";
 
 #[derive(Clone)]
@@ -42,6 +45,8 @@ impl AgentStore {
             organization_id,
             project_id,
             name,
+            slug: None,
+            system_prompt: String::new(),
             runtime,
             command,
             args,
@@ -55,12 +60,14 @@ impl AgentStore {
         };
 
         sqlx::query(
-            "INSERT INTO agent_registrations (id, organization_id, project_id, name, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+            "INSERT INTO agent_registrations (id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         )
         .bind(agent.id)
         .bind(agent.organization_id)
         .bind(agent.project_id)
         .bind(&agent.name)
+        .bind(&agent.slug)
+        .bind(&agent.system_prompt)
         .bind(&agent.runtime)
         .bind(&agent.command)
         .bind(serde_json::to_value(&agent.args)?)
@@ -102,6 +109,79 @@ impl AgentStore {
             .await?;
 
         row.map(map_agent).transpose()
+    }
+
+    pub async fn get_by_slug(
+        &self,
+        organization_id: Uuid,
+        slug: &str,
+    ) -> anyhow::Result<Option<AgentRegistration>> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM agent_registrations WHERE organization_id = $1 AND slug = $2"
+        );
+        let row = sqlx::query(&sql)
+            .bind(organization_id)
+            .bind(slug)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        row.map(map_agent).transpose()
+    }
+
+    /// Creates the Orchestrator row for one organization if it is missing, and returns it.
+    ///
+    /// Idempotent: the partial unique index on `(organization_id, slug)` makes a concurrent second
+    /// insert a no-op instead of a duplicate default agent.
+    pub async fn ensure_orchestrator(
+        &self,
+        organization_id: Uuid,
+    ) -> anyhow::Result<AgentRegistration> {
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO agent_registrations (id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at)
+             SELECT $1, $2, NULL, $3, $4, $5, $6, '', '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL, true, $7, $7
+             ON CONFLICT (organization_id, slug) WHERE slug IS NOT NULL DO NOTHING",
+        )
+        .bind(Uuid::new_v4())
+        .bind(organization_id)
+        .bind(ORCHESTRATOR_NAME)
+        .bind(ORCHESTRATOR_SLUG)
+        .bind(ORCHESTRATOR_SYSTEM_PROMPT)
+        .bind(ORCHESTRATOR_RUNTIME)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+
+        self.get_by_slug(organization_id, ORCHESTRATOR_SLUG)
+            .await?
+            .ok_or_else(|| {
+                anyhow::anyhow!("the orchestrator row was not readable after the insert")
+            })
+    }
+
+    /// Backfills every organization created before the Orchestrator existed. Returns how many rows
+    /// it created, so the boot log says whether it changed anything.
+    pub async fn ensure_orchestrators(&self) -> anyhow::Result<u64> {
+        let organizations = sqlx::query_scalar::<_, Uuid>(
+            "SELECT o.id FROM organizations o
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM agent_registrations a
+                 WHERE a.organization_id = o.id AND a.slug = $1
+             )",
+        )
+        .bind(ORCHESTRATOR_SLUG)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut created = 0;
+        for organization_id in organizations {
+            let before = self.get_by_slug(organization_id, ORCHESTRATOR_SLUG).await?;
+            self.ensure_orchestrator(organization_id).await?;
+            if before.is_none() {
+                created += 1;
+            }
+        }
+        Ok(created)
     }
 
     #[allow(clippy::too_many_arguments)] // Store boundary mirrors the persisted columns.
@@ -396,25 +476,117 @@ fn map_agent(row: sqlx::postgres::PgRow) -> anyhow::Result<AgentRegistration> {
         organization_id: row.try_get(1)?,
         project_id: row.try_get(2)?,
         name: row.try_get(3)?,
-        runtime: row.try_get(4)?,
-        command: row.try_get(5)?,
-        args: json_value(row.try_get(6)?)?,
-        env: json_value(row.try_get(7)?)?,
-        allowed_tools: json_value(row.try_get(8)?)?,
-        disallowed_tools: json_value(row.try_get(9)?)?,
-        model: row.try_get(10)?,
-        enabled: row.try_get(11)?,
-        created_at: row.try_get(12)?,
-        updated_at: row.try_get(13)?,
+        slug: row.try_get(4)?,
+        system_prompt: row.try_get(5)?,
+        runtime: row.try_get(6)?,
+        command: row.try_get(7)?,
+        args: json_value(row.try_get(8)?)?,
+        env: json_value(row.try_get(9)?)?,
+        allowed_tools: json_value(row.try_get(10)?)?,
+        disallowed_tools: json_value(row.try_get(11)?)?,
+        model: row.try_get(12)?,
+        enabled: row.try_get(13)?,
+        created_at: row.try_get(14)?,
+        updated_at: row.try_get(15)?,
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::agents::models::CODEX_RUNTIME;
+    use uuid::Uuid;
 
     #[test]
     fn codex_runtime_constant_is_stable() {
         assert_eq!(CODEX_RUNTIME, "codex");
+    }
+
+    #[test]
+    fn the_orchestrator_prompt_names_its_job() {
+        let prompt = ORCHESTRATOR_SYSTEM_PROMPT;
+        assert!(
+            prompt.contains("plan"),
+            "the prompt says the turn becomes a plan"
+        );
+        assert!(
+            prompt.contains("does not write code") || prompt.contains("do not write code"),
+            "the prompt keeps code out of the orchestrator"
+        );
+        assert!(
+            prompt.contains("reviewer"),
+            "the plan names the reviewer, not only the tasks"
+        );
+        assert!(
+            prompt.contains("never invent a second dispatcher"),
+            "the prompt points at the existing orchestrator to swarm-engine path"
+        );
+    }
+
+    /// The one case that needs PostgreSQL: an organization gets exactly one Orchestrator, a second
+    /// call returns the same row, and the backfill touches only the organization that lacks it.
+    ///
+    /// It runs only when `KEPLER_TEST_DATABASE_URL` points at a throwaway database, so the ordinary
+    /// suite stays database-free. CI's Postgres job can run it with
+    /// `KEPLER_TEST_DATABASE_URL=$DATABASE_URL cargo test -p kepler-control-plane --lib agents::store`.
+    #[tokio::test]
+    async fn the_orchestrator_is_seeded_once_per_organization() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the orchestrator case");
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+        let store = AgentStore::new(pool.clone());
+
+        let with_orchestrator = Uuid::new_v4();
+        let without_orchestrator = Uuid::new_v4();
+        for (id, name) in [
+            (with_orchestrator, "orchestrator-seed-test"),
+            (without_orchestrator, "orchestrator-backfill-test"),
+        ] {
+            sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+                .bind(id)
+                .bind(name)
+                .execute(&pool)
+                .await
+                .expect("organization");
+        }
+
+        let first = store
+            .ensure_orchestrator(with_orchestrator)
+            .await
+            .expect("first seed");
+        assert_eq!(first.slug.as_deref(), Some(ORCHESTRATOR_SLUG));
+        assert_eq!(first.name, ORCHESTRATOR_NAME);
+        assert_eq!(first.runtime, ORCHESTRATOR_RUNTIME);
+        assert!(first.enabled, "the default agent starts enabled");
+        assert!(
+            !first.system_prompt.is_empty(),
+            "the seeded prompt is the job description"
+        );
+
+        let second = store
+            .ensure_orchestrator(with_orchestrator)
+            .await
+            .expect("second seed");
+        assert_eq!(first.id, second.id, "a second call is a no-op");
+
+        // The backfill finds only the organization that does not have the row yet.
+        let created = store.ensure_orchestrators().await.expect("backfill");
+        assert!(created >= 1, "the organization without the row is seeded");
+        let backfilled = store
+            .get_by_slug(without_orchestrator, ORCHESTRATOR_SLUG)
+            .await
+            .expect("read backfilled")
+            .expect("backfilled orchestrator");
+        assert_eq!(backfilled.runtime, ORCHESTRATOR_RUNTIME);
+        assert!(
+            backfilled.system_prompt.contains("plan"),
+            "the backfill carries the same prompt as a fresh seed"
+        );
     }
 }

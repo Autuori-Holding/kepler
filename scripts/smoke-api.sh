@@ -31,6 +31,30 @@ registered="$(curl -fsS -X POST "$API_URL/api/v1/auth/register" \
 token="$(printf '%s' "$registered" | field token)"
 [ -n "$token" ] || fail "registration returned no token"
 
+# The default agent exists for the organization that just registered, and the composer resolves to
+# this id. The same call twice returns the same row; the CLI validation does not run for a row whose
+# runtime is the control-plane role, and the row cannot be deleted.
+orchestrator="$(curl -fsS "$API_URL/api/v1/agents/orchestrator" \
+  -H "authorization: Bearer $token")"
+orchestrator_id="$(printf '%s' "$orchestrator" | field id)"
+[ "$(printf '%s' "$orchestrator" | field slug)" = "orchestrator" ] || fail "the default agent is not the orchestrator: $orchestrator"
+[ -n "$(printf '%s' "$orchestrator" | field system_prompt)" ] || fail "the orchestrator has no system prompt"
+[ "$(printf '%s' "$orchestrator" | field enabled)" = "True" ] || fail "the orchestrator should start enabled"
+
+again="$(curl -fsS "$API_URL/api/v1/agents/orchestrator" \
+  -H "authorization: Bearer $token")"
+[ "$(printf '%s' "$again" | field id)" = "$orchestrator_id" ] || fail "the second read created another orchestrator"
+
+patched="$(curl -fsS -X PATCH "$API_URL/api/v1/agents/$orchestrator_id" \
+  -H "authorization: Bearer $token" \
+  -H 'content-type: application/json' \
+  -d '{"model":"claude-sonnet-5-5"}')"
+[ "$(printf '%s' "$patched" | field model)" = "claude-sonnet-5-5" ] || fail "the orchestrator model is not editable: $patched"
+
+delete_code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$API_URL/api/v1/agents/$orchestrator_id" \
+  -H "authorization: Bearer $token")"
+[ "$delete_code" = "403" ] || fail "expected 403 deleting the orchestrator, got $delete_code"
+
 project="$(curl -fsS -X POST "$API_URL/api/v1/projects" \
   -H "authorization: Bearer $token" \
   -H 'content-type: application/json' \

@@ -48,6 +48,19 @@ impl AppState {
             }
         }
 
+        // The Orchestrator is the default agent of every organization. The row is seeded here, on
+        // boot, so an organization created before the column existed gets it too; the API keeps the
+        // same call on read for an organization created while the server is running.
+        match agents.ensure_orchestrators().await {
+            Ok(count) if count > 0 => {
+                tracing::info!(count, "seeded the orchestrator for existing organizations");
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(%error, "failed to seed the orchestrator");
+            }
+        }
+
         Ok(Self {
             db: pool.clone(),
             agents,

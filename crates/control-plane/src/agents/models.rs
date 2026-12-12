@@ -10,12 +10,25 @@ use super::runtime::Invocation;
 pub const CLAUDE_CODE_RUNTIME: &str = "claude_code";
 pub const CODEX_RUNTIME: &str = "codex";
 
+/// The default agent of every organization: the one the composer resolves to.
+pub const ORCHESTRATOR_SLUG: &str = "orchestrator";
+pub const ORCHESTRATOR_NAME: &str = "Orchestrator";
+/// The Orchestrator plans and dispatches; it is not a CLI, so the runtime names the control plane
+/// role rather than an executable. `runtime_for` refuses it, and that is the point: nothing spawns
+/// it as a process.
+pub const ORCHESTRATOR_RUNTIME: &str = "orchestrator";
+pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do not write code: you turn one request from the owner into a plan Kepler can run. A plan is a list of tasks, each with a goal, the files it may touch, the acceptance check and the reviewer. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. When a request is ambiguous, ask one short question instead of guessing. Report what you decided and what remains open.";
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AgentRegistration {
     pub id: Uuid,
     pub organization_id: Uuid,
     pub project_id: Option<Uuid>,
     pub name: String,
+    /// Stable name for well-known agents (`orchestrator`); `None` for a hand-registered agent.
+    pub slug: Option<String>,
+    /// The job description the agent is seeded with. Other agents keep the empty string.
+    pub system_prompt: String,
     pub runtime: String,
     pub command: String,
     pub args: Vec<String>,

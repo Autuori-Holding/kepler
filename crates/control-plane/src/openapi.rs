@@ -31,6 +31,7 @@ use crate::{
         agents::api::interrupt_session,
         agents::api::terminate_session,
         agents::api::stream_session_output,
+        agents::api::get_orchestrator,
         agents::api::get_agent,
         agents::api::update_agent,
         agents::api::delete_agent,
