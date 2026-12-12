@@ -131,7 +131,9 @@ impl AgentStore {
     /// Creates the Orchestrator row for one organization if it is missing, and returns it.
     ///
     /// Idempotent: the partial unique index on `(organization_id, slug)` makes a concurrent second
-    /// insert a no-op instead of a duplicate default agent.
+    /// insert a no-op instead of a duplicate default agent. A row that already holds the reserved
+    /// name `Orchestrator` without the slug was created before this seed existed, and it is adopted:
+    /// the name belongs to the default agent, so the row is the one.
     pub async fn ensure_orchestrator(
         &self,
         organization_id: Uuid,
@@ -140,7 +142,7 @@ impl AgentStore {
         sqlx::query(
             "INSERT INTO agent_registrations (id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at)
              SELECT $1, $2, NULL, $3, $4, $5, $6, '', '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL, true, $7, $7
-             ON CONFLICT (organization_id, slug) WHERE slug IS NOT NULL DO NOTHING",
+             ON CONFLICT DO NOTHING",
         )
         .bind(Uuid::new_v4())
         .bind(organization_id)
@@ -152,6 +154,24 @@ impl AgentStore {
         .execute(&self.pool)
         .await?;
 
+        if let Some(existing) = self.get_by_slug(organization_id, ORCHESTRATOR_SLUG).await? {
+            return Ok(existing);
+        }
+
+        sqlx::query(
+            "UPDATE agent_registrations
+             SET slug = $2, system_prompt = $3, runtime = $4, updated_at = $5
+             WHERE organization_id = $1 AND name = $6 AND slug IS NULL",
+        )
+        .bind(organization_id)
+        .bind(ORCHESTRATOR_SLUG)
+        .bind(ORCHESTRATOR_SYSTEM_PROMPT)
+        .bind(ORCHESTRATOR_RUNTIME)
+        .bind(now)
+        .bind(ORCHESTRATOR_NAME)
+        .execute(&self.pool)
+        .await?;
+
         self.get_by_slug(organization_id, ORCHESTRATOR_SLUG)
             .await?
             .ok_or_else(|| {
@@ -160,7 +180,8 @@ impl AgentStore {
     }
 
     /// Backfills every organization created before the Orchestrator existed. Returns how many rows
-    /// it created, so the boot log says whether it changed anything.
+    /// it created, so the boot log says whether it changed anything. One organization that cannot be
+    /// seeded is logged and does not stop the others.
     pub async fn ensure_orchestrators(&self) -> anyhow::Result<u64> {
         let organizations = sqlx::query_scalar::<_, Uuid>(
             "SELECT o.id FROM organizations o
@@ -176,9 +197,15 @@ impl AgentStore {
         let mut created = 0;
         for organization_id in organizations {
             let before = self.get_by_slug(organization_id, ORCHESTRATOR_SLUG).await?;
-            self.ensure_orchestrator(organization_id).await?;
-            if before.is_none() {
-                created += 1;
+            match self.ensure_orchestrator(organization_id).await {
+                Ok(_) => {
+                    if before.is_none() {
+                        created += 1;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%organization_id, %error, "failed to seed one organization's orchestrator");
+                }
             }
         }
         Ok(created)
@@ -588,5 +615,36 @@ mod tests {
             backfilled.system_prompt.contains("plan"),
             "the backfill carries the same prompt as a fresh seed"
         );
+
+        // A row that already held the reserved name without the slug is adopted, not duplicated:
+        // the name belongs to the default agent, and the unique name constraint is real.
+        let adopted_organization = Uuid::new_v4();
+        let adopted_id = Uuid::new_v4();
+        sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+            .bind(adopted_organization)
+            .bind("orchestrator-adoption-test")
+            .execute(&pool)
+            .await
+            .expect("organization");
+        sqlx::query(
+            "INSERT INTO agent_registrations (id, organization_id, name, runtime, command)
+             VALUES ($1, $2, $3, $4, '')",
+        )
+        .bind(adopted_id)
+        .bind(adopted_organization)
+        .bind(ORCHESTRATOR_NAME)
+        .bind("codex")
+        .execute(&pool)
+        .await
+        .expect("pre-seed agent");
+
+        let adopted = store
+            .ensure_orchestrator(adopted_organization)
+            .await
+            .expect("adoption");
+        assert_eq!(adopted.id, adopted_id, "the existing row is claimed");
+        assert_eq!(adopted.slug.as_deref(), Some(ORCHESTRATOR_SLUG));
+        assert_eq!(adopted.runtime, ORCHESTRATOR_RUNTIME);
+        assert!(!adopted.system_prompt.is_empty());
     }
 }

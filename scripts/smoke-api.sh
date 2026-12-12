@@ -55,6 +55,78 @@ delete_code="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$API_URL/api/v1
   -H "authorization: Bearer $token")"
 [ "$delete_code" = "403" ] || fail "expected 403 deleting the orchestrator, got $delete_code"
 
+# The conversation is the control plane's: a turn is written, the answer is streamed, and the plan
+# goes through the same validator the dispatcher uses. Without a configured model the endpoint says
+# so (501) and keeps the message the owner wrote.
+stream="$(mktemp)"
+trap 'rm -f "$stream"' EXIT
+
+send_code="$(curl -sS -N -o "$stream" -w '%{http_code}' -X POST "$API_URL/api/v1/agents/$orchestrator_id/messages" \
+  -H "authorization: Bearer $token" \
+  -H 'content-type: application/json' \
+  -d '{"content":"Prepara il piano per greet."}')"
+
+if [ -n "${KEPLER_MODEL_BASE_URL:-}" ]; then
+  [ "$send_code" = "200" ] || fail "the messages endpoint answered $send_code: $(head -c 400 "$stream")"
+  grep -q '^event: token' "$stream" || fail "no token event in the stream"
+  grep -q '^event: done' "$stream" || fail "no done event in the stream"
+
+  # The plan assertions need an answer this test controls. The fake model returns one fenced order,
+  # then one that breaks a rule; a real model is proved by the tokens and the persisted turn only.
+  if [ "${KEPLER_SMOKE_FAKE_MODEL:-}" = "1" ]; then
+    grep -q '^event: plan' "$stream" || fail "no plan event in the stream"
+    grep -q '"valid":true' "$stream" || fail "the fenced order did not validate: $(head -c 400 "$stream")"
+    grep -q '"plan":true' "$stream" || fail "the done event does not report the plan"
+
+    # An order that breaks a rule is shown as a plan and refused, not dispatched.
+    broken="$(mktemp)"
+    broken_code="$(curl -sS -N -o "$broken" -w '%{http_code}' -X POST "$API_URL/api/v1/agents/$orchestrator_id/messages" \
+      -H "authorization: Bearer $token" \
+      -H 'content-type: application/json' \
+      -d '{"content":"Prepara il piano no-check per greet."}')"
+    [ "$broken_code" = "200" ] || fail "the second turn answered $broken_code"
+    grep -q '"valid":false' "$broken" || fail "an order without CHECK was accepted"
+    grep -q '^event: plan' "$broken" || fail "an invalid order is not shown as a plan"
+    rm -f "$broken"
+  fi
+else
+  [ "$send_code" = "501" ] || fail "expected 501 without a model endpoint, got $send_code"
+  grep -q 'not_configured' "$stream" || fail "the 501 does not name the missing configuration"
+fi
+
+history="$(curl -fsS "$API_URL/api/v1/agents/$orchestrator_id/messages" \
+  -H "authorization: Bearer $token")"
+printf '%s' "$history" | python3 -c '
+import json, os, sys
+turns = json.load(sys.stdin)
+assert turns, "the thread is empty"
+assert turns[0]["role"] == "user", turns[0]["role"]
+assert turns[0]["content"] == "Prepara il piano per greet.", turns[0]["content"]
+if os.environ.get("KEPLER_MODEL_BASE_URL"):
+    assert len(turns) >= 2, turns
+    answer = turns[1]["content"]
+    assert answer.strip(), "the assistant turn is empty"
+    assert turns[1]["role"] == "assistant", turns[1]["role"]
+    if os.environ.get("KEPLER_SMOKE_FAKE_MODEL") == "1":
+        assert "---" in answer, answer[:120]
+else:
+    assert len(turns) == 1, "the unanswered turn should be the only one"
+'
+if [ -n "${KEPLER_MODEL_BASE_URL:-}" ]; then
+  # The semantic events survive the stream: a reopened thread can show the plan it produced.
+  turn_id="$(printf '%s' "$history" | python3 -c 'import json,sys; print(json.load(sys.stdin)[1]["id"])')"
+  events="$(curl -fsS "$API_URL/api/v1/agents/$orchestrator_id/messages/$turn_id/events" \
+    -H "authorization: Bearer $token")"
+  printf '%s' "$events" | python3 -c '
+import json, os, sys
+events = json.load(sys.stdin)
+kinds = [event["kind"] for event in events]
+assert "done" in kinds, kinds
+if os.environ.get("KEPLER_SMOKE_FAKE_MODEL") == "1":
+    assert "plan" in kinds, kinds
+'
+fi
+
 project="$(curl -fsS -X POST "$API_URL/api/v1/projects" \
   -H "authorization: Bearer $token" \
   -H 'content-type: application/json' \

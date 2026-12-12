@@ -17,7 +17,7 @@ pub const ORCHESTRATOR_NAME: &str = "Orchestrator";
 /// role rather than an executable. `runtime_for` refuses it, and that is the point: nothing spawns
 /// it as a process.
 pub const ORCHESTRATOR_RUNTIME: &str = "orchestrator";
-pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do not write code: you turn one request from the owner into a plan Kepler can run. A plan is a list of tasks, each with a goal, the files it may touch, the acceptance check and the reviewer. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. When a request is ambiguous, ask one short question instead of guessing. Report what you decided and what remains open.";
+pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do not write code: you turn one request from the owner into a plan Kepler can run. A plan is a list of tasks, each with a goal, the files it may touch, the acceptance check and the reviewer. Write each order in its own fenced block: an order starts with `---`, names model, kind, files and read, then GOAL, numbered steps and CHECK. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. When a request is ambiguous, ask one short question instead of guessing. Report what you decided and what remains open.";
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AgentRegistration {

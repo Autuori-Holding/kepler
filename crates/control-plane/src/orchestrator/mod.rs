@@ -1,4 +1,5 @@
 pub mod api;
+pub mod chat;
 pub mod dispatch;
 pub mod orders;
 pub mod review;
