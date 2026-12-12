@@ -154,6 +154,21 @@ impl AgentStore {
         .execute(&self.pool)
         .await?;
 
+        // The Orchestrator's prompt is the product's, not the owner's: when it changes in the code,
+        // the rows that already exist learn it instead of keeping an old copy forever.
+        sqlx::query(
+            "UPDATE agent_registrations
+             SET system_prompt = $3, updated_at = $5
+             WHERE organization_id = $1 AND slug = $2 AND system_prompt IS DISTINCT FROM $3",
+        )
+        .bind(organization_id)
+        .bind(ORCHESTRATOR_SLUG)
+        .bind(ORCHESTRATOR_SYSTEM_PROMPT)
+        .bind(ORCHESTRATOR_RUNTIME)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+
         if let Some(existing) = self.get_by_slug(organization_id, ORCHESTRATOR_SLUG).await? {
             return Ok(existing);
         }

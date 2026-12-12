@@ -163,20 +163,8 @@ export function ActiveWorkspaceCanvas({
     }
   }
 
-  return (
-    <div className="kp-ag-stage">
-      <div className="kp-ag-stage-inner">
-        {/* Clean Antigravity Greeting */}
-        <section className="kp-ag-hero-v2" aria-label="Start new conversation">
-          <h1 className="kp-ag-greeting">
-            {currentProject ? `Work in ${currentProject.name}` : 'Start a new conversation'}
-          </h1>
-          <p className="kp-ag-hero-sub">
-            Ask the Orchestrator, or pick a specialist agent in the composer.
-          </p>
-        </section>
-
-        {/* Pre-Composer Antigravity Workspace / Host / Branch & Worktree Bar */}
+  const workspaceControls = (
+    <>
         <div className="kp-ag-prebar" aria-label="Workspace execution context">
           <div className="kp-ag-prebar-group">
             <label className="kp-ag-prebtn" title="Execution host">
@@ -319,42 +307,59 @@ export function ActiveWorkspaceCanvas({
           </form>
         )}
 
+    </>
+  );
+
+  return (
+    <div className="kp-ag-stage">
+      <div className="kp-ag-stage-inner">
+        {/* Clean Antigravity Greeting */}
+        <section className="kp-ag-hero-v2" aria-label="Start new conversation">
+          <h1 className="kp-ag-greeting">
+            {currentProject ? currentProject.name : 'Ciao, Ciro.'}
+          </h1>
+          <p className="kp-ag-hero-sub">
+            Chiedi all'Orchestrator: legge il progetto, prepara il piano e lo manda ai worker.
+          </p>
+        </section>
+
         {/* Single Unified Antigravity Composer Surface */}
         <section className="kp-ag-composer-wrap" aria-label="Agent chat composer">
           {composerElement}
           {mcpOptionsElement}
         </section>
 
-        {/* Starter prompts and customization counts stay one click away, not on the first screen. */}
-        {(starters.length > 0 || skillsCount > 0) && (
-          <details className="kp-ag-starters">
-            <summary className="kp-ag-text-link">Suggested prompts and customization</summary>
-            <div className="kp-ag-action-strip" aria-label="Active customization context">
-              <span className="kp-ag-stack-meta cc-num">
-                {skillsCount} skills · {activeMcpCount} MCP · {activePluginCount} plugins · {bestPracticesCount} rules
-              </span>
-              <button type="button" className="kp-ag-text-link" onClick={onOpenMarket}>
-                Customize
-              </button>
+        {/* Il contesto di lavoro, i prompt suggeriti e la personalizzazione stanno sotto il composer:
+            la prima schermata e' il saluto e una riga di scrittura. */}
+        <details className="kp-ag-starters">
+          <summary className="kp-ag-text-link">Progetto, repository e contesto</summary>
+          {workspaceControls}
+          <div className="kp-ag-action-strip" aria-label="Active customization context">
+            <span className="kp-ag-stack-meta cc-num">
+              {skillsCount} skills · {activeMcpCount} MCP · {activePluginCount} plugins · {bestPracticesCount} rules
+            </span>
+            <button type="button" className="kp-ag-text-link" onClick={onOpenMarket}>
+              Customize
+            </button>
+          </div>
+          {starters.length > 0 && (
+            <div className="kp-ag-starter-row" aria-label="Suggested prompts">
+              {starters.slice(0, 3).map((starter) => (
+                <button
+                  key={starter.label}
+                  type="button"
+                  className="kp-ag-starter-card"
+                  onClick={() => onSelectStarter(starter.prompt)}
+                  title={starter.prompt}
+                >
+                  <span className="kp-ag-starter-title">{starter.label}</span>
+                  <span className="kp-ag-starter-desc">{starter.prompt}</span>
+                </button>
+              ))}
             </div>
-            {starters.length > 0 && (
-              <div className="kp-ag-starter-row" aria-label="Suggested prompts">
-                {starters.slice(0, 3).map((starter) => (
-                  <button
-                    key={starter.label}
-                    type="button"
-                    className="kp-ag-starter-card"
-                    onClick={() => onSelectStarter(starter.prompt)}
-                    title={starter.prompt}
-                  >
-                    <span className="kp-ag-starter-title">{starter.label}</span>
-                    <span className="kp-ag-starter-desc">{starter.prompt}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </details>
-        )}
+          )}
+        </details>
+
 
         {/* Recent Conversations & Live Panes */}
         {(recentMissions.length > 0 || activeSessions.length > 0) && (

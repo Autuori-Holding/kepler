@@ -3732,6 +3732,7 @@ button.kp-list-row:hover {
 .kp-ag-artifact-step-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
   font-size: 12.5px;
 }
@@ -3751,9 +3752,22 @@ button.kp-list-row:hover {
 }
 
 .kp-ag-artifact-step-title {
-  flex: 1;
+  flex: 1 1 240px;
+  /* Un titolo lungo (un percorso, un ordine) va a capo: senza min-width zero allarga la riga e i
+     pulsanti finiscono sopra il testo. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--cc-text);
   font-weight: 500;
+}
+
+.kp-ag-step-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
 }
 
 .kp-ag-step-comment {

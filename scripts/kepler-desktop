@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Avvia Kepler tenendo le chiavi fuori da questo file: la chiave del modello si legge dalla
+# cassaforte al lancio, la credenziale del control plane da ~/.config/KEPLER/control-plane.env (600).
+set -euo pipefail
+
+APP_DIR="${KEPLER_HOME:-$HOME/.local/opt/kepler}"
+APP="$APP_DIR/kepler"
+
+if [[ ! -x "$APP" ]]; then
+  echo "Kepler non e' installato in $APP" >&2
+  echo "Installalo con: ~/Projects/kepler/scripts/installa-kepler-locale.sh" >&2
+  exit 1
+fi
+
+if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+  chiave="$(autcir-secrets get GEMINI_API_KEY || true)"
+  if [[ -z "$chiave" ]]; then
+    echo "GEMINI_API_KEY non e' nella cassaforte: apri Kepler e aggiungi la chiave in Settings, Models & Keys." >&2
+  else
+    export GEMINI_API_KEY="$chiave"
+  fi
+  unset chiave
+fi
+
+# Il control plane si usa solo se risponde adesso: se e' spento il desktop resta sul percorso locale
+# e lo dice, invece di far fallire ogni messaggio. Avvio: scripts/avvia-orchestrator-locale.sh.
+conf="$HOME/.config/KEPLER/control-plane.env"
+if [[ -f "$conf" ]]; then
+  # shellcheck disable=SC1090
+  . "$conf"
+  if curl -fsS --max-time 2 "$KEPLER_CONTROL_PLANE_URL/health" >/dev/null 2>&1; then
+    export KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
+  else
+    unset KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
+    echo "Control plane spento: Kepler parte sul percorso locale. Per l'Orchestrator: scripts/avvia-orchestrator-locale.sh" >&2
+  fi
+fi
+
+exec "$APP" "$@"

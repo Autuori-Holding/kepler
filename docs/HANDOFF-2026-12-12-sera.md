@@ -51,9 +51,63 @@ for `kepler-control-plane` on 2026-12-12 (same version as `crates/runner`, no ne
   `scripts/fake-model-server.py`: streamed tokens, a valid plan, an order without CHECK refused as
   `valid:false`, and the 501 path with the message persisted.
 
-Still open: the **planner** (turning an answer into orders is one step; deciding the work from the
-goal is part 3) and **E9** on the real desktop at 1440x900 and 390x844 with the run id and
-screenshots, where the composer resolves the Orchestrator id instead of the local BFF session.
+## #58, part 3 (this pull request)
+
+The planner existed, the orders it produced were refused. Three defects, all in the contract between
+the model and `validate_order`:
+
+- **The prompt asked for a shape the parser does not read.** It now carries one literal example,
+  the four fields the front matter needs (model, kind, files, read, verify), and says that a step in
+  a multi-file order names exactly one path of the perimeter.
+- **A single-file order was refused for steps that do not repeat the path.** One file is not a
+  choice: the perimeter already says where the work goes, so `validate_order` now checks the step
+  rule only when the perimeter has more than one file. A new test,
+  `accepts_steps_that_leave_a_single_file_implicit`, keeps that door open and the two-file case
+  still fails.
+- **An old prompt never reached existing rows.** `ensure_orchestrator` now updates `system_prompt`
+  when the constant changes, instead of keeping the copy inserted on the first boot.
+
+Proved against the real model (`nvidia/nemotron-3-ultra-550b-a55b` through OpenVidia): the plan
+event now arrives with `valid: true` and one order whose `files` names
+`crates/control-plane/src/orchestrator/chat/api.rs`. Before the fix the same request produced
+`valid: false` and three `step_file` violations.
+
+## #58, part 4 (this pull request)
+
+`desktop/src/server/brain/orchestratorStream.ts` makes the thread the Orchestrator's when a control
+plane is configured. It sends the owner's message to `POST /api/v1/agents/{id}/messages`, reads the
+SSE stream (`token`, `plan`, `dispatch`, `done`, `error`) and writes the frames the renderer already
+understands (`turn_start`, `delta`, `artifact`, `done`, `error`). The plan becomes an artifact of
+kind `plan`: an approved step per valid order, a pending step per order with violations, and the
+file paths in the step comment. The turn is persisted in the app's SQLite with
+`provider: "control-plane"` and the model that answered. Without configuration the local BFF path is
+used exactly as before; with configuration and an unreachable control plane the renderer sees an
+error, never an invented local answer.
+
+The home follows decision 0013: `Ciao, Ciro.` with the project's name, one Italian line that says
+what the Orchestrator does, the composer, and `Progetto, repository e contesto` collapsed.
+
+## E9, on the real app
+
+`scripts/avvia-orchestrator-locale.sh` starts the local stack (PostgreSQL on 55440, `kepler-api` on
+127.0.0.1:18080 as the systemd user unit `kepler-orchestrator-local`, OpenVidia as the model server)
+and writes `~/.config/KEPLER/control-plane.env` (mode 600, outside the repo). `scripts/kepler-desktop`
+reads it and exports the variables only if `/health` answers, so a stopped control plane falls back
+to the local path and says so.
+
+On Xvnc at 1440x900 the app opened at 1440x900, the home showed `Ciao, Ciro.`, and a request typed in
+the composer produced a turn whose header reads `Orchestrator` with the model pill
+`nvidia/nemotron-3-ultra-550b-a55b`, a live token stream, and a `Piano · 1 ordine` card with one
+approved step. The same turn is in `~/.config/KEPLER/command-center.sqlite`
+(`provider: "control-plane"`) and in Postgres (`orchestrator_turns`, 14 rows at the time of the
+check). The plan card's step row put the state badge and the two icon buttons past the card edge on a
+long title: they are now one wrapping group, and the buttons are icons with `aria-label`, not text.
+
+A bounds saved below 1180x760 is reopened at 1180x760 inside the work area
+(`atLeast` in `windows.ts`), because the old 950x650 window was too narrow for the three columns.
+
+Still open: the **dispatch** path (a plan card naming a `run_id` and a worker actually starting on
+swarm-engine) and a 390x844 pass of the thread.
 
 ## Operational note
 

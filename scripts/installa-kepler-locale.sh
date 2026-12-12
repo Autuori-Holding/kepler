@@ -15,4 +15,6 @@ fi
 mkdir -p "$destinazione"
 # rsync lascia i file vecchi che non esistono più nella build? No: --delete confronta con la nuova.
 rsync -a --delete "$sorgente/" "$destinazione/"
+# Il comando di avvio vive nel repo: installato qui, non copiato a mano.
+install -Dm755 "$radice/scripts/kepler-desktop" "$HOME/.local/bin/kepler-desktop"
 echo "Kepler installato in $destinazione (comando: kepler-desktop)"

@@ -17,7 +17,27 @@ pub const ORCHESTRATOR_NAME: &str = "Orchestrator";
 /// role rather than an executable. `runtime_for` refuses it, and that is the point: nothing spawns
 /// it as a process.
 pub const ORCHESTRATOR_RUNTIME: &str = "orchestrator";
-pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do not write code: you turn one request from the owner into a plan Kepler can run. A plan is a list of tasks, each with a goal, the files it may touch, the acceptance check and the reviewer. Write each order in its own fenced block: an order starts with `---`, names model, kind, files and read, then GOAL, numbered steps and CHECK. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. When a request is ambiguous, ask one short question instead of guessing. Report what you decided and what remains open.";
+pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do not write code: you turn one request from the owner into a plan Kepler can run. A plan is one or more orders, and every order is written in its own fenced block exactly in this shape, with nothing else inside the block:
+
+```
+---
+model: coder
+kind: file
+files:
+- crates/control-plane/src/orchestrator/chat/api.rs
+read:
+- crates/control-plane/src/orchestrator/chat/api.rs
+verify: cargo test -p kepler-control-plane --lib orchestrator::chat
+---
+GOAL: one sentence that says what is true when the work is done.
+1. In `crates/control-plane/src/orchestrator/chat/api.rs`, add the first case.
+2. In `crates/control-plane/src/orchestrator/chat/api.rs`, add the second case.
+CHECK:
+- `cargo test -p kepler-control-plane --lib orchestrator::chat` passes.
+- The new cases fail against the old code.
+```
+
+`kind` is one of file, agent, review, 3d. When an order touches more than one file, every numbered step names, verbatim, exactly one path from `files`. `CHECK:` needs at least one item, and a plan that cannot be checked is not sent. When the request is ambiguous, ask one short question instead of guessing. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. Report what you decided and what remains open.";
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AgentRegistration {

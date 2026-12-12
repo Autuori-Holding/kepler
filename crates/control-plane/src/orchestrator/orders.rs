@@ -308,23 +308,26 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
     }
 
     // One step names exactly one file of the perimeter. A step that names none, or two, leaves
-    // the worker to decide where the work goes.
-    for (index, step) in order.steps.iter().enumerate() {
-        let referenced: Vec<&str> = order
-            .files
-            .iter()
-            .map(String::as_str)
-            .filter(|file| step.contains(file))
-            .collect();
-        if referenced.len() != 1 {
-            violations.push(OrderViolation::new(
-                "step_file",
-                format!(
-                    "Step {} names {} files of the perimeter; it must name exactly one.",
-                    index + 1,
-                    referenced.len()
-                ),
-            ));
+    // the worker to decide where the work goes. With a single file there is nothing to decide: the
+    // perimeter is that file, and every step works on it.
+    if order.files.len() > 1 {
+        for (index, step) in order.steps.iter().enumerate() {
+            let referenced: Vec<&str> = order
+                .files
+                .iter()
+                .map(String::as_str)
+                .filter(|file| step.contains(file))
+                .collect();
+            if referenced.len() != 1 {
+                violations.push(OrderViolation::new(
+                    "step_file",
+                    format!(
+                        "Step {} names {} files of the perimeter; it must name exactly one.",
+                        index + 1,
+                        referenced.len()
+                    ),
+                ));
+            }
         }
     }
 
@@ -520,6 +523,14 @@ CHECK:
             "1. Create `src/greet.rs` and `src/greet_test.rs`.",
         );
         assert!(rules(&validate_order(&two).expect_err("two files")).contains(&"step_file"));
+    }
+
+    #[test]
+    fn accepts_steps_that_leave_a_single_file_implicit() {
+        // One file is not a choice: the perimeter already says where the work goes.
+        let single = "---\nmodel: coder\nkind: file\nfiles:\n- src/greet.rs\nread:\n- src/greet.rs\n---\nGOAL: `greet` returns the name it is given.\n1. Create the function with `pub fn greet(name: &str) -> String`.\n2. Add the doc comment above it.\nCHECK:\n- `cargo test` passes.\n";
+        let order = validate_order(single).expect("a single-file order is unambiguous");
+        assert_eq!(order.files, vec!["src/greet.rs".to_string()]);
     }
 
     #[test]
