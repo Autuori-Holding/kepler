@@ -27,7 +27,7 @@ use super::models::{
     AgentCapabilitiesDto, AgentRegistration, AgentSessionDetail, AgentSessionEventRecord,
     AgentSessionRecord, CreateAgentPayload, DiscoveredAgentDto, DiscoveryReportDto,
     DiscoverySummaryDto, InvocationPreview, InvokeAgentPayload, KillSwitchResponse,
-    SendSessionInputPayload, SpawnAgentSessionPayload, UpdateAgentPayload,
+    SendSessionInputPayload, SpawnAgentSessionPayload, UpdateAgentPayload, ORCHESTRATOR_SLUG,
 };
 use super::runtime::runtime_for;
 use crate::api::guards;
@@ -67,6 +67,9 @@ pub fn router() -> Router<AppState> {
             "/api/v1/agents/sessions/{session_id}/stream",
             get(stream_session_output),
         )
+        // Static route before the `{agent_id}` parameter: Axum matches the named slug first, so
+        // `orchestrator` never reaches the UUID extractor.
+        .route("/api/v1/agents/orchestrator", get(get_orchestrator))
         .route(
             "/api/v1/agents/{agent_id}",
             get(get_agent).patch(update_agent).delete(delete_agent),
@@ -147,6 +150,8 @@ pub async fn create_agent(
         organization_id: context.organization.id,
         project_id: payload.project_id,
         name: payload.name,
+        slug: None,
+        system_prompt: String::new(),
         runtime: payload.runtime,
         command: payload.command,
         args: payload.args,
@@ -182,6 +187,33 @@ pub async fn create_agent(
         .map_err(ApiError::internal)?;
 
     Ok(Json(agent))
+}
+
+/// The one default agent: the composer resolves its "Main Agent" to this id, and no fallback talks
+/// to a vertical behind the owner's back.
+#[utoipa::path(
+    get,
+    path = "/api/v1/agents/orchestrator",
+    tag = "agents",
+    responses(
+        (status = 200, description = "The organization's default agent", body = AgentRegistration),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError)
+    )
+)]
+pub async fn get_orchestrator(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<AgentRegistration>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+
+    let orchestrator = state
+        .agents
+        .ensure_orchestrator(context.organization.id)
+        .await
+        .map_err(ApiError::internal)?;
+
+    Ok(Json(orchestrator))
 }
 
 #[utoipa::path(
@@ -240,32 +272,36 @@ pub async fn update_agent(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Agent not found"))?;
 
-    let runtime =
-        runtime_for(&current.runtime).map_err(|error| ApiError::validation(error.to_string()))?;
+    // The Orchestrator has no executable: its runtime is the control-plane role, so the CLI
+    // validation does not apply. Its model and enabled flag stay editable.
+    if current.slug.as_deref() != Some(ORCHESTRATOR_SLUG) {
+        let runtime = runtime_for(&current.runtime)
+            .map_err(|error| ApiError::validation(error.to_string()))?;
 
-    let candidate = AgentRegistration {
-        command: payload
-            .command
-            .clone()
-            .unwrap_or_else(|| current.command.clone()),
-        args: payload.args.clone().unwrap_or_else(|| current.args.clone()),
-        env: payload.env.clone().unwrap_or_else(|| current.env.clone()),
-        allowed_tools: payload
-            .allowed_tools
-            .clone()
-            .unwrap_or_else(|| current.allowed_tools.clone()),
-        disallowed_tools: payload
-            .disallowed_tools
-            .clone()
-            .unwrap_or_else(|| current.disallowed_tools.clone()),
-        model: payload.model.clone().or_else(|| current.model.clone()),
-        enabled: payload.enabled.unwrap_or(current.enabled),
-        ..current.clone()
-    };
+        let candidate = AgentRegistration {
+            command: payload
+                .command
+                .clone()
+                .unwrap_or_else(|| current.command.clone()),
+            args: payload.args.clone().unwrap_or_else(|| current.args.clone()),
+            env: payload.env.clone().unwrap_or_else(|| current.env.clone()),
+            allowed_tools: payload
+                .allowed_tools
+                .clone()
+                .unwrap_or_else(|| current.allowed_tools.clone()),
+            disallowed_tools: payload
+                .disallowed_tools
+                .clone()
+                .unwrap_or_else(|| current.disallowed_tools.clone()),
+            model: payload.model.clone().or_else(|| current.model.clone()),
+            enabled: payload.enabled.unwrap_or(current.enabled),
+            ..current.clone()
+        };
 
-    runtime
-        .validate(&candidate)
-        .map_err(|error| ApiError::validation(error.to_string()))?;
+        runtime
+            .validate(&candidate)
+            .map_err(|error| ApiError::validation(error.to_string()))?;
+    }
 
     let agent = state
         .agents
@@ -304,6 +340,21 @@ pub async fn delete_agent(
     Path(agent_id): Path<Uuid>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     guards::ensure_agent_access(&state, &headers, agent_id).await?;
+
+    let agent = state
+        .agents
+        .get(agent_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::validation("Agent not found"))?;
+
+    // The default agent is the one the composer resolves to; deleting it would leave every
+    // organization without a home. Disable it instead if it must not run.
+    if agent.slug.as_deref() == Some(ORCHESTRATOR_SLUG) {
+        return Err(ApiError::forbidden(
+            "The orchestrator is the default agent and cannot be deleted",
+        ));
+    }
 
     let deleted = state
         .agents

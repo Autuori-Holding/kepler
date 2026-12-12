@@ -176,6 +176,9 @@ jobs:
       - name: Lessons from a failed review write a draft
         run: cargo test -p kepler-control-plane --lib brain::lessons -- --nocapture
 
+      - name: The orchestrator is seeded once per organization
+        run: cargo test -p kepler-control-plane --lib agents::store -- --nocapture
+
       - name: An automation reads the cron and reports what it found
         run: cargo test -p kepler-control-plane --lib automations -- --nocapture
 
