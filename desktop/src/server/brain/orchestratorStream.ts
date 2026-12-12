@@ -52,7 +52,7 @@ function openStream(res: ExpressResponse): void {
  * Only the lone calls get a deadline: a streamed answer can take minutes and its body must not be
  * cancelled by a connect timeout.
  */
-async function callControlPlane(
+export async function callControlPlane(
   config: ControlPlaneConfig,
   path: string,
   init: RequestInit,
@@ -139,9 +139,10 @@ function planArtifact(payload: Record<string, unknown>): BrainArtifact {
   return {
     id: `art-${randomUUID().slice(0, 8)}`,
     kind: 'plan',
+    ...(valid ? { orders: orders.map((order) => order.text ?? '').filter(Boolean) } : {}),
     title: orders.length === 1 ? 'Piano · 1 ordine' : `Piano · ${orders.length} ordini`,
     summary: valid
-      ? `Ogni ordine rispetta le regole del dispatcher.${payload.dispatched ? ' Dispatch avviato.' : ' Nessun run indicato: resta un piano.'}`
+      ? `Ogni ordine rispetta le regole del dispatcher.${payload.dispatched ? ' Dispatch avviato.' : ' Premi «Lancia gli operai» per eseguirlo.'}`
       : `Rifiutato: ${refused.slice(0, 4).join('; ') || 'un ordine non è valido'}`,
     steps: orders.map((order, index) => ({
       id: `step-${index + 1}`,

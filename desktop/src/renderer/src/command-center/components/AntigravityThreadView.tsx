@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { PlanRunBar } from './PlanRunBar';
 import {
   AlertTriangle,
   Bot,
@@ -585,6 +586,10 @@ function ArtifactCard({
         </div>
         {artifact.summary && <p className="kp-ag-artifact-sub">{artifact.summary}</p>}
       </div>
+
+      {artifact.kind === 'plan' && artifact.orders?.length ? (
+        <PlanRunBar orders={artifact.orders} goal={artifact.steps?.[0]?.title ?? artifact.title} projectId={projectId} />
+      ) : null}
 
       {artifact.steps && artifact.steps.length > 0 && (
         <div className="kp-ag-artifact-steps">

@@ -25,6 +25,8 @@ export interface BrainDiffHunk {
 export interface BrainArtifact {
   id: string;
   kind: 'plan' | 'diff' | 'walkthrough';
+  /** The validated orders of a plan, as the control plane accepted them: what a run dispatches. */
+  orders?: string[];
   title: string;
   summary: string;
   steps?: Array<{

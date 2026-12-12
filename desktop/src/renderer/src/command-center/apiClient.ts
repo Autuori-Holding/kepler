@@ -411,6 +411,13 @@ export const api = {
       projectId ? `/brain/context?projectId=${encodeURIComponent(projectId)}` : '/brain/context',
     ),
   /** The project brain from the Rust control plane, not the local JSON store. */
+  runPlan: (body: { projectId: string; goal: string; orders: string[] }) =>
+    request<{ runId: string; tasks: Array<{ taskId: string; title: string; agent: string }> }>('/plan/run', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  planTasks: (ids: string[]) =>
+    request<{ tasks: Array<{ taskId: string; status: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
   getProjectBrain: (projectId: string, query = '') =>
     request<ProjectBrainSearchResult>(
       `/brain/project/${encodeURIComponent(projectId)}${query ? `?q=${encodeURIComponent(query)}` : ''}`,
@@ -1418,6 +1425,7 @@ export interface ClientBrainArtifact {
   kind: 'plan' | 'diff' | 'walkthrough';
   title: string;
   summary: string;
+  orders?: string[];
   steps?: Array<{
     id: string;
     title: string;
