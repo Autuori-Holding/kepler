@@ -35,6 +35,16 @@ const ATTEMPT_LEASE_SECS: i64 = 3600;
 /// to `opencode run -m` unchanged.
 pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
     let raw = raw.trim();
+    let chosen;
+    let raw = if is_worker_alias(raw) {
+        chosen = default_worker(
+            std::env::var("KEPLER_WORKER_MODEL").ok().as_deref(),
+            std::env::var("KEPLER_WORKER_CHOOSER").ok().as_deref(),
+        )?;
+        chosen.as_str()
+    } else {
+        raw
+    };
     let (alias, model) = raw.split_once('/').unwrap_or((raw, ""));
     let model = model.trim();
     if model.is_empty() {
@@ -66,6 +76,44 @@ pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
         timeout_secs: Some(900),
         env: BTreeMap::new(),
     })
+}
+
+/// `auto` leaves the choice to Kepler. `coder` is what earlier planner prompts wrote.
+fn is_worker_alias(model: &str) -> bool {
+    matches!(model.to_ascii_lowercase().as_str(), "auto" | "coder")
+}
+
+/// The `runtime/model` behind `model: auto`. A fixed `KEPLER_WORKER_MODEL` wins; otherwise
+/// `KEPLER_WORKER_CHOOSER` is a program that prints an opencode model id on its first line, such as
+/// `teamswarm --scegli file`. It runs without a shell.
+fn default_worker(fixed: Option<&str>, chooser: Option<&str>) -> Result<String, String> {
+    if let Some(fixed) = fixed.map(str::trim).filter(|value| !value.is_empty()) {
+        return Ok(fixed.to_string());
+    }
+    let mut words = chooser.unwrap_or_default().split_whitespace();
+    let Some(program) = words.next() else {
+        return Err(
+            "The order leaves the model to Kepler: set KEPLER_WORKER_MODEL or KEPLER_WORKER_CHOOSER."
+                .to_string(),
+        );
+    };
+    let output = std::process::Command::new(program)
+        .args(words)
+        .output()
+        .map_err(|error| format!("The model chooser \"{program}\" did not start: {error}"))?;
+    let model = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if !output.status.success() || model.is_empty() {
+        return Err(format!(
+            "The model chooser \"{program}\" found no free model: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(format!("opencode/{model}"))
 }
 
 pub fn launch_for_order(order: &Order) -> Result<AgentLaunch, String> {
@@ -868,6 +916,22 @@ async fn finish_run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn auto_resolves_to_the_fixed_model_or_to_the_chooser() {
+        assert_eq!(
+            default_worker(Some("opencode/x/y"), Some("false")).as_deref(),
+            Ok("opencode/x/y")
+        );
+        assert_eq!(
+            default_worker(None, Some("echo openrouter/meta/m:free")).as_deref(),
+            Ok("opencode/openrouter/meta/m:free")
+        );
+        assert!(default_worker(None, Some("false")).is_err());
+        assert!(default_worker(None, None).is_err());
+        assert!(is_worker_alias("auto") && is_worker_alias("Coder"));
+        assert!(!is_worker_alias("opencode/auto"));
+    }
+
     use super::*;
 
     fn order(model: &str, files: &[&str]) -> Order {

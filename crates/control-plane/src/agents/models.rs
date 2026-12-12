@@ -21,7 +21,7 @@ pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do n
 
 ```
 ---
-model: coder
+model: auto
 kind: file
 files:
 - crates/control-plane/src/orchestrator/chat/api.rs
@@ -37,7 +37,7 @@ CHECK:
 - The new cases fail against the old code.
 ```
 
-`kind` is one of file, agent, review, 3d. When an order touches more than one file, every numbered step names, verbatim, exactly one path from `files`. `CHECK:` needs at least one item, and a plan that cannot be checked is not sent. When the request is ambiguous, ask one short question instead of guessing. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. Report what you decided and what remains open.";
+`model` is always `auto`: Kepler picks the free model that is best at that moment. Never put a code fence inside a step: quote code with single backticks or indent it. `kind` is one of file, agent, review, 3d. When an order touches more than one file, every numbered step names, verbatim, exactly one path from `files`. `CHECK:` needs at least one item, and a plan that cannot be checked is not sent. When the request is ambiguous, ask one short question instead of guessing. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. Report what you decided and what remains open.";
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AgentRegistration {
