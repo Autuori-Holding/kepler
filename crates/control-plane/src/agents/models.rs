@@ -209,3 +209,27 @@ pub struct SendSessionInputPayload {
 fn default_enabled() -> bool {
     true
 }
+
+/// The runtime every vertical agent launches with. A worker CLI, not a provider: the model comes
+/// from `KEPLER_WORKER_MODEL` at dispatch (`orchestrator/dispatch.rs::default_worker`).
+pub const VERTICAL_AGENT_RUNTIME: &str = "opencode";
+
+/// The 12 engineering verticals of the product, seeded as agents so a project's team roster has
+/// a worker to pick from the day the project is created, not only after someone registers one by
+/// hand. Slug and name are kept in step with `desktop/src/server/brain/verticals.ts`'s
+/// `createDefaultVerticals`: the desktop's Agents and Teams pages read the same 12 by name.
+/// Exactly one `reviewer` and one `monitor`: `teams::validate_roster` allows at most one of each.
+pub const VERTICAL_AGENTS: [(&str, &str, &str); 12] = [
+    ("v01-architecture", "Software Architecture", "worker"),
+    ("v02-backend", "Backend Engineering", "worker"),
+    ("v03-frontend", "Frontend Engineering", "worker"),
+    ("v04-security", "Security Engineering", "reviewer"),
+    ("v05-devops", "DevOps & Infrastructure", "worker"),
+    ("v06-database", "Database & Data Engineering", "worker"),
+    ("v07-qa", "QA & Test Engineering", "worker"),
+    ("v08-ai-agents", "AI & Agent Engineering", "worker"),
+    ("v09-code-review", "Code Review & Refactoring", "worker"),
+    ("v10-product-ux", "Product & UX Engineering", "worker"),
+    ("v11-documentation", "Documentation & Knowledge", "worker"),
+    ("v12-release", "Release & Reliability", "monitor"),
+];

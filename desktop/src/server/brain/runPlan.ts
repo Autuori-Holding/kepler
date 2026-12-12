@@ -42,6 +42,17 @@ function idOf(value: { id?: unknown } | null | undefined, what: string): string 
   return value.id;
 }
 
+/**
+ * The control plane's own id for the project of this name, read-only: it does not create one.
+ * The desktop's project and the control plane's are different records (different id spaces); a
+ * name match is the only link between them until a plan is actually run for that project.
+ */
+export async function findControlPlaneProjectId(config: ControlPlaneConfig, projectName: string): Promise<string | null> {
+  const listed = await ask<{ items: Array<{ id: string; name: string }> }>(config, '/api/v1/projects');
+  const found = listed.items.find((project) => project.name === projectName);
+  return found && UUID.test(found.id) ? found.id : null;
+}
+
 export async function runPlan(config: ControlPlaneConfig, input: PlanRunInput): Promise<PlanRun> {
   const listed = await ask<{ items: Array<{ id: string; name: string }> }>(config, '/api/v1/projects');
   const known = listed.items.find((project) => project.name === input.projectName);

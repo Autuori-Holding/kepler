@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use super::models::{
     AgentRegistration, AgentSessionEventRecord, AgentSessionRecord, ORCHESTRATOR_NAME,
-    ORCHESTRATOR_RUNTIME, ORCHESTRATOR_SLUG, ORCHESTRATOR_SYSTEM_PROMPT,
+    ORCHESTRATOR_RUNTIME, ORCHESTRATOR_SLUG, ORCHESTRATOR_SYSTEM_PROMPT, VERTICAL_AGENTS,
+    VERTICAL_AGENT_RUNTIME,
 };
 
 const COLUMNS: &str = "id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at";
@@ -224,6 +225,68 @@ impl AgentStore {
             }
         }
         Ok(created)
+    }
+
+    /// Creates the 12 vertical agents for one organization, for every slug in `VERTICAL_AGENTS`
+    /// that is missing, and returns the full set in the constant's order. Idempotent: the partial
+    /// unique index on `(organization_id, slug)` makes a concurrent second insert a no-op instead
+    /// of a duplicate row.
+    pub async fn ensure_vertical_agents(
+        &self,
+        organization_id: Uuid,
+    ) -> anyhow::Result<Vec<AgentRegistration>> {
+        let now = Utc::now();
+        for (slug, name, _role) in VERTICAL_AGENTS {
+            sqlx::query(
+                "INSERT INTO agent_registrations (id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at)
+                 SELECT $1, $2, NULL, $3, $4, '', $5, $5, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL, true, $6, $6
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(Uuid::new_v4())
+            .bind(organization_id)
+            .bind(name)
+            .bind(slug)
+            .bind(VERTICAL_AGENT_RUNTIME)
+            .bind(now)
+            .execute(&self.pool)
+            .await?;
+        }
+
+        let mut out = Vec::with_capacity(VERTICAL_AGENTS.len());
+        for (slug, _name, _role) in VERTICAL_AGENTS {
+            if let Some(agent) = self.get_by_slug(organization_id, slug).await? {
+                out.push(agent);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Backfills every organization that has none of the 12 vertical agents yet. Mirrors
+    /// `ensure_orchestrators`: one organization that cannot be seeded is logged and does not stop
+    /// the others.
+    pub async fn ensure_vertical_agents_everywhere(&self) -> anyhow::Result<u64> {
+        let (first_slug, _, _) = VERTICAL_AGENTS[0];
+        let organizations = sqlx::query_scalar::<_, Uuid>(
+            "SELECT o.id FROM organizations o
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM agent_registrations a
+                 WHERE a.organization_id = o.id AND a.slug = $1
+             )",
+        )
+        .bind(first_slug)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut seeded = 0;
+        for organization_id in organizations {
+            match self.ensure_vertical_agents(organization_id).await {
+                Ok(_) => seeded += 1,
+                Err(error) => {
+                    tracing::warn!(%organization_id, %error, "failed to seed one organization's vertical agents");
+                }
+            }
+        }
+        Ok(seeded)
     }
 
     #[allow(clippy::too_many_arguments)] // Store boundary mirrors the persisted columns.

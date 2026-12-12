@@ -1,9 +1,9 @@
 use kepler_agent_runtime::AgentRuntimeManager;
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::{
-    agents::AgentStore,
+    agents::{AgentStore, VERTICAL_AGENTS},
     auth::AuthStore,
     automations::AutomationStore,
     brain::BrainStore,
@@ -12,9 +12,88 @@ use crate::{
     research::ResearchStore,
     skills::SkillsStore,
     swarm::SwarmStore,
-    teams::TeamStore,
+    teams::{TeamMemberPayload, TeamStore},
     workflow::WorkflowStore,
 };
+
+/// The project's roster from the 12 vertical agents plus the Orchestrator as its one coordinator:
+/// what `teams::validate_roster` requires. Ensures the organization's agents first, so this is
+/// safe to call before anything else has.
+async fn vertical_roster(
+    agents: &AgentStore,
+    organization_id: Uuid,
+) -> anyhow::Result<Vec<TeamMemberPayload>> {
+    let coordinator = agents.ensure_orchestrator(organization_id).await?;
+    let verticals = agents.ensure_vertical_agents(organization_id).await?;
+
+    let mut members = Vec::with_capacity(verticals.len() + 1);
+    members.push(TeamMemberPayload {
+        agent_id: coordinator.id,
+        role: "coordinator".to_string(),
+        vertical: None,
+        budget_limit_cents: None,
+    });
+
+    let mut by_slug = std::collections::HashMap::with_capacity(verticals.len());
+    for agent in verticals {
+        if let Some(slug) = agent.slug.clone() {
+            by_slug.insert(slug, agent.id);
+        }
+    }
+    // A placeholder the owner can change from the Teams page; it blocks nothing on its own.
+    const DEFAULT_BUDGET_CENTS: i64 = 5_000;
+    for (slug, _name, role) in VERTICAL_AGENTS {
+        if let Some(agent_id) = by_slug.get(slug).copied() {
+            members.push(TeamMemberPayload {
+                agent_id,
+                role: role.to_string(),
+                vertical: Some(slug.to_string()),
+                budget_limit_cents: Some(DEFAULT_BUDGET_CENTS),
+            });
+        }
+    }
+    Ok(members)
+}
+
+/// Gives a team its first roster to every project that still has none: one created before this
+/// seed existed, or whose insert raced it. One project that cannot be seeded is logged and does
+/// not stop the others.
+async fn seed_missing_rosters(db: &PgPool, agents: &AgentStore, teams: &TeamStore) -> u64 {
+    let projects = match sqlx::query("SELECT id, organization_id FROM projects")
+        .fetch_all(db)
+        .await
+    {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::warn!(%error, "failed to list projects for the vertical roster backfill");
+            return 0;
+        }
+    };
+
+    let mut seeded = 0;
+    for row in projects {
+        let project_id: Uuid = row.get(0);
+        let organization_id: Uuid = row.get(1);
+        let roster = match vertical_roster(agents, organization_id).await {
+            Ok(roster) => roster,
+            Err(error) => {
+                tracing::warn!(%organization_id, %error, "failed to build one organization's vertical roster");
+                continue;
+            }
+        };
+        match teams
+            .seed_if_empty(project_id, &roster, "seed: 12 engineering verticals")
+            .await
+        {
+            Ok(true) => seeded += 1,
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(%project_id, %error, "failed to seed one project's team roster");
+            }
+        }
+    }
+    seeded
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -61,6 +140,32 @@ impl AppState {
             }
         }
 
+        // The 12 engineering verticals are agents every organization gets, same as the
+        // Orchestrator above, so a project's team has a roster to draw from.
+        match agents.ensure_vertical_agents_everywhere().await {
+            Ok(count) if count > 0 => {
+                tracing::info!(
+                    count,
+                    "seeded the 12 vertical agents for existing organizations"
+                );
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(%error, "failed to seed the vertical agents");
+            }
+        }
+
+        let teams = TeamStore::new(pool.clone());
+        // A project created before either seed existed still has an empty roster: give it one
+        // now, so its Agents and Teams pages are not permanently empty.
+        let seeded_rosters = seed_missing_rosters(&pool, &agents, &teams).await;
+        if seeded_rosters > 0 {
+            tracing::info!(
+                count = seeded_rosters,
+                "seeded a team roster for existing projects"
+            );
+        }
+
         Ok(Self {
             db: pool.clone(),
             agents,
@@ -72,7 +177,7 @@ impl AppState {
             swarm: SwarmStore::new(pool.clone()),
             workflows: WorkflowStore::new(pool.clone()),
             brain: BrainStore::new(pool.clone()),
-            teams: TeamStore::new(pool.clone()),
+            teams,
             auth: AuthStore::new(pool),
         })
     }
@@ -132,6 +237,17 @@ impl AppState {
         .await?;
 
         tx.commit().await?;
+
+        // The roster a brand-new project starts with: the Orchestrator as coordinator and the 12
+        // verticals under it. The owner can still replace it from the Teams page afterwards.
+        let roster = vertical_roster(&self.agents, organization_id).await?;
+        if let Err(error) = self
+            .teams
+            .seed_if_empty(project.id, &roster, "seed: 12 engineering verticals")
+            .await
+        {
+            tracing::warn!(project_id = %project.id, %error, "failed to seed the new project's team roster");
+        }
 
         Ok(project)
     }

@@ -240,6 +240,25 @@ impl TeamStore {
             .ok_or_else(|| anyhow::anyhow!("team disappeared after the roster change"))
     }
 
+    /// Writes `members` as the roster only if the project's current version has none yet. A
+    /// roster someone already edited by hand, even down to zero on purpose, is left alone: this
+    /// seeds a fresh team, it never overwrites one.
+    pub async fn seed_if_empty(
+        &self,
+        project_id: Uuid,
+        members: &[TeamMemberPayload],
+        note: &str,
+    ) -> anyhow::Result<bool> {
+        let Some(version) = self.current_version(project_id).await? else {
+            return Ok(false);
+        };
+        if !self.members(version.id).await?.is_empty() {
+            return Ok(false);
+        }
+        self.replace_roster(project_id, members, note).await?;
+        Ok(true)
+    }
+
     pub async fn resolve_member(
         &self,
         version_id: Uuid,
