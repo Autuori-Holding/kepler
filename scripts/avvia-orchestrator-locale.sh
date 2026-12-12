@@ -52,13 +52,10 @@ if ! curl -fsS "http://127.0.0.1:$porta_api/health" >/dev/null 2>&1; then
   fi
   # Un'unit effimera invece di una scheda del terminale: la regola del PC vale anche qui.
   systemctl --user reset-failed kepler-orchestrator-local.service >/dev/null 2>&1 || true
-  # Chi sceglie il modello degli operai quando l'ordine dice `model: auto`.
-  scelta=()
-  if command -v teamswarm >/dev/null; then
-    scelta=(--setenv="KEPLER_WORKER_CHOOSER=$(command -v teamswarm) --scegli file")
-  fi
+  # Il modello degli operai quando l'ordine dice `model: auto`. Si cambia con KEPLER_WORKER_MODEL.
+  operaio="${KEPLER_WORKER_MODEL:-opencode/openvidia/moonshotai/kimi-k3.1-pro}"
   systemd-run --user --unit kepler-orchestrator-local --collect \
-    "${scelta[@]}" \
+    --setenv=KEPLER_WORKER_MODEL="$operaio" \
     --setenv="PATH=$PATH" \
     --setenv="DATABASE_URL=postgres://kepler:kepler@127.0.0.1:$porta_pg/kepler" \
     --setenv="KEPLER_HOST=127.0.0.1" \

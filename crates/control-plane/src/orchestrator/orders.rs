@@ -413,12 +413,17 @@ fn numbered_step(line: &str) -> Option<String> {
 }
 
 fn strip_quotes(value: &str) -> String {
-    value
-        .trim()
-        .trim_matches('"')
-        .trim_matches('\'')
-        .trim()
-        .to_string()
+    let value = value.trim();
+    // Only a pair that wraps the whole value: `grep -q "x"` ends with a quote and keeps it.
+    for quote in ['"', '\''] {
+        if let Some(inner) = value
+            .strip_prefix(quote)
+            .and_then(|rest| rest.strip_suffix(quote))
+        {
+            return inner.trim().to_string();
+        }
+    }
+    value.to_string()
 }
 
 fn backticked(text: &str) -> Vec<&str> {
@@ -470,6 +475,16 @@ CHECK:
 
     fn rules(violations: &[OrderViolation]) -> Vec<&str> {
         violations.iter().map(|v| v.rule.as_str()).collect()
+    }
+
+    #[test]
+    fn quotes_are_removed_only_when_they_wrap_the_value() {
+        assert_eq!(strip_quotes("\"README.md\""), "README.md");
+        assert_eq!(strip_quotes("'a'"), "a");
+        assert_eq!(
+            strip_quotes("tail -n 1 README.md | grep -q \"ok\""),
+            "tail -n 1 README.md | grep -q \"ok\""
+        );
     }
 
     #[test]

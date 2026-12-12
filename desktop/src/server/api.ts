@@ -2924,7 +2924,7 @@ export function createApiRouter(
     }
     const state = store.getState();
     const project = state.projects.find((item) => item.id === projectId);
-    const rootPath = state.repositories.find((item) => item.localPath && project?.repositoryIds?.includes(item.id))?.localPath;
+    const rootPath = state.repositories.find((item) => item.localPath && item.projectId === projectId)?.localPath;
     if (!project || !rootPath) {
       res.status(409).json({ error: 'Il progetto non ha una cartella: aprila da Workspace Editor, «Open folder».' });
       return;
