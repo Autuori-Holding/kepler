@@ -257,7 +257,10 @@ impl ScopedBrainStore {
         let next_content = content.unwrap_or_else(|| current.content.clone());
         let next_tags = tags.unwrap_or_else(|| current.tags.clone());
         let next_status = status.unwrap_or_else(|| current.status.clone());
-        let next_version = current.version.saturating_add(1);
+        let next_version = current
+            .version
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("Brain entry version limit reached"))?;
         let now = Utc::now();
 
         sqlx::query(
