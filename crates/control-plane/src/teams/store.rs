@@ -341,13 +341,12 @@ impl TeamStore {
             transaction.rollback().await?;
             return Ok(false);
         };
-        let version_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM team_versions WHERE team_id = $1 AND version = $2",
-        )
-        .bind(team_id)
-        .bind(current_version)
-        .fetch_optional(&mut *transaction)
-        .await?;
+        let version_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM team_versions WHERE team_id = $1 AND version = $2")
+                .bind(team_id)
+                .bind(current_version)
+                .fetch_optional(&mut *transaction)
+                .await?;
 
         let Some(version_id) = version_id else {
             transaction.rollback().await?;
@@ -795,18 +794,8 @@ mod tests {
 
         let second_store = store.clone();
         let (first_result, second_result) = tokio::join!(
-            store.seed_if_empty(
-                project_id,
-                &roster,
-                "concurrent backfill test",
-                None,
-            ),
-            second_store.seed_if_empty(
-                project_id,
-                &roster,
-                "concurrent backfill test",
-                None,
-            ),
+            store.seed_if_empty(project_id, &roster, "concurrent backfill test", None,),
+            second_store.seed_if_empty(project_id, &roster, "concurrent backfill test", None,),
         );
         let seeded = [
             first_result.expect("first backfill"),
@@ -829,7 +818,11 @@ mod tests {
             .list_versions(view.team.id)
             .await
             .expect("team version history");
-        assert_eq!(versions.len(), 2, "one seed version plus the empty original");
+        assert_eq!(
+            versions.len(),
+            2,
+            "one seed version plus the empty original"
+        );
         assert_eq!(versions[0].version, 2);
         assert_eq!(versions[1].version, 1);
 
@@ -839,5 +832,4 @@ mod tests {
             .await
             .expect("clean up test organization");
     }
-
 }
