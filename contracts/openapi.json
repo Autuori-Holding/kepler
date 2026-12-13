@@ -1606,11 +1606,11 @@
       }
     },
     "/api/v1/brain/entries/{entry_id}": {
-      "delete": {
+      "get": {
         "tags": [
           "scoped-brain"
         ],
-        "operationId": "archive_entry",
+        "operationId": "get_entry",
         "parameters": [
           {
             "name": "entry_id",
@@ -1625,7 +1625,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Brain entry archived",
+            "description": "Brain entry retrieved",
             "content": {
               "application/json": {
                 "schema": {
@@ -1666,11 +1666,11 @@
           }
         }
       },
-      "get": {
+      "delete": {
         "tags": [
           "scoped-brain"
         ],
-        "operationId": "get_entry",
+        "operationId": "archive_entry",
         "parameters": [
           {
             "name": "entry_id",
@@ -1685,7 +1685,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Brain entry retrieved",
+            "description": "Brain entry archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -6997,7 +6997,44 @@
           }
         }
       },
-        "CreateTaskPayload": {
+      "CreateScopedBrainEntryPayload": {
+        "type": "object",
+        "required": [
+          "scope",
+          "kind",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Omit for the private owner scope. Required for team, project and agent scopes."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateTaskPayload": {
         "type": "object",
         "required": [
           "agent",
@@ -8560,258 +8597,6 @@
           }
         }
       },
-    "CreateScopedBrainEntryPayload": {
-        "type": "object",
-        "required": [
-          "scope",
-          "kind",
-          "title",
-          "content"
-        ],
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "scope_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
-    "PromoteScopedBrainEntryPayload": {
-        "type": "object",
-        "required": [
-          "target_scope"
-        ],
-        "properties": {
-          "target_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "target_scope": {
-            "type": "string"
-          }
-        }
-      },
-    "ScopedBrainEntry": {
-        "type": "object",
-        "required": [
-          "id",
-          "organization_id",
-          "scope",
-          "scope_id",
-          "kind",
-          "title",
-          "content",
-          "tags",
-          "status",
-          "version",
-          "created_by",
-          "updated_by",
-          "created_at",
-          "updated_at"
-        ],
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "created_by": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "organization_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "scope_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "source_entry_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "status": {
-            "type": "string"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_by": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-    "ScopedBrainEntryVersion": {
-        "type": "object",
-        "required": [
-          "entry_id",
-          "version",
-          "title",
-          "content",
-          "tags",
-          "status",
-          "created_by",
-          "created_at"
-        ],
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "created_by": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "entry_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "source_entry_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "status": {
-            "type": "string"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-    "ScopedBrainEntryQuery": {
-      "type": "object",
-      "required": [
-        "scope"
-      ],
-      "properties": {
-        "q": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "scope": {
-          "type": "string"
-        },
-        "scope_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "uuid"
-        },
-        "status": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      }
-    },
-    "UpdateScopedBrainEntryPayload": {
-        "type": "object",
-        "properties": {
-          "content": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "tags": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
       "OrganizationBrainSearchResult": {
         "type": "object",
         "required": [
@@ -8993,7 +8778,26 @@
           }
         }
       },
-        "ReadyTasksParams": {
+      "PromoteScopedBrainEntryPayload": {
+        "type": "object",
+        "required": [
+          "target_scope"
+        ],
+        "properties": {
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Target team id for owner -> team, and target agent id for project -> agent.\nTeam -> project resolves to the project's only project team."
+          },
+          "target_scope": {
+            "type": "string"
+          }
+        }
+      },
+      "ReadyTasksParams": {
         "type": "object",
         "properties": {
           "limit": {
@@ -9232,7 +9036,173 @@
           }
         }
       },
-          "SearchMemoryParams": {
+      "ScopedBrainEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "scope",
+          "scope_id",
+          "kind",
+          "title",
+          "content",
+          "tags",
+          "status",
+          "version",
+          "created_by",
+          "updated_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_entry_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ScopedBrainEntryQuery": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ScopedBrainEntryVersion": {
+        "type": "object",
+        "required": [
+          "entry_id",
+          "version",
+          "title",
+          "content",
+          "tags",
+          "status",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_entry_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SearchMemoryParams": {
         "type": "object",
         "properties": {
           "include_draft": {
@@ -9955,7 +9925,40 @@
           }
         }
       },
-        "UpdateTaskPayload": {
+      "UpdateScopedBrainEntryPayload": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Draft entries can be activated or archived by an owner/admin."
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateTaskPayload": {
         "type": "object",
         "required": [
           "status"
