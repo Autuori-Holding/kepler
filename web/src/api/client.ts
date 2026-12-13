@@ -1,6 +1,10 @@
 import type {
   AgentSessionDetail,
   AgentSessionRecord,
+  BrainEntryKind,
+  BrainEntryStatus,
+  BrainScope,
+  ControlPlaneAgent,
   ApiError,
   AuthResponse,
   CreateTaskPayload,
@@ -11,9 +15,12 @@ import type {
   Project,
   ProjectListResponse,
   ProjectTree,
+  ProjectTeamView,
   Run,
   Task,
   TaskReview,
+  ScopedBrainEntry,
+  ScopedBrainEntryVersion,
   ValidateOrdersResponse,
 } from './types';
 
@@ -121,6 +128,71 @@ export const api = {
 
   createProject(name: string): Promise<Project> {
     return request<Project>('/api/v1/projects', json({ name }));
+  },
+
+  listAgents(projectId: string): Promise<ControlPlaneAgent[]> {
+    const query = new URLSearchParams({ project_id: projectId });
+    return request<ControlPlaneAgent[]>(`/api/v1/agents?${query.toString()}`);
+  },
+
+  getProjectTeam(projectId: string): Promise<ProjectTeamView> {
+    return request<ProjectTeamView>(`/api/v1/projects/${projectId}/team`);
+  },
+
+  listScopedBrainEntries(
+    scope: BrainScope,
+    options: { scopeId?: string; q?: string; status?: BrainEntryStatus | 'all' } = {},
+  ): Promise<ScopedBrainEntry[]> {
+    const query = new URLSearchParams({ scope });
+    if (options.scopeId) query.set('scope_id', options.scopeId);
+    if (options.q?.trim()) query.set('q', options.q.trim());
+    if (options.status) query.set('status', options.status);
+    return request<ScopedBrainEntry[]>(`/api/v1/brain/entries?${query.toString()}`);
+  },
+
+  createScopedBrainEntry(payload: {
+    scope: BrainScope;
+    scope_id?: string;
+    kind: BrainEntryKind;
+    title: string;
+    content: string;
+    tags: string[];
+  }): Promise<ScopedBrainEntry> {
+    return request<ScopedBrainEntry>('/api/v1/brain/entries', json(payload));
+  },
+
+  updateScopedBrainEntry(
+    entryId: string,
+    payload: {
+      title?: string;
+      content?: string;
+      tags?: string[];
+      status?: BrainEntryStatus;
+    },
+  ): Promise<ScopedBrainEntry> {
+    return request<ScopedBrainEntry>(`/api/v1/brain/entries/${entryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  archiveScopedBrainEntry(entryId: string): Promise<ScopedBrainEntry> {
+    return request<ScopedBrainEntry>(`/api/v1/brain/entries/${entryId}`, { method: 'DELETE' });
+  },
+
+  promoteScopedBrainEntry(
+    entryId: string,
+    targetScope: BrainScope,
+    targetId?: string,
+  ): Promise<ScopedBrainEntry> {
+    return request<ScopedBrainEntry>(`/api/v1/brain/entries/${entryId}/promote`, json({
+      target_scope: targetScope,
+      target_id: targetId,
+    }));
+  },
+
+  listScopedBrainVersions(entryId: string): Promise<ScopedBrainEntryVersion[]> {
+    return request<ScopedBrainEntryVersion[]>(`/api/v1/brain/entries/${entryId}/versions`);
   },
 
   listRuns(projectId: string): Promise<Run[]> {
