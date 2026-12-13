@@ -17,7 +17,7 @@ use crate::{
 
 use super::scoped::{
     BrainScopeTarget, CreateScopedBrainEntryPayload, PromoteScopedBrainEntryPayload,
-    ScopedBrainEntry, ScopedBrainEntryQuery, ScopedBrainStore, UpdateScopedBrainEntryPayload,
+    ScopedBrainEntry, ScopedBrainEntryQuery, UpdateScopedBrainEntryPayload,
 };
 
 const BRAIN_KINDS: [&str; 9] = [
@@ -97,7 +97,15 @@ async fn team_project(
     if organization_id != context.organization.id {
         return Err(ApiError::forbidden("Team belongs to another organization."));
     }
-    guards::ensure_project_access(state, &HeaderMap::new(), project_id).await?;
+    let project_organization: Option<Uuid> =
+        sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
+            .bind(project_id)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(ApiError::internal)?;
+    if project_organization != Some(context.organization.id) {
+        return Err(ApiError::forbidden("Team project belongs to another organization."));
+    }
     Ok(project_id)
 }
 
@@ -196,13 +204,13 @@ pub async fn list_entries(
         params.scope_id,
     )
     .await?;
-    let status = params.status.unwrap_or_else(|| "active".to_string());
-    if !BRAIN_STATUSES.contains(&status.as_str()) {
+    let status = params.status.filter(|value| value != "all");
+    if status.as_deref().is_some_and(|value| !BRAIN_STATUSES.contains(&value)) {
         return Err(ApiError::validation("Invalid Brain entry status."));
     }
     let entries = state
         .scoped_brain
-        .list(context.organization.id, &target, params.q, Some(status))
+        .list(context.organization.id, &target, params.q, status)
         .await
         .map_err(ApiError::internal)?;
     Ok(Json(entries))
