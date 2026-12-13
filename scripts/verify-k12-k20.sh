@@ -88,6 +88,7 @@ team_version_before="$(printf '%s' "${team_before}" | json '["current_version"][
 team_version_id_before="$(printf '%s' "${team_before}" | json '["current_version"]["id"]')"
 team_members_before="$(printf '%s' "${team_before}" | json '["members"]')"
 [ -n "${team_version_id_before}" ] || fail "new project team has no current version"
+[ "${team_version_before}" = "1" ] || fail "new project initial roster was not seeded into version 1 (got ${team_version_before})"
 printf '%s' "${team_before}" | python3 -c '
 import json, sys
 team = json.load(sys.stdin)
