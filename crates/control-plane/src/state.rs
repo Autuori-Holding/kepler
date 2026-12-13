@@ -149,7 +149,8 @@ impl AppState {
             .await?;
 
         // Seed the team if empty (adds orchestrator + verticals as members)
-        self.teams
+        let seeded = self
+            .teams
             .seed_if_empty(
                 project.id,
                 &roster,
@@ -157,6 +158,9 @@ impl AppState {
                 Some(&mut tx),
             )
             .await?;
+        if !seeded {
+            anyhow::bail!("new project's initial team roster was not seeded");
+        }
 
         tx.commit().await?;
 
