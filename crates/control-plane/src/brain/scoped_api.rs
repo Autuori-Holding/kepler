@@ -427,20 +427,6 @@ pub async fn archive_entry(
 }
 
 #[utoipa::path(
-    post,
-    path = "/api/v1/brain/entries/{entry_id}/promote",
-    tag = "scoped-brain",
-    params(("entry_id" = Uuid, Path, description = "Source Brain entry identifier")),
-    request_body = PromoteScopedBrainEntryPayload,
-    responses(
-        (status = 200, description = "Promoted draft created with source provenance", body = ScopedBrainEntry),
-        (status = 401, description = "Unauthorized", body = ApiError),
-        (status = 403, description = "Forbidden", body = ApiError),
-        (status = 404, description = "Entry not found", body = ApiError),
-        (status = 422, description = "Invalid promotion", body = ApiError)
-    )
-)]
-#[utoipa::path(
     get,
     path = "/api/v1/brain/entries/{entry_id}/versions",
     tag = "scoped-brain",
@@ -473,6 +459,20 @@ pub async fn list_entry_versions(
     Ok(Json(versions))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/entries/{entry_id}/promote",
+    tag = "scoped-brain",
+    params(("entry_id" = Uuid, Path, description = "Source Brain entry identifier")),
+    request_body = PromoteScopedBrainEntryPayload,
+    responses(
+        (status = 200, description = "Promoted draft created with source provenance", body = ScopedBrainEntry),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
+        (status = 404, description = "Entry not found", body = ApiError),
+        (status = 422, description = "Invalid promotion", body = ApiError)
+    )
+)]
 pub async fn promote_entry(
     State(state): State<AppState>,
     headers: HeaderMap,
