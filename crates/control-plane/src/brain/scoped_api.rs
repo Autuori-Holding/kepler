@@ -5,6 +5,7 @@ use axum::{
     Json, Router,
 };
 use serde::Serialize;
+use sqlx::Row;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
