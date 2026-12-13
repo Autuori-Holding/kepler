@@ -129,6 +129,90 @@ team_run_version_after="$(printf '%s' "${team_run_after}" | json '["team_version
 [ "${team_run_version_after}" = "${team_version_id_before}" ] || fail "existing run was moved to the new team version"
 echo "Team builder PostgreSQL gate OK (global agents listed, roster versioned, existing run pin preserved)"
 
+echo "=== 2c. Scoped Brain: private owner, team/project/agent promotion and version history ==="
+member_token="$(register k12-brain-member)"
+owner_me="$(curl -fsS -H "authorization: Bearer ${token_a}" "${API_URL}/api/v1/auth/me")"
+member_me="$(curl -fsS -H "authorization: Bearer ${member_token}" "${API_URL}/api/v1/auth/me")"
+organization_id="$(printf '%s' "${owner_me}" | json '["organization"]["id"]')"
+owner_user_id="$(printf '%s' "${owner_me}" | json '["user"]["id"]')"
+member_user_id="$(printf '%s' "${member_me}" | json '["user"]["id"]')"
+member_org_id="$(printf '%s' "${member_me}" | json '["organization"]["id"]')"
+[ "${organization_id}" != "${member_org_id}" ] || fail "the secondary registration unexpectedly shares the owner organization"
+psql "${DB_URL}" -v ON_ERROR_STOP=1 -c "INSERT INTO memberships (organization_id, user_id, role, created_at) VALUES ('${organization_id}', '${member_user_id}', 'member', '1970-01-01T00:00:00Z') ON CONFLICT (organization_id, user_id) DO UPDATE SET role = 'member', created_at = '1970-01-01T00:00:00Z'" >/dev/null
+member_me_same_org="$(curl -fsS -H "authorization: Bearer ${member_token}" "${API_URL}/api/v1/auth/me")"
+member_org_after="$(printf '%s' "${member_me_same_org}" | json '["organization"]["id"]')"
+[ "${member_org_after}" = "${organization_id}" ] || fail "secondary member auth did not resolve the shared organization"
+
+owner_entry="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d '{"scope":"owner","kind":"preference","title":"Owner private rule","content":"Only the creating user can read this private entry.","tags":["private","owner"]}')"
+owner_entry_id="$(printf '%s' "${owner_entry}" | json '["id"]')"
+[ "$(printf '%s' "${owner_entry}" | json '["scope"]')" = "owner" ] || fail "private entry scope not persisted"
+curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${owner_entry_id}" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d '{"status":"active"}' >/dev/null
+
+owner_list_as_member="$(curl -fsS -G "${API_URL}/api/v1/brain/entries" \
+  -H "authorization: Bearer ${member_token}" --data-urlencode "scope=owner")"
+printf '%s' "${owner_list_as_member}" | python3 -c '
+import json, sys
+assert json.load(sys.stdin) == [], "a member must only see their own Owner Brain entries"
+print("Owner Brain list isolation OK")
+'
+private_read_code="$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer ${member_token}" "${API_URL}/api/v1/brain/entries/${owner_entry_id}")"
+[ "${private_read_code}" = "403" ] || fail "same-organization member could read another owner's private entry (HTTP ${private_read_code})"
+
+team_id="$(printf '%s' "${team_before}" | json '["team"]["id"]')"
+team_entry="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"scope\":\"team\",\"scope_id\":\"$team_id\",\"kind\":\"standard\",\"title\":\"Team operating standard\",\"content\":\"Promoted from the Owner Brain into this project team.\"}")"
+team_entry_id="$(printf '%s' "${team_entry}" | json '["id"]')"
+
+owner_promotion="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${owner_entry_id}/promote" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"target_scope\":\"team\",\"target_id\":\"$team_id\"}")"
+owner_promoted_id="$(printf '%s' "${owner_promotion}" | json '["id"]')"
+owner_source_id="$(printf '%s' "${owner_promotion}" | json '["source_entry_id"]')"
+[ "${owner_source_id}" = "${owner_entry_id}" ] || fail "Owner -> Team promotion lost source provenance"
+
+team_promotion_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/brain/entries/${team_entry_id}/promote" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"target_scope\":\"agent\",\"target_id\":\"$(printf '%s' "${project_agents}" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')\"}")"
+[ "${team_promotion_code}" = "422" ] || fail "Team Brain skipped the Project level (HTTP ${team_promotion_code})"
+
+curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${owner_promoted_id}" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d '{"status":"active"}' >/dev/null
+team_to_project="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${owner_promoted_id}/promote" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"target_scope\":\"project\",\"target_id\":\"$team_project_id\"}")"
+project_entry_id="$(printf '%s' "${team_to_project}" | json '["id"]')"
+project_source_id="$(printf '%s' "${team_to_project}" | json '["source_entry_id"]')"
+[ "${project_source_id}" = "${owner_promoted_id}" ] || fail "Team -> Project promotion lost source provenance"
+
+curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${project_entry_id}" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d '{"status":"active"}' >/dev/null
+worker_agent_id="$(printf '%s' "${team_members_before}" | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(x["agent_id"] for x in m if x["role"] == "worker"))')"
+project_to_agent="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${project_entry_id}/promote" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"target_scope\":\"agent\",\"target_id\":\"$worker_agent_id\"}")"
+agent_entry_id="$(printf '%s' "${project_to_agent}" | json '["id"]')"
+agent_source_id="$(printf '%s' "${project_to_agent}" | json '["source_entry_id"]')"
+[ "${agent_source_id}" = "${project_entry_id}" ] || fail "Project -> Agent promotion lost source provenance"
+
+owner_versions="$(curl -fsS -H "authorization: Bearer ${token_a}" "${API_URL}/api/v1/brain/entries/${owner_entry_id}/versions")"
+printf '%s' "${owner_versions}" | python3 -c '
+import json, sys
+items = json.load(sys.stdin)
+assert [v["version"] for v in items] == [2, 1], items
+assert items[0]["status"] == "active", items
+print("Scoped Brain version history OK")
+'
+member_project_read="$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer ${token_b}" "${API_URL}/api/v1/brain/entries/${project_entry_id}")"
+[ "${member_project_read}" = "404" ] || fail "another organization read a scoped Brain entry (HTTP ${member_project_read})"
+echo "Scoped Brain PostgreSQL gate OK (owner privacy, four scopes, linear promotion, provenance and history)"
+
 echo "=== 3. K12: knowledge graph index / query / explain / impact ==="
 repo="${WORK}/repo"
 mkdir -p "${repo}"
