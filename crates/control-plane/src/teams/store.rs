@@ -257,15 +257,80 @@ impl TeamStore {
         project_id: Uuid,
         members: &[TeamMemberPayload],
         note: &str,
-        tx: Option<&mut Transaction<'_, sqlx::Postgres>>,
+        mut tx: Option<&mut Transaction<'_, sqlx::Postgres>>,
     ) -> anyhow::Result<bool> {
+        // A newly created project calls this before its project/team transaction commits. Read
+        // through that transaction, not through the pool: the latter cannot see the uncommitted
+        // project_teams/team_versions rows and would silently leave the initial roster empty.
+        if let Some(transaction) = tx.as_mut() {
+            let transaction: &mut Transaction<'_, sqlx::Postgres> = &mut **transaction;
+            let version_id: Option<Uuid> = sqlx::query_scalar(
+                "SELECT tv.id
+                 FROM project_teams pt
+                 JOIN team_versions tv
+                   ON tv.team_id = pt.id AND tv.version = pt.current_version
+                 WHERE pt.project_id = $1
+                 FOR UPDATE OF pt",
+            )
+            .bind(project_id)
+            .fetch_optional(&mut **transaction)
+            .await?;
+
+            let Some(version_id) = version_id else {
+                return Ok(false);
+            };
+            let has_members: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM team_members WHERE team_version_id = $1)",
+            )
+            .bind(version_id)
+            .fetch_one(&mut **transaction)
+            .await?;
+            if has_members {
+                return Ok(false);
+            }
+
+            // This is the first roster for a team created in the same uncommitted transaction.
+            // Populate version 1 before it can be observed or pinned by a run.
+            sqlx::query("UPDATE team_versions SET note = $1 WHERE id = $2")
+                .bind(note)
+                .bind(version_id)
+                .execute(&mut **transaction)
+                .await?;
+            let now = Utc::now();
+            for member in members {
+                sqlx::query(
+                    "INSERT INTO team_members
+                     (id, team_version_id, agent_id, role, vertical, budget_limit_cents, created_at)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                )
+                .bind(Uuid::new_v4())
+                .bind(version_id)
+                .bind(member.agent_id)
+                .bind(member.role.trim())
+                .bind(
+                    member
+                        .vertical
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty()),
+                )
+                .bind(member.budget_limit_cents)
+                .bind(now)
+                .execute(&mut **transaction)
+                .await?;
+            }
+            return Ok(true);
+        }
+
+        // A backfill on an already committed project must append a new immutable version. A run
+        // may already reference the older empty version, so it must never be edited in place.
         let Some(version) = self.current_version(project_id).await? else {
             return Ok(false);
         };
         if !self.members(version.id).await?.is_empty() {
             return Ok(false);
         }
-        self.replace_roster(project_id, members, note, tx).await?;
+        self.replace_roster(project_id, members, note, None).await?;
         Ok(true)
     }
 
