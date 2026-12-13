@@ -76,6 +76,10 @@ export function BrainPage() {
   const [status, setStatus] = useState<BrainEntryStatus | 'all'>('all');
   const [reloadKey, setReloadKey] = useState(0);
   const [creating, setCreating] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editTagsText, setEditTagsText] = useState('');
   const [kind, setKind] = useState<BrainEntryKind>('context');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -187,6 +191,10 @@ export function BrainPage() {
     setQuery('');
     setStatus('all');
     setCreating(false);
+    setEditingEntryId(null);
+    setEditTitle('');
+    setEditContent('');
+    setEditTagsText('');
     setVersions({});
     setExpandedVersions({});
   }
@@ -221,6 +229,44 @@ export function BrainPage() {
       setReloadKey((value) => value + 1);
     } catch (cause) {
       setError(errorMessage(cause, 'Could not save the Brain entry'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function beginEdit(entry: ScopedBrainEntry): void {
+    setEditingEntryId(entry.id);
+    setEditTitle(entry.title);
+    setEditContent(entry.content);
+    setEditTagsText(entry.tags.join(', '));
+    setCreating(false);
+    setError(null);
+    setNotice(null);
+  }
+
+  function cancelEdit(): void {
+    setEditingEntryId(null);
+    setEditTitle('');
+    setEditContent('');
+    setEditTagsText('');
+  }
+
+  async function saveEntryEdit(event: FormEvent<HTMLFormElement>, entryId: string): Promise<void> {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.updateScopedBrainEntry(entryId, {
+        title: editTitle.trim(),
+        content: editContent.trim(),
+        tags: editTagsText.split(',').map((tag) => tag.trim()).filter(Boolean),
+      });
+      cancelEdit();
+      setNotice('Brain entry updated. A new immutable version was recorded.');
+      setReloadKey((value) => value + 1);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not update the Brain entry'));
     } finally {
       setSaving(false);
     }
@@ -458,8 +504,18 @@ export function BrainPage() {
                 {canManage && entry.status === 'draft' && (
                   <button type="button" className="k-button k-button--ghost" onClick={() => void activateEntry(entry)}>Activate</button>
                 )}
-                {canManage && entry.status !== 'archived' && (
-                  <button type="button" className="k-button k-button--ghost" onClick={() => void archiveEntry(entry)}>Archive</button>
+                {(canManage || (canContribute && entry.status === 'draft' && entry.created_by === session?.user.id))
+                  && entry.status !== 'archived' && (
+                  <>
+                    <button
+                      type="button"
+                      className="k-button k-button--ghost"
+                      onClick={() => editingEntryId === entry.id ? cancelEdit() : beginEdit(entry)}
+                    >
+                      {editingEntryId === entry.id ? 'Close editor' : 'Edit'}
+                    </button>
+                    <button type="button" className="k-button k-button--ghost" onClick={() => void archiveEntry(entry)}>Archive</button>
+                  </>
                 )}
                 {canManage && nextScope && entry.status === 'active' && (
                   <button type="button" className="k-button k-button--primary" disabled={!contextReady} onClick={() => void promoteEntry(entry)}>
@@ -470,6 +526,31 @@ export function BrainPage() {
                   {expandedVersions[entry.id] ? 'Hide history' : 'Version history'}
                 </button>
               </div>
+              {editingEntryId === entry.id && (
+                <Panel className="k-brain-entry__editor">
+                  <form className="k-form" onSubmit={(event) => void saveEntryEdit(event, entry.id)}>
+                    <h3 className="k-section-title">Edit Brain entry</h3>
+                    <label className="k-field">
+                      <span className="k-field__label">Title</span>
+                      <input className="k-input" value={editTitle} onChange={(event) => setEditTitle(event.target.value)} maxLength={200} required />
+                    </label>
+                    <label className="k-field">
+                      <span className="k-field__label">Content</span>
+                      <textarea className="k-textarea" value={editContent} onChange={(event) => setEditContent(event.target.value)} rows={6} maxLength={100000} required />
+                    </label>
+                    <label className="k-field">
+                      <span className="k-field__label">Tags</span>
+                      <input className="k-input" value={editTagsText} onChange={(event) => setEditTagsText(event.target.value)} placeholder="architecture, security, release" />
+                    </label>
+                    <div className="k-inline-form__actions">
+                      <button type="button" className="k-button k-button--ghost" disabled={saving} onClick={cancelEdit}>Cancel</button>
+                      <button type="submit" className="k-button k-button--primary" disabled={saving}>
+                        {saving ? 'Saving…' : 'Save new version'}
+                      </button>
+                    </div>
+                  </form>
+                </Panel>
+              )}
               {expandedVersions[entry.id] && (
                 <div className="k-brain-history">
                   {(versions[entry.id] ?? []).length === 0 ? (
