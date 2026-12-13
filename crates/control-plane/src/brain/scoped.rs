@@ -89,7 +89,6 @@ pub struct ScopedBrainEntryPatch {
 #[error("member can modify only their own draft Brain entries")]
 pub struct ScopedBrainEditForbidden;
 
-
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateScopedBrainEntryPayload {
     pub scope: String,
@@ -293,8 +292,7 @@ impl ScopedBrainStore {
         // Re-check the member's draft ownership after locking the row. The API-level preflight
         // check is useful for fast feedback, but must not be the only guard: an owner may activate
         // the entry between that check and this transaction's SELECT ... FOR UPDATE.
-        let forbidden_status_change =
-            status.as_deref().is_some_and(|next| next != "archived");
+        let forbidden_status_change = status.as_deref().is_some_and(|next| next != "archived");
         if !can_manage
             && (current.status != "draft"
                 || current.created_by != actor_id
