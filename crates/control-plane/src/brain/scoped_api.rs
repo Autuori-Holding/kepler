@@ -120,6 +120,9 @@ async fn authorize_target(
 ) -> Result<BrainScopeTarget, ApiError> {
     match scope {
         "owner" => {
+            if context.role != Role::Owner {
+                return Err(ApiError::forbidden("Owner Brain is available only to the organization's owner."));
+            }
             if scope_id.is_some_and(|id| id != context.user.id) {
                 return Err(ApiError::forbidden("Owner Brain entries are private to their creator."));
             }
