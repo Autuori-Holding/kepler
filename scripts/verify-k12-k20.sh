@@ -160,6 +160,26 @@ private_read_code="$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: B
 [ "${private_read_code}" = "403" ] || fail "same-organization member could read another owner's private entry (HTTP ${private_read_code})"
 
 team_id="$(printf '%s' "${team_before}" | json '["team"]["id"]')"
+
+member_draft="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries" \
+  -H "authorization: Bearer ${member_token}" -H 'content-type: application/json' \
+  -d "{\"scope\":\"team\",\"scope_id\":\"$team_id\",\"kind\":\"context\",\"title\":\"Member proposal\",\"content\":\"A draft proposed by a project member.\"}")"
+member_draft_id="$(printf '%s' "${member_draft}" | json '["id"]')"
+curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${member_draft_id}" \
+  -H "authorization: Bearer ${member_token}" -H 'content-type: application/json' \
+  -d '{"title":"Member proposal revised"}' >/dev/null
+member_activate_code="$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "${API_URL}/api/v1/brain/entries/${member_draft_id}" \
+  -H "authorization: Bearer ${member_token}" -H 'content-type: application/json' \
+  -d '{"status":"active"}')"
+[ "${member_activate_code}" = "403" ] || fail "a member activated a shared Brain entry (HTTP ${member_activate_code})"
+curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${member_draft_id}" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d '{"status":"active"}' >/dev/null
+member_active_edit_code="$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "${API_URL}/api/v1/brain/entries/${member_draft_id}" \
+  -H "authorization: Bearer ${member_token}" -H 'content-type: application/json' \
+  -d '{"title":"Unauthorized active edit"}')"
+[ "${member_active_edit_code}" = "403" ] || fail "a member modified an active shared Brain entry (HTTP ${member_active_edit_code})"
+
 owner_promotion="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${owner_entry_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d "{\"target_scope\":\"team\",\"target_id\":\"$team_id\"}")"
