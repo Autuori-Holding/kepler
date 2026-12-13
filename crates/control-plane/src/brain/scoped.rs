@@ -50,7 +50,13 @@ pub struct BrainScopeTarget {
 impl BrainScopeTarget {
     fn is_valid(&self) -> bool {
         matches!(
-            (self.scope.as_str(), self.owner_user_id.is_some(), self.team_id.is_some(), self.project_id.is_some(), self.agent_id.is_some()),
+            (
+                self.scope.as_str(),
+                self.owner_user_id.is_some(),
+                self.team_id.is_some(),
+                self.project_id.is_some(),
+                self.agent_id.is_some()
+            ),
             ("owner", true, false, false, false)
                 | ("team", false, true, false, false)
                 | ("project", false, false, true, false)
@@ -58,7 +64,6 @@ impl BrainScopeTarget {
         )
     }
 }
-
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateScopedBrainEntryPayload {

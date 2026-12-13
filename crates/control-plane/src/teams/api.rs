@@ -100,7 +100,10 @@ pub async fn update_team(
                 agent.name
             )));
         }
-        if agent.project_id.is_some_and(|assigned_project_id| assigned_project_id != project_id) {
+        if agent
+            .project_id
+            .is_some_and(|assigned_project_id| assigned_project_id != project_id)
+        {
             return Err(ApiError::forbidden(format!(
                 "Agent {} is assigned to another project.",
                 agent.name
