@@ -594,8 +594,10 @@ pub async fn promote_entry(
                     "Agent belongs to another organization.",
                 ));
             }
-            if agent_project.is_some_and(|project_id| project_id != source.scope_id) {
-                return Err(ApiError::forbidden("Agent is assigned to another project."));
+            if agent_project != Some(source.scope_id) {
+                return Err(ApiError::forbidden(
+                    "Project Brain can only be promoted to an agent dedicated to the same project.",
+                ));
             }
             authorize_target(&state, &headers, &context, "agent", Some(agent_id)).await?
         }
