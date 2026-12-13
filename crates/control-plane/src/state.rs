@@ -149,22 +149,14 @@ impl AppState {
             .await?;
 
         // Seed the team if empty (adds orchestrator + verticals as members)
-        if let Err(error) = self
-            .teams
+        self.teams
             .seed_if_empty(
                 project.id,
                 &roster,
                 "seed: 12 engineering verticals",
                 Some(&mut tx),
             )
-            .await
-        {
-            tracing::warn!(
-                project_id = %project.id,
-                %error,
-                "failed to seed the new project's team roster"
-            );
-        }
+            .await?;
 
         tx.commit().await?;
 
