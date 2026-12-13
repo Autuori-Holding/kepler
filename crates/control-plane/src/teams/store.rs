@@ -1,16 +1,21 @@
-use chrono::Utc;
-use sqlx::{PgPool, Row};
-use uuid::Uuid;
-
-use super::models::{
-    next_version, ProjectTeam, TeamMember, TeamMemberPayload, TeamVersion, TeamView,
-};
-
 const TEAM_COLUMNS: &str =
     "id, organization_id, project_id, current_version, created_at, updated_at";
 const VERSION_COLUMNS: &str = "id, team_id, version, note, created_at";
 const MEMBER_COLUMNS: &str =
     "id, team_version_id, agent_id, role, vertical, budget_limit_cents, created_at";
+
+use chrono::Utc;
+use sqlx::{PgPool, Row, Transaction};
+use uuid::Uuid;
+
+use crate::agents::{AgentStore, VERTICAL_AGENTS};
+
+use super::models::{
+    next_version, ProjectTeam, TeamMember, TeamMemberPayload, TeamVersion, TeamView,
+};
+
+/// A placeholder budget the owner can change from the Teams page; it blocks nothing on its own.
+const DEFAULT_BUDGET_CENTS: i64 = 5_000;
 
 #[derive(Clone)]
 pub struct TeamStore {
@@ -75,8 +80,65 @@ impl TeamStore {
         Ok(team)
     }
 
+    /// Creates the owning team and its version 1, with an empty roster.
+    /// All operations are in one transaction so a project never exists between two rows.
+    /// The caller must commit the transaction after also seeding the roster.
+    pub async fn create_project_team_structure(
+        &self,
+        organization_id: Uuid,
+        project_id: Uuid,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> anyhow::Result<ProjectTeam> {
+        let now = Utc::now();
+        let team = ProjectTeam {
+            id: Uuid::new_v4(),
+            organization_id,
+            project_id,
+            current_version: 1,
+            created_at: now,
+            updated_at: now,
+        };
+        let version = TeamVersion {
+            id: Uuid::new_v4(),
+            team_id: team.id,
+            version: 1,
+            note: "initial roster".to_string(),
+            created_at: now,
+        };
+
+        sqlx::query(
+            "INSERT INTO project_teams (id, organization_id, project_id, current_version, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(team.id)
+        .bind(team.organization_id)
+        .bind(team.project_id)
+        .bind(team.current_version)
+        .bind(team.created_at)
+        .bind(team.updated_at)
+        .execute(&mut **tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO team_versions (id, team_id, version, note, created_at)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(version.id)
+        .bind(version.team_id)
+        .bind(version.version)
+        .bind(&version.note)
+        .bind(version.created_at)
+        .execute(&mut **tx)
+        .await?;
+
+        Ok(team)
+    }
+
     pub async fn get_by_project(&self, project_id: Uuid) -> anyhow::Result<Option<ProjectTeam>> {
-        let sql = format!("SELECT {TEAM_COLUMNS} FROM project_teams WHERE project_id = $1");
+        let sql = format!(
+            "SELECT {} FROM project_teams WHERE project_id = $1",
+            TEAM_COLUMNS
+        );
         let row = sqlx::query(&sql)
             .bind(project_id)
             .fetch_optional(&self.pool)
@@ -88,8 +150,8 @@ impl TeamStore {
     /// The version a new run pins.
     pub async fn current_version(&self, project_id: Uuid) -> anyhow::Result<Option<TeamVersion>> {
         let row = sqlx::query(
-            "SELECT tv.id, tv.team_id, tv.version, tv.note, tv.created_at FROM team_versions tv \
-             JOIN project_teams pt ON pt.id = tv.team_id \
+            "SELECT tv.id, tv.team_id, tv.version, tv.note, tv.created_at FROM team_versions tv \\
+             JOIN project_teams pt ON pt.id = tv.team_id \\
              WHERE pt.project_id = $1 AND tv.version = pt.current_version",
         )
         .bind(project_id)
@@ -99,9 +161,118 @@ impl TeamStore {
         row.map(map_version).transpose()
     }
 
+    /// Builds the initial roster from the Orchestrator + 12 vertical agents for an organization.
+    /// All agents are resolved by slug; if any are missing they are seeded first.
+    /// If a transaction is provided, all operations use that transaction instead of the pool.
+    pub async fn vertical_roster(
+        &self,
+        agents: &AgentStore,
+        organization_id: Uuid,
+    ) -> anyhow::Result<Vec<TeamMemberPayload>> {
+        let coordinator = agents.ensure_orchestrator(organization_id).await?;
+        let verticals = agents.ensure_vertical_agents(organization_id).await?;
+
+        let mut members = Vec::with_capacity(verticals.len() + 1);
+        members.push(TeamMemberPayload {
+            agent_id: coordinator.id,
+            role: "coordinator".to_string(),
+            vertical: None,
+            budget_limit_cents: None,
+        });
+
+        let mut by_slug = std::collections::HashMap::with_capacity(verticals.len());
+        for agent in verticals {
+            if let Some(slug) = agent.slug.clone() {
+                by_slug.insert(slug, agent.id);
+            }
+        }
+        for (slug, _name, role) in VERTICAL_AGENTS {
+            if let Some(agent_id) = by_slug.get(slug).copied() {
+                members.push(TeamMemberPayload {
+                    agent_id,
+                    role: role.to_string(),
+                    vertical: Some(slug.to_string()),
+                    budget_limit_cents: Some(DEFAULT_BUDGET_CENTS),
+                });
+            }
+        }
+        Ok(members)
+    }
+
+    /// Gives a team its first roster to every project that still has none: one created before this
+    /// seed existed, or whose insert raced it. One project that cannot be seeded is logged and does
+    /// not stop the others.
+    /// If a transaction is provided, all operations use that transaction instead of the pool.
+    pub async fn seed_missing_rosters(&self, agents: &AgentStore) -> anyhow::Result<u64> {
+        let projects = match sqlx::query("SELECT id, organization_id FROM projects")
+            .fetch_all(&self.pool)
+            .await
+        {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::warn!(%error, "failed to list projects for the vertical roster backfill");
+                return Ok(0);
+            }
+        };
+
+        let mut seeded = 0;
+        for row in projects {
+            let project_id: Uuid = row.get(0);
+            let organization_id: Uuid = row.get(1);
+            let roster = match self.vertical_roster(agents, organization_id).await {
+                Ok(roster) => roster,
+                Err(error) => {
+                    tracing::warn!(
+                        %organization_id,
+                        %error,
+                        "failed to build one organization's vertical roster"
+                    );
+                    continue;
+                }
+            };
+            match self
+                .seed_if_empty(project_id, &roster, "seed: 12 engineering verticals", None)
+                .await
+            {
+                Ok(true) => seeded += 1,
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(
+                        %project_id,
+                        %error,
+                        "failed to seed one project's team roster"
+                    );
+                }
+            }
+        }
+        Ok(seeded)
+    }
+
+    /// Seeds a team with the given roster if the team is currently empty.
+    /// Returns Ok(true) if the roster was seeded,
+    /// Ok(false) if the team already had members,
+    /// or an error if the operation failed.
+    pub async fn seed_if_empty(
+        &self,
+        project_id: Uuid,
+        members: &[TeamMemberPayload],
+        note: &str,
+        tx: Option<&mut Transaction<'_, sqlx::Postgres>>,
+    ) -> anyhow::Result<bool> {
+        let Some(version) = self.current_version(project_id).await? else {
+            return Ok(false);
+        };
+        if !self.members(version.id).await?.is_empty() {
+            return Ok(false);
+        }
+        self.replace_roster(project_id, members, note, tx).await?;
+        Ok(true)
+    }
+
     pub async fn list_versions(&self, team_id: Uuid) -> anyhow::Result<Vec<TeamVersion>> {
         let sql = format!(
-            "SELECT {VERSION_COLUMNS} FROM team_versions WHERE team_id = $1 ORDER BY version DESC"
+            "SELECT {} FROM team_versions WHERE team_id = $1 ORDER BY version DESC",
+            VERSION_COLUMNS
         );
         let rows = sqlx::query(&sql)
             .bind(team_id)
@@ -112,7 +283,10 @@ impl TeamStore {
     }
 
     pub async fn get_version(&self, version_id: Uuid) -> anyhow::Result<Option<TeamVersion>> {
-        let sql = format!("SELECT {VERSION_COLUMNS} FROM team_versions WHERE id = $1");
+        let sql = format!(
+            "SELECT {} FROM team_versions WHERE id = $1",
+            VERSION_COLUMNS
+        );
         let row = sqlx::query(&sql)
             .bind(version_id)
             .fetch_optional(&self.pool)
@@ -124,7 +298,8 @@ impl TeamStore {
     /// The roster of one version, in insertion order. A run reads this and never the current one.
     pub async fn members(&self, version_id: Uuid) -> anyhow::Result<Vec<TeamMember>> {
         let sql = format!(
-            "SELECT {MEMBER_COLUMNS} FROM team_members WHERE team_version_id = $1 ORDER BY created_at ASC, id ASC"
+            "SELECT {} FROM team_members WHERE team_version_id = $1 ORDER BY created_at ASC, id ASC",
+            MEMBER_COLUMNS
         );
         let rows = sqlx::query(&sql)
             .bind(version_id)
@@ -159,7 +334,8 @@ impl TeamStore {
         version: i32,
     ) -> anyhow::Result<Option<TeamVersion>> {
         let sql = format!(
-            "SELECT {VERSION_COLUMNS} FROM team_versions WHERE team_id = $1 AND version = $2"
+            "SELECT {} FROM team_versions WHERE team_id = $1 AND version = $2",
+            VERSION_COLUMNS
         );
         let row = sqlx::query(&sql)
             .bind(team_id)
@@ -177,16 +353,52 @@ impl TeamStore {
         project_id: Uuid,
         members: &[TeamMemberPayload],
         note: &str,
+        tx: Option<&mut Transaction<'_, sqlx::Postgres>>,
     ) -> anyhow::Result<TeamView> {
         let now = Utc::now();
-        let mut tx = self.pool.begin().await?;
+
+        // With a transaction from the caller the writes are written in it and the caller commits;
+        // without one the store opens its own and commits it. The caller never finds its
+        // transaction committed underneath.
+        let mut owned = match tx {
+            Some(_) => None,
+            None => Some(self.pool.begin().await?),
+        };
+        let tx = owned.as_mut().or(tx);
+
+        self.write_roster(project_id, members, note, now, tx)
+            .await?;
+
+        if let Some(owned) = owned.take() {
+            owned.commit().await?;
+        }
+
+        self.view(project_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("team disappeared after the roster change"))
+    }
+
+    /// Writes the new version, its members and the team pointer. It never commits: the
+    /// transaction it gets, its own or the caller's, is closed by its owner.
+    async fn write_roster(
+        &self,
+        project_id: Uuid,
+        members: &[TeamMemberPayload],
+        note: &str,
+        now: chrono::DateTime<Utc>,
+        tx: Option<&mut Transaction<'_, sqlx::Postgres>>,
+    ) -> anyhow::Result<()> {
+        let tx = match tx {
+            Some(tx) => tx,
+            None => unreachable!("the caller above always passes a transaction"),
+        };
 
         let row = sqlx::query(
             "SELECT id, organization_id, project_id, current_version, created_at, updated_at \
              FROM project_teams WHERE project_id = $1 FOR UPDATE",
         )
         .bind(project_id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await?
         .ok_or_else(|| anyhow::anyhow!("project has no team"))?;
         let team = map_team(row)?;
@@ -201,7 +413,7 @@ impl TeamStore {
         .bind(version)
         .bind(note)
         .bind(now)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
         for member in members {
@@ -222,7 +434,7 @@ impl TeamStore {
             )
             .bind(member.budget_limit_cents)
             .bind(now)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
         }
 
@@ -230,33 +442,23 @@ impl TeamStore {
             .bind(version)
             .bind(now)
             .bind(team.id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
 
-        tx.commit().await?;
-
-        self.view(project_id)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("team disappeared after the roster change"))
+        Ok(())
     }
 
-    /// Writes `members` as the roster only if the project's current version has none yet. A
-    /// roster someone already edited by hand, even down to zero on purpose, is left alone: this
-    /// seeds a fresh team, it never overwrites one.
-    pub async fn seed_if_empty(
-        &self,
-        project_id: Uuid,
-        members: &[TeamMemberPayload],
-        note: &str,
-    ) -> anyhow::Result<bool> {
-        let Some(version) = self.current_version(project_id).await? else {
-            return Ok(false);
-        };
-        if !self.members(version.id).await?.is_empty() {
-            return Ok(false);
-        }
-        self.replace_roster(project_id, members, note).await?;
-        Ok(true)
+    /// List all projects for an organization, with their team info.
+    pub async fn list_projects(&self, organization_id: Uuid) -> anyhow::Result<Vec<ProjectTeam>> {
+        let sql = format!(
+            "SELECT {} FROM project_teams WHERE organization_id = $1",
+            TEAM_COLUMNS
+        );
+        let rows = sqlx::query(&sql)
+            .bind(organization_id)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.into_iter().map(map_team).collect()
     }
 
     pub async fn resolve_member(
@@ -265,7 +467,8 @@ impl TeamStore {
         agent_id: Uuid,
     ) -> anyhow::Result<Option<TeamMember>> {
         let sql = format!(
-            "SELECT {MEMBER_COLUMNS} FROM team_members WHERE team_version_id = $1 AND agent_id = $2 ORDER BY created_at ASC LIMIT 1"
+            "SELECT {} FROM team_members WHERE team_version_id = $1 AND agent_id = $2 ORDER BY created_at ASC LIMIT 1",
+            MEMBER_COLUMNS
         );
         let row = sqlx::query(&sql)
             .bind(version_id)
@@ -282,7 +485,8 @@ impl TeamStore {
         role: &str,
     ) -> anyhow::Result<Option<TeamMember>> {
         let sql = format!(
-            "SELECT {MEMBER_COLUMNS} FROM team_members WHERE team_version_id = $1 AND role = $2 ORDER BY created_at ASC LIMIT 1"
+            "SELECT {} FROM team_members WHERE team_version_id = $1 AND role = $2 ORDER BY created_at ASC LIMIT 1",
+            MEMBER_COLUMNS
         );
         let row = sqlx::query(&sql)
             .bind(version_id)

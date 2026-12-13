@@ -7,32 +7,23 @@ import {
   resetControlPlaneTokenCache,
   type ControlPlaneConfig,
 } from '../controlPlane';
+import { controlPlaneClient } from '../controlPlaneClient';
 import type { CommandCenterStore } from '../store';
 import type { BrainStreamRequestInput } from './llmStream';
+import { ensureControlPlaneRun, type PlanRunInput } from './runPlan';
 
 /**
  * The Orchestrator turn, owned by the Rust control plane.
  *
  * The desktop does not ask a model itself here: it forwards the owner's message to
  * `POST /api/v1/agents/{id}/messages` and translates the control plane's SSE (`token`, `plan`,
- * `done`, `error`) into the frames the renderer already understands (`turn_start`, `delta`,
- * `artifact`, `done`, `error`). The thread is written in Postgres by the control plane and
+ * `dispatch`, `done`, `error`) into the frames the renderer already understands (`turn_start`,
+ * `delta`, `artifact`, `done`, `error`). The thread is written in Postgres by the control plane and
  * mirrored in the local SQLite so the sidebar and a reopened window still show it.
  *
  * No configuration means no control plane: the caller keeps the local BFF path. A configured but
  * unreachable control plane is reported as an error, never papered over with a local answer.
  */
-
-const SESSION_PATH = '/api/v1/agents/orchestrator';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CONNECT_TIMEOUT_MS = 10_000;
-
-let cachedOrchestratorId: string | null = null;
-
-/** Test seam: forget the Orchestrator id and ask the control plane again. */
-export function resetOrchestratorCache(): void {
-  cachedOrchestratorId = null;
-}
 
 function sendSse(res: ExpressResponse, event: string, payload: unknown): void {
   if (res.writableEnded) return;
@@ -45,52 +36,6 @@ function openStream(res: ExpressResponse): void {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
-}
-
-/**
- * Runs one control-plane request, opening a fresh desktop session once if the token expired.
- * Only the lone calls get a deadline: a streamed answer can take minutes and its body must not be
- * cancelled by a connect timeout.
- */
-export async function callControlPlane(
-  config: ControlPlaneConfig,
-  path: string,
-  init: RequestInit,
-  timeoutMs?: number,
-): Promise<globalThis.Response> {
-  const attempt = async (token: string): Promise<globalThis.Response> =>
-    fetch(`${config.url}${path}`, {
-      ...init,
-      headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
-      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
-    });
-
-  let token = await getDesktopToken();
-  if (!token) throw new Error('control plane not configured');
-  let response = await attempt(token);
-  if (response.status === 401) {
-    await response.body?.cancel().catch(() => undefined);
-    resetControlPlaneTokenCache();
-    token = await getDesktopToken();
-    if (!token) throw new Error('control plane not configured');
-    response = await attempt(token);
-  }
-  return response;
-}
-
-async function orchestratorId(config: ControlPlaneConfig): Promise<string> {
-  if (cachedOrchestratorId) return cachedOrchestratorId;
-  const response = await callControlPlane(config, SESSION_PATH, { method: 'GET' }, CONNECT_TIMEOUT_MS);
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new Error(`the control plane did not return the Orchestrator (HTTP ${response.status})`);
-  }
-  const body = (await response.json()) as { id?: unknown };
-  if (typeof body.id !== 'string' || !UUID.test(body.id)) {
-    throw new Error('the control plane returned an Orchestrator without an id');
-  }
-  cachedOrchestratorId = body.id;
-  return body.id;
 }
 
 interface ControlFrame {
@@ -140,13 +85,13 @@ function planArtifact(payload: Record<string, unknown>): BrainArtifact {
     id: `art-${randomUUID().slice(0, 8)}`,
     kind: 'plan',
     ...(valid ? { orders: orders.map((order) => order.text ?? '').filter(Boolean) } : {}),
-    title: orders.length === 1 ? 'Piano · 1 ordine' : `Piano · ${orders.length} ordini`,
+    title: orders.length === 1 ? 'Plan · 1 order' : `Plan · ${orders.length} orders`,
     summary: valid
-      ? `Ogni ordine rispetta le regole del dispatcher.${payload.dispatched ? ' Dispatch avviato.' : ' Premi «Lancia gli operai» per eseguirlo.'}`
-      : `Rifiutato: ${refused.slice(0, 4).join('; ') || 'un ordine non è valido'}`,
+      ? `Every order respects the dispatcher rules.${payload.dispatched ? ' Dispatch started.' : ' Press "Launch workers" to run it.'}`
+      : `Rejected: ${refused.slice(0, 4).join('; ') || 'an order is not valid'}`,
     steps: orders.map((order, index) => ({
       id: `step-${index + 1}`,
-      title: order.goal?.trim() || order.text?.slice(0, 120) || `Ordine ${index + 1}`,
+      title: order.goal?.trim() || order.text?.slice(0, 120) || `Order ${index + 1}`,
       comment: order.files?.length ? order.files.join(', ') : undefined,
       status: order.valid ? 'approved' : 'pending',
     })),
@@ -173,6 +118,25 @@ export async function streamOrchestratorTurn(
   const startedAt = Date.now();
   const now = new Date().toISOString();
   const projectId = input.projectId;
+
+  // Resolve the project name from the store (desktop project id is not a control plane UUID)
+  const state = store.getState();
+  const project = state.projects.find((p) => p.id === projectId);
+  const projectName = project?.name;
+  // Resolve rootPath from repositories linked to the project
+  const rootPath = state.repositories.find((r) => r.projectId === projectId && r.localPath)?.localPath;
+
+  // Ensure control plane run exists BEFORE sending the message, so the orchestrator has run_id for auto-dispatch
+  let runId: string | undefined;
+  if (projectName && rootPath) {
+    try {
+      runId = await ensureControlPlaneRun(config, projectName, rootPath, input.prompt);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to create control plane run';
+      console.error('[orchestrator] ensureControlPlaneRun failed:', message);
+      // Continue without run_id; the plan will not auto-dispatch
+    }
+  }
 
   store.sqlite.saveBrainTurn({
     id: userTurnId,
@@ -246,17 +210,10 @@ export async function streamOrchestratorTurn(
   let model: string | undefined;
 
   try {
-    const agentId = await orchestratorId(config);
-    // The control plane knows its own projects by UUID; a local SQLite id is not one.
-    const body = JSON.stringify({
-      content: input.prompt,
-      ...(projectId && UUID.test(projectId) ? { project_id: projectId } : {}),
-    });
-    const response = await callControlPlane(config, `/api/v1/agents/${agentId}/messages`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body,
-    });
+    const agentId = await controlPlaneClient.getOrchestratorId();
+
+    // Send message and get SSE stream
+    const response = await controlPlaneClient.sendMessageStream(agentId, input.prompt, projectId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId) ? projectId : undefined, runId);
 
     if (!response.ok || !response.body) {
       const detail = await response.text().catch(() => '');
@@ -267,7 +224,6 @@ export async function streamOrchestratorTurn(
         // Keep the raw text.
       }
       const text = message || `The Orchestrator answered HTTP ${response.status}`;
-      // The user turn is already written: report the failure instead of inventing an answer.
       finish(text, undefined, []);
       sendSse(res, 'error', { error: text });
       res.end();
@@ -292,10 +248,20 @@ export async function streamOrchestratorTurn(
           const artifact = planArtifact(payload);
           artifacts.push(artifact);
           sendSse(res, 'artifact', artifact);
+
+          // run_id is already set before the message was sent; the control plane will auto-dispatch if plan is valid.
+          // No need to call ensureControlPlaneRun here anymore.
         } else if (frame.event === 'dispatch') {
-          const count = Array.isArray(payload.tasks) ? payload.tasks.length : 0;
-          sendSse(res, 'delta', {
-            text: `\n\nDispatch: ${count} ${count === 1 ? 'task' : 'tasks'} avviati sul run.\n`,
+          const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+          // Emit a structured dispatch event instead of a delta line
+          sendSse(res, 'dispatch', {
+            turn_id: assistantTurnId,
+            run_id: runId,
+            tasks: tasks.map((task: Record<string, unknown>) => ({
+              taskId: task.task_id ?? task.id,
+              title: task.title,
+              agent: task.agent,
+            })),
           });
         } else if (frame.event === 'done') {
           if (typeof payload.model === 'string') model = payload.model;
@@ -322,7 +288,7 @@ export async function streamOrchestratorTurn(
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'The control plane could not be reached';
-    finish(answer.trim() ? answer : `Orchestrator non raggiungibile: ${message}`, model, artifacts);
+    finish(answer.trim() ? answer : `Orchestrator unreachable: ${message}`, model, artifacts);
     sendSse(res, 'error', { error: message });
   }
 

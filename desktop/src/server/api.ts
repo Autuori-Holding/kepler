@@ -58,7 +58,7 @@ import { createHerdrFabricRouter } from './autonomous/herdrRouter';
 import { ingestWebhookPortfolioSignal } from './autonomous/portfolioMonitor';
 import { createBrainRouter } from './brain/router';
 import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
-import { findControlPlaneProjectId, runPlan, taskStatuses } from './brain/runPlan';
+import { findControlPlaneProjectId, taskStatuses } from './brain/runPlan';
 import { createWorkflowRouter } from './workflows/router';
 import { createGovernorRouter } from './governor/router';
 import { createPhase9Router } from './intelligence/router';
@@ -2921,37 +2921,6 @@ export function createApiRouter(
       res.status(502).json({
         error: error instanceof Error ? error.message : 'control plane request failed',
       });
-    }
-  });
-
-  // An approved plan becomes a run: the folder comes from the project's local repository.
-  router.post('/plan/run', requirePerm('runs:manage', 'agent'), async (req: AuthedRequest, res) => {
-    const config = controlPlaneConfig();
-    if (!config) {
-      res.status(501).json({ error: 'control plane not configured' });
-      return;
-    }
-    const projectId = str(req.body?.projectId, 80);
-    if (!canAccessProjectId(req.autcirUser!, projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'project', projectId, projectId);
-      return;
-    }
-    const state = store.getState();
-    const project = state.projects.find((item) => item.id === projectId);
-    const rootPath = state.repositories.find((item) => item.localPath && item.projectId === projectId)?.localPath;
-    if (!project || !rootPath) {
-      res.status(409).json({ error: 'Il progetto non ha una cartella: aprila da Workspace Editor, «Open folder».' });
-      return;
-    }
-    const orders = Array.isArray(req.body?.orders) ? req.body.orders.filter((o: unknown): o is string => typeof o === 'string') : [];
-    if (orders.length === 0) {
-      res.status(400).json({ error: 'orders is required' });
-      return;
-    }
-    try {
-      res.json(await runPlan(config, { projectName: project.name, rootPath, goal: str(req.body?.goal, 500) || 'Piano', orders }));
-    } catch (error) {
-      res.status(502).json({ error: error instanceof Error ? error.message : 'control plane request failed' });
     }
   });
 

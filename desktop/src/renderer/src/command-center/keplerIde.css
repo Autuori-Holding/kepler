@@ -2108,6 +2108,75 @@ button.kp-list-row:hover {
   color: var(--cc-ok);
 }
 
+/* Live worker dispatch inside an assistant turn */
+.kp-ag-dispatch {
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  overflow: hidden;
+}
+
+.kp-ag-dispatch-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-2);
+  padding: var(--cc-space-2) var(--cc-space-3);
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.kp-ag-dispatch-head > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kp-ag-dispatch-head .kp-ag-badge {
+  background: var(--cc-ok-subtle);
+  color: var(--cc-ok);
+}
+
+.kp-ag-dispatch-list {
+  margin: 0;
+  padding: var(--cc-space-1) 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kp-ag-dispatch-list > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cc-space-2);
+  padding: 2px var(--cc-space-3);
+}
+
+.kp-ag-dispatch-agent {
+  flex-shrink: 0;
+  font-family: var(--cc-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cc-accent);
+}
+
+.kp-ag-dispatch-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--cc-text-3);
+}
+
 /* Antigravity Left Section Headers (Workspaces, Agents & Verticals) */
 .kp-ag-section {
   display: flex;
@@ -3765,7 +3834,7 @@ button.kp-list-row:hover {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--cc-space-2);
   margin-left: auto;
   min-width: 0;
 }
