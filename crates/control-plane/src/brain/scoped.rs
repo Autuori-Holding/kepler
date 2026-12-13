@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row, Transaction};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 const ENTRY_COLUMNS: &str = "id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, kind, title, content, tags, status, version, source_entry_id, created_by, updated_by, created_at, updated_at";
@@ -35,10 +35,6 @@ pub struct BrainScopeTarget {
 }
 
 impl BrainScopeTarget {
-    fn scope_id(&self) -> Option<Uuid> {
-        self.owner_user_id.or(self.team_id).or(self.project_id).or(self.agent_id)
-    }
-
     fn is_valid(&self) -> bool {
         matches!(
             (self.scope.as_str(), self.owner_user_id.is_some(), self.team_id.is_some(), self.project_id.is_some(), self.agent_id.is_some()),
@@ -48,6 +44,44 @@ impl BrainScopeTarget {
                 | ("agent", false, false, false, true)
         )
     }
+}
+
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateScopedBrainEntryPayload {
+    pub scope: String,
+    /// Omit for the private owner scope. Required for team, project and agent scopes.
+    pub scope_id: Option<Uuid>,
+    pub kind: String,
+    pub title: String,
+    pub content: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams, ToSchema)]
+pub struct ScopedBrainEntryQuery {
+    pub scope: String,
+    pub scope_id: Option<Uuid>,
+    pub q: Option<String>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateScopedBrainEntryPayload {
+    pub title: Option<String>,
+    pub content: Option<String>,
+    pub tags: Option<Vec<String>>,
+    /// Draft entries can be activated or archived by an owner/admin.
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PromoteScopedBrainEntryPayload {
+    pub target_scope: String,
+    /// Target team id for owner -> team, and target agent id for project -> agent.
+    /// Team -> project resolves to the project's only project team.
+    pub target_id: Option<Uuid>,
 }
 
 #[derive(Clone)]
