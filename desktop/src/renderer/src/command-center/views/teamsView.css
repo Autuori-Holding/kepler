@@ -108,3 +108,111 @@
   border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
 }
+
+
+/* Owner-side roster editor. Rows reflow instead of forcing the desktop grid into narrow panes. */
+.kp-team-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-3);
+  padding: 14px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+}
+
+.kp-team-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.kp-team-note-field {
+  min-width: min(100%, 280px);
+  flex: 1 1 280px;
+  max-width: 460px;
+}
+
+.kp-team-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kp-team-editor-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) minmax(120px, 1fr) minmax(120px, 1fr) minmax(150px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  min-width: 0;
+}
+
+.kp-team-editor-row .kp-field {
+  min-width: 0;
+}
+
+.kp-team-editor-row .cc-select,
+.kp-team-editor-row .cc-input,
+.kp-team-note-field .cc-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.kp-team-remove {
+  margin-bottom: 1px;
+}
+
+.kp-team-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.kp-team-editor-spacer {
+  flex: 1 1 auto;
+}
+
+.kp-team-error,
+.kp-team-success {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.kp-team-error {
+  color: var(--cc-danger, #dc2626);
+}
+
+.kp-team-success {
+  color: var(--cc-success, #15803d);
+}
+
+@media (max-width: 900px) {
+  .kp-team-editor-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kp-team-remove {
+    justify-self: end;
+  }
+}
+
+@media (max-width: 560px) {
+  .kp-team-editor {
+    padding: 10px;
+  }
+
+  .kp-team-editor-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kp-team-editor-actions > button {
+    flex: 1 1 auto;
+  }
+}
