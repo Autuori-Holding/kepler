@@ -58,9 +58,10 @@ function errorMessage(error: unknown, fallback: string): string {
 
 export function BrainPage() {
   const { session } = useAuth();
-  const canContribute = session?.role !== 'viewer';
+  const canContribute = Boolean(session && session.role !== 'viewer');
   const canManage = session?.role === 'owner' || session?.role === 'admin';
-  const [scope, setScope] = useState<BrainScope>('owner');
+  const canContributeScope = canContribute && (scope !== 'owner' || session?.role === 'owner');
+  const [scope, setScope] = useState<BrainScope>(session?.role === 'owner' ? 'owner' : 'team');
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [team, setTeam] = useState<ProjectTeamView | null>(null);
@@ -125,10 +126,11 @@ export function BrainPage() {
       .then(([nextTeam, nextAgents]) => {
         if (!active) return;
         setTeam(nextTeam);
-        setAgents(nextAgents.filter((agent) => agent.enabled));
-        setAgentId((current) => current && nextAgents.some((agent) => agent.id === current)
+        const enabledAgents = nextAgents.filter((agent) => agent.enabled);
+        setAgents(enabledAgents);
+        setAgentId((current) => current && enabledAgents.some((agent) => agent.id === current)
           ? current
-          : nextAgents.find((agent) => agent.enabled)?.id ?? '');
+          : enabledAgents[0]?.id ?? '');
       })
       .catch((cause: unknown) => {
         if (!active) return;
@@ -187,6 +189,10 @@ export function BrainPage() {
 
   async function createEntry(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!canContributeScope) {
+      setError('Your role cannot create entries in this Brain scope.');
+      return;
+    }
     if (scope !== 'owner' && !targetScopeId) {
       setError('Select a valid project, team or agent before creating an entry.');
       return;
@@ -298,7 +304,7 @@ export function BrainPage() {
         title="Brain"
         description="Versioned knowledge with explicit ownership. Private Owner entries can be promoted one level at a time into Team, Project and Agent context."
         actions={
-          canContribute ? (
+          canContributeScope ? (
             <button type="button" className="k-button k-button--primary" onClick={() => setCreating((value) => !value)}>
               {creating ? 'Close editor' : 'New entry'}
             </button>
@@ -313,6 +319,7 @@ export function BrainPage() {
             type="button"
             className={`k-brain-scope${scope === item.value ? ' is-active' : ''}`}
             aria-pressed={scope === item.value}
+            disabled={item.value === 'owner' && session?.role !== 'owner'}
             onClick={() => changeScope(item.value)}
           >
             <strong>{item.label}</strong>
@@ -421,7 +428,7 @@ export function BrainPage() {
         <EmptyState
           title="No entries in this scope"
           description={scope === 'owner' ? 'Your private Brain starts empty. Create a draft and keep it personal, or promote it to a team when approved.' : 'No knowledge entries have been saved at this level yet.'}
-          action={canContribute ? <button type="button" className="k-button k-button--primary" onClick={() => setCreating(true)}>Create first entry</button> : undefined}
+          action={canContributeScope ? <button type="button" className="k-button k-button--primary" onClick={() => setCreating(true)}>Create first entry</button> : undefined}
         />
       ) : (
         <div className="k-brain-list">
