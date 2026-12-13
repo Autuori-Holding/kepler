@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
-    routing::{get, patch, post},
+    routing::{get, post},
     Json, Router,
 };
 use sqlx::Row;
@@ -16,8 +16,8 @@ use crate::{
 
 use super::scoped::{
     BrainScopeTarget, CreateScopedBrainEntryPayload, PromoteScopedBrainEntryPayload,
-    ScopedBrainEntry, ScopedBrainEntryQuery, ScopedBrainEntryVersion,
-    UpdateScopedBrainEntryPayload,
+    ScopedBrainEntry, ScopedBrainEntryDraft, ScopedBrainEntryPatch, ScopedBrainEntryQuery,
+    ScopedBrainEntryVersion, UpdateScopedBrainEntryPayload,
 };
 
 const BRAIN_KINDS: [&str; 9] = [
@@ -292,12 +292,14 @@ pub async fn create_entry(
         .create(
             context.organization.id,
             &target,
-            payload.kind,
-            payload.title.trim().to_string(),
-            payload.content,
-            payload.tags,
-            None,
-            context.user.id,
+            ScopedBrainEntryDraft {
+                kind: payload.kind,
+                title: payload.title.trim().to_string(),
+                content: payload.content,
+                tags: payload.tags,
+                source_entry_id: None,
+                actor_id: context.user.id,
+            },
         )
         .await
         .map_err(ApiError::internal)?;
@@ -423,11 +425,13 @@ pub async fn update_entry(
         .update(
             context.organization.id,
             entry_id,
-            payload.title.map(|value| value.trim().to_string()),
-            payload.content,
-            payload.tags,
-            payload.status,
-            context.user.id,
+            ScopedBrainEntryPatch {
+                title: payload.title.map(|value| value.trim().to_string()),
+                content: payload.content,
+                tags: payload.tags,
+                status: payload.status,
+                actor_id: context.user.id,
+            },
         )
         .await
         .map_err(ApiError::internal)?
