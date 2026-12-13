@@ -263,7 +263,7 @@ impl TeamStore {
         // through that transaction, not through the pool: the latter cannot see the uncommitted
         // project_teams/team_versions rows and would silently leave the initial roster empty.
         if let Some(transaction) = tx.as_mut() {
-            let transaction: &mut Transaction<'_, sqlx::Postgres> = &mut **transaction;
+            let transaction: &mut Transaction<'_, sqlx::Postgres> = transaction;
             let version_id: Option<Uuid> = sqlx::query_scalar(
                 "SELECT tv.id
                  FROM project_teams pt
