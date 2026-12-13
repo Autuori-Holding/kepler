@@ -9893,7 +9893,37 @@
           }
         }
       },
-      "UpdateScopedBrainEntryPayload": {
+      "ScopedBrainEntryQuery": {
+      "type": "object",
+      "required": [
+        "scope"
+      ],
+      "properties": {
+        "q": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": "string"
+        },
+        "scope_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "UpdateScopedBrainEntryPayload": {
         "type": "object",
         "properties": {
           "content": {
