@@ -1,4 +1,5 @@
 import type {
+  AgentRegistration,
   AgentSessionDetail,
   AgentSessionRecord,
   ApiError,
@@ -98,6 +99,21 @@ function json(body: unknown): RequestInit {
   return { method: 'POST', body: JSON.stringify(body) };
 }
 
+/** The API origin the same-origin build talks to, without the trailing slash. */
+export function apiBase(): string {
+  return BASE_URL;
+}
+
+/** The bearer header every endpoint, including the session stream, expects. */
+export function authorizedHeaders(): Headers {
+  const headers = new Headers({ Accept: 'text/event-stream' });
+  const token = getToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return headers;
+}
+
 export const api = {
   register(email: string, password: string): Promise<AuthResponse> {
     return request<AuthResponse>('/api/v1/auth/register', json({ email, password }));
@@ -153,13 +169,24 @@ export const api = {
   },
 
   spawnAgentSession(payload: {
-    runtime: string;
-    command: string;
+    agent_id?: string;
+    runtime?: string;
+    command?: string;
     prompt: string;
     working_directory?: string;
     use_pty?: boolean;
+    timeout_secs?: number;
+    model?: string;
+    project_id?: string;
+    run_id?: string;
+    task_id?: string;
   }): Promise<AgentSessionRecord> {
     return request<AgentSessionRecord>('/api/v1/agents/sessions', json(payload));
+  },
+
+  listAgentRegistrations(projectId?: string): Promise<AgentRegistration[]> {
+    const query = projectId ? `?${new URLSearchParams({ project_id: projectId })}` : '';
+    return request<AgentRegistration[]>(`/api/v1/agents${query}`);
   },
 
   getAgentSession(sessionId: string): Promise<AgentSessionDetail> {

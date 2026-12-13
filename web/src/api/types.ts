@@ -153,6 +153,25 @@ export interface AgentSessionDetail {
   events: AgentSessionEventRecord[];
 }
 
+export interface AgentRegistration {
+  id: string;
+  organization_id: string;
+  project_id: string | null;
+  name: string;
+  slug: string | null;
+  system_prompt: string;
+  runtime: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  allowed_tools: string[];
+  disallowed_tools: string[];
+  model: string | null;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface OrderViolation {
   rule: string;
   message: string;
