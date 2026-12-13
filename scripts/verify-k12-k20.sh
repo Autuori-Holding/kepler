@@ -152,13 +152,9 @@ curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${owner_entry_id}" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d '{"status":"active"}' >/dev/null
 
-owner_list_as_member="$(curl -fsS -G "${API_URL}/api/v1/brain/entries" \
+owner_list_code="$(curl -s -o /dev/null -w '%{http_code}' -G "${API_URL}/api/v1/brain/entries" \
   -H "authorization: Bearer ${member_token}" --data-urlencode "scope=owner")"
-printf '%s' "${owner_list_as_member}" | python3 -c '
-import json, sys
-assert json.load(sys.stdin) == [], "a member must only see their own Owner Brain entries"
-print("Owner Brain list isolation OK")
-'
+[ "${owner_list_code}" = "403" ] || fail "a non-owner could list Owner Brain entries (HTTP ${owner_list_code})"
 private_read_code="$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer ${member_token}" "${API_URL}/api/v1/brain/entries/${owner_entry_id}")"
 [ "${private_read_code}" = "403" ] || fail "same-organization member could read another owner's private entry (HTTP ${private_read_code})"
 
