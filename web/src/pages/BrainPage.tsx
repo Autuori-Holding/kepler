@@ -60,8 +60,8 @@ export function BrainPage() {
   const { session } = useAuth();
   const canContribute = Boolean(session && session.role !== 'viewer');
   const canManage = session?.role === 'owner' || session?.role === 'admin';
-  const canContributeScope = canContribute && (scope !== 'owner' || session?.role === 'owner');
   const [scope, setScope] = useState<BrainScope>(session?.role === 'owner' ? 'owner' : 'team');
+  const canContributeScope = canContribute && (scope !== 'owner' || session?.role === 'owner');
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [team, setTeam] = useState<ProjectTeamView | null>(null);
