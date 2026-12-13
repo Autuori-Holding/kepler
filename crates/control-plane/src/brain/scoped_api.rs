@@ -1,12 +1,10 @@
 use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
-    routing::{delete, get, patch, post},
+    routing::{get, patch, post},
     Json, Router,
 };
-use serde::Serialize;
 use sqlx::Row;
-use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -33,11 +31,6 @@ const BRAIN_KINDS: [&str; 9] = [
     "pattern",
 ];
 const BRAIN_STATUSES: [&str; 3] = ["draft", "active", "archived"];
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct ScopedBrainEntryResponse {
-    pub entry: ScopedBrainEntry,
-}
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -341,6 +334,13 @@ pub async fn update_entry(
         .ok_or_else(|| ApiError::not_found("Brain entry not found."))?;
     authorize_entry(&state, &headers, &context, &current).await?;
 
+    if !can_manage(context.role)
+        && (current.status != "draft" || current.created_by != context.user.id)
+    {
+        return Err(ApiError::forbidden(
+            "Members can edit only their own draft Brain entries.",
+        ));
+    }
     if payload.title.is_none()
         && payload.content.is_none()
         && payload.tags.is_none()
@@ -417,8 +417,12 @@ pub async fn archive_entry(
     if !can_contribute(context.role) {
         return Err(ApiError::forbidden("Viewer role cannot archive Brain entries."));
     }
-    if !can_manage(context.role) && current.scope != "owner" {
-        return Err(ApiError::forbidden("Only an owner or admin can archive shared Brain entries."));
+    if !can_manage(context.role)
+        && (current.status != "draft" || current.created_by != context.user.id)
+    {
+        return Err(ApiError::forbidden(
+            "Members can archive only their own draft Brain entries.",
+        ));
     }
     state
         .scoped_brain
