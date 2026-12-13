@@ -59,6 +59,7 @@ import { ingestWebhookPortfolioSignal } from './autonomous/portfolioMonitor';
 import { createBrainRouter } from './brain/router';
 import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
 import { findControlPlaneProjectId, taskStatuses } from './brain/runPlan';
+import { controlPlaneClient } from './controlPlaneClient';
 import { createWorkflowRouter } from './workflows/router';
 import { createGovernorRouter } from './governor/router';
 import { createPhase9Router } from './intelligence/router';
@@ -1049,15 +1050,11 @@ export function createApiRouter(
       return;
     }
     try {
-      // The desktop's project id and the control plane's are different records: the name is
-      // what links them, and only a run for this project (not this read) creates the match.
-      const controlPlaneProjectId = await findControlPlaneProjectId(config, project.name);
-      if (!controlPlaneProjectId) {
-        res.status(404).json({
-          error: 'No team yet: run a plan for this project once to create it in the control plane.',
-        });
-        return;
-      }
+      // Desktop and control-plane records are separate. The project name is the current
+      // association key; provision the control-plane project/team on first access so owners can
+      // configure a roster before they create their first run.
+      const existingProjectId = await findControlPlaneProjectId(config, project.name);
+      const controlPlaneProjectId = existingProjectId ?? (await controlPlaneClient.createProject(project.name)).id;
       const result = await getProjectTeamFromControlPlane(controlPlaneProjectId);
       if (!result) {
         res.status(501).json({ error: 'control plane not configured' });
@@ -1133,13 +1130,10 @@ export function createApiRouter(
     }
 
     try {
-      // Desktop and control-plane project ids belong to separate stores. Resolve the linked project
-      // by the same name used by the read path; never send the local prj-* id upstream.
-      const controlPlaneProjectId = await findControlPlaneProjectId(config, project.name);
-      if (!controlPlaneProjectId) {
-        res.status(404).json({ error: 'Project has not been linked to the control plane yet. Run one plan before assigning its team.' });
-        return;
-      }
+      // Never send the desktop's local prj-* id to PostgreSQL. Create the control-plane
+      // project/team lazily when the owner opens Team Builder before the first run.
+      const existingProjectId = await findControlPlaneProjectId(config, project.name);
+      const controlPlaneProjectId = existingProjectId ?? (await controlPlaneClient.createProject(project.name)).id;
       const result = await updateProjectTeamInControlPlane(controlPlaneProjectId, {
         members,
         note: str(req.body?.note, 500) || 'Updated from Kepler Desktop',
