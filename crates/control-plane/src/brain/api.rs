@@ -48,7 +48,7 @@ pub fn router() -> Router<AppState> {
                 .patch(update_organization_entry)
                 .delete(delete_organization_entry),
         )
-}
+        .merge(super::scoped_api::router())
 
 async fn ensure_organization_access(
     state: &AppState,
