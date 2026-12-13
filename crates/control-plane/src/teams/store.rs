@@ -11,7 +11,8 @@ use uuid::Uuid;
 use crate::agents::{AgentStore, VERTICAL_AGENTS};
 
 use super::models::{
-    next_version, ProjectTeam, TeamMember, TeamMemberPayload, TeamVersion, TeamView,
+    next_version, validate_roster, ProjectTeam, TeamMember, TeamMemberPayload, TeamVersion,
+    TeamView,
 };
 
 /// A placeholder budget the owner can change from the Teams page; it blocks nothing on its own.
@@ -289,6 +290,8 @@ impl TeamStore {
                 return Ok(false);
             }
 
+            validate_roster(members).map_err(anyhow::Error::msg)?;
+
             // This is the first roster for a team created in the same uncommitted transaction.
             // Populate version 1 before it can be observed or pinned by a run.
             sqlx::query("UPDATE team_versions SET note = $1 WHERE id = $2")
@@ -330,6 +333,7 @@ impl TeamStore {
         if !self.members(version.id).await?.is_empty() {
             return Ok(false);
         }
+        validate_roster(members).map_err(anyhow::Error::msg)?;
         self.replace_roster(project_id, members, note, None).await?;
         Ok(true)
     }
