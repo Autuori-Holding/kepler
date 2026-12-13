@@ -9,6 +9,7 @@ import type { CommandCenterStore } from '../store';
 import { type AuthedRequest as AuthedReq, str, strArr as strArray } from '../routerHelpers';
 import { realtimeBus } from '../realtimeBus';
 import { runStreamingBrainTurn, type BrainStreamAttachment } from '../brain/llmStream';
+import { streamOrchestratorTurn } from '../brain/orchestratorStream';
 import { isUsingEphemeralEncryptionKey, redactSecrets } from '../security';
 import { getMcpStdioPoolStats } from '../integrations/mcpStdio';
 import { parseAgentFromKeplerYaml, serializeAgentToKeplerYaml } from '../../shared/agentYaml';
@@ -265,30 +266,31 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
           .filter((a) => Boolean(a.dataBase64))
       : [];
 
-    await runStreamingBrainTurn(
-      store,
-      res,
-      {
-        sessionId,
-        prompt,
-        projectId: str(req.body?.projectId, 80) || undefined,
-        repositoryId: str(req.body?.repositoryId, 80) || undefined,
-        verticalId: str(req.body?.verticalId, 80) || undefined,
-        agentId: str(req.body?.agentId, 80) || undefined,
-        cliId: str(req.body?.cliId, 60) || undefined,
-        modelId: str(req.body?.modelId, 120) || undefined,
-        routeId: str(req.body?.routeId, 80) || undefined,
-        activeSkillSlugs: Array.isArray(req.body?.activeSkillSlugs) ? strArray(req.body.activeSkillSlugs, 30, 80) : undefined,
-        activeMcpIds: Array.isArray(req.body?.activeMcpIds) ? strArray(req.body.activeMcpIds, 20, 80) : undefined,
-        activePluginIds: Array.isArray(req.body?.activePluginIds) ? strArray(req.body.activePluginIds, 20, 80) : undefined,
-        includeBestPractices: req.body?.includeBestPractices !== false,
-        mode: req.body?.mode === 'execute' ? 'execute' : 'plan',
-        swarmReview: Boolean(req.body?.swarmReview),
-        swarmMode: Boolean(req.body?.swarmMode),
-        attachments,
-      },
-      user.email,
-    );
+    const input = {
+      sessionId,
+      prompt,
+      projectId: str(req.body?.projectId, 80) || undefined,
+      repositoryId: str(req.body?.repositoryId, 80) || undefined,
+      verticalId: str(req.body?.verticalId, 80) || undefined,
+      agentId: str(req.body?.agentId, 80) || undefined,
+      cliId: str(req.body?.cliId, 60) || undefined,
+      modelId: str(req.body?.modelId, 120) || undefined,
+      routeId: str(req.body?.routeId, 80) || undefined,
+      activeSkillSlugs: Array.isArray(req.body?.activeSkillSlugs) ? strArray(req.body.activeSkillSlugs, 30, 80) : undefined,
+      activeMcpIds: Array.isArray(req.body?.activeMcpIds) ? strArray(req.body.activeMcpIds, 20, 80) : undefined,
+      activePluginIds: Array.isArray(req.body?.activePluginIds) ? strArray(req.body.activePluginIds, 20, 80) : undefined,
+      includeBestPractices: req.body?.includeBestPractices !== false,
+      mode: req.body?.mode === 'execute' ? ('execute' as const) : ('plan' as const),
+      swarmReview: Boolean(req.body?.swarmReview),
+      swarmMode: Boolean(req.body?.swarmMode),
+      attachments,
+    };
+    // With a control plane configured the thread is the Orchestrator's, not the local BFF's: the
+    // composer's "Main Agent" resolves to that agent and its plan is validated by the Rust side.
+    // Without one, `streamOrchestratorTurn` answers false before touching the response.
+    const owned = await streamOrchestratorTurn(store, res, input, user.email);
+    if (owned) return;
+    await runStreamingBrainTurn(store, res, input, user.email);
   });
 
   // 4. List, Search, Rename, Pin, Fork, Delete persisted Antigravity sessions & checkpoints

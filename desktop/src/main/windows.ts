@@ -167,6 +167,27 @@ let pendingNav: NavEvent[] = [];
 const MAIN_MIN = { width: 760, height: 640 };
 
 /**
+ * The size a window opens at the first time. Small enough to sit beside an editor on a laptop screen,
+ * wide enough for the composer and the thread next to it.
+ */
+const MAIN_OPEN = { width: 1440, height: 900 };
+
+/**
+ * A saved window that is smaller than this opens at this size instead: a thread, its plan and the
+ * run beside it do not fit in a phone-sized window, and a stale bounds file should not shrink the app.
+ */
+const MAIN_OPEN_MIN = { width: 1180, height: 760 };
+
+/** A saved window opened at `MAIN_OPEN_MIN`, kept inside its screen's work area. */
+export function atLeast(b: Rectangle, area: Rectangle, min: { width: number; height: number }): Rectangle {
+  const width = Math.min(Math.max(Math.round(b.width), min.width), area.width);
+  const height = Math.min(Math.max(Math.round(b.height), min.height), area.height);
+  const x = Math.max(area.x, Math.min(Math.round(b.x), area.x + area.width - width));
+  const y = Math.max(area.y, Math.min(Math.round(b.y), area.y + area.height - height));
+  return { x, y, width, height };
+}
+
+/**
  * Where a window at `b` goes to be `width` wide on a screen whose work area is `area`: it grows rightwards, or leftwards
  * once its right edge would leave the screen, and never past the screen's width. Null when it's already that wide.
  */
@@ -205,10 +226,10 @@ export function fitFlight(w: BrowserWindow, room: FlightRoom | null): void {
 export function mainWindow(): BrowserWindow {
   if (main && !main.isDestroyed()) return main;
   const saved = savedBounds();
-  const b = saved && onScreen(saved) ? saved : undefined;
+  const b = saved && onScreen(saved) ? atLeast(saved, screen.getDisplayMatching(saved).workArea, MAIN_OPEN_MIN) : undefined;
   const w = new BrowserWindow({
-    width: b?.width ?? 1280,
-    height: b?.height ?? 820,
+    width: b?.width ?? MAIN_OPEN.width,
+    height: b?.height ?? MAIN_OPEN.height,
     x: b?.x,
     y: b?.y,
     minWidth: MAIN_MIN.width,

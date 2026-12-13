@@ -593,32 +593,36 @@ function ArtifactCard({
               <div className="kp-ag-artifact-step-row">
                 <span className="cc-mono kp-ag-step-num">{i + 1}</span>
                 <span className="kp-ag-artifact-step-title">{step.title}</span>
-                <StepStateBadge status={step.status || 'ready'} />
-                {step.verticalCode && <span className="cc-mono kp-ag-sec-pill">{step.verticalCode}</span>}
-                {step.cliId && <span className="cc-mono kp-ag-sec-pill">{step.cliId}</span>}
-                <button
-                  type="button"
-                  className="kp-ag-mini-btn kp-touch-btn"
-                  title="Comment to steer agent on this step"
-                  onClick={() => {
-                    setCommentingStepId(commentingStepId === step.id ? null : step.id);
-                    setCommentDraft(stepComments[step.id] ?? '');
-                  }}
-                >
-                  <MessageSquarePlus size={13} aria-hidden="true" />
-                  <span>Steer</span>
-                </button>
-                {onDispatchStepToHerdr && (
+                {/* Badge e comandi stanno insieme e vanno a capo come un blocco solo: separati, su una
+                    finestra stretta finivano sopra il titolo o fuori dalla scheda. */}
+                <div className="kp-ag-step-actions">
+                  <StepStateBadge status={step.status || 'ready'} />
+                  {step.verticalCode && <span className="cc-mono kp-ag-sec-pill">{step.verticalCode}</span>}
+                  {step.cliId && <span className="cc-mono kp-ag-sec-pill">{step.cliId}</span>}
                   <button
                     type="button"
-                    className="kp-ag-mini-btn accent kp-touch-btn"
-                    title="Dispatch this step to Herdr CLI"
-                    onClick={() => onDispatchStepToHerdr(step.title, step.verticalCode, step.cliId)}
+                    className="kp-ag-mini-btn kp-touch-btn"
+                    title="Comment to steer agent on this step"
+                    aria-label="Comment to steer agent on this step"
+                    onClick={() => {
+                      setCommentingStepId(commentingStepId === step.id ? null : step.id);
+                      setCommentDraft(stepComments[step.id] ?? '');
+                    }}
                   >
-                    <Play size={12} aria-hidden="true" />
-                    <span>Dispatch</span>
+                    <MessageSquarePlus size={13} aria-hidden="true" />
                   </button>
-                )}
+                  {onDispatchStepToHerdr && (
+                    <button
+                      type="button"
+                      className="kp-ag-mini-btn accent kp-touch-btn"
+                      title="Dispatch this step to Herdr CLI"
+                      aria-label="Dispatch this step to Herdr CLI"
+                      onClick={() => onDispatchStepToHerdr(step.title, step.verticalCode, step.cliId)}
+                    >
+                      <Play size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               </div>
               {stepComments[step.id] && (
                 <div className="kp-ag-step-comment">Feedback sent: {stepComments[step.id]}</div>
@@ -1394,7 +1398,8 @@ export function AntigravityThreadView({
               <div className="kp-ag-assistant-msg">
                 <div className="kp-ag-assistant-head">
                   <Bot size={13} style={{ color: 'var(--cc-accent)' }} />
-                  <span>Kepler Central Brain</span>
+                  {/* Un turno del control plane e' l'Orchestrator: il thread vive in Postgres, non nel BFF. */}
+                  <span>{turn.metrics?.provider === 'control-plane' ? 'Orchestrator' : 'Kepler Central Brain'}</span>
                   {turn.model && <span className="cc-mono kp-ag-sec-pill">{turn.model}</span>}
                   {turn.metrics?.durationMs && (
                     <span className="cc-mono kp-ag-thought-ms">

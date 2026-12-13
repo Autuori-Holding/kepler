@@ -67,7 +67,7 @@ vi.mock('./config', () => ({ savedBounds: () => undefined, saveBounds: vi.fn() }
 vi.mock('./media', () => ({ mediaActions: vi.fn() }));
 vi.mock('./trayHost', () => ({ trayHost: async () => true }));
 
-const { closeWindows, dropPosition, fitFlight, mainWindow, openWindows, reloadPages, showMain, warmWindows, widened } = await import('./windows');
+const { atLeast, closeWindows, dropPosition, fitFlight, mainWindow, openWindows, reloadPages, showMain, warmWindows, widened } = await import('./windows');
 
 describe('reloadPages', () => {
   it('reloads the windows on yoji’s page, so they load the new deployment’s policy, and nothing else', () => {
@@ -176,6 +176,16 @@ describe('In flight docked: the main window makes room for it', () => {
     expect(widened({ x: 500, y: 40, width: 960, height: 800 }, area, 1042)).toEqual({ x: 470, y: 40, width: 1042, height: 800 });
     expect(widened({ x: 0, y: 40, width: 1400, height: 800 }, area, 1800)).toEqual({ x: 0, y: 40, width: 1512, height: 800 });
     expect(widened({ x: 0, y: 40, width: 1200, height: 800 }, area, 1042)).toBeNull();
+  });
+
+  it('a stale, phone-sized saved window opens at a usable size inside its screen', () => {
+    const min = { width: 1180, height: 760 };
+    // The size a stale bounds file holds: grown, and kept where it was.
+    expect(atLeast({ x: 12, y: 30, width: 950, height: 650 }, area, min)).toEqual({ x: 12, y: 30, width: 1180, height: 760 });
+    // Big enough already: only the position is clamped into the work area.
+    expect(atLeast({ x: 400, y: 60, width: 1400, height: 880 }, area, min)).toEqual({ x: 112, y: 60, width: 1400, height: 880 });
+    // A screen narrower than the minimum cannot be widened past itself.
+    expect(atLeast({ x: 0, y: 0, width: 900, height: 600 }, { x: 0, y: 0, width: 1024, height: 768 }, min)).toEqual({ x: 0, y: 0, width: 1024, height: 760 });
   });
 
   it('opening In flight grows the window to what it wants and sets its minimum; closing gives both back', () => {
