@@ -65,6 +65,25 @@ impl BrainScopeTarget {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct ScopedBrainEntryDraft {
+    pub kind: String,
+    pub title: String,
+    pub content: String,
+    pub tags: Vec<String>,
+    pub source_entry_id: Option<Uuid>,
+    pub actor_id: Uuid,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ScopedBrainEntryPatch {
+    pub title: Option<String>,
+    pub content: Option<String>,
+    pub tags: Option<Vec<String>>,
+    pub status: Option<String>,
+    pub actor_id: Uuid,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateScopedBrainEntryPayload {
     pub scope: String,
@@ -116,16 +135,19 @@ impl ScopedBrainStore {
         &self,
         organization_id: Uuid,
         target: &BrainScopeTarget,
-        kind: String,
-        title: String,
-        content: String,
-        tags: Vec<String>,
-        source_entry_id: Option<Uuid>,
-        actor_id: Uuid,
+        draft: ScopedBrainEntryDraft,
     ) -> anyhow::Result<ScopedBrainEntry> {
         if !target.is_valid() {
             anyhow::bail!("Brain scope target is invalid");
         }
+        let ScopedBrainEntryDraft {
+            kind,
+            title,
+            content,
+            tags,
+            source_entry_id,
+            actor_id,
+        } = draft;
         let now = Utc::now();
         let tags_json = serde_json::to_value(&tags)?;
         let mut tx = self.pool.begin().await?;
@@ -237,12 +259,15 @@ impl ScopedBrainStore {
         &self,
         organization_id: Uuid,
         entry_id: Uuid,
-        title: Option<String>,
-        content: Option<String>,
-        tags: Option<Vec<String>>,
-        status: Option<String>,
-        actor_id: Uuid,
+        patch: ScopedBrainEntryPatch,
     ) -> anyhow::Result<Option<ScopedBrainEntry>> {
+        let ScopedBrainEntryPatch {
+            title,
+            content,
+            tags,
+            status,
+            actor_id,
+        } = patch;
         let mut tx = self.pool.begin().await?;
         let sql = format!(
             "SELECT {ENTRY_COLUMNS} FROM scoped_brain_entries
@@ -311,11 +336,13 @@ impl ScopedBrainStore {
         self.update(
             organization_id,
             entry_id,
-            None,
-            None,
-            None,
-            Some("archived".to_string()),
-            actor_id,
+            ScopedBrainEntryPatch {
+                title: None,
+                content: None,
+                tags: None,
+                status: Some("archived".to_string()),
+                actor_id,
+            },
         )
         .await
     }
@@ -332,12 +359,14 @@ impl ScopedBrainStore {
         self.create(
             organization_id,
             target,
-            source.kind.clone(),
-            source.title.clone(),
-            source.content.clone(),
-            source.tags.clone(),
-            Some(source.id),
-            actor_id,
+            ScopedBrainEntryDraft {
+                kind: source.kind.clone(),
+                title: source.title.clone(),
+                content: source.content.clone(),
+                tags: source.tags.clone(),
+                source_entry_id: Some(source.id),
+                actor_id,
+            },
         )
         .await
     }
