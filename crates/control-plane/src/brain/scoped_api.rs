@@ -16,8 +16,8 @@ use crate::{
 
 use super::scoped::{
     BrainScopeTarget, CreateScopedBrainEntryPayload, PromoteScopedBrainEntryPayload,
-    ScopedBrainEntry, ScopedBrainEntryDraft, ScopedBrainEntryPatch, ScopedBrainEntryQuery,
-    ScopedBrainEntryVersion, UpdateScopedBrainEntryPayload,
+    ScopedBrainEditForbidden, ScopedBrainEntry, ScopedBrainEntryDraft, ScopedBrainEntryPatch,
+    ScopedBrainEntryQuery, ScopedBrainEntryVersion, UpdateScopedBrainEntryPayload,
 };
 
 const BRAIN_KINDS: [&str; 9] = [
@@ -32,6 +32,14 @@ const BRAIN_KINDS: [&str; 9] = [
     "pattern",
 ];
 const BRAIN_STATUSES: [&str; 3] = ["draft", "active", "archived"];
+
+fn map_scoped_brain_edit_error(error: anyhow::Error) -> ApiError {
+    if error.downcast_ref::<ScopedBrainEditForbidden>().is_some() {
+        ApiError::forbidden("Members can modify only their own draft Brain entries.")
+    } else {
+        ApiError::internal(error)
+    }
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -431,10 +439,11 @@ pub async fn update_entry(
                 tags: payload.tags,
                 status: payload.status,
                 actor_id: context.user.id,
+                can_manage: can_manage(context.role),
             },
         )
         .await
-        .map_err(ApiError::internal)?
+        .map_err(map_scoped_brain_edit_error)?
         .map(Json)
         .ok_or_else(|| ApiError::not_found("Brain entry not found."))
 }
@@ -478,9 +487,14 @@ pub async fn archive_entry(
     }
     state
         .scoped_brain
-        .archive(context.organization.id, entry_id, context.user.id)
+        .archive(
+            context.organization.id,
+            entry_id,
+            context.user.id,
+            can_manage(context.role),
+        )
         .await
-        .map_err(ApiError::internal)?
+        .map_err(map_scoped_brain_edit_error)?
         .map(Json)
         .ok_or_else(|| ApiError::not_found("Brain entry not found."))
 }
