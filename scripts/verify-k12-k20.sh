@@ -205,10 +205,20 @@ project_source_id="$(printf '%s' "${team_to_project}" | json '["source_entry_id"
 curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${project_entry_id}" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d '{"status":"active"}' >/dev/null
-worker_agent_id="$(printf '%s' "${team_before}" | python3 -c 'import json,sys; m=json.load(sys.stdin)["members"]; print(next(x["agent_id"] for x in m if x["role"] == "worker"))')"
+global_agent_id="$(printf '%s' "${project_agents}" | python3 -c 'import json,sys; a=json.load(sys.stdin); print(next(x["id"] for x in a if x["project_id"] is None))')"
+global_promotion_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/brain/entries/${project_entry_id}/promote" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"target_scope\":\"agent\",\"target_id\":\"$global_agent_id\"}")"
+[ "${global_promotion_code}" = "403" ] || fail "Project Brain leaked into an organization-wide agent (HTTP ${global_promotion_code})"
+
+brain_agent="$(curl -fsS -X POST "${API_URL}/api/v1/agents" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"project_id\":\"$team_project_id\",\"name\":\"Brain Scoped Agent\",\"runtime\":\"generic_cli\",\"command\":\"sh\",\"args\":[],\"env\":{},\"allowed_tools\":[],\"disallowed_tools\":[],\"model\":null,\"enabled\":true}")"
+brain_agent_id="$(printf '%s' "${brain_agent}" | json '["id"]')"
+[ -n "${brain_agent_id}" ] || fail "project-scoped Brain agent was not created"
 project_to_agent="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${project_entry_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
-  -d "{\"target_scope\":\"agent\",\"target_id\":\"$worker_agent_id\"}")"
+  -d "{\"target_scope\":\"agent\",\"target_id\":\"$brain_agent_id\"}")"
 agent_entry_id="$(printf '%s' "${project_to_agent}" | json '["id"]')"
 agent_source_id="$(printf '%s' "${project_to_agent}" | json '["source_entry_id"]')"
 [ "${agent_source_id}" = "${project_entry_id}" ] || fail "Project -> Agent promotion lost source provenance"
