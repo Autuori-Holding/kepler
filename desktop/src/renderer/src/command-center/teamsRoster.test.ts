@@ -8,6 +8,7 @@ import {
   roleTone,
   shownFilter,
   sortMembers,
+  validateRosterDraft,
 } from './teamsRoster';
 
 const member = (role: string, agent_id: string, budget_limit_cents = 0, vertical = ''): TeamMember =>
@@ -63,5 +64,57 @@ describe('team roster', () => {
     expect(roleLabel('coordinator')).toBe('Coordinator');
     expect(roleLabel('prover')).toBe('Prover');
     expect(roleLabel('')).toBe('Member');
+  });
+});
+
+
+describe('team roster draft validation', () => {
+  const valid = (): TeamMember[] => [
+    member('coordinator', 'a', 100),
+    member('worker', 'b', null as unknown as number),
+    member('reviewer', 'c', 0),
+  ];
+
+  it('accepts a complete roster with optional unbounded budget', () => {
+    expect(validateRosterDraft(valid())).toBeNull();
+  });
+
+  it('requires exactly one coordinator and at least one worker', () => {
+    expect(validateRosterDraft([member('worker', 'a')])).toContain('exactly one coordinator');
+    expect(validateRosterDraft([member('coordinator', 'a')])).toContain('at least one worker');
+    expect(validateRosterDraft([member('coordinator', 'a'), member('coordinator', 'b'), member('worker', 'c')]))
+      .toContain('exactly one coordinator');
+  });
+
+  it('allows at most one reviewer', () => {
+    expect(validateRosterDraft([
+      member('coordinator', 'a'),
+      member('worker', 'b'),
+      member('reviewer', 'c'),
+      member('reviewer', 'd'),
+    ])).toContain('at most one reviewer');
+  });
+
+  it('rejects duplicate agent-role pairs but allows one agent in different roles', () => {
+    expect(validateRosterDraft([
+      member('coordinator', 'a'),
+      member('worker', 'b'),
+      member('worker', 'b'),
+    ])).toContain('same role twice');
+    expect(validateRosterDraft([
+      member('coordinator', 'a'),
+      member('worker', 'a'),
+    ])).toBeNull();
+  });
+
+  it('rejects negative and fractional budget cents', () => {
+    expect(validateRosterDraft([
+      member('coordinator', 'a'),
+      member('worker', 'b', -1),
+    ])).toContain('non-negative integer cents');
+    expect(validateRosterDraft([
+      member('coordinator', 'a'),
+      member('worker', 'b', 1.5),
+    ])).toContain('non-negative integer cents');
   });
 });
