@@ -75,7 +75,7 @@ proj="$(curl -fsS -X POST -H "authorization: Bearer ${token_a}" -H 'content-type
 proj_id="$(printf '%s' "${proj}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
 
 sess="$(curl -fsS -X POST -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
-  -d "{\"project_id\":\"${proj_id}\",\"runtime\":\"generic_cli\",\"command\":\"sh\",\"args\":[\"-c\"],\"prompt\":\"read line; echo line1:\$line; echo line2:done\"}" \
+  -d "{\"project_id\":\"${proj_id}\",\"runtime\":\"generic_cli\",\"command\":\"sh\",\"args\":[\"-c\"],\"prompt\":\"read line; echo line1:\$line; sleep 0.1; echo line2:done\"}" \
   "${API_URL}/api/v1/agents/sessions")"
 sess_id="$(printf '%s' "${sess}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
 
@@ -89,21 +89,27 @@ curl -fsS -X POST -H "authorization: Bearer ${token_a}" -H 'content-type: applic
 for _ in $(seq 1 40); do
   detail="$(curl -fsS -H "authorization: Bearer ${token_a}" "${API_URL}/api/v1/agents/sessions/${sess_id}")"
   st="$(printf '%s' "${detail}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["session"]["status"])')"
-  if [ "${st}" != "running" ]; then
+  output_event_count="$(printf '%s' "${detail}" | python3 -c 'import json,sys; print(sum(1 for event in json.load(sys.stdin)["events"] if event["kind"] == "output"))')"
+  if [ "${st}" != "running" ] && [ "${output_event_count}" -ge 2 ]; then
     break
   fi
   sleep 0.1
 done
 
-first_ev_id="$(printf '%s' "${detail}" | python3 -c '
+output_event_ids="$(printf '%s' "${detail}" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["session"]["status"] == "completed", d["session"]
 assert d["session"]["exit_code"] == 0, d["session"]
 assert "line1:kepler-stdin" in d["output_history"], d["output_history"]
-assert len(d["events"]) >= 2, d["events"]
-print(d["events"][0]["id"])
+assert "line2:done" in d["output_history"], d["output_history"]
+output_events = [event for event in d["events"] if event["kind"] == "output"]
+assert len(output_events) >= 2, output_events
+print(output_events[0]["id"])
+print(output_events[1]["id"])
 ')"
+first_ev_id="$(printf '%s\n' "${output_event_ids}" | sed -n '1p')"
+second_ev_id="$(printf '%s\n' "${output_event_ids}" | sed -n '2p')"
 
 # SSE replay test with Last-Event-ID
 sse_all="$(curl -fsS --max-time 2 -H "authorization: Bearer ${token_a}" -H "Last-Event-ID: 0" \
@@ -113,12 +119,12 @@ sse_after="$(curl -fsS --max-time 2 -H "authorization: Bearer ${token_a}" -H "La
 
 python3 -c '
 import sys
-all_txt, after_txt, first_id = sys.argv[1], sys.argv[2], sys.argv[3]
+all_txt, after_txt, first_id, second_id = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 assert f"id: {first_id}" in all_txt, "first event missing from full SSE replay"
 assert f"id: {first_id}" not in after_txt, "first event should be skipped when Last-Event-ID is set"
-assert "id: " in after_txt, "subsequent events missing from SSE replay"
+assert f"id: {second_id}" in after_txt, "second output event missing after Last-Event-ID"
 print("SSE Last-Event-ID replay OK")
-' "${sse_all}" "${sse_after}" "${first_ev_id}"
+' "${sse_all}" "${sse_after}" "${first_ev_id}" "${second_ev_id}"
 
 echo "=== 6. Testing Restart Recovery ==="
 long_sess="$(curl -fsS -X POST -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
