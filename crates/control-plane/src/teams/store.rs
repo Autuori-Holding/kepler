@@ -762,7 +762,7 @@ mod tests {
             (worker_id, "Backfill Worker"),
         ] {
             sqlx::query(
-                "INSERT INTO agent_registrations (id, organization_id, name, runtime, command) \\
+                "INSERT INTO agent_registrations (id, organization_id, name, runtime, command) \
                  VALUES ($1, $2, $3, 'opencode', '')",
             )
             .bind(agent_id)
