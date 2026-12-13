@@ -9113,8 +9113,7 @@
           },
           "version": {
             "type": "integer",
-            "format": "int32",
-            "minimum": 0
+            "format": "int32"
           }
         }
       },
@@ -9197,8 +9196,7 @@
           },
           "version": {
             "type": "integer",
-            "format": "int32",
-            "minimum": 0
+            "format": "int32"
           }
         }
       },
