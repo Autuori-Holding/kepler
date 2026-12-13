@@ -6997,43 +6997,7 @@
           }
         }
       },
-      "CreateScopedBrainEntryPayload": {
-        "type": "object",
-        "required": [
-          "scope",
-          "kind",
-          "title",
-          "content"
-        ],
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "scope_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
-      "CreateTaskPayload": {
+        "CreateTaskPayload": {
         "type": "object",
         "required": [
           "agent",
@@ -8596,6 +8560,258 @@
           }
         }
       },
+    "CreateScopedBrainEntryPayload": {
+        "type": "object",
+        "required": [
+          "scope",
+          "kind",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+    "PromoteScopedBrainEntryPayload": {
+        "type": "object",
+        "required": [
+          "target_scope"
+        ],
+        "properties": {
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "target_scope": {
+            "type": "string"
+          }
+        }
+      },
+    "ScopedBrainEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "scope",
+          "scope_id",
+          "kind",
+          "title",
+          "content",
+          "tags",
+          "status",
+          "version",
+          "created_by",
+          "updated_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_entry_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+    "ScopedBrainEntryVersion": {
+        "type": "object",
+        "required": [
+          "entry_id",
+          "version",
+          "title",
+          "content",
+          "tags",
+          "status",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entry_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_entry_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+    "ScopedBrainEntryQuery": {
+      "type": "object",
+      "required": [
+        "scope"
+      ],
+      "properties": {
+        "q": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": "string"
+        },
+        "scope_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "UpdateScopedBrainEntryPayload": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "OrganizationBrainSearchResult": {
         "type": "object",
         "required": [
@@ -8777,25 +8993,7 @@
           }
         }
       },
-      "PromoteScopedBrainEntryPayload": {
-        "type": "object",
-        "required": [
-          "target_scope"
-        ],
-        "properties": {
-          "target_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "target_scope": {
-            "type": "string"
-          }
-        }
-      },
-      "ReadyTasksParams": {
+        "ReadyTasksParams": {
         "type": "object",
         "properties": {
           "limit": {
@@ -9034,143 +9232,7 @@
           }
         }
       },
-      "ScopedBrainEntry": {
-        "type": "object",
-        "required": [
-          "id",
-          "organization_id",
-          "scope",
-          "scope_id",
-          "kind",
-          "title",
-          "content",
-          "tags",
-          "status",
-          "version",
-          "created_by",
-          "updated_by",
-          "created_at",
-          "updated_at"
-        ],
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "created_by": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "organization_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "scope_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "source_entry_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "status": {
-            "type": "string"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_by": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "ScopedBrainEntryVersion": {
-        "type": "object",
-        "required": [
-          "entry_id",
-          "version",
-          "title",
-          "content",
-          "tags",
-          "status",
-          "created_by",
-          "created_at"
-        ],
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "created_by": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "entry_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "source_entry_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "status": {
-            "type": "string"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "SearchMemoryParams": {
+          "SearchMemoryParams": {
         "type": "object",
         "properties": {
           "include_draft": {
@@ -9893,69 +9955,7 @@
           }
         }
       },
-      "ScopedBrainEntryQuery": {
-      "type": "object",
-      "required": [
-        "scope"
-      ],
-      "properties": {
-        "q": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "scope": {
-          "type": "string"
-        },
-        "scope_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "uuid"
-        },
-        "status": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      }
-    },
-    "UpdateScopedBrainEntryPayload": {
-        "type": "object",
-        "properties": {
-          "content": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "tags": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "UpdateTaskPayload": {
+        "UpdateTaskPayload": {
         "type": "object",
         "required": [
           "status"
