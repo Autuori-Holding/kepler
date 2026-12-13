@@ -65,7 +65,7 @@ import { createPhase9Router } from './intelligence/router';
 import { createWebParityRouter } from './execution/webParityRouter';
 import { createStoreCatalogRouter } from './storeCatalogRouter';
 import { createSwarmBoardRouter } from './swarmBoardRouter';
-import { getProjectTeamFromControlPlane } from './teamsProxy';
+import { getProjectTeamFromControlPlane, updateProjectTeamInControlPlane } from './teamsProxy';
 import { type AuthedRequest as BaseAuthedRequest, nowIso, paramStr, str } from './routerHelpers';
 import { CommandCenterStore, WorkspaceWriteConflict, type StoredUser } from './store';
 
@@ -1062,6 +1062,103 @@ export function createApiRouter(
       if (!result) {
         res.status(501).json({ error: 'control plane not configured' });
         return;
+      }
+      res.status(result.status).json(result.body);
+    } catch {
+      res.status(502).json({ error: 'control plane unreachable' });
+    }
+  });
+
+  router.put('/projects/:projectId/team', requirePerm('projects:write', 'project'), async (req: AuthedRequest, res) => {
+    const projectId = paramStr(req.params.projectId);
+    const project = store.getState().projects.find((item) => item.id === projectId);
+    if (!project) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
+    if (!canAccessProject(req.autcirUser!, project)) {
+      denyProjectAccess(req.autcirUser!, res, 'project', project.id, project.id);
+      return;
+    }
+
+    const rawMembers = req.body?.members;
+    if (!Array.isArray(rawMembers) || rawMembers.length > 100) {
+      res.status(400).json({ error: 'members must be an array with at most 100 entries' });
+      return;
+    }
+
+    const roles = new Set(['coordinator', 'worker', 'reviewer', 'monitor']);
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const members: Array<{
+      agent_id: string;
+      role: 'coordinator' | 'worker' | 'reviewer' | 'monitor';
+      vertical: string;
+      budget_limit_cents: number | null;
+    }> = [];
+
+    for (const raw of rawMembers) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        res.status(400).json({ error: 'each team member must be an object' });
+        return;
+      }
+      const member = raw as Record<string, unknown>;
+      const agentId = typeof member.agent_id === 'string' ? member.agent_id.trim() : '';
+      const role = typeof member.role === 'string' ? member.role.trim() : '';
+      const vertical = typeof member.vertical === 'string' ? member.vertical.trim().slice(0, 100) : '';
+      const rawBudget = member.budget_limit_cents;
+      const budget = rawBudget === null || rawBudget === undefined || rawBudget === ''
+        ? null
+        : Number(rawBudget);
+
+      if (!uuidPattern.test(agentId) || !roles.has(role)) {
+        res.status(400).json({ error: 'each member needs a valid control-plane agent id and supported role' });
+        return;
+      }
+      if (budget !== null && (!Number.isSafeInteger(budget) || budget < 0)) {
+        res.status(400).json({ error: 'budget_limit_cents must be null or a non-negative integer' });
+        return;
+      }
+      members.push({
+        agent_id: agentId,
+        role: role as 'coordinator' | 'worker' | 'reviewer' | 'monitor',
+        vertical,
+        budget_limit_cents: budget,
+      });
+    }
+
+    const config = controlPlaneConfig();
+    if (!config) {
+      res.status(501).json({ error: 'control plane not configured' });
+      return;
+    }
+
+    try {
+      // Desktop and control-plane project ids belong to separate stores. Resolve the linked project
+      // by the same name used by the read path; never send the local prj-* id upstream.
+      const controlPlaneProjectId = await findControlPlaneProjectId(config, project.name);
+      if (!controlPlaneProjectId) {
+        res.status(404).json({ error: 'Project has not been linked to the control plane yet. Run one plan before assigning its team.' });
+        return;
+      }
+      const result = await updateProjectTeamInControlPlane(controlPlaneProjectId, {
+        members,
+        note: str(req.body?.note, 500) || 'Updated from Kepler Desktop',
+      });
+      if (!result) {
+        res.status(501).json({ error: 'control plane not configured' });
+        return;
+      }
+      if (result.status === 200) {
+        store.appendAudit({
+          actorUserId: req.autcirUser!.id,
+          actorEmail: req.autcirUser!.email,
+          actorRole: req.autcirUser!.role,
+          action: 'project:team:update',
+          resourceType: 'project',
+          resourceId: project.id,
+          outcome: 'success',
+          details: `Created a new control-plane team version for ${project.key} with ${members.length} members`,
+        });
       }
       res.status(result.status).json(result.body);
     } catch {
