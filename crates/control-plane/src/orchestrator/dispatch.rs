@@ -35,6 +35,13 @@ const ATTEMPT_LEASE_SECS: i64 = 3600;
 /// to `opencode run -m` unchanged.
 pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
     let raw = raw.trim();
+    let chosen;
+    let raw = if is_worker_alias(raw) {
+        chosen = default_worker(std::env::var("KEPLER_WORKER_MODEL").ok().as_deref())?;
+        chosen.as_str()
+    } else {
+        raw
+    };
     let (alias, model) = raw.split_once('/').unwrap_or((raw, ""));
     let model = model.trim();
     if model.is_empty() {
@@ -66,6 +73,20 @@ pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
         timeout_secs: Some(900),
         env: BTreeMap::new(),
     })
+}
+
+/// `auto` leaves the choice to Kepler. `coder` is what earlier planner prompts wrote.
+fn is_worker_alias(model: &str) -> bool {
+    matches!(model.to_ascii_lowercase().as_str(), "auto" | "coder")
+}
+
+/// The `runtime/model` behind `model: auto`, from the setting `KEPLER_WORKER_MODEL`.
+fn default_worker(fixed: Option<&str>) -> Result<String, String> {
+    fixed
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "The order leaves the model to Kepler: set KEPLER_WORKER_MODEL.".to_string())
 }
 
 pub fn launch_for_order(order: &Order) -> Result<AgentLaunch, String> {
@@ -407,6 +428,7 @@ async fn run_workers(
             base_ref: "HEAD".to_string(),
             worker,
             verify_command: None,
+            verify_sandbox: std::env::var("KEPLER_VERIFY_SANDBOX").as_deref() != Ok("off"),
             max_retries: 1,
             silence_secs: Some(120),
             task_timeout_secs: Some(1800),
@@ -691,6 +713,7 @@ async fn run_review(
             base_ref: branch.to_string(),
             worker: reviewer_process,
             verify_command: None,
+            verify_sandbox: true,
             max_retries: 0,
             silence_secs: Some(120),
             task_timeout_secs: Some(600),
@@ -868,6 +891,16 @@ async fn finish_run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn auto_resolves_to_the_model_of_the_setting() {
+        assert_eq!(
+            default_worker(Some(" opencode/x/y ")).as_deref(),
+            Ok("opencode/x/y")
+        );
+        assert!(default_worker(Some(" ")).is_err());
+        assert!(default_worker(None).is_err());
+    }
+
     use super::*;
 
     fn order(model: &str, files: &[&str]) -> Order {

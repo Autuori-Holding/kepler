@@ -90,7 +90,7 @@ pub async fn update_team(
 
     state
         .teams
-        .replace_roster(project_id, &payload.members, &payload.note)
+        .replace_roster(project_id, &payload.members, &payload.note, None)
         .await
         .map(Json)
         .map_err(|error| {

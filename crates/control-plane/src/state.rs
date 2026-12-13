@@ -61,6 +61,31 @@ impl AppState {
             }
         }
 
+        // The 12 engineering verticals are agents every organization gets, same as the
+        // Orchestrator above, so a project's team has a roster to draw from.
+        match agents.ensure_vertical_agents_everywhere().await {
+            Ok(count) if count > 0 => {
+                tracing::info!(
+                    count,
+                    "seeded the 12 vertical agents for existing organizations"
+                );
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(%error, "failed to seed the vertical agents");
+            }
+        }
+
+        let teams = TeamStore::new(pool.clone());
+        // Seed existing projects that don't have a roster yet
+        let seeded_rosters = teams.seed_missing_rosters(&agents).await?;
+        if seeded_rosters > 0 {
+            tracing::info!(
+                count = seeded_rosters,
+                "seeded a team roster for existing projects"
+            );
+        }
+
         Ok(Self {
             db: pool.clone(),
             agents,
@@ -72,7 +97,7 @@ impl AppState {
             swarm: SwarmStore::new(pool.clone()),
             workflows: WorkflowStore::new(pool.clone()),
             brain: BrainStore::new(pool.clone()),
-            teams: TeamStore::new(pool.clone()),
+            teams,
             auth: AuthStore::new(pool),
         })
     }
@@ -83,21 +108,22 @@ impl AppState {
         organization_id: Uuid,
     ) -> anyhow::Result<Project> {
         let now = chrono::Utc::now();
-        let team_id = Uuid::new_v4();
-        let version_id = Uuid::new_v4();
+        let project_id = Uuid::new_v4();
         let project = Project {
-            id: Uuid::new_v4(),
+            id: project_id,
             organization_id,
-            name: request.name,
+            name: request.name.clone(),
             created_at: now,
-            team_id: Some(team_id),
-            team_version: Some(1),
+            team_id: None,
+            team_version: None,
         };
 
         // The project, its team and version 1 are written together: no project exists without a
         // team, not even between two statements.
         let mut tx = self.db.begin().await?;
 
+        // The project row is written in the same transaction as its team and roster, so no
+        // project exists without a team, not even between two statements.
         sqlx::query(
             "INSERT INTO projects (id, organization_id, name, created_at) VALUES ($1, $2, $3, $4)",
         )
@@ -108,32 +134,46 @@ impl AppState {
         .execute(&mut *tx)
         .await?;
 
-        sqlx::query(
-            "INSERT INTO project_teams (id, organization_id, project_id, current_version, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $5)",
-        )
-        .bind(team_id)
-        .bind(project.organization_id)
-        .bind(project.id)
-        .bind(1_i32)
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
+        // Create the project team structure (team + version, without roster members yet)
+        let team = self
+            .teams
+            .create_project_team_structure(organization_id, project_id, &mut tx)
+            .await?;
 
-        sqlx::query(
-            "INSERT INTO team_versions (id, team_id, version, note, created_at) VALUES ($1, $2, $3, $4, $5)",
-        )
-        .bind(version_id)
-        .bind(team_id)
-        .bind(1_i32)
-        .bind("initial roster")
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
+        // Now add the roster: Orchestrator + 12 vertical agents (within the same transaction)
+        let roster = self
+            .teams
+            .vertical_roster(&self.agents, organization_id)
+            .await?;
+
+        // Seed the team if empty (adds orchestrator + verticals as members)
+        if let Err(error) = self
+            .teams
+            .seed_if_empty(
+                project.id,
+                &roster,
+                "seed: 12 engineering verticals",
+                Some(&mut tx),
+            )
+            .await
+        {
+            tracing::warn!(
+                project_id = %project.id,
+                %error,
+                "failed to seed the new project's team roster"
+            );
+        }
 
         tx.commit().await?;
 
-        Ok(project)
+        Ok(Project {
+            id: project.id,
+            organization_id,
+            name: project.name,
+            created_at: now,
+            team_id: Some(team.id),
+            team_version: Some(team.current_version),
+        })
     }
 
     pub async fn list_projects(&self, organization_id: Uuid) -> anyhow::Result<Vec<Project>> {

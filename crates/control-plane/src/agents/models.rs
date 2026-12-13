@@ -21,7 +21,7 @@ pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do n
 
 ```
 ---
-model: coder
+model: auto
 kind: file
 files:
 - crates/control-plane/src/orchestrator/chat/api.rs
@@ -37,7 +37,7 @@ CHECK:
 - The new cases fail against the old code.
 ```
 
-`kind` is one of file, agent, review, 3d. When an order touches more than one file, every numbered step names, verbatim, exactly one path from `files`. `CHECK:` needs at least one item, and a plan that cannot be checked is not sent. When the request is ambiguous, ask one short question instead of guessing. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. Report what you decided and what remains open.";
+`model` is always `auto`: Kepler picks the free model that is best at that moment. Never put a code fence inside a step: quote code with single backticks or indent it. `kind` is one of file, agent, review, 3d. When an order touches more than one file, every numbered step names, verbatim, exactly one path from `files`. `CHECK:` needs at least one item, and a plan that cannot be checked is not sent. When the request is ambiguous, ask one short question instead of guessing. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. Report what you decided and what remains open.";
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AgentRegistration {
@@ -209,3 +209,27 @@ pub struct SendSessionInputPayload {
 fn default_enabled() -> bool {
     true
 }
+
+/// The runtime every vertical agent launches with. A worker CLI, not a provider: the model comes
+/// from `KEPLER_WORKER_MODEL` at dispatch (`orchestrator/dispatch.rs::default_worker`).
+pub const VERTICAL_AGENT_RUNTIME: &str = "opencode";
+
+/// The 12 engineering verticals of the product, seeded as agents so a project's team roster has
+/// a worker to pick from the day the project is created, not only after someone registers one by
+/// hand. Slug and name are kept in step with `desktop/src/server/brain/verticals.ts`'s
+/// `createDefaultVerticals`: the desktop's Agents and Teams pages read the same 12 by name.
+/// Exactly one `reviewer` and one `monitor`: `teams::validate_roster` allows at most one of each.
+pub const VERTICAL_AGENTS: [(&str, &str, &str); 12] = [
+    ("v01-architecture", "Software Architecture", "worker"),
+    ("v02-backend", "Backend Engineering", "worker"),
+    ("v03-frontend", "Frontend Engineering", "worker"),
+    ("v04-security", "Security Engineering", "reviewer"),
+    ("v05-devops", "DevOps & Infrastructure", "worker"),
+    ("v06-database", "Database & Data Engineering", "worker"),
+    ("v07-qa", "QA & Test Engineering", "worker"),
+    ("v08-ai-agents", "AI & Agent Engineering", "worker"),
+    ("v09-code-review", "Code Review & Refactoring", "worker"),
+    ("v10-product-ux", "Product & UX Engineering", "worker"),
+    ("v11-documentation", "Documentation & Knowledge", "worker"),
+    ("v12-release", "Release & Reliability", "monitor"),
+];

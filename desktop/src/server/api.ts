@@ -58,6 +58,7 @@ import { createHerdrFabricRouter } from './autonomous/herdrRouter';
 import { ingestWebhookPortfolioSignal } from './autonomous/portfolioMonitor';
 import { createBrainRouter } from './brain/router';
 import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
+import { findControlPlaneProjectId, taskStatuses } from './brain/runPlan';
 import { createWorkflowRouter } from './workflows/router';
 import { createGovernorRouter } from './governor/router';
 import { createPhase9Router } from './intelligence/router';
@@ -1042,8 +1043,22 @@ export function createApiRouter(
       denyProjectAccess(req.autcirUser!, res, 'project', project.id, project.id);
       return;
     }
+    const config = controlPlaneConfig();
+    if (!config) {
+      res.status(501).json({ error: 'control plane not configured' });
+      return;
+    }
     try {
-      const result = await getProjectTeamFromControlPlane(projectId);
+      // The desktop's project id and the control plane's are different records: the name is
+      // what links them, and only a run for this project (not this read) creates the match.
+      const controlPlaneProjectId = await findControlPlaneProjectId(config, project.name);
+      if (!controlPlaneProjectId) {
+        res.status(404).json({
+          error: 'No team yet: run a plan for this project once to create it in the control plane.',
+        });
+        return;
+      }
+      const result = await getProjectTeamFromControlPlane(controlPlaneProjectId);
       if (!result) {
         res.status(501).json({ error: 'control plane not configured' });
         return;
@@ -2906,6 +2921,19 @@ export function createApiRouter(
       res.status(502).json({
         error: error instanceof Error ? error.message : 'control plane request failed',
       });
+    }
+  });
+
+  router.get('/plan/tasks', requirePerm('read', 'agent'), async (req: AuthedRequest, res) => {
+    const config = controlPlaneConfig();
+    if (!config) {
+      res.status(501).json({ error: 'control plane not configured' });
+      return;
+    }
+    try {
+      res.json({ tasks: await taskStatuses(config, str(req.query.ids, 800).split(',')) });
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : 'control plane request failed' });
     }
   });
 

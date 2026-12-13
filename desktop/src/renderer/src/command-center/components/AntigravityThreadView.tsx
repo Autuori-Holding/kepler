@@ -40,6 +40,7 @@ import {
 } from '../../../../shared/storeCatalog';
 import {
   api,
+  type StreamBrainDispatch,
   type ClientBrainArtifact,
   type ClientBrainCheckpoint,
   type ClientBrainDiffHunk,
@@ -62,6 +63,7 @@ export interface AntigravityThreadViewProps {
   liveArtifacts: ClientBrainArtifact[];
   liveSwarmSubagents?: SwarmSubagentProgress[];
   liveSwarmMessages?: SwarmBoardMessage[];
+  liveDispatch?: StreamBrainDispatch | null;
   streamError: string | null;
   projectId?: string;
   agents?: Agent[];
@@ -585,6 +587,10 @@ function ArtifactCard({
         </div>
         {artifact.summary && <p className="kp-ag-artifact-sub">{artifact.summary}</p>}
       </div>
+
+      {artifact.kind === 'plan' && artifact.orders?.length ? (
+        <p className="kp-ag-artifact-sub">Workers will be launched automatically once the plan is approved.</p>
+      ) : null}
 
       {artifact.steps && artifact.steps.length > 0 && (
         <div className="kp-ag-artifact-steps">
@@ -1258,6 +1264,7 @@ export function AntigravityThreadView({
   liveArtifacts,
   liveSwarmSubagents = [],
   liveSwarmMessages = [],
+  liveDispatch = null,
   streamError,
   projectId,
   agents = [],
@@ -1496,6 +1503,26 @@ export function AntigravityThreadView({
                 messages={liveSwarmMessages}
                 running
               />
+            )}
+
+            {liveDispatch && liveDispatch.tasks.length > 0 && (
+              <div className="kp-ag-dispatch">
+                <div className="kp-ag-dispatch-head">
+                  <Layers size={13} style={{ color: 'var(--cc-accent)' }} />
+                  <span>Workers launched</span>
+                  <span className="cc-mono kp-ag-badge">
+                    {liveDispatch.tasks.length} task{liveDispatch.tasks.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <ul className="kp-ag-dispatch-list">
+                  {liveDispatch.tasks.map((task) => (
+                    <li key={task.taskId || task.title}>
+                      <span className="kp-ag-dispatch-agent">{task.agent || 'worker'}</span>
+                      <span className="kp-ag-dispatch-title">{task.title}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             <ThinkingAndToolsAccordion thinking={liveThinking} tools={liveTools} running />

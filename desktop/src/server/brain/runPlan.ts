@@ -1,0 +1,59 @@
+import { controlPlaneClient, UUID } from '../controlPlaneClient';
+import type { ControlPlaneConfig } from '../controlPlane';
+
+/**
+ * From an approved plan to running workers. The control plane already has every step: a project,
+ * the indexed folder of its code, a run and the dispatcher. This only asks for them in order.
+ */
+
+export interface PlanRunInput {
+  projectName: string;
+  rootPath: string;
+  goal: string;
+  orders: string[];
+}
+
+export interface PlanRun {
+  runId: string;
+  tasks: Array<{ taskId: string; title: string; agent: string }>;
+}
+
+/**
+ * The control plane's own id for the project of this name, read-only: it does not create one.
+ * The desktop's project and the control plane's are different records (different id spaces); a
+ * name match is the only link between them until a plan is actually run for that project.
+ */
+export async function findControlPlaneProjectId(config: ControlPlaneConfig, projectName: string): Promise<string | null> {
+  const listed = await controlPlaneClient.listProjects();
+  const found = listed.items.find((project) => project.name === projectName);
+  return found && UUID.test(found.id) ? found.id : null;
+}
+
+/**
+ * Ensures the control plane has a project, indexes its folder, and creates a run.
+ * Stops before dispatch — the Rust turn handles dispatch when it emits a plan with a run_id.
+ * Returns the run id so the caller can include it in the message payload.
+ */
+export async function ensureControlPlaneRun(
+  config: ControlPlaneConfig,
+  projectName: string,
+  rootPath: string,
+  goal: string,
+): Promise<string> {
+  const listed = await controlPlaneClient.listProjects();
+  const known = listed.items.find((project) => project.name === projectName);
+  const projectId = known?.id ?? (await controlPlaneClient.createProject(projectName)).id;
+  // Indexing again is how the control plane learns where the code is, and it is idempotent.
+  await controlPlaneClient.indexKnowledge(projectId, projectName, rootPath);
+  const run = await controlPlaneClient.createRun(projectId, goal);
+  return run.id;
+}
+
+export async function taskStatuses(config: ControlPlaneConfig, taskIds: string[]): Promise<Array<{ taskId: string; status: string }>> {
+  return Promise.all(
+    taskIds
+      .filter((id) => UUID.test(id))
+      .slice(0, 20)
+      .map(async (taskId) => ({ taskId, status: (await controlPlaneClient.getTaskStatus(taskId)).status })),
+  );
+}

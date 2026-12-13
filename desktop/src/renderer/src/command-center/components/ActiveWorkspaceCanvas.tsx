@@ -316,10 +316,10 @@ export function ActiveWorkspaceCanvas({
         {/* Clean Antigravity Greeting */}
         <section className="kp-ag-hero-v2" aria-label="Start new conversation">
           <h1 className="kp-ag-greeting">
-            {currentProject ? currentProject.name : 'Ciao, Ciro.'}
+            {currentProject ? currentProject.name : 'Hi, Ciro.'}
           </h1>
           <p className="kp-ag-hero-sub">
-            Chiedi all'Orchestrator: legge il progetto, prepara il piano e lo manda ai worker.
+            Ask the Orchestrator: it reads the project, prepares the plan, and sends it to the workers.
           </p>
         </section>
 
@@ -332,7 +332,7 @@ export function ActiveWorkspaceCanvas({
         {/* Il contesto di lavoro, i prompt suggeriti e la personalizzazione stanno sotto il composer:
             la prima schermata e' il saluto e una riga di scrittura. */}
         <details className="kp-ag-starters">
-          <summary className="kp-ag-text-link">Progetto, repository e contesto</summary>
+          <summary className="kp-ag-text-link">Project, repos and context</summary>
           {workspaceControls}
           <div className="kp-ag-action-strip" aria-label="Active customization context">
             <span className="kp-ag-stack-meta cc-num">

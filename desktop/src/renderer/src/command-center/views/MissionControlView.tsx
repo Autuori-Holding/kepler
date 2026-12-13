@@ -65,6 +65,7 @@ import {
   api,
   connectRealtimeStream,
   streamBrainTurn,
+  type StreamBrainDispatch,
   type ClientBrainArtifact,
   type ClientBrainAttachment,
   type ClientBrainCheckpoint,
@@ -349,6 +350,7 @@ export function MissionControlView({
   const [liveArtifacts, setLiveArtifacts] = useState<ClientBrainArtifact[]>([]);
   const [liveSwarmSubagents, setLiveSwarmSubagents] = useState<SwarmSubagentProgress[]>([]);
   const [liveSwarmMessages, setLiveSwarmMessages] = useState<SwarmBoardMessage[]>([]);
+  const [liveDispatch, setLiveDispatch] = useState<StreamBrainDispatch | null>(null);
   const [sideQuestionTrigger, setSideQuestionTrigger] = useState<{ text: string; rev: number } | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>(INITIAL_REALTIME_STATUS);
@@ -784,6 +786,7 @@ export function MissionControlView({
         setLiveArtifacts([]);
         setLiveSwarmSubagents([]);
         setLiveSwarmMessages([]);
+        setLiveDispatch(null);
         setStreamError(null);
         setSelectedWorkflowId(null);
         setSelectedPlanId(null);
@@ -1007,6 +1010,7 @@ export function MissionControlView({
     setLiveArtifacts([]);
     setLiveSwarmSubagents([]);
     setLiveSwarmMessages([]);
+    setLiveDispatch(null);
     setStreamError(null);
     setComposerAttachments([]);
   }, []);
@@ -1138,6 +1142,7 @@ export function MissionControlView({
         setLiveArtifacts([]);
         setLiveSwarmSubagents([]);
         setLiveSwarmMessages([]);
+        setLiveDispatch(null);
         setStreaming(true);
 
         const optimisticUserTurn: ClientRichBrainTurn = {
@@ -1222,12 +1227,14 @@ export function MissionControlView({
             onArtifact: (artifact) => {
               setLiveArtifacts((prev) => [...prev.filter((a) => a.id !== artifact.id), artifact]);
             },
+            onDispatch: (dispatch) => setLiveDispatch(dispatch),
             onDone: (turn) => {
               setStreamTurns((prev) => [...prev, turn]);
               setLiveThinking('');
               setLiveTools([]);
               setLiveDelta('');
               setLiveArtifacts([]);
+              setLiveDispatch(null);
               if (!isSwarmTurn) {
                 setLiveSwarmSubagents([]);
                 setLiveSwarmMessages([]);
@@ -1966,6 +1973,7 @@ export function MissionControlView({
       setLiveTools([]);
       setLiveDelta('');
       setLiveArtifacts([]);
+      setLiveDispatch(null);
     } catch {
       // Session may not have rich turns yet
     }
@@ -3003,6 +3011,7 @@ export function MissionControlView({
                         liveArtifacts={liveArtifacts}
                         liveSwarmSubagents={liveSwarmSubagents}
                         liveSwarmMessages={liveSwarmMessages}
+                  liveDispatch={liveDispatch}
                         streamError={streamError}
                         projectId={adaptiveContext.currentProject?.id}
                         agents={agents.length > 0 ? agents : herdrAgents}

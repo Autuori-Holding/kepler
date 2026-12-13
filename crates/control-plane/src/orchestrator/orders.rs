@@ -226,24 +226,39 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
 pub fn extract_orders(text: &str) -> Vec<String> {
     let mut orders = Vec::new();
     let mut current = String::new();
-    let mut in_block = false;
+    // Length of the fence that opened the block, and how many blocks are open inside it.
+    let mut outer = 0;
+    let mut inner = 0;
 
     for line in text.lines() {
-        if line.trim_start().starts_with("```") {
-            if in_block {
+        let trimmed = line.trim();
+        let ticks = trimmed.len() - trimmed.trim_start_matches('`').len();
+        let info = !trimmed[ticks..].trim().is_empty();
+        if outer == 0 {
+            if ticks >= 3 {
+                outer = ticks;
+            }
+            continue;
+        }
+        // An order often carries the code a worker has to write. A fence with a language opens a
+        // block inside the order, and the next bare fence closes that block, not the order.
+        if ticks >= 3 {
+            if info {
+                inner += 1;
+            } else if inner > 0 {
+                inner -= 1;
+            } else if ticks >= outer {
                 let candidate = current.trim().to_string();
                 if !candidate.is_empty() && parse_order(&candidate).is_ok() {
                     orders.push(candidate);
                 }
                 current.clear();
+                outer = 0;
+                continue;
             }
-            in_block = !in_block;
-            continue;
         }
-        if in_block {
-            current.push_str(line);
-            current.push('\n');
-        }
+        current.push_str(line);
+        current.push('\n');
     }
 
     if orders.is_empty() {
@@ -398,12 +413,17 @@ fn numbered_step(line: &str) -> Option<String> {
 }
 
 fn strip_quotes(value: &str) -> String {
-    value
-        .trim()
-        .trim_matches('"')
-        .trim_matches('\'')
-        .trim()
-        .to_string()
+    let value = value.trim();
+    // Only a pair that wraps the whole value: `grep -q "x"` ends with a quote and keeps it.
+    for quote in ['"', '\''] {
+        if let Some(inner) = value
+            .strip_prefix(quote)
+            .and_then(|rest| rest.strip_suffix(quote))
+        {
+            return inner.trim().to_string();
+        }
+    }
+    value.to_string()
 }
 
 fn backticked(text: &str) -> Vec<&str> {
@@ -455,6 +475,16 @@ CHECK:
 
     fn rules(violations: &[OrderViolation]) -> Vec<&str> {
         violations.iter().map(|v| v.rule.as_str()).collect()
+    }
+
+    #[test]
+    fn quotes_are_removed_only_when_they_wrap_the_value() {
+        assert_eq!(strip_quotes("\"README.md\""), "README.md");
+        assert_eq!(strip_quotes("'a'"), "a");
+        assert_eq!(
+            strip_quotes("tail -n 1 README.md | grep -q \"ok\""),
+            "tail -n 1 README.md | grep -q \"ok\""
+        );
     }
 
     #[test]
@@ -572,6 +602,38 @@ CHECK:
 
         // A reply that is nothing but an order still counts.
         assert_eq!(extract_orders(VALID).len(), 1);
+    }
+
+    #[test]
+    fn a_code_block_inside_an_order_does_not_cut_it() {
+        let inner = VALID.replace(
+            "CHECK:",
+            "Add exactly this:\n```markdown\nStart with `npm start`.\n```\nCHECK:",
+        );
+        for fence in ["```", "````"] {
+            let reply = format!(
+                "Piano.\n\n{fence}\n{}\n{fence}\n\nFine.\n",
+                inner.trim_end()
+            );
+            let orders = extract_orders(&reply);
+            assert_eq!(orders.len(), 1, "fence {fence}");
+            assert!(
+                validate_order(&orders[0]).is_ok(),
+                "fence {fence}: {}",
+                orders[0]
+            );
+            assert!(orders[0].contains("Start with"), "the inner block stays");
+        }
+
+        // A longer outer fence also keeps a bare inner block.
+        let bare = VALID.replace("CHECK:", "```\nnpm start\n```\nCHECK:");
+        let orders = extract_orders(&format!("````\n{}\n````\n", bare.trim_end()));
+        assert_eq!(orders.len(), 1);
+        assert!(validate_order(&orders[0]).is_ok());
+
+        // Two orders stay two.
+        let two = format!("```\n{0}\n```\n```\n{0}\n```\n", VALID.trim_end());
+        assert_eq!(extract_orders(&two).len(), 2);
     }
 
     #[test]

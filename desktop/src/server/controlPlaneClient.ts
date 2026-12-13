@@ -1,0 +1,200 @@
+import { controlPlaneConfig, getDesktopToken, resetControlPlaneTokenCache, type ControlPlaneConfig } from './controlPlane';
+import type { Project, Task } from '../shared/commandCenter';
+
+// Local response types for control plane API
+interface RunResponse {
+  id: string;
+  project_id: string;
+  goal: string;
+  status: string;
+  current_round: number;
+  team_version_id: string | null;
+  budget_reserved_cents: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface DispatchResponse {
+  run_id: string;
+  tasks: Array<{
+    task_id: string;
+    title: string;
+    agent: string;
+  }>;
+}
+
+const CONNECT_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 60_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface StreamOptions {
+  signal?: AbortSignal;
+}
+
+export class ControlPlaneClientError extends Error {
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'ControlPlaneClientError';
+    this.status = status;
+  }
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs?: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new ControlPlaneClientError('control plane request timed out');
+    }
+    throw new ControlPlaneClientError('control plane request failed');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function request<T>(config: ControlPlaneConfig, path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
+  const attempt = async (token: string): Promise<Response> =>
+    fetchWithTimeout(`${config.url}${path}`, {
+      ...init,
+      headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
+    }, timeoutMs);
+
+  let token = await getDesktopToken();
+  if (!token) throw new ControlPlaneClientError('control plane not configured');
+
+  let response = await attempt(token);
+  if (response.status === 401) {
+    await response.body?.cancel().catch(() => undefined);
+    resetControlPlaneTokenCache();
+    token = await getDesktopToken();
+    if (!token) throw new ControlPlaneClientError('control plane not configured');
+    response = await attempt(token);
+  }
+
+  if (!response.ok) {
+    let message = `the control plane answered HTTP ${response.status}`;
+    try {
+      const parsed = (await response.json().catch(() => null)) as { message?: unknown } | null;
+      if (typeof parsed?.message === 'string') message = parsed.message;
+    } catch {
+      // Keep the default message.
+    }
+    throw new ControlPlaneClientError(message, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+function json(body: unknown): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+export const controlPlaneClient = {
+  /** Get the Orchestrator agent id. */
+  async getOrchestratorId(): Promise<string> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+
+    const response = await request<{ id?: unknown }>(config, '/api/v1/agents/orchestrator', { method: 'GET' }, CONNECT_TIMEOUT_MS);
+    if (typeof response.id !== 'string' || !UUID.test(response.id)) {
+      throw new ControlPlaneClientError('the control plane returned an Orchestrator without an id');
+    }
+    return response.id;
+  },
+
+  /** List control plane projects. */
+  async listProjects(): Promise<{ items: Project[] }> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    return request<{ items: Project[] }>(config, '/api/v1/projects', { method: 'GET' }, REQUEST_TIMEOUT_MS);
+  },
+
+  /** Create a control plane project. */
+  async createProject(name: string): Promise<Project> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    return request<Project>(config, '/api/v1/projects', json({ name }), REQUEST_TIMEOUT_MS);
+  },
+
+  /** Index a project's knowledge. */
+  async indexKnowledge(projectId: string, name: string, rootPath: string): Promise<void> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    await request(config, '/api/v1/knowledge/index', json({ project_id: projectId, name, root_path: rootPath }), REQUEST_TIMEOUT_MS);
+  },
+
+  /** Create a run. */
+  async createRun(projectId: string, goal: string): Promise<RunResponse> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    return request<RunResponse>(config, '/api/v1/runs', json({ project_id: projectId, goal }), REQUEST_TIMEOUT_MS);
+  },
+
+  /** Send a message to an agent and return the raw Response for SSE streaming. */
+  async sendMessageStream(agentId: string, content: string, projectId?: string, runId?: string): Promise<Response> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+
+    const body: Record<string, unknown> = { content };
+    if (projectId && UUID.test(projectId)) body.project_id = projectId;
+    if (runId) body.run_id = runId;
+
+    const attempt = async (token: string): Promise<Response> =>
+      fetchWithTimeout(`${config.url}/api/v1/agents/${agentId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+
+    let token = await getDesktopToken();
+    if (!token) throw new ControlPlaneClientError('control plane not configured');
+
+    let response = await attempt(token);
+    if (response.status === 401) {
+      await response.body?.cancel().catch(() => undefined);
+      resetControlPlaneTokenCache();
+      token = await getDesktopToken();
+      if (!token) throw new ControlPlaneClientError('control plane not configured');
+      response = await attempt(token);
+    }
+
+    return response;
+  },
+
+  /** Get task status. */
+  async getTaskStatus(taskId: string): Promise<{ status: string }> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    if (!UUID.test(taskId)) throw new ControlPlaneClientError('invalid task id');
+    return request<{ status: string }>(config, `/api/v1/tasks/${taskId}`, { method: 'GET' }, REQUEST_TIMEOUT_MS);
+  },
+
+  /** Validate orders for a run. */
+  async validateOrders(runId: string, orders: string[]): Promise<{ valid: boolean; orders: Array<{ index: number; goal: string; files: string[]; steps: number; check: number; valid: boolean; violations: Array<{ rule: string; message: string }> }> }> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    return request(config, `/api/v1/runs/${runId}/orders/validate`, json({ orders }), REQUEST_TIMEOUT_MS);
+  },
+
+  /** Dispatch orders for a run. */
+  async dispatchOrders(runId: string, orders: string[]): Promise<DispatchResponse> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    return request<DispatchResponse>(config, `/api/v1/runs/${runId}/dispatch`, json({ orders }), REQUEST_TIMEOUT_MS);
+  },
+};
+
+export function resetOrchestratorCache(): void {
+  // This is a no-op in the client; the orchestrator ID is fetched fresh each time.
+  // If caching is needed, it can be added here.
+}
+
+export { UUID };

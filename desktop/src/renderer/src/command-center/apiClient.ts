@@ -411,6 +411,8 @@ export const api = {
       projectId ? `/brain/context?projectId=${encodeURIComponent(projectId)}` : '/brain/context',
     ),
   /** The project brain from the Rust control plane, not the local JSON store. */
+  planTasks: (ids: string[]) =>
+    request<{ tasks: Array<{ taskId: string; status: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
   getProjectBrain: (projectId: string, query = '') =>
     request<ProjectBrainSearchResult>(
       `/brain/project/${encodeURIComponent(projectId)}${query ? `?q=${encodeURIComponent(query)}` : ''}`,
@@ -1418,6 +1420,7 @@ export interface ClientBrainArtifact {
   kind: 'plan' | 'diff' | 'walkthrough';
   title: string;
   summary: string;
+  orders?: string[];
   steps?: Array<{
     id: string;
     title: string;
@@ -1488,6 +1491,12 @@ export interface ClientBrainAttachment {
   sizeBytes: number;
 }
 
+export interface StreamBrainDispatch {
+  turnId: string;
+  runId: string | null;
+  tasks: Array<{ taskId: string; title: string; agent: string }>;
+}
+
 export interface StreamBrainHandlers {
   onStart?: (data: { userTurnId: string; assistantTurnId: string; sessionId: string }) => void;
   onThinking?: (text: string) => void;
@@ -1496,8 +1505,33 @@ export interface StreamBrainHandlers {
   onSwarmMessage?: (message: SwarmBoardMessage) => void;
   onDelta?: (text: string) => void;
   onArtifact?: (artifact: ClientBrainArtifact) => void;
+  onDispatch?: (dispatch: StreamBrainDispatch) => void;
   onDone?: (turn: ClientRichBrainTurn) => void;
   onError?: (error: string) => void;
+}
+
+/** Narrows the task entries of a `dispatch` frame, skipping anything that is not an object. */
+function dispatchTasks(raw: unknown): Array<{ taskId: string; title: string; agent: string }> {
+  if (!Array.isArray(raw)) return [];
+  const tasks: Array<{ taskId: string; title: string; agent: string }> = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const entry = item as Record<string, unknown>;
+    const taskId =
+      typeof entry.taskId === 'string'
+        ? entry.taskId
+        : typeof entry.task_id === 'string'
+          ? entry.task_id
+          : typeof entry.id === 'string'
+            ? entry.id
+            : '';
+    tasks.push({
+      taskId,
+      title: typeof entry.title === 'string' ? entry.title : '',
+      agent: typeof entry.agent === 'string' ? entry.agent : '',
+    });
+  }
+  return tasks;
 }
 
 /** Feeds SSE text in arbitrary pieces and calls `onFrame` once per complete `event:`/`data:` block. */
@@ -1586,6 +1620,13 @@ export async function streamBrainTurn(
         handlers.onDelta?.(parsed.text);
       } else if (event === 'artifact') {
         handlers.onArtifact?.(parsed as unknown as ClientBrainArtifact);
+      } else if (event === 'dispatch' && handlers.onDispatch) {
+        const tasks = dispatchTasks(parsed.tasks);
+        handlers.onDispatch({
+          turnId: typeof parsed.turn_id === 'string' ? parsed.turn_id : '',
+          runId: typeof parsed.run_id === 'string' ? parsed.run_id : null,
+          tasks,
+        });
       } else if (event === 'done' && parsed.turn) {
         handlers.onDone?.(parsed.turn as ClientRichBrainTurn);
       } else if (event === 'error' && typeof parsed.error === 'string') {

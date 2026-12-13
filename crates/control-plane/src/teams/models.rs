@@ -205,6 +205,19 @@ mod tests {
     }
 
     #[test]
+    fn the_seeded_vertical_roster_shape_is_a_valid_team() {
+        // Mirrors state.rs::vertical_roster: one coordinator (the Orchestrator) plus the 12
+        // verticals' own roles. Built here from the roles constant directly, so a change to
+        // VERTICAL_AGENTS that breaks validate_roster's rules (two reviewers, no coordinator)
+        // fails this test before it ever reaches a running server.
+        let mut roster = vec![payload(Uuid::new_v4(), "coordinator", None)];
+        for (_slug, _name, role) in crate::agents::VERTICAL_AGENTS {
+            roster.push(payload(Uuid::new_v4(), role, Some(5_000)));
+        }
+        assert!(validate_roster(&roster).is_ok());
+    }
+
+    #[test]
     fn cents_are_integers_not_floats() {
         assert_eq!(std::mem::size_of::<i64>(), 8);
         let paid = payload(Uuid::new_v4(), "worker", Some(12_500));

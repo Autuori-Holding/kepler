@@ -25,3 +25,6 @@ test-results/
 
 # Docker
 .docker/
+
+# Scratch analysis notes
+.scratch/
