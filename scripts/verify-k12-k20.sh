@@ -65,6 +65,70 @@ token_a="$(register k12a)"
 token_b="$(register k12b)"
 [ -n "${token_a}" ] && [ -n "${token_b}" ] || fail "registration returned no token"
 
+echo "=== 2b. Team builder: project agents, immutable roster versions and run pinning ==="
+team_project="$(curl -fsS -X POST "${API_URL}/api/v1/projects" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d '{"name":"Team Builder Gate"}')"
+team_project_id="$(printf '%s' "${team_project}" | json '["id"]')"
+[ -n "${team_project_id}" ] || fail "team builder project was not created"
+
+project_agents="$(curl -fsS --get "${API_URL}/api/v1/agents" \
+  -H "authorization: Bearer ${token_a}" --data-urlencode "project_id=${team_project_id}")"
+printf '%s' "${project_agents}" | python3 -c '
+import json, sys
+agents = json.load(sys.stdin)
+assert len(agents) >= 13, f"project agent list must include organization-wide verticals, got {len(agents)}"
+assert any(a["slug"] == "orchestrator" and a["project_id"] is None for a in agents), agents
+assert all(a["organization_id"] for a in agents), agents
+print("Team builder agent pool OK:", len(agents), "organization/project agents")
+'
+
+team_before="$(curl -fsS -H "authorization: Bearer ${token_a}" "${API_URL}/api/v1/projects/${team_project_id}/team")"
+team_version_before="$(printf '%s' "${team_before}" | json '["current_version"]["version"]')"
+team_version_id_before="$(printf '%s' "${team_before}" | json '["current_version"]["id"]')"
+team_members_before="$(printf '%s' "${team_before}" | json '["members"]')"
+[ -n "${team_version_id_before}" ] || fail "new project team has no current version"
+printf '%s' "${team_before}" | python3 -c '
+import json, sys
+team = json.load(sys.stdin)
+members = team["members"]
+roles = [m["role"] for m in members]
+assert len(members) >= 13, f"expected coordinator plus seeded vertical agents, got {len(members)}"
+assert roles.count("coordinator") == 1, roles
+assert roles.count("worker") >= 1, roles
+print("Team builder seeded roster OK:", len(members), "members")
+'
+
+team_run="$(curl -fsS -X POST "${API_URL}/api/v1/runs" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"project_id\":\"$team_project_id\",\"goal\":\"pin the current team roster\"}")"
+team_run_id="$(printf '%s' "${team_run}" | json '["id"]')"
+team_run_version="$(printf '%s' "${team_run}" | json '["team_version_id"]')"
+[ "${team_run_version}" = "${team_version_id_before}" ] || fail "run did not pin the current team version"
+
+team_update_payload="$(printf '%s' "${team_before}" | python3 -c '
+import json, sys
+team = json.load(sys.stdin)
+print(json.dumps({
+    "note": "PostgreSQL team builder integration test",
+    "members": [{
+        "agent_id": m["agent_id"],
+        "role": m["role"],
+        "vertical": m.get("vertical"),
+        "budget_limit_cents": m.get("budget_limit_cents"),
+    } for m in team["members"]],
+}))
+')"
+team_after="$(curl -fsS -X PUT "${API_URL}/api/v1/projects/${team_project_id}/team" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "${team_update_payload}")"
+team_version_after="$(printf '%s' "${team_after}" | json '["current_version"]["version"]')"
+[ "${team_version_after}" -eq "$((team_version_before + 1))" ] || fail "team update did not create exactly one new version"
+team_run_after="$(curl -fsS -H "authorization: Bearer ${token_a}" "${API_URL}/api/v1/runs/${team_run_id}")"
+team_run_version_after="$(printf '%s' "${team_run_after}" | json '["team_version_id"]')"
+[ "${team_run_version_after}" = "${team_version_id_before}" ] || fail "existing run was moved to the new team version"
+echo "Team builder PostgreSQL gate OK (global agents listed, roster versioned, existing run pin preserved)"
+
 echo "=== 3. K12: knowledge graph index / query / explain / impact ==="
 repo="${WORK}/repo"
 mkdir -p "${repo}"
