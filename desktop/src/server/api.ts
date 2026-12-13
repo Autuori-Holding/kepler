@@ -1054,6 +1054,10 @@ export function createApiRouter(
       // association key; provision the control-plane project/team on first access so owners can
       // configure a roster before they create their first run.
       const existingProjectId = await findControlPlaneProjectId(config, project.name);
+      if (!existingProjectId && !hasPermission(req.autcirUser!.role, 'projects:write')) {
+        res.status(404).json({ error: 'This project has no control-plane team yet. A project administrator must initialize it.' });
+        return;
+      }
       const controlPlaneProjectId = existingProjectId ?? (await controlPlaneClient.createProject(project.name)).id;
       const result = await getProjectTeamFromControlPlane(controlPlaneProjectId);
       if (!result) {
