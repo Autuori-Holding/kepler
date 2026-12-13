@@ -150,8 +150,8 @@ impl TeamStore {
     /// The version a new run pins.
     pub async fn current_version(&self, project_id: Uuid) -> anyhow::Result<Option<TeamVersion>> {
         let row = sqlx::query(
-            "SELECT tv.id, tv.team_id, tv.version, tv.note, tv.created_at FROM team_versions tv \\
-             JOIN project_teams pt ON pt.id = tv.team_id \\
+            "SELECT tv.id, tv.team_id, tv.version, tv.note, tv.created_at FROM team_versions tv \
+             JOIN project_teams pt ON pt.id = tv.team_id \
              WHERE pt.project_id = $1 AND tv.version = pt.current_version",
         )
         .bind(project_id)
@@ -529,4 +529,88 @@ fn map_member(row: sqlx::postgres::PgRow) -> anyhow::Result<TeamMember> {
         budget_limit_cents: row.try_get(5)?,
         created_at: row.try_get(6)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The version a run pins is read with the query that joins team and version. Its SQL carries
+    /// Rust line continuations: a doubled backslash reaches PostgreSQL as a bare token, the query
+    /// fails and every path that reads the team, including the project creation, fails with it.
+    ///
+    /// It runs only when `KEPLER_TEST_DATABASE_URL` points at a throwaway database, so the ordinary
+    /// suite stays database-free. CI's Postgres job runs it with
+    /// `KEPLER_TEST_DATABASE_URL=$DATABASE_URL cargo test -p kepler-control-plane --lib teams::store`.
+    #[tokio::test]
+    async fn the_pinned_version_is_read_back() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the pinned version case");
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+        let store = TeamStore::new(pool.clone());
+
+        let organization_id = Uuid::new_v4();
+        sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+            .bind(organization_id)
+            .bind("teams-pinned-version-test")
+            .execute(&pool)
+            .await
+            .expect("organization");
+        let project_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO projects (id, organization_id, name, created_at) VALUES ($1, $2, $3, now())",
+        )
+        .bind(project_id)
+        .bind(organization_id)
+        .bind("pinned-version-project")
+        .execute(&pool)
+        .await
+        .expect("project");
+        let agent_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO agent_registrations (id, organization_id, name, runtime, command) \
+             VALUES ($1, $2, 'Pinned Test Agent', 'opencode', '')",
+        )
+        .bind(agent_id)
+        .bind(organization_id)
+        .execute(&pool)
+        .await
+        .expect("agent");
+
+        store
+            .create_for_project(organization_id, project_id)
+            .await
+            .expect("the team and version 1");
+
+        let roster = vec![TeamMemberPayload {
+            agent_id,
+            role: "coordinator".to_string(),
+            vertical: None,
+            budget_limit_cents: None,
+        }];
+        store
+            .replace_roster(project_id, &roster, "test roster", None)
+            .await
+            .expect("the roster writes");
+
+        let version = store
+            .current_version(project_id)
+            .await
+            .expect("the pinned version is read")
+            .expect("the project has a pinned version");
+        assert_eq!(version.version, 2, "the roster moved the pointer forward");
+
+        let view = store
+            .view(project_id)
+            .await
+            .expect("the whole team is read")
+            .expect("the project has a team");
+        assert_eq!(view.members.len(), 1, "the roster is read back");
+    }
 }
