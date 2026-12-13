@@ -1,4 +1,4 @@
-import type { TeamMember, TeamMemberRole, TeamView } from '../shared/commandCenter';
+import type { TeamAssignableAgent, TeamMember, TeamMemberRole, TeamView } from '../shared/commandCenter';
 
 const REQUEST_TIMEOUT_MS = 5_000;
 const TEAM_ROLES: readonly TeamMemberRole[] = ['coordinator', 'worker', 'reviewer', 'monitor'];
@@ -41,6 +41,32 @@ function readInteger(value: unknown): number {
   return Number.isFinite(numeric) ? Math.trunc(numeric) : 0;
 }
 
+function readOptionalInteger(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function mapAssignableAgent(value: unknown): TeamAssignableAgent | null {
+  const agent = asRecord(value);
+  if (!agent) return null;
+  const id = readString(agent.id);
+  const name = readString(agent.name);
+  if (!isUuid(id) || !name || agent.enabled !== true) return null;
+  return {
+    id,
+    name,
+    runtime: readString(agent.runtime),
+    model: typeof agent.model === 'string' ? agent.model : null,
+    enabled: true,
+    project_id: typeof agent.project_id === 'string' ? agent.project_id : null,
+  };
+}
+
 function readRole(value: unknown): TeamMemberRole {
   const role = readString(value);
   return (TEAM_ROLES as readonly string[]).includes(role) ? (role as TeamMemberRole) : 'worker';
@@ -72,10 +98,18 @@ export function mapTeamResponse(payload: unknown): TeamView {
         agent_id: readString(member.agent_id ?? member.agentId),
         role: readRole(member.role),
         vertical: readString(member.vertical),
-        budget_limit_cents: readInteger(member.budget_limit_cents ?? member.budgetLimitCents),
+        budget_limit_cents: readOptionalInteger(member.budget_limit_cents ?? member.budgetLimitCents),
       };
     })
     .filter((member) => member.agent_id !== '' || member.vertical !== '' || member.role !== 'worker');
+
+  const rawAgents = Array.isArray(root.available_agents)
+    ? root.available_agents
+    : Array.isArray(root.availableAgents)
+      ? root.availableAgents
+      : Array.isArray(root.agents)
+        ? root.agents
+        : [];
 
   return {
     team: {
@@ -84,6 +118,7 @@ export function mapTeamResponse(payload: unknown): TeamView {
       current_version: readInteger(team.current_version ?? team.currentVersion),
     },
     members,
+    available_agents: rawAgents.map(mapAssignableAgent).filter((agent): agent is TeamAssignableAgent => agent !== null),
   };
 }
 
@@ -131,6 +166,63 @@ async function readTeam(config: ControlPlaneConfig, token: string, projectId: st
   });
 }
 
+async function readAssignableAgents(config: ControlPlaneConfig, token: string, projectId: string): Promise<Response> {
+  const query = new URLSearchParams({ project_id: projectId });
+  return fetchWithTimeout(`${config.baseUrl}/api/v1/agents?${query.toString()}`, {
+    method: 'GET',
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
+
+async function writeTeam(
+  config: ControlPlaneConfig,
+  token: string,
+  projectId: string,
+  payload: { members: TeamMember[]; note: string },
+): Promise<Response> {
+  return fetchWithTimeout(`${config.baseUrl}/api/v1/projects/${encodeURIComponent(projectId)}/team`, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      members: payload.members.map((member) => ({
+        agent_id: member.agent_id,
+        role: member.role,
+        vertical: member.vertical || null,
+        budget_limit_cents: member.budget_limit_cents,
+      })),
+      note: payload.note,
+    }),
+  });
+}
+
+async function authenticatedRequest(
+  config: ControlPlaneConfig,
+  request: (token: string) => Promise<Response>,
+): Promise<Response> {
+  let token = cachedToken;
+  if (!token) {
+    const session = await openSession(config);
+    if (!session.ok) return new Response(JSON.stringify(session.result.body), { status: session.result.status });
+    token = session.token;
+    cachedToken = token;
+  }
+
+  let response = await request(token);
+  if (response.status === 401) {
+    cachedToken = null;
+    const session = await openSession(config);
+    if (!session.ok) return new Response(JSON.stringify(session.result.body), { status: session.result.status });
+    token = session.token;
+    cachedToken = token;
+    response = await request(token);
+  }
+  if (response.status === 401) cachedToken = null;
+  return response;
+}
+
 /**
  * Reads one project team through the Rust control plane. Returns null when the local
  * server has no control plane configured. Error bodies are fixed labels so neither the
@@ -142,33 +234,47 @@ export async function getProjectTeamFromControlPlane(projectId: string): Promise
   if (!projectId) return { status: 400, body: { error: 'project id required' } };
 
   try {
-    let token = cachedToken;
-    if (!token) {
-      const session = await openSession(config);
-      if (!session.ok) return session.result;
-      token = session.token;
-      cachedToken = token;
-    }
-
-    let response = await readTeam(config, token, projectId);
-    if (response.status === 401) {
-      cachedToken = null;
-      const session = await openSession(config);
-      if (!session.ok) return session.result;
-      token = session.token;
-      cachedToken = token;
-      response = await readTeam(config, token, projectId);
-    }
-
+    const response = await authenticatedRequest(config, (token) => readTeam(config, token, projectId));
     if (response.status === 404) {
       return { status: 404, body: (await readJson(response)) ?? { error: 'team not found' } };
     }
-    if (response.status === 401) {
-      cachedToken = null;
-      return { status: 502, body: { error: 'control plane authentication failed' } };
-    }
     if (!response.ok) {
-      return { status: 502, body: { error: 'control plane error' } };
+      return { status: response.status === 403 ? 403 : 502, body: { error: response.status === 403 ? 'forbidden' : 'control plane error' } };
+    }
+
+    const teamBody = await readJson(response);
+    const agentsResponse = await authenticatedRequest(config, (token) => readAssignableAgents(config, token, projectId));
+    if (!agentsResponse.ok) {
+      return { status: agentsResponse.status === 403 ? 403 : 502, body: { error: 'could not load eligible agents' } };
+    }
+    const agentsBody = await readJson(agentsResponse);
+    return {
+      status: 200,
+      body: mapTeamResponse({
+        ...(asRecord(teamBody) ?? {}),
+        available_agents: Array.isArray(agentsBody) ? agentsBody : [],
+      }),
+    };
+  } catch {
+    return { status: 502, body: { error: 'control plane unreachable' } };
+  }
+}
+
+/** Writes a new immutable team version through the control plane. */
+export async function updateProjectTeamInControlPlane(
+  projectId: string,
+  payload: { members: TeamMember[]; note: string },
+): Promise<TeamProxyResult | null> {
+  const config = controlPlaneConfig();
+  if (!config) return null;
+  if (!projectId) return { status: 400, body: { error: 'project id required' } };
+
+  try {
+    const response = await authenticatedRequest(config, (token) => writeTeam(config, token, projectId, payload));
+    if (!response.ok) {
+      const status = [400, 403, 404, 422].includes(response.status) ? response.status : 502;
+      const body = await readJson(response);
+      return { status, body: body ?? { error: status === 502 ? 'control plane error' : 'team update rejected' } };
     }
     return { status: 200, body: mapTeamResponse(await readJson(response)) };
   } catch {
