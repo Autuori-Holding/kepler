@@ -1,0 +1,413 @@
+use axum::{
+    extract::{Path, Query, State},
+    http::HeaderMap,
+    routing::{delete, get, patch, post},
+    Json, Router,
+};
+use serde::Serialize;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::{
+    api::guards,
+    auth::{AuthContext, Role},
+    error::ApiError,
+    state::AppState,
+};
+
+use super::scoped::{
+    BrainScopeTarget, CreateScopedBrainEntryPayload, PromoteScopedBrainEntryPayload,
+    ScopedBrainEntry, ScopedBrainEntryQuery, ScopedBrainStore, UpdateScopedBrainEntryPayload,
+};
+
+const BRAIN_KINDS: [&str; 9] = [
+    "policy",
+    "standard",
+    "decision",
+    "lesson",
+    "context",
+    "runbook",
+    "memory",
+    "preference",
+    "pattern",
+];
+const BRAIN_STATUSES: [&str; 3] = ["draft", "active", "archived"];
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ScopedBrainEntryResponse {
+    pub entry: ScopedBrainEntry,
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/brain/entries", get(list_entries).post(create_entry))
+        .route(
+            "/api/v1/brain/entries/{entry_id}",
+            get(get_entry).patch(update_entry).delete(archive_entry),
+        )
+        .route("/api/v1/brain/entries/{entry_id}/promote", post(promote_entry))
+}
+
+fn can_contribute(role: Role) -> bool {
+    matches!(role, Role::Owner | Role::Admin | Role::Member)
+}
+
+fn can_manage(role: Role) -> bool {
+    matches!(role, Role::Owner | Role::Admin)
+}
+
+fn validate_content(kind: &str, title: &str, content: &str, tags: &[String]) -> Result<(), ApiError> {
+    if !BRAIN_KINDS.contains(&kind) {
+        return Err(ApiError::validation(format!(
+            "Unknown Brain entry kind. Use one of {}.",
+            BRAIN_KINDS.join(", ")
+        )));
+    }
+    if title.trim().is_empty() || title.trim().len() > 200 {
+        return Err(ApiError::validation("Brain title must contain 1 to 200 characters."));
+    }
+    if content.trim().is_empty() || content.len() > 100_000 {
+        return Err(ApiError::validation("Brain content must contain 1 to 100000 bytes."));
+    }
+    if tags.len() > 40 || tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 64) {
+        return Err(ApiError::validation("Brain entries accept at most 40 non-empty tags of 64 bytes or less."));
+    }
+    Ok(())
+}
+
+async fn team_project(
+    state: &AppState,
+    context: &AuthContext,
+    team_id: Uuid,
+) -> Result<Uuid, ApiError> {
+    let row = sqlx::query(
+        "SELECT organization_id, project_id FROM project_teams WHERE id = $1",
+    )
+    .bind(team_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(ApiError::internal)?;
+
+    let Some(row) = row else {
+        return Err(ApiError::validation("Team not found."));
+    };
+    let organization_id: Uuid = row.try_get("organization_id").map_err(ApiError::internal)?;
+    let project_id: Uuid = row.try_get("project_id").map_err(ApiError::internal)?;
+
+    if organization_id != context.organization.id {
+        return Err(ApiError::forbidden("Team belongs to another organization."));
+    }
+    guards::ensure_project_access(state, &HeaderMap::new(), project_id).await?;
+    Ok(project_id)
+}
+
+async fn authorize_target(
+    state: &AppState,
+    headers: &HeaderMap,
+    context: &AuthContext,
+    scope: &str,
+    scope_id: Option<Uuid>,
+) -> Result<BrainScopeTarget, ApiError> {
+    match scope {
+        "owner" => {
+            if scope_id.is_some_and(|id| id != context.user.id) {
+                return Err(ApiError::forbidden("Owner Brain entries are private to their creator."));
+            }
+            Ok(BrainScopeTarget {
+                scope: "owner".to_string(),
+                owner_user_id: Some(context.user.id),
+                team_id: None,
+                project_id: None,
+                agent_id: None,
+            })
+        }
+        "team" => {
+            let team_id = scope_id.ok_or_else(|| ApiError::validation("Team scope requires a team id."))?;
+            let project_id = team_project(state, context, team_id).await?;
+            guards::ensure_project_access(state, headers, project_id).await?;
+            Ok(BrainScopeTarget {
+                scope: "team".to_string(),
+                owner_user_id: None,
+                team_id: Some(team_id),
+                project_id: None,
+                agent_id: None,
+            })
+        }
+        "project" => {
+            let project_id = scope_id.ok_or_else(|| ApiError::validation("Project scope requires a project id."))?;
+            guards::ensure_project_access(state, headers, project_id).await?;
+            Ok(BrainScopeTarget {
+                scope: "project".to_string(),
+                owner_user_id: None,
+                team_id: None,
+                project_id: Some(project_id),
+                agent_id: None,
+            })
+        }
+        "agent" => {
+            let agent_id = scope_id.ok_or_else(|| ApiError::validation("Agent scope requires an agent id."))?;
+            guards::ensure_agent_access(state, headers, agent_id).await?;
+            Ok(BrainScopeTarget {
+                scope: "agent".to_string(),
+                owner_user_id: None,
+                team_id: None,
+                project_id: None,
+                agent_id: Some(agent_id),
+            })
+        }
+        _ => Err(ApiError::validation("Brain scope must be owner, team, project or agent.")),
+    }
+}
+
+async fn authorize_entry(
+    state: &AppState,
+    headers: &HeaderMap,
+    context: &AuthContext,
+    entry: &ScopedBrainEntry,
+) -> Result<(), ApiError> {
+    if entry.organization_id != context.organization.id {
+        return Err(ApiError::forbidden("Brain entry belongs to another organization."));
+    }
+    let target = authorize_target(
+        state,
+        headers,
+        context,
+        &entry.scope,
+        Some(entry.scope_id),
+    )
+    .await?;
+    if target.scope != entry.scope {
+        return Err(ApiError::forbidden("Brain entry scope does not match its stored owner."));
+    }
+    Ok(())
+}
+
+pub async fn list_entries(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(params): Query<ScopedBrainEntryQuery>,
+) -> Result<Json<Vec<ScopedBrainEntry>>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    let target = authorize_target(
+        &state,
+        &headers,
+        &context,
+        &params.scope,
+        params.scope_id,
+    )
+    .await?;
+    let status = params.status.unwrap_or_else(|| "active".to_string());
+    if !BRAIN_STATUSES.contains(&status.as_str()) {
+        return Err(ApiError::validation("Invalid Brain entry status."));
+    }
+    let entries = state
+        .scoped_brain
+        .list(context.organization.id, &target, params.q, Some(status))
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(entries))
+}
+
+pub async fn create_entry(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateScopedBrainEntryPayload>,
+) -> Result<Json<ScopedBrainEntry>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    if !can_contribute(context.role) {
+        return Err(ApiError::forbidden("Viewer role cannot create Brain entries."));
+    }
+    validate_content(&payload.kind, &payload.title, &payload.content, &payload.tags)?;
+    let target = authorize_target(
+        &state,
+        &headers,
+        &context,
+        &payload.scope,
+        payload.scope_id,
+    )
+    .await?;
+
+    let entry = state
+        .scoped_brain
+        .create(
+            context.organization.id,
+            &target,
+            payload.kind,
+            payload.title.trim().to_string(),
+            payload.content,
+            payload.tags,
+            None,
+            context.user.id,
+        )
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(entry))
+}
+
+pub async fn get_entry(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(entry_id): Path<Uuid>,
+) -> Result<Json<ScopedBrainEntry>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    let entry = state
+        .scoped_brain
+        .get(context.organization.id, entry_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Brain entry not found."))?;
+    authorize_entry(&state, &headers, &context, &entry).await?;
+    Ok(Json(entry))
+}
+
+pub async fn update_entry(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(entry_id): Path<Uuid>,
+    Json(payload): Json<UpdateScopedBrainEntryPayload>,
+) -> Result<Json<ScopedBrainEntry>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    if !can_contribute(context.role) {
+        return Err(ApiError::forbidden("Viewer role cannot update Brain entries."));
+    }
+    let current = state
+        .scoped_brain
+        .get(context.organization.id, entry_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Brain entry not found."))?;
+    authorize_entry(&state, &headers, &context, &current).await?;
+
+    if payload.title.is_none()
+        && payload.content.is_none()
+        && payload.tags.is_none()
+        && payload.status.is_none()
+    {
+        return Err(ApiError::validation("Provide at least one field to update."));
+    }
+    if let Some(title) = payload.title.as_deref() {
+        if title.trim().is_empty() || title.trim().len() > 200 {
+            return Err(ApiError::validation("Brain title must contain 1 to 200 characters."));
+        }
+    }
+    if let Some(content) = payload.content.as_deref() {
+        if content.trim().is_empty() || content.len() > 100_000 {
+            return Err(ApiError::validation("Brain content must contain 1 to 100000 bytes."));
+        }
+    }
+    if let Some(tags) = payload.tags.as_deref() {
+        if tags.len() > 40 || tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 64) {
+            return Err(ApiError::validation("Brain entries accept at most 40 non-empty tags of 64 bytes or less."));
+        }
+    }
+    if let Some(status) = payload.status.as_deref() {
+        if !BRAIN_STATUSES.contains(&status) {
+            return Err(ApiError::validation("Invalid Brain entry status."));
+        }
+        if !can_manage(context.role) {
+            return Err(ApiError::forbidden("Only an owner or admin can activate or archive Brain entries."));
+        }
+    }
+
+    state
+        .scoped_brain
+        .update(
+            context.organization.id,
+            entry_id,
+            payload.title.map(|value| value.trim().to_string()),
+            payload.content,
+            payload.tags,
+            payload.status,
+            context.user.id,
+        )
+        .await
+        .map_err(ApiError::internal)?
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found("Brain entry not found."))
+}
+
+pub async fn archive_entry(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(entry_id): Path<Uuid>,
+) -> Result<Json<ScopedBrainEntry>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    let current = state
+        .scoped_brain
+        .get(context.organization.id, entry_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Brain entry not found."))?;
+    authorize_entry(&state, &headers, &context, &current).await?;
+    if !can_manage(context.role) && current.scope != "owner" {
+        return Err(ApiError::forbidden("Only an owner or admin can archive shared Brain entries."));
+    }
+    state
+        .scoped_brain
+        .archive(context.organization.id, entry_id, context.user.id)
+        .await
+        .map_err(ApiError::internal)?
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found("Brain entry not found."))
+}
+
+pub async fn promote_entry(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(entry_id): Path<Uuid>,
+    Json(payload): Json<PromoteScopedBrainEntryPayload>,
+) -> Result<Json<ScopedBrainEntry>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    let source = state
+        .scoped_brain
+        .get(context.organization.id, entry_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Brain entry not found."))?;
+    authorize_entry(&state, &headers, &context, &source).await?;
+    if !can_manage(context.role) {
+        return Err(ApiError::forbidden("Only an owner or admin can promote Brain entries."));
+    }
+    if source.status != "active" {
+        return Err(ApiError::validation("Only an active Brain entry can be promoted."));
+    }
+
+    let target = match (source.scope.as_str(), payload.target_scope.as_str()) {
+        ("owner", "team") => {
+            authorize_target(&state, &headers, &context, "team", payload.target_id).await?
+        }
+        ("team", "project") => {
+            let source_project = team_project(&state, &context, source.scope_id).await?;
+            if payload.target_id.is_some_and(|target_id| target_id != source_project) {
+                return Err(ApiError::forbidden("A Team Brain entry can only be promoted to its own project."));
+            }
+            authorize_target(&state, &headers, &context, "project", Some(source_project)).await?
+        }
+        ("project", "agent") => {
+            let agent_id = payload.target_id.ok_or_else(|| ApiError::validation("Project-to-agent promotion requires an agent id."))?;
+            guards::ensure_agent_access(&state, &headers, agent_id).await?;
+            let row = sqlx::query("SELECT organization_id, project_id FROM agent_registrations WHERE id = $1")
+                .bind(agent_id)
+                .fetch_one(&state.db)
+                .await
+                .map_err(ApiError::internal)?;
+            let organization_id: Uuid = row.try_get("organization_id").map_err(ApiError::internal)?;
+            let agent_project: Option<Uuid> = row.try_get("project_id").map_err(ApiError::internal)?;
+            if organization_id != context.organization.id {
+                return Err(ApiError::forbidden("Agent belongs to another organization."));
+            }
+            if agent_project.is_some_and(|project_id| project_id != source.scope_id) {
+                return Err(ApiError::forbidden("Agent is assigned to another project."));
+            }
+            authorize_target(&state, &headers, &context, "agent", Some(agent_id)).await?
+        }
+        _ => return Err(ApiError::validation("Brain promotions must follow Owner -> Team -> Project -> Agent.")),
+    };
+
+    let entry = state
+        .scoped_brain
+        .promote(context.organization.id, &source, &target, context.user.id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(entry))
+}
