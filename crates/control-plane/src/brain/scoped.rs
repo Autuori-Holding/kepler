@@ -25,6 +25,19 @@ pub struct ScopedBrainEntry {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ScopedBrainEntryVersion {
+    pub entry_id: Uuid,
+    pub version: i32,
+    pub title: String,
+    pub content: String,
+    pub tags: Vec<String>,
+    pub status: String,
+    pub source_entry_id: Option<Uuid>,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone)]
 pub struct BrainScopeTarget {
     pub scope: String,
@@ -195,6 +208,26 @@ impl ScopedBrainStore {
         rows.into_iter().map(map_entry).collect()
     }
 
+    pub async fn list_versions(
+        &self,
+        organization_id: Uuid,
+        entry_id: Uuid,
+    ) -> anyhow::Result<Vec<ScopedBrainEntryVersion>> {
+        let rows = sqlx::query(
+            "SELECT v.entry_id, v.version, v.title, v.content, v.tags, v.status,
+                    v.source_entry_id, v.created_by, v.created_at
+             FROM scoped_brain_entry_versions v
+             JOIN scoped_brain_entries e ON e.id = v.entry_id
+             WHERE e.organization_id = $1 AND e.id = $2
+             ORDER BY v.version DESC",
+        )
+        .bind(organization_id)
+        .bind(entry_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(map_version).collect()
+    }
+
     pub async fn update(
         &self,
         organization_id: Uuid,
@@ -323,6 +356,21 @@ async fn insert_version(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+fn map_version(row: sqlx::postgres::PgRow) -> anyhow::Result<ScopedBrainEntryVersion> {
+    let tags: serde_json::Value = row.try_get(4)?;
+    Ok(ScopedBrainEntryVersion {
+        entry_id: row.try_get(0)?,
+        version: row.try_get(1)?,
+        title: row.try_get(2)?,
+        content: row.try_get(3)?,
+        tags: serde_json::from_value(tags)?,
+        status: row.try_get(5)?,
+        source_entry_id: row.try_get(6)?,
+        created_by: row.try_get(7)?,
+        created_at: row.try_get(8)?,
+    })
 }
 
 fn map_entry(row: sqlx::postgres::PgRow) -> anyhow::Result<ScopedBrainEntry> {
