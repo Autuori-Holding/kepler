@@ -18,7 +18,7 @@ use crate::{
 
 use super::scoped::{
     BrainScopeTarget, CreateScopedBrainEntryPayload, PromoteScopedBrainEntryPayload,
-    ScopedBrainEntry, ScopedBrainEntryQuery, UpdateScopedBrainEntryPayload,
+    ScopedBrainEntry, ScopedBrainEntryQuery, ScopedBrainEntryVersion, UpdateScopedBrainEntryPayload,
 };
 
 const BRAIN_KINDS: [&str; 9] = [
@@ -47,6 +47,7 @@ pub fn router() -> Router<AppState> {
             get(get_entry).patch(update_entry).delete(archive_entry),
         )
         .route("/api/v1/brain/entries/{entry_id}/promote", post(promote_entry))
+        .route("/api/v1/brain/entries/{entry_id}/versions", get(list_entry_versions))
 }
 
 fn can_contribute(role: Role) -> bool {
@@ -410,6 +411,9 @@ pub async fn archive_entry(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("Brain entry not found."))?;
     authorize_entry(&state, &headers, &context, &current).await?;
+    if !can_contribute(context.role) {
+        return Err(ApiError::forbidden("Viewer role cannot archive Brain entries."));
+    }
     if !can_manage(context.role) && current.scope != "owner" {
         return Err(ApiError::forbidden("Only an owner or admin can archive shared Brain entries."));
     }
@@ -436,6 +440,39 @@ pub async fn archive_entry(
         (status = 422, description = "Invalid promotion", body = ApiError)
     )
 )]
+#[utoipa::path(
+    get,
+    path = "/api/v1/brain/entries/{entry_id}/versions",
+    tag = "scoped-brain",
+    params(("entry_id" = Uuid, Path, description = "Brain entry identifier")),
+    responses(
+        (status = 200, description = "Immutable Brain entry history", body = Vec<ScopedBrainEntryVersion>),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
+        (status = 404, description = "Entry not found", body = ApiError)
+    )
+)]
+pub async fn list_entry_versions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(entry_id): Path<Uuid>,
+) -> Result<Json<Vec<ScopedBrainEntryVersion>>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    let entry = state
+        .scoped_brain
+        .get(context.organization.id, entry_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Brain entry not found."))?;
+    authorize_entry(&state, &headers, &context, &entry).await?;
+    let versions = state
+        .scoped_brain
+        .list_versions(context.organization.id, entry_id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(versions))
+}
+
 pub async fn promote_entry(
     State(state): State<AppState>,
     headers: HeaderMap,
