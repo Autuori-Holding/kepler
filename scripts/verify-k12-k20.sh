@@ -39,6 +39,10 @@ json() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)"; }
 echo "=== 1. Building binaries ==="
 CARGO_BUILD_JOBS=2 cargo build -q -p kepler-control-plane --bin kepler-api
 
+echo "=== 1b. PostgreSQL-backed TeamStore concurrency tests ==="
+KEPLER_TEST_DATABASE_URL="${DB_URL}" CARGO_BUILD_JOBS=2 \
+  cargo test -q -p kepler-control-plane --lib teams::store
+
 echo "=== 2. Starting kepler-api against PostgreSQL ==="
 DATABASE_URL="${DB_URL}" KEPLER_HOST="127.0.0.1" KEPLER_PORT="${API_PORT}" \
   KEPLER_CORS_ORIGIN="http://localhost:3000" \
