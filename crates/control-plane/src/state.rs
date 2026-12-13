@@ -6,7 +6,7 @@ use crate::{
     agents::AgentStore,
     auth::AuthStore,
     automations::AutomationStore,
-    brain::BrainStore,
+    brain::{BrainStore, ScopedBrainStore},
     domain::{CreateProjectRequest, Project},
     knowledge::KnowledgeStore,
     research::ResearchStore,
@@ -28,6 +28,7 @@ pub struct AppState {
     pub swarm: SwarmStore,
     pub workflows: WorkflowStore,
     pub brain: BrainStore,
+    pub scoped_brain: ScopedBrainStore,
     pub auth: AuthStore,
     pub teams: TeamStore,
 }
@@ -97,6 +98,7 @@ impl AppState {
             swarm: SwarmStore::new(pool.clone()),
             workflows: WorkflowStore::new(pool.clone()),
             brain: BrainStore::new(pool.clone()),
+            scoped_brain: ScopedBrainStore::new(pool.clone()),
             teams,
             auth: AuthStore::new(pool),
         })
