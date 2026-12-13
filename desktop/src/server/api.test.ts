@@ -87,6 +87,9 @@ describe('AutCir /api/v1 Independent Verification Suite (Gates 2, 3, 4)', () => 
         if (path === '/api/v1/projects') {
           return Response.json({ items: [{ id: cpProjectId, name: 'Team-matched project' }] });
         }
+        if (path.startsWith('/api/v1/agents?project_id=')) {
+          return Response.json([]);
+        }
         if (path === `/api/v1/projects/${provisionedProjectId}/team`) {
           teamProjectIds.push(provisionedProjectId);
           return Response.json({ team: { id: 'cp-team-created' }, members: [] });
