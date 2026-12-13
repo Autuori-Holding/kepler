@@ -16,7 +16,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -45,24 +45,6 @@ jobs:
           rustc --version
           cargo fmt --version
           cargo clippy --version
-
-      # Temporary PR-branch repair: apply rustfmt using the same pinned runner/toolchain,
-      # commit only formatter output, then let the mandatory check below verify the clean tree.
-      - name: Apply rustfmt to PR branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          set -euo pipefail
-          cargo fmt --all
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add crates/control-plane
-            git commit -m "style: apply rustfmt to control-plane changes"
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH}"
-          fi
 
       - name: Format
         run: cargo fmt --all --check
