@@ -82,7 +82,13 @@ pub struct ScopedBrainEntryPatch {
     pub tags: Option<Vec<String>>,
     pub status: Option<String>,
     pub actor_id: Uuid,
+    pub can_manage: bool,
 }
+
+#[derive(Debug, thiserror::Error)]
+#[error("member can modify only their own draft Brain entries")]
+pub struct ScopedBrainEditForbidden;
+
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateScopedBrainEntryPayload {
@@ -267,6 +273,7 @@ impl ScopedBrainStore {
             tags,
             status,
             actor_id,
+            can_manage,
         } = patch;
         let mut tx = self.pool.begin().await?;
         let sql = format!(
@@ -283,6 +290,12 @@ impl ScopedBrainStore {
             return Ok(None);
         };
         let current = map_entry(row)?;
+        // Re-check the member's draft ownership after locking the row. The API-level preflight
+        // check is useful for fast feedback, but must not be the only guard: an owner may activate
+        // the entry between that check and this transaction's SELECT ... FOR UPDATE.
+        if !can_manage && (current.status != "draft" || current.created_by != actor_id || status.is_some()) {
+            return Err(ScopedBrainEditForbidden.into());
+        }
         let next_title = title.unwrap_or_else(|| current.title.clone());
         let next_content = content.unwrap_or_else(|| current.content.clone());
         let next_tags = tags.unwrap_or_else(|| current.tags.clone());
@@ -332,6 +345,7 @@ impl ScopedBrainStore {
         organization_id: Uuid,
         entry_id: Uuid,
         actor_id: Uuid,
+        can_manage: bool,
     ) -> anyhow::Result<Option<ScopedBrainEntry>> {
         self.update(
             organization_id,
@@ -342,6 +356,7 @@ impl ScopedBrainStore {
                 tags: None,
                 status: Some("archived".to_string()),
                 actor_id,
+                can_manage,
             },
         )
         .await
