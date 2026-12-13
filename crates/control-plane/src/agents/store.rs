@@ -85,13 +85,16 @@ impl AgentStore {
         Ok(agent)
     }
 
+    /// Lists organization-wide agents together with agents explicitly assigned to a project.
+    /// Organization-wide registrations (project_id IS NULL) are the seeded vertical pool from
+    /// which project teams are composed; excluding them makes the team builder appear empty.
     pub async fn list(
         &self,
         organization_id: Uuid,
         project_id: Option<Uuid>,
     ) -> anyhow::Result<Vec<AgentRegistration>> {
         let sql = format!(
-            "SELECT {COLUMNS} FROM agent_registrations WHERE organization_id = $1 AND ($2::uuid IS NULL OR project_id = $2) ORDER BY name ASC"
+            "SELECT {COLUMNS} FROM agent_registrations WHERE organization_id = $1 AND ($2::uuid IS NULL OR project_id = $2 OR project_id IS NULL) ORDER BY name ASC"
         );
         let rows = sqlx::query(&sql)
             .bind(organization_id)
