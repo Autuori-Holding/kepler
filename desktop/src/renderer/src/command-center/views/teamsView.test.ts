@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Agent, Project, TeamView } from '../../../../shared/commandCenter';
 
 const getProjectTeam = vi.hoisted(() => vi.fn());
+const updateProjectTeam = vi.hoisted(() => vi.fn());
 
 vi.mock('../apiClient', () => {
   class ApiError extends Error {
@@ -16,7 +17,7 @@ vi.mock('../apiClient', () => {
       this.status = status;
     }
   }
-  return { ApiError, api: { getProjectTeam } };
+  return { ApiError, api: { getProjectTeam, updateProjectTeam } };
 });
 
 const { ApiError } = await import('../apiClient');
@@ -35,6 +36,11 @@ const team: TeamView = {
     { agent_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', role: 'coordinator', vertical: 'ops', budget_limit_cents: 125000 },
     { agent_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', role: 'worker', vertical: '', budget_limit_cents: 0 },
     { agent_id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', role: 'reviewer', vertical: 'security', budget_limit_cents: 5000 },
+  ],
+  available_agents: [
+    { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', name: 'Mara Quinn', runtime: 'claude_code', model: 'sonnet', enabled: true },
+    { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Ivo Park', runtime: 'opencode', model: 'qwen', enabled: true },
+    { id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', name: 'Rhea Stone', runtime: 'codex', model: 'gpt', enabled: true },
   ],
 };
 
@@ -74,6 +80,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   getProjectTeam.mockReset();
+  updateProjectTeam.mockReset();
 });
 
 describe('project team view', () => {
@@ -109,6 +116,57 @@ describe('project team view', () => {
     const all = options.find((option) => option.textContent?.includes('All'));
     act(() => all!.click());
     expect(host.querySelectorAll('.kp-team-card')).toHaveLength(3);
+  });
+
+  it('opens the builder and persists a new immutable team version', async () => {
+    getProjectTeam.mockResolvedValue(team);
+    updateProjectTeam.mockResolvedValue({
+      ...team,
+      team: { ...team.team, current_version: 5 },
+    });
+    await render();
+
+    const edit = [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Edit roster'));
+    expect(edit).toBeTruthy();
+    act(() => edit!.click());
+
+    expect(host.textContent).toContain('Team builder');
+    expect(host.querySelectorAll('.kp-team-editor-row')).toHaveLength(3);
+
+    const save = [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Save new version'));
+    expect(save).toBeTruthy();
+    await act(async () => {
+      save!.click();
+      await Promise.resolve();
+    });
+
+    expect(updateProjectTeam).toHaveBeenCalledWith(
+      project.id,
+      expect.objectContaining({
+        note: 'Roster updated by project owner',
+        members: team.members,
+      }),
+    );
+    expect(host.textContent).toContain('Team v5');
+    expect(host.textContent).toContain('Saved team version 5.');
+    expect(host.textContent).not.toContain('Team builder');
+  });
+
+  it('blocks saving a roster that has no coordinator', async () => {
+    getProjectTeam.mockResolvedValue(team);
+    await render();
+
+    const edit = [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Edit roster'));
+    act(() => edit!.click());
+
+    const removeCoordinator = host.querySelector<HTMLButtonElement>('button[aria-label="Remove Mara Quinn"]');
+    expect(removeCoordinator).toBeTruthy();
+    act(() => removeCoordinator!.click());
+
+    const save = [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Save new version'));
+    act(() => save!.click());
+    expect(updateProjectTeam).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('exactly one coordinator');
   });
 
   it('says the control plane is not configured on a 501', async () => {
