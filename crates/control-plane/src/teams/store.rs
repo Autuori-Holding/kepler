@@ -826,6 +826,11 @@ mod tests {
         assert_eq!(versions[0].version, 2);
         assert_eq!(versions[1].version, 1);
 
+        sqlx::query("DELETE FROM projects WHERE id = $1")
+            .bind(project_id)
+            .execute(&pool)
+            .await
+            .expect("clean up test project");
         sqlx::query("DELETE FROM organizations WHERE id = $1")
             .bind(organization_id)
             .execute(&pool)
