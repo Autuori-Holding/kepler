@@ -70,7 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
           >
             <BrainIcon size={17} />
             <span>Brain</span>
-            <span className="k-nav__tag">Soon</span>
+            <span className="k-nav__tag">4 scopes</span>
           </button>
         </nav>
 

@@ -207,3 +207,85 @@ export interface EvidenceRecord {
   passed: boolean;
   created_at: string;
 }
+
+
+export type BrainScope = 'owner' | 'team' | 'project' | 'agent';
+export type BrainEntryStatus = 'draft' | 'active' | 'archived';
+export type BrainEntryKind =
+  | 'policy'
+  | 'standard'
+  | 'decision'
+  | 'lesson'
+  | 'context'
+  | 'runbook'
+  | 'memory'
+  | 'preference'
+  | 'pattern';
+
+export interface ScopedBrainEntry {
+  id: string;
+  organization_id: string;
+  scope: BrainScope;
+  scope_id: string;
+  kind: BrainEntryKind;
+  title: string;
+  content: string;
+  tags: string[];
+  status: BrainEntryStatus;
+  version: number;
+  source_entry_id: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScopedBrainEntryVersion {
+  entry_id: string;
+  version: number;
+  title: string;
+  content: string;
+  tags: string[];
+  status: BrainEntryStatus;
+  source_entry_id: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ControlPlaneAgent {
+  id: string;
+  organization_id: string;
+  project_id: string | null;
+  name: string;
+  slug: string | null;
+  runtime: string;
+  model: string | null;
+  enabled: boolean;
+}
+
+export interface ProjectTeamView {
+  team: {
+    id: string;
+    organization_id: string;
+    project_id: string;
+    current_version: number;
+    created_at: string;
+    updated_at: string;
+  };
+  current_version: {
+    id: string;
+    team_id: string;
+    version: number;
+    note: string;
+    created_at: string;
+  } | null;
+  members: Array<{
+    id: string;
+    team_version_id: string;
+    agent_id: string;
+    role: 'coordinator' | 'worker' | 'reviewer' | 'monitor';
+    vertical: string | null;
+    budget_limit_cents: number | null;
+    created_at: string;
+  }>;
+}

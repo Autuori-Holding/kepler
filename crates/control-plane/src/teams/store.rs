@@ -11,7 +11,8 @@ use uuid::Uuid;
 use crate::agents::{AgentStore, VERTICAL_AGENTS};
 
 use super::models::{
-    next_version, ProjectTeam, TeamMember, TeamMemberPayload, TeamVersion, TeamView,
+    next_version, validate_roster, ProjectTeam, TeamMember, TeamMemberPayload, TeamVersion,
+    TeamView,
 };
 
 /// A placeholder budget the owner can change from the Teams page; it blocks nothing on its own.
@@ -257,15 +258,121 @@ impl TeamStore {
         project_id: Uuid,
         members: &[TeamMemberPayload],
         note: &str,
-        tx: Option<&mut Transaction<'_, sqlx::Postgres>>,
+        mut tx: Option<&mut Transaction<'_, sqlx::Postgres>>,
     ) -> anyhow::Result<bool> {
-        let Some(version) = self.current_version(project_id).await? else {
+        // A newly created project calls this before its project/team transaction commits. Read
+        // through that transaction, not through the pool: the latter cannot see the uncommitted
+        // project_teams/team_versions rows and would silently leave the initial roster empty.
+        if let Some(transaction) = tx.as_mut() {
+            let transaction: &mut Transaction<'_, sqlx::Postgres> = transaction;
+            let version_id: Option<Uuid> = sqlx::query_scalar(
+                "SELECT tv.id
+                 FROM project_teams pt
+                 JOIN team_versions tv
+                   ON tv.team_id = pt.id AND tv.version = pt.current_version
+                 WHERE pt.project_id = $1
+                 FOR UPDATE OF pt",
+            )
+            .bind(project_id)
+            .fetch_optional(&mut **transaction)
+            .await?;
+
+            let Some(version_id) = version_id else {
+                return Ok(false);
+            };
+            let has_members: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM team_members WHERE team_version_id = $1)",
+            )
+            .bind(version_id)
+            .fetch_one(&mut **transaction)
+            .await?;
+            if has_members {
+                return Ok(false);
+            }
+
+            validate_roster(members).map_err(anyhow::Error::msg)?;
+
+            // This is the first roster for a team created in the same uncommitted transaction.
+            // Populate version 1 before it can be observed or pinned by a run.
+            sqlx::query("UPDATE team_versions SET note = $1 WHERE id = $2")
+                .bind(note)
+                .bind(version_id)
+                .execute(&mut **transaction)
+                .await?;
+            let now = Utc::now();
+            for member in members {
+                sqlx::query(
+                    "INSERT INTO team_members
+                     (id, team_version_id, agent_id, role, vertical, budget_limit_cents, created_at)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                )
+                .bind(Uuid::new_v4())
+                .bind(version_id)
+                .bind(member.agent_id)
+                .bind(member.role.trim())
+                .bind(
+                    member
+                        .vertical
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty()),
+                )
+                .bind(member.budget_limit_cents)
+                .bind(now)
+                .execute(&mut **transaction)
+                .await?;
+            }
+            return Ok(true);
+        }
+
+        // A backfill on an already committed project must append a new immutable version. A run
+        // may already reference the older empty version, so it must never be edited in place.
+        // Lock the team before checking the roster: concurrent API instances can otherwise both
+        // observe an empty version and append duplicate seed versions.
+        let mut transaction = self.pool.begin().await?;
+        let team: Option<(Uuid, i32)> = sqlx::query_as(
+            "SELECT id, current_version FROM project_teams WHERE project_id = $1 FOR UPDATE",
+        )
+        .bind(project_id)
+        .fetch_optional(&mut *transaction)
+        .await?;
+
+        let Some((team_id, current_version)) = team else {
+            transaction.rollback().await?;
             return Ok(false);
         };
-        if !self.members(version.id).await?.is_empty() {
+        let version_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM team_versions WHERE team_id = $1 AND version = $2")
+                .bind(team_id)
+                .bind(current_version)
+                .fetch_optional(&mut *transaction)
+                .await?;
+
+        let Some(version_id) = version_id else {
+            transaction.rollback().await?;
+            return Ok(false);
+        };
+        let has_members: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM team_members WHERE team_version_id = $1)",
+        )
+        .bind(version_id)
+        .fetch_one(&mut *transaction)
+        .await?;
+        if has_members {
+            transaction.rollback().await?;
             return Ok(false);
         }
-        self.replace_roster(project_id, members, note, tx).await?;
+
+        validate_roster(members).map_err(anyhow::Error::msg)?;
+        self.write_roster(
+            project_id,
+            members,
+            note,
+            Utc::now(),
+            Some(&mut transaction),
+        )
+        .await?;
+        transaction.commit().await?;
         Ok(true)
     }
 
@@ -612,5 +719,122 @@ mod tests {
             .expect("the whole team is read")
             .expect("the project has a team");
         assert_eq!(view.members.len(), 1, "the roster is read back");
+    }
+    #[tokio::test]
+    async fn concurrent_backfill_seeds_only_one_roster_version() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the concurrent backfill case");
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+        let store = TeamStore::new(pool.clone());
+
+        let organization_id = Uuid::new_v4();
+        let organization_name = format!("teams-concurrent-backfill-{organization_id}");
+        sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+            .bind(organization_id)
+            .bind(organization_name)
+            .execute(&pool)
+            .await
+            .expect("organization");
+
+        let project_id = Uuid::new_v4();
+        let project_name = format!("concurrent-backfill-{project_id}");
+        sqlx::query(
+            "INSERT INTO projects (id, organization_id, name, created_at) VALUES ($1, $2, $3, now())",
+        )
+        .bind(project_id)
+        .bind(organization_id)
+        .bind(project_name)
+        .execute(&pool)
+        .await
+        .expect("project");
+
+        let coordinator_id = Uuid::new_v4();
+        let worker_id = Uuid::new_v4();
+        for (agent_id, name) in [
+            (coordinator_id, "Backfill Coordinator"),
+            (worker_id, "Backfill Worker"),
+        ] {
+            sqlx::query(
+                "INSERT INTO agent_registrations (id, organization_id, name, runtime, command) \
+                 VALUES ($1, $2, $3, 'opencode', '')",
+            )
+            .bind(agent_id)
+            .bind(organization_id)
+            .bind(name)
+            .execute(&pool)
+            .await
+            .expect("registered agent");
+        }
+
+        store
+            .create_for_project(organization_id, project_id)
+            .await
+            .expect("the team and empty version 1");
+
+        let roster = vec![
+            TeamMemberPayload {
+                agent_id: coordinator_id,
+                role: "coordinator".to_string(),
+                vertical: None,
+                budget_limit_cents: None,
+            },
+            TeamMemberPayload {
+                agent_id: worker_id,
+                role: "worker".to_string(),
+                vertical: Some("backend".to_string()),
+                budget_limit_cents: Some(5_000),
+            },
+        ];
+
+        let second_store = store.clone();
+        let (first_result, second_result) = tokio::join!(
+            store.seed_if_empty(project_id, &roster, "concurrent backfill test", None,),
+            second_store.seed_if_empty(project_id, &roster, "concurrent backfill test", None,),
+        );
+        let seeded = [
+            first_result.expect("first backfill"),
+            second_result.expect("second backfill"),
+        ];
+        assert_eq!(
+            seeded.iter().filter(|did_seed| **did_seed).count(),
+            1,
+            "exactly one concurrent backfill may append the roster",
+        );
+
+        let view = store
+            .view(project_id)
+            .await
+            .expect("the team view")
+            .expect("the project team");
+        assert_eq!(view.team.current_version, 2);
+        assert_eq!(view.members.len(), 2);
+        let versions = store
+            .list_versions(view.team.id)
+            .await
+            .expect("team version history");
+        assert_eq!(
+            versions.len(),
+            2,
+            "one seed version plus the empty original"
+        );
+        assert_eq!(versions[0].version, 2);
+        assert_eq!(versions[1].version, 1);
+
+        sqlx::query("DELETE FROM projects WHERE id = $1")
+            .bind(project_id)
+            .execute(&pool)
+            .await
+            .expect("clean up test project");
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization_id)
+            .execute(&pool)
+            .await
+            .expect("clean up test organization");
     }
 }

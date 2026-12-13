@@ -71,27 +71,50 @@ describe('AutCir /api/v1 Independent Verification Suite (Gates 2, 3, 4)', () => 
       // Only a call to the control plane is faked: apiCall's own request to this test's local
       // Express server must still reach it, or every assertion below sees this stub instead.
       const realFetch = globalThis.fetch;
+      const cpProjectId = '11111111-1111-4111-8111-111111111111';
+      const provisionedProjectId = '22222222-2222-4222-8222-222222222222';
+      const createdProjectNames: string[] = [];
+      const teamProjectIds: string[] = [];
       vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
         if (!url.startsWith(cpUrl)) return realFetch(url, init);
         const path = url.slice(cpUrl.length);
         if (path === '/api/v1/desktop/session') return Response.json({ token: 'cp-token' });
-        const cpProjectId = '11111111-1111-4111-8111-111111111111';
+        if (path === '/api/v1/projects' && init?.method === 'POST') {
+          const payload = JSON.parse(String(init.body ?? '{}')) as { name?: string };
+          createdProjectNames.push(String(payload.name ?? ''));
+          return Response.json({ id: provisionedProjectId, name: payload.name }, { status: 201 });
+        }
         if (path === '/api/v1/projects') {
           return Response.json({ items: [{ id: cpProjectId, name: 'Team-matched project' }] });
         }
+        if (path.startsWith('/api/v1/agents?project_id=')) {
+          return Response.json([]);
+        }
+        if (path === `/api/v1/projects/${provisionedProjectId}/team`) {
+          teamProjectIds.push(provisionedProjectId);
+          return Response.json({ team: { id: 'cp-team-created' }, members: [] });
+        }
         if (path === `/api/v1/projects/${cpProjectId}/team`) {
+          teamProjectIds.push(cpProjectId);
           return Response.json({ team: { id: 'cp-team-1' }, members: [] });
         }
         return new Response('not found', { status: 404 });
       });
 
-      const noMatch = await apiCall(`/projects/${unmatched.id}/team`, { token });
-      expect(noMatch.status).toBe(404);
-      expect((await noMatch.json()).error).toContain('run a plan');
+      // The owner can open Team Builder before the first run. A missing control-plane
+      // project is provisioned by name, and the local desktop id is never sent upstream.
+      const provisioned = await apiCall(`/projects/${unmatched.id}/team`, { token });
+      expect(provisioned.status).toBe(200);
+      expect((await provisioned.json()).team).toMatchObject({ id: 'cp-team-created' });
+      expect(createdProjectNames).toEqual(['Never run in the control plane']);
+      expect(teamProjectIds).toEqual([provisionedProjectId]);
 
+      // Existing control-plane projects are resolved by exact name and reused.
       const matched = await apiCall(`/projects/${project.id}/team`, { token });
       expect(matched.status).toBe(200);
       expect((await matched.json()).team).toMatchObject({ id: 'cp-team-1' });
+      expect(createdProjectNames).toEqual(['Never run in the control plane']);
+      expect(teamProjectIds).toEqual([provisionedProjectId, cpProjectId]);
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

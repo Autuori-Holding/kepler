@@ -66,6 +66,23 @@ describe('ensureControlPlaneRun', () => {
     expect(controlPlaneClient.createRun).toHaveBeenCalledWith(PROJECT, 'Test goal');
   });
 
+  it('refuses to guess when multiple control-plane projects share the same name', async () => {
+    controlPlaneClient.listProjects.mockResolvedValue({
+      items: [
+        { id: PROJECT, name: 'Test Project' },
+        { id: '33333333-3333-4333-8333-333333333333', name: 'Test Project' },
+      ],
+    } as never);
+
+    await expect(
+      ensureControlPlaneRun(config, 'Test Project', '/repo', 'Test goal'),
+    ).rejects.toThrow('More than one control-plane project is named "Test Project".');
+
+    expect(controlPlaneClient.createProject).not.toHaveBeenCalled();
+    expect(controlPlaneClient.indexKnowledge).not.toHaveBeenCalled();
+    expect(controlPlaneClient.createRun).not.toHaveBeenCalled();
+  });
+
   it('when the orchestrator turn starts, the initial POST body contains run_id', async () => {
     // Simulate ensureControlPlaneRun being called before the orchestrator message
     const runId = await ensureControlPlaneRun(config, 'Test Project', '/repo', 'Test goal');

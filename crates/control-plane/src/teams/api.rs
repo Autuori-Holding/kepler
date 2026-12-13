@@ -83,9 +83,32 @@ pub async fn update_team(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("This project has no team."))?;
 
-    // Every member must be a registered agent of the same organization.
+    // Every member must be a registered, enabled agent in this organization.
+    // Organization-wide agents can join any project team; a project-scoped agent can only
+    // join the team for that same project.
     for member in &payload.members {
         guards::ensure_agent_access(&state, &headers, member.agent_id).await?;
+        let agent = state
+            .agents
+            .get(member.agent_id)
+            .await
+            .map_err(ApiError::internal)?
+            .ok_or_else(|| ApiError::validation("Team member agent not found."))?;
+        if !agent.enabled {
+            return Err(ApiError::validation(format!(
+                "Agent {} is disabled and cannot be assigned to a team.",
+                agent.name
+            )));
+        }
+        if agent
+            .project_id
+            .is_some_and(|assigned_project_id| assigned_project_id != project_id)
+        {
+            return Err(ApiError::forbidden(format!(
+                "Agent {} is assigned to another project.",
+                agent.name
+            )));
+        }
     }
 
     state

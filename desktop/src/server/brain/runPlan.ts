@@ -25,7 +25,13 @@ export interface PlanRun {
  */
 export async function findControlPlaneProjectId(config: ControlPlaneConfig, projectName: string): Promise<string | null> {
   const listed = await controlPlaneClient.listProjects();
-  const found = listed.items.find((project) => project.name === projectName);
+  const matches = listed.items.filter((project) => project.name === projectName);
+  if (matches.length > 1) {
+    throw new Error(
+      `More than one control-plane project is named "${projectName}". Resolve the project link before continuing.`,
+    );
+  }
+  const found = matches[0];
   return found && UUID.test(found.id) ? found.id : null;
 }
 
@@ -40,9 +46,8 @@ export async function ensureControlPlaneRun(
   rootPath: string,
   goal: string,
 ): Promise<string> {
-  const listed = await controlPlaneClient.listProjects();
-  const known = listed.items.find((project) => project.name === projectName);
-  const projectId = known?.id ?? (await controlPlaneClient.createProject(projectName)).id;
+  const knownProjectId = await findControlPlaneProjectId(config, projectName);
+  const projectId = knownProjectId ?? (await controlPlaneClient.createProject(projectName)).id;
   // Indexing again is how the control plane learns where the code is, and it is idempotent.
   await controlPlaneClient.indexKnowledge(projectId, projectName, rootPath);
   const run = await controlPlaneClient.createRun(projectId, goal);

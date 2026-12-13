@@ -6,7 +6,7 @@ use crate::{
     agents::AgentStore,
     auth::AuthStore,
     automations::AutomationStore,
-    brain::BrainStore,
+    brain::{BrainStore, ScopedBrainStore},
     domain::{CreateProjectRequest, Project},
     knowledge::KnowledgeStore,
     research::ResearchStore,
@@ -28,6 +28,7 @@ pub struct AppState {
     pub swarm: SwarmStore,
     pub workflows: WorkflowStore,
     pub brain: BrainStore,
+    pub scoped_brain: ScopedBrainStore,
     pub auth: AuthStore,
     pub teams: TeamStore,
 }
@@ -97,6 +98,7 @@ impl AppState {
             swarm: SwarmStore::new(pool.clone()),
             workflows: WorkflowStore::new(pool.clone()),
             brain: BrainStore::new(pool.clone()),
+            scoped_brain: ScopedBrainStore::new(pool.clone()),
             teams,
             auth: AuthStore::new(pool),
         })
@@ -147,7 +149,7 @@ impl AppState {
             .await?;
 
         // Seed the team if empty (adds orchestrator + verticals as members)
-        if let Err(error) = self
+        let seeded = self
             .teams
             .seed_if_empty(
                 project.id,
@@ -155,13 +157,9 @@ impl AppState {
                 "seed: 12 engineering verticals",
                 Some(&mut tx),
             )
-            .await
-        {
-            tracing::warn!(
-                project_id = %project.id,
-                %error,
-                "failed to seed the new project's team roster"
-            );
+            .await?;
+        if !seeded {
+            anyhow::bail!("new project's initial team roster was not seeded");
         }
 
         tx.commit().await?;

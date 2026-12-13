@@ -266,6 +266,11 @@ export const api = {
   getProjects: () => request<{ projects: Project[] }>('/projects'),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),
+  updateProjectTeam: (projectId: string, body: { members: TeamView['members']; note: string }) =>
+    request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   createProject: (body: { name: string; key?: string; description?: string; environment?: Project['environment'] }) =>
     request<{ project: Project }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
   updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment'>>) =>

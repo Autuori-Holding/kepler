@@ -50,7 +50,16 @@ export interface TeamMember {
   agent_id: string;
   role: TeamMemberRole;
   vertical: string;
-  budget_limit_cents: number;
+  budget_limit_cents: number | null;
+}
+
+export interface TeamAssignableAgent {
+  id: string;
+  name: string;
+  runtime: string;
+  model?: string | null;
+  enabled: boolean;
+  project_id?: string | null;
 }
 
 export interface ProjectTeam {
@@ -62,6 +71,8 @@ export interface ProjectTeam {
 export interface TeamView {
   team: ProjectTeam;
   members: TeamMember[];
+  /** Agents registered in the Rust control plane and eligible for this project's roster. */
+  available_agents?: TeamAssignableAgent[];
 }
 
 export interface TeamInvite {

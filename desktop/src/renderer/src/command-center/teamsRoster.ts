@@ -76,3 +76,30 @@ export function shownFilter(filter: RoleFilter, counts: RoleCounts): RoleFilter 
   if (filter === 'all') return 'all';
   return counts[filter] > 0 ? filter : 'all';
 }
+
+
+/** Validates the owner-edited roster before the API sends it to the control plane. */
+export function validateRosterDraft(members: readonly TeamMember[]): string | null {
+  if (members.length === 0) return 'Add at least one coordinator and one worker.';
+  const coordinators = members.filter((member) => member.role === 'coordinator').length;
+  const workers = members.filter((member) => member.role === 'worker').length;
+  const reviewers = members.filter((member) => member.role === 'reviewer').length;
+  if (coordinators !== 1) return `A team needs exactly one coordinator; this roster has ${coordinators}.`;
+  if (workers < 1) return 'A team needs at least one worker.';
+  if (reviewers > 1) return 'A team can have at most one reviewer.';
+
+  const seen = new Set<string>();
+  for (const member of members) {
+    const key = `${member.agent_id}:${member.role}`;
+    if (seen.has(key)) return 'The same agent cannot hold the same role twice.';
+    seen.add(key);
+    if (!member.agent_id) return 'Every team member needs a registered control-plane agent.';
+    if (
+      member.budget_limit_cents !== null &&
+      (!Number.isSafeInteger(member.budget_limit_cents) || member.budget_limit_cents < 0)
+    ) {
+      return 'Budgets must be non-negative integer cents or have no limit.';
+    }
+  }
+  return null;
+}
