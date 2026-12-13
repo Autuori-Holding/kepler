@@ -163,11 +163,6 @@ private_read_code="$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: B
 [ "${private_read_code}" = "403" ] || fail "same-organization member could read another owner's private entry (HTTP ${private_read_code})"
 
 team_id="$(printf '%s' "${team_before}" | json '["team"]["id"]')"
-team_entry="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries" \
-  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
-  -d "{\"scope\":\"team\",\"scope_id\":\"$team_id\",\"kind\":\"standard\",\"title\":\"Team operating standard\",\"content\":\"Promoted from the Owner Brain into this project team.\"}")"
-team_entry_id="$(printf '%s' "${team_entry}" | json '["id"]')"
-
 owner_promotion="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${owner_entry_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d "{\"target_scope\":\"team\",\"target_id\":\"$team_id\"}")"
@@ -175,14 +170,14 @@ owner_promoted_id="$(printf '%s' "${owner_promotion}" | json '["id"]')"
 owner_source_id="$(printf '%s' "${owner_promotion}" | json '["source_entry_id"]')"
 [ "${owner_source_id}" = "${owner_entry_id}" ] || fail "Owner -> Team promotion lost source provenance"
 
-team_promotion_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/brain/entries/${team_entry_id}/promote" \
+curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${owner_promoted_id}" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d '{"status":"active"}' >/dev/null
+team_promotion_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/brain/entries/${owner_promoted_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d "{\"target_scope\":\"agent\",\"target_id\":\"$(printf '%s' "${project_agents}" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')\"}")"
 [ "${team_promotion_code}" = "422" ] || fail "Team Brain skipped the Project level (HTTP ${team_promotion_code})"
 
-curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${owner_promoted_id}" \
-  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
-  -d '{"status":"active"}' >/dev/null
 team_to_project="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${owner_promoted_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d "{\"target_scope\":\"project\",\"target_id\":\"$team_project_id\"}")"
@@ -193,7 +188,7 @@ project_source_id="$(printf '%s' "${team_to_project}" | json '["source_entry_id"
 curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${project_entry_id}" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d '{"status":"active"}' >/dev/null
-worker_agent_id="$(printf '%s' "${team_members_before}" | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(x["agent_id"] for x in m if x["role"] == "worker"))')"
+worker_agent_id="$(printf '%s' "${team_before}" | python3 -c 'import json,sys; m=json.load(sys.stdin)["members"]; print(next(x["agent_id"] for x in m if x["role"] == "worker"))')"
 project_to_agent="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${project_entry_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d "{\"target_scope\":\"agent\",\"target_id\":\"$worker_agent_id\"}")"
