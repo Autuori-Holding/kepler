@@ -126,7 +126,11 @@ export function BrainPage() {
       .then(([nextTeam, nextAgents]) => {
         if (!active) return;
         setTeam(nextTeam);
-        const enabledAgents = nextAgents.filter((agent) => agent.enabled);
+        // Agent Brain entries are project-private. Organization-wide agents can be reused
+        // by several projects and must never receive a promoted project-specific memory.
+        const enabledAgents = nextAgents.filter(
+          (agent) => agent.enabled && agent.project_id === projectId,
+        );
         setAgents(enabledAgents);
         setAgentId((current) => current && enabledAgents.some((agent) => agent.id === current)
           ? current
