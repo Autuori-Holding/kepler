@@ -293,7 +293,13 @@ impl ScopedBrainStore {
         // Re-check the member's draft ownership after locking the row. The API-level preflight
         // check is useful for fast feedback, but must not be the only guard: an owner may activate
         // the entry between that check and this transaction's SELECT ... FOR UPDATE.
-        if !can_manage && (current.status != "draft" || current.created_by != actor_id || status.is_some()) {
+        let forbidden_status_change =
+            status.as_deref().is_some_and(|next| next != "archived");
+        if !can_manage
+            && (current.status != "draft"
+                || current.created_by != actor_id
+                || forbidden_status_change)
+        {
             return Err(ScopedBrainEditForbidden.into());
         }
         let next_title = title.unwrap_or_else(|| current.title.clone());
