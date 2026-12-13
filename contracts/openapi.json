@@ -7032,7 +7032,7 @@
           "type": "string"
         }
       }
-    },
+    },,
     "CreateTaskPayload": {
         "type": "object",
         "required": [
@@ -8664,7 +8664,25 @@
           }
         }
       },
-      "Project": {
+      "PromoteScopedBrainEntryPayload": {
+      "type": "object",
+      "required": [
+        "target_scope"
+      ],
+      "properties": {
+        "target_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "target_scope": {
+          "type": "string"
+        }
+      }
+    },,
+    "Project": {
         "type": "object",
         "required": [
           "id",
@@ -8848,25 +8866,7 @@
           }
         }
       },
-      "PromoteScopedBrainEntryPayload": {
-      "type": "object",
-      "required": [
-        "target_scope"
-      ],
-      "properties": {
-        "target_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "uuid"
-        },
-        "target_scope": {
-          "type": "string"
-        }
-      }
-    },
-    "Run": {
+      "Run": {
         "type": "object",
         "required": [
           "id",
@@ -9169,7 +9169,7 @@
           "minimum": 0
         }
       }
-    },
+    },,
     "SearchMemoryParams": {
         "type": "object",
         "properties": {
