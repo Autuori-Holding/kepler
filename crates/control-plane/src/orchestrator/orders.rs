@@ -593,14 +593,14 @@ CHECK:
     #[test]
     fn extracts_orders_from_a_reply() {
         let reply = format!(
-            "Ecco il piano.\n\n```\n{}\n```\n\nRestano aperti due punti.\n",
+            "Here is the plan.\n\n```\n{}\n```\n\nTwo points remain open.\n",
             VALID.trim_end()
         );
         let orders = extract_orders(&reply);
         assert_eq!(orders.len(), 1, "one fenced block is one order");
         assert!(validate_order(&orders[0]).is_ok());
 
-        let prose = "Ecco il piano, senza blocchi.";
+        let prose = "Here is the plan, with no blocks.";
         assert!(
             extract_orders(prose).is_empty(),
             "prose that is not an order is not dispatched"

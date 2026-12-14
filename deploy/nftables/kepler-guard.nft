@@ -1,6 +1,6 @@
 #!/usr/sbin/nft -f
 #
-# Kepler host input guard (K-1 in docs/audit/SECURITY-AUDIT-2026-12-11.md).
+# Kepler host input guard.
 #
 # One table with one input chain, policy drop. It is applied in its own table, not by editing
 # /etc/nftables.conf: a separate table can be added, checked and deleted without touching the rules
@@ -20,6 +20,10 @@
 #
 # Not opened on purpose, uncomment only if the machine needs them:
 #   tcp/631 (CUPS printing from the LAN), udp/5353 (mDNS), samba, VNC.
+
+# Declaring and deleting first makes loading this file replace the table instead of adding to it.
+table inet kepler_guard
+delete table inet kepler_guard
 
 table inet kepler_guard {
     chain input {

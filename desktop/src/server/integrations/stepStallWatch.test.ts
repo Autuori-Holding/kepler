@@ -120,7 +120,7 @@ describe('C-SVEGLIA / C-VISTA-SESSIONI stall watch', () => {
     const notifications = store.getState().notifications;
     expect(notifications).toHaveLength(1);
     expect(notifications[0].severity).toBe('warning');
-    expect(notifications[0].title).toContain('Passo fermo');
+    expect(notifications[0].title).toContain('Step idle');
     expect(step.stallWarnedForActivityAt).toBe(lastActivityAt);
     expect(store.getState().herdrSessions[0].terminalBuffer.some((line) => line.text.includes('[Stall Watch]'))).toBe(true);
 

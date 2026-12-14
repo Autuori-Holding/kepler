@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# Avvia Kepler tenendo le chiavi fuori da questo file: la chiave del modello si legge dalla
-# cassaforte al lancio, la credenziale del control plane da ~/.config/KEPLER/control-plane.env (600).
+# Starts the Kepler desktop app and keeps keys out of this file: the model key is read from the
+# secret store at launch, the control plane credential from ~/.config/KEPLER/control-plane.env (600).
 set -euo pipefail
 
 APP_DIR="${KEPLER_HOME:-$HOME/.local/opt/kepler}"
 APP="$APP_DIR/kepler"
 
 if [[ ! -x "$APP" ]]; then
-  echo "Kepler non e' installato in $APP" >&2
-  echo "Installalo con: ~/Projects/kepler/scripts/installa-kepler-locale.sh" >&2
+  echo "Kepler is not installed in $APP" >&2
+  echo "Install it with scripts/install-desktop.sh from the repository." >&2
   exit 1
 fi
 
-if [[ -z "${GEMINI_API_KEY:-}" ]]; then
-  chiave="$(autcir-secrets get GEMINI_API_KEY || true)"
-  if [[ -z "$chiave" ]]; then
-    echo "GEMINI_API_KEY non e' nella cassaforte: apri Kepler e aggiungi la chiave in Settings, Models & Keys." >&2
+if [[ -z "${GEMINI_API_KEY:-}" ]] && command -v autcir-secrets >/dev/null 2>&1; then
+  key="$(autcir-secrets get GEMINI_API_KEY || true)"
+  if [[ -z "$key" ]]; then
+    echo "GEMINI_API_KEY is not in the secret store: open Kepler and add it in Settings, Models & Keys." >&2
   else
-    export GEMINI_API_KEY="$chiave"
+    export GEMINI_API_KEY="$key"
   fi
-  unset chiave
+  unset key
 fi
 
-# Il control plane si usa solo se risponde adesso: se e' spento il desktop resta sul percorso locale
-# e lo dice, invece di far fallire ogni messaggio. Avvio: scripts/avvia-orchestrator-locale.sh.
+# The control plane is used only if it answers now: when it is down the desktop app stays on its
+# local path and says so, instead of failing every message. Start it with scripts/start-orchestrator.sh.
 conf="$HOME/.config/KEPLER/control-plane.env"
 if [[ -f "$conf" ]]; then
   # shellcheck disable=SC1090
@@ -32,7 +32,7 @@ if [[ -f "$conf" ]]; then
     export KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
   else
     unset KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
-    echo "Control plane spento: Kepler parte sul percorso locale. Per l'Orchestrator: scripts/avvia-orchestrator-locale.sh" >&2
+    echo "Control plane is down: Kepler starts on the local path. For the Orchestrator run scripts/start-orchestrator.sh" >&2
   fi
 fi
 

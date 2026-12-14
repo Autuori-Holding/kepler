@@ -79,7 +79,7 @@ const { repository } = await call('/repositories/attach-local', {
 for (const verticalId of VERTICALS) {
   await call('/autonomous/herdr/vertical-binding', { method: 'PATCH', token, body: { verticalId, cliId: 'claude-code' } });
 }
-// Specialist skills per vertical: the same table the server seeds (docs/VERTICALI-SOTA-2026-12.md), plus the er0s extras.
+// Specialist skills per vertical: the same table the server seeds, plus the er0s extras.
 const skillMap = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/server/brain/specialistSkills/verticalSkills.json'), 'utf8'),
 );

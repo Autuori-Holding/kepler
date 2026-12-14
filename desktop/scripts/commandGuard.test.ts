@@ -320,7 +320,7 @@ describe('proof commands for the Rust and Postgres verticals', () => {
   });
 });
 
-// Cold review of 6/12 (docs/esiti/k-revisione-sicurezza-2026-12-06.md): every case below passed the guard on
+// Cold review of 6/12: every case below passed the guard on
 // origin/main f816aee, and each is one way around it.
 describe('bypasses found by the cold review', () => {
   const heavy = { remoteHeavy: true };

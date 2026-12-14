@@ -167,7 +167,7 @@ export function chooseRoute(
         routeKey: key,
         skipped,
         note:
-          `modello ${model} scelto dalla rotta ${key}` +
+          `model ${model} chosen by route ${key}` +
           (skipped.length ? ` (saltati i fornitori fermi: ${skipped.join(', ')})` : ''),
       };
     }

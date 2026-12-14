@@ -1,109 +1,120 @@
-# Kepler
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="" width="128" height="128">
+</p>
 
-**Autonomous Engineering Environment** — Rust-first control plane, universal multi-CLI agent runtime, AST knowledge graph, skills registry, and reproducible experiment lab.
+<h1 align="center">Kepler</h1>
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+<p align="center">
+  A workspace for engineering with coding agents: orders, isolated worktrees, a second model that reviews.
+</p>
 
-## Architecture
+<p align="center">
+  <a href="https://github.com/autcir/kepler/releases/latest"><b>Releases</b></a>
+  &nbsp;·&nbsp;
+  <a href="#how-it-works">How it works</a>
+  &nbsp;·&nbsp;
+  <a href="#measurements">Measurements</a>
+  &nbsp;·&nbsp;
+  <a href="#run-it">Run it</a>
+  &nbsp;·&nbsp;
+  <a href="#documentation">Documentation</a>
+</p>
 
-Kepler is one repository with three layers that ship together:
+![The Kepler board with the cards of a demo project grouped by state](docs/assets/board.webp)
 
-| Layer | Path / Crate | Responsibility |
+## A change, from request to review
+
+![A request typed in the chat becomes an order, a worker takes it, and the Live view shows it](docs/assets/tour.gif)
+
+## How it works
+
+1. You describe a change in the chat of a project. The orchestrator asks when the request is ambiguous.
+2. It writes **orders**: one goal, numbered steps, the only files a worker may touch, the checks that
+   prove it. An order that leaves a choice open is refused.
+3. Each order runs in a coding CLI inside its own git worktree.
+4. A verify command must pass, then a second model reviews the diff.
+5. The result stays on a branch. The card on the board follows the run, and nothing is merged for you.
+
+Routines start the same path on a clock or when a card changes, with a daily limit. The words used
+here are defined in the [glossary](GLOSSARY.md).
+
+## Status
+
+Kepler is in beta and moving to **Rust only**: one process, one database, the interface in Rust
+([decision 0022](docs/decisions/0022-rust-only.md), [backlog](docs/audit/RUST-ONLY-PLAN.md)). Today the
+domain lives in a Rust control plane, while the interface is React served by a Node server.
+
+| Part | Path | What it is |
 |---|---|---|
-| **Desktop UI** | `desktop/` (Electron + React 19) | Command Center, Agents Hub, Central Brain, Workspace Editor, Terminal |
-| **Web client** | `web/` (Vite + React 19) | The browser workspace on the same `/api/v1` contract |
-| **Control Plane** | `crates/control-plane` (Axum 0.8 + SQLx) | Auth/RBAC, Tenancy, PostgreSQL 16, OpenAPI (`/api/v1`), SSE `Last-Event-ID`, Automations |
-| **Terminal Engine** | `crates/terminal-engine` | PTY (`portable-pty`) & pipe sessions, 1 MiB ring buffer, resize, signal/kill |
-| **Agent Discovery** | `crates/agent-discovery` | `PATH` scanning, `--version` probing, 3-state capability matrix (`supported`/`unsupported`/`unknown`), catalog of the 24 CLI kinds Herdr 0.9.5 can start |
-| **Herdr Runner** | `crates/runner` | Drives the real Herdr multiplexer over its socket: worktrees, panes, per-CLI model flags, evidence |
-| **Agent Adapters & Runtime** | `crates/agent-adapters`, `crates/agent-runtime` | Native, protocol, and `generic_cli` adapters; env secret sanitization; kill switch |
-| **Swarm Engine** | `crates/swarm-engine` | Parallel multi-agent swarm on top of `agent-runtime`: DAG plans, git worktrees, verifier |
-| **Knowledge Engine (K12/K20)** | `crates/knowledge-engine` | Rust/TS/JS/Python/SQL Tree-sitter AST, `petgraph` dependency/impact/cycle analysis, `extracted` vs `inferred` edges |
-| **Skills Engine (K13)** | `crates/skills-engine` | `SKILL.md` parser, SHA-256 provenance, review gates, script sandbox, contextual multi-CLI adaptation |
-| **Research & Creative (K15–K18)** | `crates/research-engine`, `crates/creative-engine` | Baseline/candidate experiments, keep/discard gates, deep research evidence ledger, creative briefs |
-| **CLI** | `apps/cli` (`kepler`) | `kepler agents discover` and `kepler agents run` |
+| Control plane | `crates/control-plane` | Axum + SQLx on PostgreSQL 16: auth, projects, orchestration, dispatch, review, automations, OpenAPI |
+| Agent runtime | `crates/agent-*`, `crates/runner`, `crates/swarm-*`, `crates/terminal-engine` | CLI discovery, adapters, Herdr panes, worktrees, PTY sessions |
+| Engines | `crates/knowledge-engine`, `crates/skills-engine`, `crates/research-engine` | Code graph, skills with provenance, experiments |
+| Command Center | `desktop/` | The React interface, its Node server, and the Electron shell |
+| Second web client | `web/` | A smaller client on the control plane contract |
+| CLI | `apps/cli` | `kepler agents discover`, `kepler agents run` |
 
-`desktop/` and `web/` are separate pnpm workspaces with their own lockfiles, so the two Node
-projects do not share a dependency resolution.
+## Measurements
 
-## Quick Start
+| Process | Ready | Memory after 2 s |
+|---|---|---|
+| Control plane (`kepler-api`, release build, 18 MiB binary) | 0.02 s | 16 MiB |
+| Interface server (Node, development mode) | 0.64 s | 247 MiB |
 
-### Prerequisites
+Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an empty database.
+`node scripts/bench.mjs` reproduces them. The gap between the two rows is why the Node server is going
+away.
 
-- Rust `1.83+` (`cargo`, `rustfmt`, `clippy`)
-- Node.js `22+` and `pnpm`
-- Docker (for PostgreSQL 16)
+The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 1,439
+KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS today.
 
-### 1. Start PostgreSQL & Control Plane
+## Run it
+
+You need a stable Rust toolchain, Node.js 22 or newer with pnpm, and Docker for PostgreSQL 16.
 
 ```bash
+# 1. Database and control plane (http://127.0.0.1:8080)
 make db
-DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api
+export KEPLER_DESKTOP_CREDENTIAL="$(openssl rand -hex 24)"
+KEPLER_HOST=127.0.0.1 DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api
+
+# 2. Command Center (http://127.0.0.1:3000), in a second terminal with the same credential
+cd desktop && pnpm install
+KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1
 ```
 
-### 2. Discover & Run Local Coding CLIs
+The first visit creates the owner account.
+
+The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and
+`KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without
+the first two, sending a message answers 501: nothing is invented.
+
+The second web client runs with `pnpm install && make web`. The Electron app builds with
+`cd desktop && pnpm build:linux`.
+
+## Checks
 
 ```bash
-cargo run -q -p kepler-cli -- agents discover
-cargo run -q -p kepler-cli -- agents run --runtime generic_cli --command sh --arg -c --prompt "echo hello"
+node scripts/check-repo.mjs     # English only, no real addresses in documents, no broken links
+make check                      # fmt, clippy with warnings denied, tests, web build, API contract
+cd desktop && pnpm typecheck && pnpm exec vitest run && pnpm build && node ../scripts/check-budgets.mjs
 ```
 
-### 3. Run the Web Workspace
+`./scripts/verify-m3.sh` and `./scripts/verify-k12-k20.sh` run end to end on a clean PostgreSQL 16.
+CI runs on a self-hosted runner and never executes a pull request coming from a fork.
 
-```bash
-pnpm install
-make web
-```
+## Documentation
 
-### 4. Electron Desktop App (`desktop/`)
-
-```bash
-cd desktop && pnpm install && pnpm dev:electron
-cd desktop && pnpm build:linux      # AppImage, deb, rpm under desktop/dist
-```
-
-`kepler-api` supports sidecar mode on loopback (`KEPLER_PORT=0`) with per-launch `KEPLER_DESKTOP_CREDENTIAL` protection (`POST /api/v1/desktop/session`), printing `KEPLER_LISTENING_PORT=<port>` to stdout.
-
-The Orchestrator chat (`POST /api/v1/agents/{agent_id}/messages`) speaks one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and `KEPLER_MODEL`, plus `KEPLER_MODEL_API_KEY` when the provider needs one; without the first two the endpoint answers 501 and nothing is invented. `scripts/fake-model-server.py` is the fixture the smoke test uses, not a product.
-
-## Scheduled Automations & `~/.agents/`
-
-Kepler ships with a PostgreSQL-backed automation scheduler (`migrations/0012_create_automations.sql`) and `/api/v1/automations`:
-
-- Seeds `daily-self-evolve` (`0 3 * * *`) per organization, **disabled**. The scheduler reads the cron
-  (five fields, minute granularity), claims a row once per matching minute, and records what happened:
-  `noop` when the order had nothing to propose, `triggered` when it produced a result, `failed` when
-  the server could not honour it. The daily order is a server constant and is read-only: it counts
-  open lesson drafts, recurring rules and the reviews that failed in the last 24 hours, and writes
-  that sentence to `last_result`. It never changes code. A kind without an order is `failed`, not a
-  fake `triggered`. Trigger on demand with `POST /api/v1/automations/{id}/run`.
-- Only `daily_self_evolve`, `knowledge_refresh` and `benchmark_loop` can be created; the first has a
-  real order, the others are accepted but a run reports that no order exists yet.
-- Scans `~/.agents/skills/*/SKILL.md` via `POST /api/v1/automations/scan-local` into `skills_registry` with SHA-256 provenance and `unreviewed` default safety status.
-
-## Verification Gates
-
-```bash
-make check          # fmt, clippy (-D warnings), cargo test --workspace, tsc, vite build, contract-check
-./scripts/verify-m3.sh        # Clean PostgreSQL 16 end-to-end verification (Auth, SSE Last-Event-ID, Recovery, Kill Switch)
-./scripts/verify-k12-k20.sh   # Clean PostgreSQL 16 end-to-end verification of the K12-K20 engines
-
-cd desktop && pnpm typecheck && pnpm exec vitest run && pnpm build && pnpm build:electron
-```
-
-Both verify scripts start their own `kepler-api` on `KEPLER_TEST_PORT` (default 18080 and 18081) and need a reachable PostgreSQL 16 through `DATABASE_URL` (default `postgres://kepler:kepler@127.0.0.1:5433/kepler`).
-
-CI runs on the self-hosted `soliso-autcir-kepler` runner, because the GitHub-hosted runners on this account are blocked by a billing lock. The runner keeps the fork guard: a fork's pull request never executes on the machine. See [ROADMAP.md](ROADMAP.md) for how it is set up.
-
-## Documentation & Decisions
-
-- [ROADMAP.md](ROADMAP.md) — Consolidated M0–M3 & K12–K20 status
-- [docs/architecture/antigravity-2.39-desktop.md](docs/architecture/antigravity-2.39-desktop.md) — Reverse of the installed Antigravity 2.39.0 desktop app (what is readable, the IPC surface, the unknowns)
-- [docs/architecture/M0-forensic-audit.md](docs/architecture/M0-forensic-audit.md) — Forensic audit of Kepler & Herd
-- [docs/architecture/api-compatibility-matrix.md](docs/architecture/api-compatibility-matrix.md) — Desktop ↔ Rust route matrix
-- [docs/decisions/0006-kepler-consolidation-and-k12-k20.md](docs/decisions/0006-kepler-consolidation-and-k12-k20.md) — Consolidation ADR
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Open-source attributions and licenses
+| Read | For |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Processes, crates, data flow, invariants |
+| [GLOSSARY.md](GLOSSARY.md) | The words used in code and reports |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | The bar for a change |
+| [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repository |
+| [docs/decisions](docs/decisions/README.md) | Settled questions |
+| [ROADMAP.md](ROADMAP.md) | Milestones |
+| [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Open-source attributions |
 
 ## License
 
-Released under the [Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE).

@@ -64,7 +64,7 @@ trap 'rm -f "$stream"' EXIT
 send_code="$(curl -sS -N -o "$stream" -w '%{http_code}' -X POST "$API_URL/api/v1/agents/$orchestrator_id/messages" \
   -H "authorization: Bearer $token" \
   -H 'content-type: application/json' \
-  -d '{"content":"Prepara il piano per greet."}')"
+  -d '{"content":"Prepare the plan for greet."}')"
 
 if [ -n "${KEPLER_MODEL_BASE_URL:-}" ]; then
   [ "$send_code" = "200" ] || fail "the messages endpoint answered $send_code: $(head -c 400 "$stream")"
@@ -83,7 +83,7 @@ if [ -n "${KEPLER_MODEL_BASE_URL:-}" ]; then
     broken_code="$(curl -sS -N -o "$broken" -w '%{http_code}' -X POST "$API_URL/api/v1/agents/$orchestrator_id/messages" \
       -H "authorization: Bearer $token" \
       -H 'content-type: application/json' \
-      -d '{"content":"Prepara il piano no-check per greet."}')"
+      -d '{"content":"Prepare the no-check plan for greet."}')"
     [ "$broken_code" = "200" ] || fail "the second turn answered $broken_code"
     grep -q '"valid":false' "$broken" || fail "an order without CHECK was accepted"
     grep -q '^event: plan' "$broken" || fail "an invalid order is not shown as a plan"
@@ -101,7 +101,7 @@ import json, os, sys
 turns = json.load(sys.stdin)
 assert turns, "the thread is empty"
 assert turns[0]["role"] == "user", turns[0]["role"]
-assert turns[0]["content"] == "Prepara il piano per greet.", turns[0]["content"]
+assert turns[0]["content"] == "Prepare the plan for greet.", turns[0]["content"]
 if os.environ.get("KEPLER_MODEL_BASE_URL"):
     assert len(turns) >= 2, turns
     answer = turns[1]["content"]

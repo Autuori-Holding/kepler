@@ -1,42 +1,34 @@
-# Il plugin Swarm di Antigravity: reverse e adattamento a Kepler
+# Antigravity's Swarm Plugin: Reverse-Engineering & Kepler Adaptation
 
-Documento di riferimento, come `antigravity-2.39-desktop.md`: ogni affermazione viene da un file letto
-sulla macchina, non da fonti esterne. Nessuna riga di Antigravity è copiata in Kepler: qui si descrive
-un protocollo, e `crates/swarm-board` lo implementa da zero.
+Reference document, like `antigravity-2.39-desktop.md`: every statement comes from a file read on the machine, not from external sources. No line of Antigravity is copied into Kepler: here we describe a protocol, and `crates/swarm-board` implements it from scratch.
 
-## Cosa è
+## What It Is
 
-Il plugin `swarm` è un plugin builtin di Antigravity. Ha una sola cosa dentro: un **sidecar** chiamato
-`swarm_board`, un processo Node che serve una pagina web e la mostra in un pannello ausiliario
-dell'app. La pagina è una vista in tempo reale dello swarm della conversazione aperta: la bacheca
-condivisa, il roster, chi nomina chi, e l'Overview del narratore.
+The `swarm` plugin is a builtin Antigravity plugin. It contains exactly one thing: a **sidecar** called `swarm_board`, a Node process that serves a web page and displays it in an auxiliary app panel. The page is a real-time view of the open conversation's swarm: the shared board, the roster, who mentions whom, and the Narrator's Overview.
 
-Lo swarm vero e proprio non è nel plugin. Lo tiene il language server: i tool `swarm`, `post_message`,
-`read_board`, `swarm_wait` e le skill `native_swarm*` vivono nel binario del LS. Il pannello legge i
-file che il LS scrive e non comanda niente, salvo due eccezioni: aprire una conversazione e copiare un
-feedback nell'input del coordinatore.
+The swarm itself is not in the plugin. The language server holds it: the `swarm`, `post_message`, `read_board`, `swarm_wait` tools and the `native_swarm*` skills live in the LS binary. The panel reads the files the LS writes and commands nothing, save two exceptions: opening a conversation and copying feedback into the coordinator's input.
 
-Dove sta, tutto sulla stessa macchina:
+Where everything lives, all on the same machine:
 
-| Percorso | Cosa |
+| Path | Purpose |
 |---|---|
-| `~/.gemini/antigravity/builtin/plugins/swarm/plugin.json` | identità del plugin: nome, descrizione, logo |
-| `.../plugins/swarm/sidecars/swarm_board/sidecar.json` | come parte il sidecar: comando, env, restart, UI |
-| `.../sidecars/swarm_board/main.mjs` | 1.779 righe: server HTTP, lettura dei file, delta, graph |
-| `.../sidecars/swarm_board/app.js` | 3.708 righe: la UI del pannello |
-| `.../sidecars/swarm_board/hive.js` | 1.461 righe: la vista a celle del Graph |
-| `.../sidecars/swarm_board/board_cache.mjs` | 813 righe: cache di board, transcript e view |
-| `.../sidecars/swarm_board/channels.mjs` | 240 righe: menzioni e visibilità dei canali |
-| `.../sidecars/swarm_board/index.html`, `styles.css`, `hive.css` | struttura e stile |
-| `.../sidecars/swarm_board/narrator_bootstrap.js` | API per il template del narratore, dentro un frame |
-| `~/.gemini/antigravity/lib/node_modules/sidecar_sdk/index.mjs` | 225 righe: il contratto di ogni sidecar |
-| `~/.gemini/antigravity/builtin/skills/{native_swarm,native_swarm_coordination,swarm_narrator,swarm_monitor,swarm_pane}/SKILL.md` | il lato agenti |
-| `<appData>/brain/<conv>/.system_generated/swarm/` | i dati di uno swarm |
-| `~/.gemini/antigravity/sidecar_data/swarm/swarm_board/` | dati di servizio del sidecar (2,2 MB) |
+| `~/.gemini/antigravity/builtin/plugins/swarm/plugin.json` | plugin identity: name, description, logo |
+| `.../plugins/swarm/sidecars/swarm_board/sidecar.json` | how the sidecar starts: command, env, restart, UI |
+| `.../sidecars/swarm_board/main.mjs` | 1,779 lines: HTTP server, file reading, delta, graph |
+| `.../sidecars/swarm_board/app.js` | 3,708 lines: panel UI |
+| `.../sidecars/swarm_board/hive.js` | 1,461 lines: Graph cell view |
+| `.../sidecars/swarm_board/board_cache.mjs` | 813 lines: cache of board, transcript, and view |
+| `.../sidecars/swarm_board/channels.mjs` | 240 lines: mentions and channel visibility |
+| `.../sidecars/swarm_board/index.html`, `styles.css`, `hive.css` | structure and style |
+| `.../sidecars/swarm_board/narrator_bootstrap.js` | API for narrator template, inside a frame |
+| `~/.gemini/antigravity/lib/node_modules/sidecar_sdk/index.mjs` | 225 lines: every sidecar's contract |
+| `~/.gemini/antigravity/builtin/skills/{native_swarm,native_swarm_coordination,swarm_narrator,swarm_monitor,swarm_pane}/SKILL.md` | the agents' side |
+| `<appData>/brain/<conv>/.system_generated/swarm/` | one swarm's data |
+| `~/.gemini/antigravity/sidecar_data/swarm/swarm_board/` | sidecar service data (2.2 MB) |
 
-## Il contratto del sidecar
+## The Sidecar Contract
 
-`sidecar.json` dice al LS come avviarlo:
+`sidecar.json` tells the LS how to start it:
 
 ```json
 {"command":"node","args":["main.mjs"],
@@ -48,52 +40,48 @@ Dove sta, tutto sulla stessa macchina:
  "ui_config":{"views":[{"path":"/","entrypoint":"SIDECAR_UI_ENTRYPOINT_AUX_PANE","title":"Swarm"}]}}
 ```
 
-Il sidecar riceve dal LS:
+The sidecar receives from the LS:
 
-| Variabile | Uso |
+| Variable | Use |
 |---|---|
-| `ANTIGRAVITY_LS_ADDRESS`, `ANTIGRAVITY_CSRF_TOKEN`, `ANTIGRAVITY_SIDECAR_WEB_PORT` | obbligatorie, altrimenti `SidecarApp` si rifiuta di partire |
-| `ANTIGRAVITY_SIDECAR_UI_TOKEN` | token delle chiamate non GET, header `x-sidecar-token` o `?token=` |
-| `ANTIGRAVITY_PROJECT_ID`, `ANTIGRAVITY_CONVERSATION_ID` | il contesto: lo swarm della conversazione aperta |
-| `ANTIGRAVITY_SIDECAR_APP_DATA_DIR` | dove stanno i brain, con precedenza |
-| `ANTIGRAVITY_EXECUTABLE_DATA_DIR` | ripiego per i brain |
-| `ANTIGRAVITY_AGENTAPI_EXE` | il binario del LS per `agentapi`; chiamarlo diretto evita lo shim `.bat` su Windows |
+| `ANTIGRAVITY_LS_ADDRESS`, `ANTIGRAVITY_CSRF_TOKEN`, `ANTIGRAVITY_SIDECAR_WEB_PORT` | mandatory, otherwise `SidecarApp` refuses to start |
+| `ANTIGRAVITY_SIDECAR_UI_TOKEN` | token for non-GET calls, header `x-sidecar-token` or `?token=` |
+| `ANTIGRAVITY_PROJECT_ID`, `ANTIGRAVITY_CONVERSATION_ID` | the context: the open conversation's swarm |
+| `ANTIGRAVITY_SIDECAR_APP_DATA_DIR` | where brains live, takes precedence |
+| `ANTIGRAVITY_EXECUTABLE_DATA_DIR` | fallback for brains |
+| `ANTIGRAVITY_AGENTAPI_EXE` | the LS binary for `agentapi`; calling it directly avoids the `.bat` shim on Windows |
 
-`sidecar_sdk` fa tre cose, tutte in 225 righe: un server HTTP su `127.0.0.1` (mai su interfaccia
-routabile: l'accesso remoto passa da un gateway autenticato), `page()` e `api()` per registrare
-handler, e tre API di sistema verso il LS: `/_sidecar/send-message`,
-`/_sidecar/new-conversation`, `/_sidecar/get-conversation-metadata`. La UI importa `preload.js`, che il
-server serve con il token già dentro.
+`sidecar_sdk` does three things, all in 225 lines: an HTTP server on `127.0.0.1` (never on a routable interface: remote access goes through an authenticated gateway), `page()` and `api()` to register handlers, and three system APIs to the LS: `/_sidecar/send-message`, `/_sidecar/new-conversation`, `/_sidecar/get-conversation-metadata`. The UI imports `preload.js`, which the server serves with the token already embedded.
 
-## I dati di uno swarm
+## Swarm Data
 
-Uno swarm è una directory nella conversazione del coordinatore:
+A swarm is a directory inside the coordinator conversation:
 
 ```
 <appData>/brain/<coordinatorConv>/.system_generated/swarm/
 ```
 
-| File | Contenuto |
+| File | Content |
 |---|---|
-| `board.jsonl` | il feed, una riga per post, in ordine, per sempre |
-| `members.json` | titolo e roster |
-| `view.json`, `view.html` | l'Overview del narratore: dati e template |
-| `plan.json` | l'Overview senza narratore: goal, task, thread |
-| `swarm.json` | solo per gli swarm remoti: `{backend, swarm_id, db}` |
+| `board.jsonl` | the feed, one line per post, in order, forever |
+| `members.json` | title and roster |
+| `view.json`, `view.html` | Narrator Overview: data and template |
+| `plan.json` | Overview without narrator: goal, task, thread |
+| `swarm.json` | remote swarms only: `{backend, swarm_id, db}` |
 
-Righe vere di `board.jsonl`:
+Actual `board.jsonl` lines:
 
 ```json
 {"seq":1,"agent":"coordinator","text":"@monitor You are this swarm's stall monitor. ...","time":"2026-11-23 14:39:59","kind":"brief","request_id":"a257c6e6-..."}
 {"seq":7,"agent":"parser","text":"@verifier #4 is ready","time":"2026-11-23 14:52:07"}
 ```
 
-Campi: `seq` numerico e crescente, `agent` il mittente, `text` il testo, `time` una stringa locale
-`YYYY-MM-DD HH:MM:SS` (non epoch: la converte il pannello), `kind` vale `brief` per il primo messaggio
-di un worker, `request_id` lega il post alla richiesta che lo ha prodotto, `channel` assente vuol dire
-`main`, `control` porta le operazioni di canale. I campi che un build non conosce si conservano.
+Fields: `seq` numeric and increasing, `agent` the sender, `text` the text, `time` a local string
+`YYYY-MM-DD HH:MM:SS` (not epoch: the panel converts it), `kind` is `brief` for a worker's first
+message, `request_id` ties the post to the request that produced it, `channel` absent means
+`main`, `control` carries channel operations. Fields unknown to a build are preserved.
 
-`members.json`, righe vere:
+`members.json`, actual lines:
 
 ```json
 {"title":"EROS C-Suite Swarm & BOS","members":{
@@ -104,186 +92,146 @@ di un worker, `request_id` lega il post alla richiesta che lo ha prodotto, `chan
     "model":"gemini-3.8-flash-medium"}}}
 ```
 
-Il resto dei dati è nelle conversazioni dei membri: `.system_generated/logs/transcript.jsonl` per i
-passi del turno corrente, `.system_generated/messages/undelivered/` per i messaggi non ancora
-consegnati a un membro parcheggiato. Sono la fonte dello stato "sta lavorando" e dell'attività che il
-pannello mostra.
+The rest of the data lives in member conversations: `.system_generated/logs/transcript.jsonl` for
+current-turn steps, `.system_generated/messages/undelivered/` for messages not yet delivered to a
+parked member. They are the source of the "is working" state and the activity the panel shows.
 
-### Stato di un membro
+### Member State
 
-`killed` vince su tutto. Poi il transcript: turno fermo vuol dire `waiting`, turno in corso
-`working`. Senza transcript si ripiega su `wake_mode`: `mentions` e `anything` sono `waiting`, il resto
-`working`. L'eccezione dichiarata: un membro il cui turno è finito con un `run_command` non daemon
-ancora in corso resta `working`, con quel comando come attività, finché non arriva il messaggio di fine
-del task o il membro lo uccide con `manage_task`.
+`killed` wins over everything. Then the transcript: stalled turn means `waiting`, active turn
+`working`. Without transcript fall back to `wake_mode`: `mentions` and `anything` are `waiting`,
+the rest `working`. Declared exception: a member whose turn ended with a non-daemon `run_command`
+still running stays `working`, with that command as activity, until the task-end message arrives or
+the member kills it with `manage_task`.
 
-`wake_mode` non è lo stato: un membro parcheggiato in `swarm_wait` e svegliato da un task in background
-resta `mentions` mentre lavora. Serve solo per l'etichetta "for @mentions / any post" e come ripiego.
+`wake_mode` is not the state: a member parked in `swarm_wait` and woken by a background task stays
+`mentions` while working. It serves only for the "for @mentions / any post" label and as a fallback.
 
-Non letto = `head - last_read_seq`.
+Unread = `head - last_read_seq`.
 
-## Menzioni, canali, stato
+## Mentions, channels, state
 
-Le regole sono nel codice (`channels.mjs`, che rispecchia `board/mentions.go`) e sono esatte:
+Rules live in code (`channels.mjs`, mirroring `board/mentions.go`) and are exact:
 
-- `@nome` conta solo a inizio parola: il carattere prima non deve essere lettera, numero, `_` o `-`;
-  dopo il nome non deve seguire un altro carattere di nome. Il confronto ignora maiuscole. Una `/`
-  prima dell'`@` non è un carattere di nome, quindi un percorso come `node_modules/@types/x` nomina
-  davvero un membro chiamato `types`. È il comportamento vero, non un bug da correggere in silenzio.
-- Un gruppo `nome-1`..`nome-k` si indirizza con `@nome` (tutti) o con `@nome-2` (una copia).
-- `@all` è la Broadcast: sveglia tutti.
-- `@#canale` sveglia chi è iscritto a quel canale, da qualunque canale, anche chi aspetta solo le
-  menzioni. `@#main` è rifiutato: per main c'è `@all`.
+- `@name` counts only at word start: the char before must not be a letter, digit, `_` or `-`; after the name no further name char may follow. Comparison is case-insensitive. A `/` before `@` is not a name char, so a path like `node_modules/@types/x` really mentions a member called `types`. This is intended behavior, not a bug to silently fix.
+- A group `name-1`..`name-k` is addressed with `@name` (all) or `@name-2` (single copy).
+- `@all` is the Broadcast: wakes everyone.
+- `@#channel` wakes subscribers of that channel, from any channel, even those waiting only for mentions. `@#main` is rejected: for main there is `@all`.
 
-Canali: tutti vedono `main`; coordinatore, narratore e monitor vedono ogni canale; un worker vede
-`main` più i canali a cui è iscritto (`channels` assente vuol dire il default del ruolo, `["*"]` vuol
-dire tutti). Le menzioni attraversano i canali. Un canale per worker è come non avere canali: servono
-per isolare aree di lavoro, non persone.
+Channels: everyone sees `main`; coordinator, narrator and monitor see every channel; a worker sees `main` plus the channels it subscribes to (`channels` absent means the role default, `["*"]` means all). Mentions cross channels. One channel per worker is like having no channels: they exist to isolate work areas, not people.
 
-## L'API HTTP del pannello
+## Panel HTTP API
 
-Tre rotte GET, in JSON, con polling:
+Three GET routes, JSON, with polling:
 
-| Rotta | Risposta |
+| Route | Response |
 |---|---|
-| `/api/swarm?conversationId=X&etag=E&omitRaw=1&tail=N&viewKey=V&since=S&known=K&rosterKey=R` | lo swarm: roster con stato, non letti, passi, attività; messaggi; archi delle menzioni; narratore; view; attenzione di sistema; `raw` se richiesto |
-| `/api/swarm/messages?before=B&beforeSeq=S&rosterKey=R&limit=L` | i post più vecchi omessi da `tail=N`, a pagine |
-| `/api/swarm/raw?conversationId=X` | `{members, board, view}` per la scheda Raw, su richiesta |
+| `/api/swarm?conversationId=X&etag=E&omitRaw=1&tail=N&viewKey=V&since=S&known=K&rosterKey=R` | the swarm: roster with state, unread, steps, activity; messages; mention edges; narrator; view; system attention; `raw` if requested |
+| `/api/swarm/messages?before=B&beforeSeq=S&rosterKey=R&limit=L` | older posts omitted by `tail=N`, paged |
+| `/api/swarm/raw?conversationId=X` | `{members, board, view}` for the Raw tab, on demand |
 
-Il polling è incrementale: con `since` e `known` che combaciano con il prefisso del board arriva
-`delta: true` e solo i post nuovi, altrimenti uno snapshot intero (o `tail=N` più `messagesOffset`). Il
-pannello tiene un keepalive ogni 60 secondi quando è nascosto, e smette di interrogare quando la
-conversazione non ha swarm.
+Polling is incremental: with `since` and `known` matching the board prefix you get `delta: true` and only new posts, otherwise a full snapshot (or `tail=N` plus `messagesOffset`). The panel keeps a 60-second keepalive when hidden, and stops polling when the conversation has no swarm.
 
-## La UI
+## The UI
 
-Intestazione fissa con titolo, indicatore Live, conteggi (attivi, in attesa, uccisi), ora dell'ultimo
-post. Schede con contatore: **Overview**, **Board**, **Members**, **Graph**, **Raw** (le ultime due
-solo con i flag accesi).
+Fixed header with title, Live indicator, counts (active, waiting, killed), last post time. Tabs with counters: **Overview**, **Board**, **Members**, **Graph**, **Raw** (last two only with flags enabled).
 
-- **Overview**: la vista del narratore, un membro normale con ruolo `narrator` che segue la skill
-  `swarm_narrator` e tiene aggiornati `view.json` e `view.html`. Il frame è un `srcdoc` con CSP
-  `default-src 'none'`, `script-src 'unsafe-inline'`, `connect-src 'none'`, sandbox `allow-scripts`
-  senza origine: niente cookie, form, popup, navigazione. Il frame parla al genitore con messaggi
-  tipizzati (`READY`, `RENDERED`, `ERROR`, `NAVIGATE`, `FEEDBACK_INTENT`), ognuno validato, con
-  watchdog di 3 secondi e un solo `NAVIGATE` per attivazione utente. `view.json` è limitato a 64 KB,
-  con enum chiuse e azioni validate di nuovo in `app.js`; un parse rotto tiene l'ultimo buono.
-- **Overview senza narratore** (`SWARM_OVERVIEW`, dalla flag `enable-swarm-overview`): la disegna il
-  pannello da `plan.json` (`goal`, `tasks`, `threads`) e dagli screenshot che i worker annotano nei
-  post come `Screenshot: <percorso> | cosa è cambiato`. Costo zero di modello. È il pezzo più
-  interessante da portare per primo.
-- **Board**: feed minimale, gruppi di post consecutivi dello stesso mittente entro 10 minuti,
-  destinatari `→ @a @b`, `#seq` cliccabili, ricerca sempre in cima, filtro, evidenza dei post che
-  nominano il membro della conversazione.
-- **Members**: roster con ruolo, stato, modello, canali, non letti, attività, comandi (apri la
-  conversazione, uccidi, cambia modello).
-- **Graph**: la mappa delle menzioni, con la vista a celle di `hive.js` per i thread.
-- **Raw**: i tre file grezzi, su richiesta.
+- **Overview**: the narrator's view, a regular member with role `narrator` that follows the `swarm_narrator` skill and keeps `view.json` and `view.html` updated. The frame is a `srcdoc` with CSP `default-src 'none'`, `script-src 'unsafe-inline'`, `connect-src 'none'`, sandbox `allow-scripts` without origin: no cookies, forms, popups, navigation. The frame talks to the parent via typed messages (`READY`, `RENDERED`, `ERROR`, `NAVIGATE`, `FEEDBACK_INTENT`), each validated, with a 3-second watchdog and at most one `NAVIGATE` per user activation. `view.json` is capped at 64 KB, with closed enums and actions re-validated in `app.js`; a broken parse keeps the last good one.
+- **Overview without narrator** (`SWARM_OVERVIEW`, from the `enable-swarm-overview` flag): rendered by the panel from `plan.json` (`goal`, `tasks`, `threads`) and screenshots that workers annotate in posts as `Screenshot: <path> | what changed`. Zero model cost. This is the most interesting piece to port first.
+- **Board**: minimal feed, groups consecutive posts from the same sender within 10 minutes, recipients `→ @a @b`, clickable `#seq`, search always on top, filter, highlight posts that mention the conversation member.
+- **Members**: roster with role, state, model, channels, unread, activity, commands (open conversation, kill, change model).
+- **Graph**: the mention map, with `hive.js` cell view for threads.
+- **Raw**: the three raw files, on demand.
 
-## Il lato agenti
+## The Agent Side
 
-Il coordinatore è la conversazione dell'utente. I worker sono conversazioni separate. Parlano solo
-sulla bacheca. I tool sono quattro:
+The coordinator is the user's conversation. Workers are separate conversations. They only speak
+on the board. There are four tools:
 
-| Tool | Cosa fa |
+| Tool | What it does |
 |---|---|
 | `swarm` | `status`, `models`, `add`, `model`, `kill`, `title`, `channel` |
-| `post_message` | scrive sulla bacheca; il `channel` decide dove |
-| `read_board` | legge da una sequenza in poi, per canale o `*` |
-| `swarm_wait` | dorme finché qualcuno non scrive; gratis mentre dorme |
+| `post_message` | writes to the board; `channel` decides where |
+| `read_board` | reads from a sequence onward, by channel or `*` |
+| `swarm_wait` | sleeps until someone writes; free while sleeping |
 
-Regole che contano, dalla skill del coordinatore:
+Rules that matter, from the coordinator skill:
 
-- Il coordinatore non fa il lavoro tecnico: divide, assegna, giudica. Un coordinatore che scrive codice
-  è un coordinatore che non guarda lo swarm.
-- La brief è pubblica e completa: il worker parte da zero, senza la conversazione dell'utente.
-- I tool della bacheca compaiono **un turno dopo** il primo `add`: chi crea lo swarm aggiunge e chiude
-  il turno.
-- `add` e `status` restituiscono `open_board`, il link da mostrare all'utente. Il coordinatore non
-  scrive link a mano.
-- Il worker nomina solo chi deve agire dopo: una menzione è un campanello che costa un turno.
-- Un worker può aggiungere aiutanti, uccidere o cambiare modello solo ai suoi.
-- I verifier sono separati dagli autori: chi scrive non verifica, chi verifica non corregge.
-- `workspace:"share"` dà a ogni autore una copia di lavoro separata; `kill` la cancella, quindi si
-  integra prima.
-- Lo stato è esattamente uno fra `waiting` (dorme, costa zero), `working`, `stopped` (dopo un
-  riavvio), `killed` (definitivo, il nome non si riusa).
-- Il narratore non si briefa e non si uccide, salvo richiesta dell'utente. Il monitor parla solo per
-  rompere uno stallo, con `@coordinator [stall]`.
-- Quota: un turno fallito per quota non riparte da solo. Si cambia modello a quel membro, non lo si
-  uccide.
+- The coordinator does not do technical work: divides, assigns, judges. A coordinator who writes code
+  is a coordinator who isn't watching the swarm.
+- The brief is public and complete: the worker starts from zero, without the user's conversation.
+- Board tools appear **one turn after** the first `add`: whoever creates the swarm adds and ends
+  the turn.
+- `add` and `status` return `open_board`, the link to show the user. The coordinator does not
+  write links manually.
+- The worker names only who must act next: a mention is a doorbell that costs a turn.
+- A worker can add helpers, kill, or change model only for their own.
+- Verifiers are separate from authors: who writes does not verify, who verifies does not fix.
+- `workspace:"share"` gives each author a separate working copy; `kill` deletes it, so integrate
+  first.
+- State is exactly one of `waiting` (sleeping, costs zero), `working`, `stopped` (after a
+  restart), `killed` (final, the name is not reused).
+- The narrator is not briefed and not killed, unless the user requests it. The monitor speaks only
+  to break a deadlock, with `@coordinator [stall]`.
+- Quota: a failed turn due to quota does not restart on its own. Change the model for that member,
+  don't kill them.
 
-`swarm_pane` è la variante che sostituisce il narratore: il coordinatore scrive `plan.json` una volta
-e chiede screenshot ai worker quando il risultato si vede.
+`swarm_pane` is the variant that replaces the narrator: the coordinator writes `plan.json` once
+and asks workers for screenshots when the result is visible.
 
-## Il browser e i comandi
+## The Browser and Commands
 
-Il browser non è nel plugin Swarm: è nell'app. Il renderer parla con il main per 22 canali `wcv` e 23
-`webview` (`docs/architecture/antigravity-2.39-desktop.md`, inventario completo), più 7 di
-`computer-preview`; `dist/browserStream/` (160 KB) fa cattura e streaming, `dist/wcv*` (260 KB)
-registro e z-order. Gli agenti non hanno il browser per default: il controllo passa da permessi negati
-esplicitamente.
+The browser is not in the Swarm plugin: it's in the app. The renderer talks to main over 22 `wcv`
+channels and 23 `webview` channels (`docs/architecture/antigravity-2.39-desktop.md`, complete
+inventory), plus 7 `computer-preview` channels; `dist/browserStream/` (160 KB) handles capture and
+streaming, `dist/wcv*` (260 KB) handles recording and z-order. Agents do not have the browser by
+default: control passes through explicitly denied permissions.
 
-I comandi non sono una tabella hardcoded nell'app: uno script cercato in `app.asar` per `/swarm` non
-trova nulla, quindi un comando è una skill con `disable-model-invocation: true` esposta come slash
-command. Le skill builtin sono l'elenco vero: `agy-customizations`, `antigravity_guide`, `automation`,
+Commands are not a hardcoded table in the app: a script searched in `app.asar` for `/swarm` finds
+nothing, so a command is a skill with `disable-model-invocation: true` exposed as a slash command.
+The builtin skills are the real list: `agy-customizations`, `antigravity_guide`, `automation`,
 `conversations`, `generative_ui`, `mcp-app-development`, `migrate-agent-settings`, `migrate-workflows`,
 `native_swarm`, `native_swarm_coordination`, `permissioned-github`, `plugin`, `run-workflow`,
 `swarm_monitor`, `swarm_narrator`, `swarm_pane`, `ui-plugin-navigation`.
 
-## Cosa ha già Kepler
+## What Kepler Already Has
 
-| Pezzo di Antigravity | In Kepler oggi |
+| Antigravity Piece | In Kepler Today |
 |---|---|
-| Esecuzione parallela DAG | `crates/swarm-engine`: piani con dipendenze, worktree per task, verifier, integrazione, eventi, kill switch |
-| Orchestrator con specialisti | `desktop/src/server/brain/swarmOrchestrator.ts`: sceglie specialisti dal prompt, lancia in parallelo, verdetto |
-| Bacheca e menzioni | `crates/swarm-board`: feed, roster, menzioni, canali, archi, non letti |
-| Tool degli agenti | server MCP `kepler-swarm-board` (stdio) con `post_message`, `read_board`, `swarm_wait`, `swarm`; quattro tool anche nel giro del Brain |
-| Runner | `swarm-engine` scrive brief, onde, tentativi, esiti e integrazione sulla bacheca, e passa `KEPLER_SWARM_DIR` e `KEPLER_SWARM_AGENT` a ogni worker |
-| Pannello live | scheda Swarm nella UI desktop: Overview, Board, Members, Graph, Raw |
-| Narratore | non c'è, ed è l'ultimo: l'Overview da `plan.json` costa zero modello |
-| Sidecar con UI | non c'è: la UI desktop è React nell'app, un processo in più non serve |
-| Browser controllato | il verificatore live c'è (`browserVerifier`, canali `wcv`/`webview` ancora da portare); il browser come tool degli agenti non c'è |
-| Slash command | il motore skill legge `disable-model-invocation`; la UI non espone ancora le skill come comandi |
+| Parallel DAG Execution | `crates/swarm-engine`: plans with dependencies, worktree per task, verifier, integration, events, kill switch |
+| Orchestrator with Specialists | `desktop/src/server/brain/swarmOrchestrator.ts`: picks specialists from prompt, launches in parallel, verdict |
+| Board & Mentions | `crates/swarm-board`: feed, roster, mentions, channels, arcs, unread |
+| Agent Tools | MCP server `kepler-swarm-board` (stdio) with `post_message`, `read_board`, `swarm_wait`, `swarm`; four tools also in Brain loop |
+| Runner | `swarm-engine` writes brief, waves, attempts, outcomes, and integration to board, and passes `KEPLER_SWARM_DIR` and `KEPLER_SWARM_AGENT` to each worker |
+| Live Panel | Swarm tab in desktop UI: Overview, Board, Members, Graph, Raw |
+| Narrator | not there, and it's last: Overview from `plan.json` costs zero model |
+| Sidecar with UI | not there: desktop UI is React in-app, an extra process isn't needed |
+| Controlled Browser | live verifier exists (`browserVerifier`, `wcv`/`webview` channels not yet ported); browser as agent tool not there |
+| Slash Command | skill engine reads `disable-model-invocation`; UI doesn't yet expose skills as commands |
 
-## Cosa è entrato, e in che ordine
+## What Landed, and in What Order
 
-1. **Bacheca** (`crates/swarm-board`): feed append-only JSONL, roster con campi sconosciuti
-   conservati, menzioni esatte, canali, archi, non letti. 39 test di unità più uno che avvia il
-   binario vero e gli parla in JSON-RPC.
-2. **Tool**: il server MCP `kepler-swarm-board` con i quattro tool, e gli stessi quattro nel giro del
-   Brain (`swarm_post_message`, `swarm_read_board`, `swarm_wait`, `swarm_status`). La bacheca è
-   l'unico stato condiviso: il server la apre per processo, quindi un worker non può scrivere come un
-   altro membro.
-3. **Runner**: lo `swarm-engine` apre la bacheca, scrive `plan.json`, consegna una brief per task e
-   posta ogni evento. Un run si può rileggere dopo, dal solo `board.jsonl`.
-4. **Pannello**: cinque schede nella UI desktop. Overview da `plan.json` e dagli screenshot che i
-   worker annotano nei post, senza modello; Board, Members, Graph, Raw. Polling ogni 3 secondi.
-5. **Narratore**: non fatto, opzionale. Costa un membro e un modello.
-6. **Browser e comandi**: il browser come tool degli agenti resta un filone suo: servono permessi
-   espliciti e lo stesso confine di sandbox, e il verificatore live che c'è non è un browser
-   pilotabile. I comandi sono skill con `disable-model-invocation`: il flag è letto e salvato, manca
-   l'esposizione come comando nella UI.
+1. **Board** (`crates/swarm-board`): append-only JSONL feed, roster with unknown fields preserved, exact mentions, channels, arcs, unread. 39 unit tests plus one that spawns the real binary and talks JSON-RPC.
+2. **Tools**: MCP server `kepler-swarm-board` with the four tools, and the same four in the Brain loop (`swarm_post_message`, `swarm_read_board`, `swarm_wait`, `swarm_status`). Board is the only shared state: server opens it per-process, so a worker can't write as another member.
+3. **Runner**: `swarm-engine` opens board, writes `plan.json`, hands a brief per task, and posts every event. A run can be replayed later from `board.jsonl` alone.
+4. **Panel**: five tabs in desktop UI. Overview from `plan.json` and screenshots workers annotate in posts, no model; Board, Members, Graph, Raw. Polls every 3 seconds.
+5. **Narrator**: not done, optional. Costs a member and a model.
+6. **Browser & Commands**: browser as agent tool stays its own track: needs explicit permissions and same sandbox boundary, and the live verifier that exists isn't a drivable browser. Commands are skills with `disable-model-invocation`: flag is read and stored, missing exposure as command in UI.
 
-## Il limite vero, dichiarato
+## The Real, Stated Limit
 
-Il worker di `swarm-engine` riceve la brief nel prompt e l'indirizzo della bacheca
-(`KEPLER_SWARM_DIR`, `KEPLER_SWARM_AGENT`). Perché usi i quattro tool, però, il CLI deve avere il
-server MCP in configurazione: gli adattatori oggi non hanno un campo per il file MCP, e ogni CLI lo
-passa a modo suo (`--mcp-config` per uno, un file per un altro). Finché quel campo non c'è, i tool
-sono provati sul server e sul Brain, non su un worker lanciato dall'engine. È il prossimo pezzo, non
-un dettaglio.
+The `swarm-engine` worker gets the brief in the prompt and the board address (`KEPLER_SWARM_DIR`, `KEPLER_SWARM_AGENT`). To use the four tools, however, the CLI must have the MCP server in config: adapters today lack a field for the MCP file, and each CLI passes it differently (`--mcp-config` for one, a file for another). Until that field exists, tools are tested on the server and Brain, not on a worker launched by the engine. It's the next piece, not a detail.
 
-## Ignoti dichiarati
+## Declared Unknowns
 
-- Il language server non è stato analizzato: i tool `swarm`, `post_message`, `read_board`, `swarm_wait`
-  sono descritti dalla skill e dai file che scrivono, non dal loro codice.
-- Il bundle del renderer non è stato estratto: l'elenco dei comandi viene dalle skill builtin, non da
-  una tabella dell'app.
-- Niente è stato eseguito contro un language server: le forme dei file vengono da dati reali sul
-  disco, non da una cattura di traffico. La bacheca nostra invece è provata: test di unità, un test
-  che avvia il binario MCP, e i test del runner che rileggono il board dopo un run.
-- I tool nel giro del Brain parlano al binario vero, non a una finta implementazione; se il binario
-  non è compilato il tool risponde con il comando per compilarlo.
-- Il codice non è copiato e non si può copiare: licenza altrui. Si impara il comportamento e si
-  riscrive.
+- The language server has not been analyzed: the `swarm`, `post_message`, `read_board`, `swarm_wait`
+  tools are described by the skill and the files that write them, not by their code.
+- The renderer bundle has not been extracted: the command list comes from builtin skills, not from
+  an app table.
+- Nothing has been run against a language server: file shapes come from real on-disk data, not from
+  a traffic capture. Our board, however, is tested: unit tests, a test that starts the MCP binary,
+  and runner tests that re-read the board after a run.
+- Tools in the Brain loop talk to the real binary, not a fake implementation; if the binary is not
+  built the tool replies with the command to build it.
+- The code is not copied and cannot be copied: third-party license. We learn the behavior and
+  rewrite.

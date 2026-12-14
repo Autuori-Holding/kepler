@@ -56,7 +56,7 @@ const base = {
   onClose: () => {},
   desktop: true,
   organizationName: 'AutCir',
-  currentUser: { id: 'u1', name: 'Ciro', email: 'c@example.com', role: 'owner' },
+  currentUser: { id: 'u1', name: 'Alex', email: 'c@example.com', role: 'owner' },
   themeId: 'kepler-dark',
   onSelectTheme: () => {},
   projects: [], repositories: [], verticals: [], documents: [], memoryEntries: [],

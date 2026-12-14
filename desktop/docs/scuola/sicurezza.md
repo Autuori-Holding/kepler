@@ -1,59 +1,59 @@
-# Scuola del codice: sicurezza
+# Code School: Security
 
-Questo documento insegna agli agenti a scrivere codice sicuro come lo scrivono dieci repo veri, in Rust e in TypeScript. Vale per codice che legge input non fidato, usa segreti, apre sessioni o lancia programmi. Il testo è in italiano. Gli esempi e i commenti nei blocchi di codice restano in inglese, copiati uguali dai repo. La versione corta per gli agenti è `skills/scuola-sicurezza/SKILL.md`.
+This document teaches agents to write secure code the way ten real repos do it, in Rust and TypeScript. It applies to code that reads untrusted input, uses secrets, opens sessions, or spawns programs. The text is in English. Examples and comments inside code blocks remain in English, copied verbatim from the repos. The short version for agents is `skills/scuola-sicurezza/SKILL.md`.
 
-Studio fatto il 4/12/2026 su cloni `--depth 1` in `~/.cache/scuola-repo/<nome>`. Nessun codice dei repo è stato eseguito. Gli esempi si controllano con `python3 -I scripts/scuola/verifica-esempi.py docs/scuola/sicurezza.md`.
+Study done on 2026-12-04 on `--depth 1` clones in `~/.cache/scuola-repo/<name>`. No repo code was executed. Examples are checked with `python3 -I scripts/scuola/verifica-esempi.py docs/scuola/sicurezza.md`.
 
-## 1. Come abbiamo scelto
+## 1. How We Chose
 
-- Manutenzione nel 2026: ultimo push a novembre o dicembre 2026 e, dove esistono, release di agosto o più recenti (`gh api repos/<r>`).
-- Uso in produzione: librerie che altri progetti importano davvero, o programmi che girano come servizio di sistema.
-- Qualità riconosciuta: audit esterni nel repo, una policy di sicurezza scritta, lint e test che fanno rispettare le regole.
-- Licenza: solo licenze permissive (MIT, Apache-2.0, ISC) per poter citare righe. Scartati per questo `ring` (licenza mista non standard), `vaultwarden` (AGPL), `paradedb` (AGPL).
-- Linguaggi: sei repo Rust e quattro TypeScript o JavaScript. Repo ottimi ma in Go (`age`, `caddy`, `gitleaks`, `cosign`) restano fuori perché i nostri agenti non scrivono Go. `next-auth` e `kratos` sono stati sostituiti da `better-auth` e `fastify`, più attivi nel 2026.
+- Maintenance in 2026: last push in November or December 2026 and, where they exist, releases from August or later (`gh api repos/<r>`).
+- Production use: libraries that other projects actually import, or programs that run as system services.
+- Recognized quality: external audits in the repo, a written security policy, lint and tests that enforce rules.
+- License: only permissive licenses (MIT, Apache-2.0, ISC) so we can quote lines. Rejected for this: `ring` (non-standard mixed license), `vaultwarden` (AGPL), `paradedb` (AGPL).
+- Languages: six Rust repos and four TypeScript or JavaScript. Excellent Go repos (`age`, `caddy`, `gitleaks`, `cosign`) are out because our agents don't write Go. `next-auth` and `kratos` were replaced by `better-auth` and `fastify`, more active in 2026.
 
-## 2. I 10 repo
+## 2. The 10 Repos
 
-| Repo | Stelle | Ultimo push | Licenza | Perché è scuola di sicurezza |
+| Repo | Stars | Last Push | License | Why It's a Security School |
 |---|---|---|---|---|
-| `rustls/rustls` | 7,9 mila | 2026-12-04 | Apache-2.0 / ISC / MIT | TLS in Rust puro, `forbid(unsafe_code)`, cartella `audit/` con la relazione di un audit esterno, `deny.toml`, fuzzing in CI. |
-| `RustCrypto/utils` | 0,7 mila | 2026-12-01 | Apache-2.0 / MIT | `zeroize` e `ctutils`: i mattoni per azzerare segreti e confrontare a tempo costante. Lint su `unsafe` e `unwrap`. |
-| `RustCrypto/password-hashes` | 0,9 mila | 2026-11-29 | Apache-2.0 / MIT | argon2, scrypt, sha-crypt: funzioni per password con `ct_eq`, `zeroize` e fuzz in `fuzz/`. |
-| `rustsec/rustsec` | 2,0 mila | 2026-12-04 | Apache-2.0 / MIT | Il database degli avvisi di sicurezza Rust e `cargo-audit`: parsing rigoroso (`deny_unknown_fields`), azioni fissate per SHA, tutti i workflow con permessi minimi. |
-| `EmbarkStudios/cargo-deny` | 2,5 mila | 2026-12-03 (release 0.22.3) | Apache-2.0 / MIT | Controlla licenze, avvisi e dipendenze vietate; il suo `deny.toml` e i suoi lint (`-Dunsafe_code`) sono un modello. |
-| `trifectatechfoundation/sudo-rs` | 4,5 mila | 2026-12-03 | Apache-2.0 / MIT | `sudo` riscritto in Rust, in Ubuntu 25.10 e 26.04. Due audit (2023 e 2025), `SAFETY` su ogni `unsafe`, filtro dell'ambiente a lista ammessa, azioni fissate per SHA. |
-| `panva/jose` | 7,9 mila | 2026-12-04 (release v6.2.19) | MIT | JWT, JWS, JWE: lista di algoritmi, limiti anti abuso, errori uniformi, controllo a tempo costante. |
-| `helmetjs/helmet` | 10,7 mila | 2026-12-02 | MIT | Header di sicurezza HTTP: default sicuri, convalida delle opzioni, opzioni pericolose con nome esplicito. |
-| `better-auth/better-auth` | 31 mila | 2026-12-04 (release v1.7.29) | MIT | Autenticazione completa in TypeScript: Zod ai confini, cookie e CSRF, redirect validati, `zizmor` in CI. |
-| `fastify/fastify` | 37,5 mila | 2026-12-04 (release v5.12.8) | MIT | Server HTTP in produzione ovunque: limite del corpo, schemi di validazione, errori con codice. |
+| `rustls/rustls` | 7.9k | 2026-12-04 | Apache-2.0 / ISC / MIT | Pure-Rust TLS, `forbid(unsafe_code)`, `audit/` folder with external audit report, `deny.toml`, fuzzing in CI. |
+| `RustCrypto/utils` | 0.7k | 2026-12-01 | Apache-2.0 / MIT | `zeroize` and `ctutils`: building blocks to zero secrets and compare in constant time. Lint on `unsafe` and `unwrap`. |
+| `RustCrypto/password-hashes` | 0.9k | 2026-11-29 | Apache-2.0 / MIT | argon2, scrypt, sha-crypt: password functions with `ct_eq`, `zeroize`, and fuzz in `fuzz/`. |
+| `rustsec/rustsec` | 2.0k | 2026-12-04 | Apache-2.0 / MIT | The Rust advisory database and `cargo-audit`: strict parsing (`deny_unknown_fields`), actions pinned by SHA, all workflows with minimal permissions. |
+| `EmbarkStudios/cargo-deny` | 2.5k | 2026-12-03 (release 0.22.3) | Apache-2.0 / MIT | Checks licenses, advisories, and banned dependencies; its `deny.toml` and lints (`-Dunsafe_code`) are a model. |
+| `trifectatechfoundation/sudo-rs` | 4.5k | 2026-12-03 | Apache-2.0 / MIT | `sudo` rewritten in Rust, in Ubuntu 25.10 and 26.04. Two audits (2023 and 2025), `SAFETY` on every `unsafe`, allowlist environment filter, actions pinned by SHA. |
+| `panva/jose` | 7.9k | 2026-12-04 (release v6.2.19) | MIT | JWT, JWS, JWE: algorithm allowlist, anti-abuse limits, uniform errors, constant-time checks. |
+| `helmetjs/helmet` | 10.7k | 2026-12-02 | MIT | HTTP security headers: secure defaults, option validation, dangerous options explicitly named. |
+| `better-auth/better-auth` | 31k | 2026-12-04 (release v1.7.29) | MIT | Full auth in TypeScript: Zod at boundaries, cookies and CSRF, validated redirects, `zizmor` in CI. |
+| `fastify/fastify` | 37.5k | 2026-12-04 (release v5.12.8) | MIT | Production HTTP server everywhere: body limit, validation schemas, errors with codes. |
 
-Letti per scegliere e poi scartati: `ring` (licenza), `ory/kratos` (ultimo push luglio), `nextauthjs/next-auth` (luglio), `auth0/node-jsonwebtoken` (giugno, JavaScript vecchio stile), `lucia` e `oslo` (ritirati o archiviati).
+Read to choose then rejected: `ring` (license), `ory/kratos` (last push July), `nextauthjs/next-auth` (July), `auth0/node-jsonwebtoken` (June, old-style JavaScript), `lucia` and `oslo` (deprecated or archived).
 
-## 3. I pattern
+## 3. The Patterns
 
-Ogni pattern ha il conteggio «N/10»: quanti dei dieci repo lo usano, contato con `rg` nei cloni. Quando una regola vale solo per Rust o solo per TypeScript il conteggio resta su dieci e lo dice. Gli esempi sono righe vere con repo, percorso e licenza.
+Each pattern has an "N/10" count: how many of the ten repos use it, counted with `rg` in the clones. When a rule applies only to Rust or only to TypeScript the count stays on ten and it says so. Examples are real lines with repo, path, and license.
 
-### P1. `unsafe` è vietato di default e ogni eccezione si spiega (Rust, 5/10 lo vietano, 4/10 scrivono SAFETY)
+### P1. `unsafe` is forbidden by default and every exception is explained (Rust, 5/10 forbid it, 4/10 write SAFETY)
 
-Regola: la libreria dichiara `forbid(unsafe_code)` o `deny`. Dove `unsafe` serve, ogni blocco ha un commento `// SAFETY:` che dice perché è corretto, e un lint ricorda di scriverlo.
+Rule: the library declares `forbid(unsafe_code)` or `deny`. Where `unsafe` is needed, every block has a `// SAFETY:` comment saying why it's correct, and a lint reminds you to write it.
 
-Repo che vietano `unsafe`: `rustls`, `RustCrypto/utils`, `RustCrypto/password-hashes`, `rustsec`, `cargo-deny` (con `-Dunsafe_code` in `.cargo/config.toml`). Repo con commenti `// SAFETY`: `sudo-rs` (201), `utils` (44), `password-hashes` (12), `cargo-deny` (6). Repo con il lint `undocumented_unsafe_blocks`: `utils`, `password-hashes`, `sudo-rs` (3/10).
+Repos that forbid `unsafe`: `rustls`, `RustCrypto/utils`, `RustCrypto/password-hashes`, `rustsec`, `cargo-deny` (with `-Dunsafe_code` in `.cargo/config.toml`). Repos with `// SAFETY` comments: `sudo-rs` (201), `utils` (44), `password-hashes` (12), `cargo-deny` (6). Repos with the `undocumented_unsafe_blocks` lint: `utils`, `password-hashes`, `sudo-rs` (3/10).
 
-**Esempio**: `rustls` `rustls/src/lib.rs:293-295` (Apache-2.0 / ISC / MIT)
+**Example**: `rustls` `rustls/src/lib.rs:293-295` (Apache-2.0 / ISC / MIT)
 ```rust
 // Require docs for public APIs, deny unsafe code, etc.
 #![warn(missing_docs, clippy::exhaustive_enums, clippy::exhaustive_structs)]
 #![forbid(unsafe_code, unused_must_use)]
 ```
 
-**Esempio**: `sudo-rs` `src/system/mod.rs:128-130` (Apache-2.0 / MIT)
+**Example**: `sudo-rs` `src/system/mod.rs:128-130` (Apache-2.0 / MIT)
 ```rust
     // SAFETY: Calling async-signal-unsafe functions after fork is safe as the program is single
     // threaded at this point according to the safety invariant of this function.
     let pid = cerr(unsafe { libc::fork() })?;
 ```
 
-**Esempio**: `rustcrypto-utils` `Cargo.toml:59-62` (Apache-2.0 / MIT)
+**Example**: `rustcrypto-utils` `Cargo.toml:59-62` (Apache-2.0 / MIT)
 ```toml
 undocumented_unsafe_blocks = "warn"
 unnecessary_safety_comment = "warn"
@@ -61,15 +61,15 @@ unwrap_in_result = "warn"
 unwrap_used = "warn"
 ```
 
-Perché: un `unsafe` senza spiegazione non si può rivedere. Il commento obbliga chi scrive a dire l'invariante, e chi rivede a controllarla.
+Why: an `unsafe` without explanation cannot be reviewed. The comment forces the writer to state the invariant, and the reviewer to check it.
 
-### P2. I segreti vivono in un tipo che si azzera quando muore (Rust, 4/10)
+### P2. Secrets live in a type that zeroes when dropped (Rust, 4/10)
 
-Regola: una chiave, un tag o una password non sono un `Vec<u8>` qualunque. Hanno un tipo loro, con `Drop` che azzera la memoria. Passare da segreto a pubblico richiede una funzione con un nome che lo dice.
+Rule: a key, tag, or password is not just any `Vec<u8>`. It has its own type, with `Drop` that zeroes memory. Converting from secret to public requires a function with a name that says so.
 
-Repo: `rustls` (28 usi di `zeroize`), `RustCrypto/utils` (è il crate `zeroize`), `RustCrypto/password-hashes` (21), `sudo-rs` (`wipe_memory` per le password PAM).
+Repos: `rustls` (28 uses of `zeroize`), `RustCrypto/utils` (is the `zeroize` crate), `RustCrypto/password-hashes` (21), `sudo-rs` (`wipe_memory` for PAM passwords).
 
-**Esempio**: `rustls` `rustls/src/crypto/hmac.rs:24-32` (Apache-2.0 / ISC / MIT)
+**Example**: `rustls` `rustls/src/crypto/hmac.rs:24-32` (Apache-2.0 / ISC / MIT)
 ```rust
 /// A secret HMAC tag, stored as a value.
 ///
@@ -82,7 +82,7 @@ Repo: `rustls` (28 usi di `zeroize`), `RustCrypto/utils` (è il crate `zeroize`)
 pub struct Tag(PublicTag);
 ```
 
-**Esempio**: `rustls` `rustls/src/crypto/hmac.rs:55-60` (Apache-2.0 / ISC / MIT)
+**Example**: `rustls` `rustls/src/crypto/hmac.rs:55-60` (Apache-2.0 / ISC / MIT)
 ```rust
 impl Drop for Tag {
     #[inline(never)]
@@ -92,7 +92,7 @@ impl Drop for Tag {
 }
 ```
 
-**Esempio**: `sudo-rs` `src/pam/securemem.rs:84-95` (Apache-2.0 / MIT)
+**Example**: `sudo-rs` `src/pam/securemem.rs:84-95` (Apache-2.0 / MIT)
 ```rust
 fn wipe_memory(memory: &mut [u8]) {
     use std::sync::atomic;
@@ -108,15 +108,15 @@ fn wipe_memory(memory: &mut [u8]) {
 }
 ```
 
-Perché: un azzeramento normale può essere tolto dal compilatore. `zeroize` e la scrittura `volatile` con barriera no.
+Why: a normal zeroing can be removed by the compiler. `zeroize` and the `volatile` write with barrier are not.
 
-### P3. I segreti si confrontano a tempo costante (5/10)
+### P3. Secrets are compared in constant time (5/10)
 
-Regola: token, tag, firme e hash non si confrontano con `==`. Si usa una funzione a tempo costante e il risultato negativo non dice dove sono finite le differenze.
+Rule: tokens, tags, signatures, and hashes are never compared with `==`. A constant-time function is used, and a negative result does not reveal where differences occurred.
 
-Repo: `rustls` (`subtle::ConstantTimeEq`), `RustCrypto/utils` (crate `ctutils`), `RustCrypto/password-hashes` (`ct_eq` in `sha-crypt`), `jose` (`timingSafeEqual`), `better-auth` (`constantTimeEqual`, usata per segreti dei client, token SCIM e OTP).
+Repos: `rustls` (`subtle::ConstantTimeEq`), `RustCrypto/utils` (crate `ctutils`), `RustCrypto/password-hashes` (`ct_eq` in `sha-crypt`), `jose` (`timingSafeEqual`), `better-auth` (`constantTimeEqual`, used for client secrets, SCIM tokens, and OTPs).
 
-**Esempio**: `rustls` `rustls/src/client/tls13.rs:1415-1420` (Apache-2.0 / ISC / MIT)
+**Example**: `rustls` `rustls/src/client/tls13.rs:1415-1420` (Apache-2.0 / ISC / MIT)
 ```rust
         let fin = match ConstantTimeEq::ct_eq(expect_verify_data.as_ref(), finished.bytes()).into()
         {
@@ -126,7 +126,7 @@ Repo: `rustls` (`subtle::ConstantTimeEq`), `RustCrypto/utils` (crate `ctutils`),
             }
 ```
 
-**Esempio**: `better-auth` `packages/better-auth/src/crypto/buffer.ts:14-23` (MIT)
+**Example**: `better-auth` `packages/better-auth/src/crypto/buffer.ts:14-23` (MIT)
 ```ts
 	const aBuffer = new Uint8Array(a);
 	const bBuffer = new Uint8Array(b);
@@ -140,7 +140,7 @@ Repo: `rustls` (`subtle::ConstantTimeEq`), `RustCrypto/utils` (crate `ctutils`),
 	return c === 0;
 ```
 
-**Esempio**: `jose` `src/lib/content_encryption.ts:111-116` (MIT)
+**Example**: `jose` `src/lib/content_encryption.ts:111-116` (MIT)
 ```ts
 async function timingSafeEqual(a: Uint8Array, b: Uint8Array): Promise<boolean> {
   const algorithm = { name: 'HMAC', hash: 'SHA-256' }
@@ -151,15 +151,15 @@ async function timingSafeEqual(a: Uint8Array, b: Uint8Array): Promise<boolean> {
 }
 ```
 
-Perché: un `==` esce al primo byte diverso. Chi misura i tempi ricostruisce il segreto un byte alla volta.
+Why: `==` exits at the first differing byte. An attacker measuring timings reconstructs the secret one byte at a time.
 
-### P4. Le opzioni pericolose hanno un nome che fa paura e non sono nel percorso normale (4/10)
+### P4. Dangerous options have scary names and are off the happy path (4/10)
 
-Regola: il default è sicuro. Disattivare una protezione richiede un nome come `dangerous` o `dangerously...`, o un oggetto a parte, così nella revisione si vede subito.
+Rule: the default is secure. Disabling a protection requires a name like `dangerous` or `dangerously...`, or a separate object, so it is immediately visible during code review.
 
-Repo: `rustls` (`.dangerous()` per saltare la verifica del certificato), `helmet` (`dangerouslyDisableDefaultSrc`), `sudo-rs` (`dangerous_extend` per l'ambiente), `better-auth` (`advanced.disableCSRFCheck` e `disableOriginCheck`, dentro il blocco `advanced`).
+Repos: `rustls` (`.dangerous()` to skip certificate verification), `helmet` (`dangerouslyDisableDefaultSrc`), `sudo-rs` (`dangerous_extend` for environment), `better-auth` (`advanced.disableCSRFCheck` and `disableOriginCheck`, inside the `advanced` block).
 
-**Esempio**: `rustls` `rustls/src/client/config.rs:721-725` (Apache-2.0 / ISC / MIT)
+**Example**: `rustls` `rustls/src/client/config.rs:721-725` (Apache-2.0 / ISC / MIT)
 ```rust
     /// Access configuration options whose use is dangerous and requires
     /// extra care.
@@ -168,7 +168,7 @@ Repo: `rustls` (`.dangerous()` per saltare la verifica del certificato), `helmet
     }
 ```
 
-**Esempio**: `helmet` `middlewares/content-security-policy/index.ts:154-159` (MIT)
+**Example**: `helmet` `middlewares/content-security-policy/index.ts:154-159` (MIT)
 ```ts
     if (rawDirectiveValue === null) {
       if (directiveName === "default-src") {
@@ -178,15 +178,15 @@ Repo: `rustls` (`.dangerous()` per saltare la verifica del certificato), `helmet
       }
 ```
 
-Perché: nessuno spegne una difesa per sbaglio se il nome dice cosa sta facendo, e un `grep dangerous` trova tutti i punti da rivedere.
+Why: no one disables a defense by accident if the name says what it does, and `grep dangerous` finds every spot that needs review.
 
-### P5. L'input non fidato ha un limite, scritto come costante con il motivo (5/10)
+### P5. Untrusted input has a limit, written as a constant with a reason (5/10)
 
-Regola: ogni cosa che arriva da fuori ha una dimensione o un numero massimo. Il limite è una costante con nome e una riga che spiega perché quel valore. Si controlla prima di allocare o di lavorare.
+Rule: everything coming from the outside has a maximum size or count. The limit is a named constant with a line explaining why that value. It is checked before allocating or processing.
 
-Repo: `rustls` (messaggio di handshake a 64 KB invece di 16 MB), `jose` (`maxPBES2Count` a 10 000, `maxDecompressedLength`), `fastify` (`bodyLimit`, controllo di `content-length` prima di leggere), `sudo-rs` (`PAM_MAX_RESP_SIZE`, `MAX_LEN` dei token), `better-auth` (`maxPasswordLength`).
+Repos: `rustls` (handshake message at 64 KB instead of 16 MB), `jose` (`maxPBES2Count` at 10,000, `maxDecompressedLength`), `fastify` (`bodyLimit`, `content-length` check before reading), `sudo-rs` (`PAM_MAX_RESP_SIZE`, `MAX_LEN` for tokens), `better-auth` (`maxPasswordLength`).
 
-**Esempio**: `rustls` `rustls/src/conn/receive.rs:989-992` (Apache-2.0 / ISC / MIT)
+**Example**: `rustls` `rustls/src/conn/receive.rs:989-992` (Apache-2.0 / ISC / MIT)
 ```rust
         /// TLS allows for handshake messages of up to 16MB.  We
         /// restrict that to 64KB to limit potential for denial-of-
@@ -194,7 +194,7 @@ Repo: `rustls` (messaggio di handshake a 64 KB invece di 16 MB), `jose` (`maxPBE
         const MAX_HANDSHAKE_SIZE: usize = 0xffff;
 ```
 
-**Esempio**: `jose` `src/lib/key_management.ts:324-327` (MIT)
+**Example**: `jose` `src/lib/key_management.ts:324-327` (MIT)
 ```ts
       const p2cLimit = maxPBES2Count ?? 10_000
 
@@ -202,7 +202,7 @@ Repo: `rustls` (messaggio di handshake a 64 KB invece di 16 MB), `jose` (`maxPBE
         throw new JWEInvalid(`JOSE Header "p2c" (PBES2 Count) out is of acceptable bounds`)
 ```
 
-**Esempio**: `fastify` `lib/content-type-parser.js:253-259` (MIT)
+**Example**: `fastify` `lib/content-type-parser.js:253-259` (MIT)
 ```js
   const limit = options.limit === null ? parser.bodyLimit : options.limit
   const contentLength = Number(request.headers['content-length'])
@@ -213,15 +213,15 @@ Repo: `rustls` (messaggio di handshake a 64 KB invece di 16 MB), `jose` (`maxPBE
   }
 ```
 
-Perché: senza limite un solo messaggio può riempire la memoria o far girare la CPU per ore. Il valore di `p2c` in un token JWE lo decide chi attacca.
+Why: without a limit a single message can fill memory or spin the CPU for hours. The `p2c` value in a JWE token is chosen by the attacker.
 
-### P6. Ai confini si convalida e si rifiuta tutto ciò che non è nella lista ammessa (6/10)
+### P6. At boundaries data is validated and everything not on the allowlist is rejected (6/10)
 
-Regola: il dato che entra passa da uno schema o da un controllo a lista ammessa. Campi sconosciuti, schemi pericolosi o caratteri fuori lista fanno fallire la richiesta. Non si ripara l'input: si rifiuta.
+Rule: incoming data passes through a schema or an allowlist check. Unknown fields, dangerous schemes, or characters outside the list cause the request to fail. Input is not sanitized: it is rejected.
 
-Repo: `rustsec` (`#[serde(deny_unknown_fields)]`), `better-auth` (Zod), `helmet` (nome della direttiva con regex, duplicati rifiutati), `sudo-rs` (`is_safe_tz`: solo caratteri stampabili, niente `..`), `jose` (controllo del tipo di ogni campo dell'intestazione), `fastify` (schemi JSON e convalida delle opzioni all'avvio).
+Repos: `rustsec` (`#[serde(deny_unknown_fields)]`), `better-auth` (Zod), `helmet` (directive name via regex, duplicates rejected), `sudo-rs` (`is_safe_tz`: only printable chars, no `..`), `jose` (type check on every header field), `fastify` (JSON schemas and option validation at startup).
 
-**Esempio**: `sudo-rs` `src/sudo/env/environment.rs:151-154` (Apache-2.0 / MIT)
+**Example**: `sudo-rs` `src/sudo/env/environment.rs:151-154` (Apache-2.0 / MIT)
 ```rust
     !contains_subsequence(check_value, "..".as_bytes())
         && is_printable(check_value)
@@ -229,7 +229,7 @@ Repo: `rustsec` (`#[serde(deny_unknown_fields)]`), `better-auth` (Zod), `helmet`
 }
 ```
 
-**Esempio**: `better-auth` `packages/core/src/utils/redirect-uri.ts:95-101` (MIT)
+**Example**: `better-auth` `packages/core/src/utils/redirect-uri.ts:95-101` (MIT)
 ```ts
 	if (DANGEROUS_URL_SCHEMES.includes(u.protocol)) {
 		ctx.addIssue({
@@ -240,22 +240,22 @@ Repo: `rustsec` (`#[serde(deny_unknown_fields)]`), `better-auth` (Zod), `helmet`
 	}
 ```
 
-**Esempio**: `rustsec` `cargo-audit/src/config.rs:21-23` (Apache-2.0 / MIT)
+**Example**: `rustsec` `cargo-audit/src/config.rs:21-23` (Apache-2.0 / MIT)
 ```rust
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuditConfig {
 ```
 
-Perché: un campo sconosciuto di solito è un errore di scrittura che spegne una protezione in silenzio. Un URL `javascript:` salvato oggi esegue codice quando qualcuno lo apre domani.
+**Why**: an unknown field is usually a typo that silently disables a protection. A `javascript:` URL saved today executes code when someone opens it tomorrow.
 
-### P7. I programmi si lanciano con programma e argomenti, mai con una stringa di shell (Rust, 5/10)
+### P7. Programs launch with program and arguments, never with a shell string (Rust, 5/10)
 
-Regola: `Command::new("programma").arg(...)`. Mai `sh -c` con testo che contiene dati esterni. Prima di un valore che viene da fuori si mette `--`, così non può essere letto come opzione.
+Rule: `Command::new("program").arg(...)`. Never `sh -c` with text containing external data. Before a value coming from outside, put `--` so it cannot be read as an option.
 
-Repo: `rustsec` (`cargo update` con `--`), `cargo-deny` (script e chiamate a `git`), `sudo-rs` (editor di `visudo`; `sh -c` compare solo nei test con testo fisso), `rustls` (strumenti di benchmark), `RustCrypto/utils` (`zlint`).
+Repo: `rustsec` (`cargo update` with `--`), `cargo-deny` (scripts and `git` calls), `sudo-rs` (`visudo` editor; `sh -c` appears only in tests with fixed text), `rustls` (benchmark tools), `RustCrypto/utils` (`zlint`).
 
-**Esempio**: `sudo-rs` `src/visudo/mod.rs:281-285` (Apache-2.0 / MIT)
+**Example**: `sudo-rs` `src/visudo/mod.rs:281-285` (Apache-2.0 / MIT)
 ```rust
         Command::new(&editor_path.0)
             .args(&editor_path.1)
@@ -264,7 +264,7 @@ Repo: `rustsec` (`cargo update` con `--`), `cargo-deny` (script e chiamate a `gi
             .spawn()
 ```
 
-**Esempio**: `rustsec` `rustsec/src/fixer.rs:59-64` (Apache-2.0 / MIT)
+**Example**: `rustsec` `rustsec/src/fixer.rs:59-64` (Apache-2.0 / MIT)
 ```rust
         // There can be more than one version of a given package in the
         // lockfile, so we need to iterate over all of them.
@@ -274,15 +274,15 @@ Repo: `rustsec` (`cargo update` con `--`), `cargo-deny` (script e chiamate a `gi
         command.arg("--");
 ```
 
-Perché: con una stringa di shell un nome di file come `a; rm -rf ~` diventa un comando. Con gli argomenti separati resta un nome.
+**Why**: with a shell string a filename like `a; rm -rf ~` becomes a command. With separate arguments it stays a name.
 
-### P8. Gli errori hanno un codice stabile e non raccontano segreti né aiutano chi attacca (4/10)
+### P8. Errors have a stable code and do not leak secrets or help attackers (4/10)
 
-Regola: ogni errore ha un tipo o un codice fisso. Il messaggio non contiene chiavi, token o percorsi interni. Dove la differenza darebbe un'informazione a chi attacca (utente inesistente o password sbagliata, padding o tag), il messaggio è uno solo.
+Rule: every error has a fixed type or code. The message does not contain keys, tokens, or internal paths. Where the difference would give information to an attacker (nonexistent user or wrong password, padding or tag), the message is the same.
 
-Repo: `jose` (`code` fisso su ogni classe, `JWEDecryptionFailed` uguale per ogni causa), `fastify` (`FST_ERR_...` con stato HTTP), `better-auth` (`INVALID_EMAIL_OR_PASSWORD`), `rustls` (`PeerMisbehaved` e altri enum, avvisi TLS standard).
+Repo: `jose` (fixed `code` on every class, `JWEDecryptionFailed` same for every cause), `fastify` (`FST_ERR_...` with HTTP status), `better-auth` (`INVALID_EMAIL_OR_PASSWORD`), `rustls` (`PeerMisbehaved` and other enums, standard TLS alerts).
 
-**Esempio**: `jose` `src/util/errors.ts:318-324` (MIT)
+**Example**: `jose` `src/util/errors.ts:318-324` (MIT)
 ```ts
 export class JWEDecryptionFailed extends JOSEError {
   /** @ignore */
@@ -292,7 +292,7 @@ export class JWEDecryptionFailed extends JOSEError {
   override code: JOSEErrorCode | (string & {}) = 'ERR_JWE_DECRYPTION_FAILED'
 ```
 
-**Esempio**: `fastify` `lib/errors.js:111-116` (MIT)
+**Example**: `fastify` `lib/errors.js:111-116` (MIT)
 ```js
   FST_ERR_CTP_BODY_TOO_LARGE: createRequestError(
     'FST_ERR_CTP_BODY_TOO_LARGE',
@@ -302,20 +302,20 @@ export class JWEDecryptionFailed extends JOSEError {
   ),
 ```
 
-**Esempio**: `better-auth` `packages/core/src/error/codes.ts:26-26` (MIT)
+**Example**: `better-auth` `packages/core/src/error/codes.ts:26-26` (MIT)
 ```ts
 	INVALID_EMAIL_OR_PASSWORD: "Invalid email or password",
 ```
 
-Perché: un messaggio diverso per «utente inesistente» e «password sbagliata» permette di scoprire quali email sono registrate.
+**Why**: a different message for "nonexistent user" and "wrong password" allows discovering which emails are registered.
 
-### P9. Ogni regola di sicurezza ha un test che prova il rifiuto (10/10)
+### P9. Every security rule has a test that proves rejection (10/10)
 
-Regola: per ogni controllo c'è almeno un test che passa dati cattivi e verifica che vengano respinti. Il nome dice cosa viene respinto: `rejects_...`, `..._invalid`, `..._too_long`. Si prova anche il caso al bordo.
+Rule: for every check there is at least one test that passes bad data and verifies it is rejected. The name says what is rejected: `rejects_...`, `..._invalid`, `..._too_long`. The edge case is also tested.
 
-Repo con test dai nomi di rifiuto, contati con `rg`: `rustls` 161, `sudo-rs` 79, `rustsec` 22, `cargo-deny` 18, `RustCrypto/utils` 10, `password-hashes` 10, `jose` 77, `helmet` 18, `fastify` 225, `better-auth` più di mille.
+Repos with rejection-named tests, counted with `rg`: `rustls` 161, `sudo-rs` 79, `rustsec` 22, `cargo-deny` 18, `RustCrypto/utils` 10, `password-hashes` 10, `jose` 77, `helmet` 18, `fastify` 225, `better-auth` over a thousand.
 
-**Esempio**: `rustls` `rustls/src/msgs/handshake_test.rs:43-48` (Apache-2.0 / ISC / MIT)
+**Example**: `rustls` `rustls/src/msgs/handshake_test.rs:43-48` (Apache-2.0 / ISC / MIT)
 ```rust
 #[test]
 fn rejects_short_random() {
@@ -325,7 +325,7 @@ fn rejects_short_random() {
 }
 ```
 
-**Esempio**: `sudo-rs` `src/sudo/env/environment.rs:328-331` (Apache-2.0 / MIT)
+**Example**: `sudo-rs` `src/sudo/env/environment.rs:328-331` (Apache-2.0 / MIT)
 ```rust
             true
         );
@@ -333,15 +333,15 @@ fn rejects_short_random() {
         assert_eq!(is_safe_tz(b"/schaap/Europe/Amsterdam"), false);
 ```
 
-Perché: un controllo che nessun test prova a rompere può sparire in un refactoring senza che nessuno se ne accorga.
+Why: a check that no test tries to break can disappear in a refactor without anyone noticing.
 
-### P10. La CI ha i permessi minimi e le azioni fissate (8/10 permessi, 6/10 SHA)
+### P10. CI has least privileges and pinned actions (8/10 permissions, 6/10 SHA)
 
-Regola: ogni workflow dichiara `permissions` all'inizio, di solito vuoto, e dà ai job solo ciò che serve. Le azioni di terzi si fissano al commit (SHA di 40 caratteri) con la versione in un commento. `checkout` usa `persist-credentials: false`. Un workflow dedicato (`zizmor`) controlla gli altri workflow.
+Rule: every workflow declares `permissions` at the top, usually empty, and gives jobs only what they need. Third-party actions are pinned to a commit (40-char SHA) with the version in a comment. `checkout` uses `persist-credentials: false`. A dedicated workflow (`zizmor`) audits the other workflows.
 
-Permessi di livello superiore nella maggior parte dei workflow: `rustls`, `RustCrypto/utils`, `rustsec`, `sudo-rs`, `jose`, `helmet`, `better-auth`, `fastify`. Azioni fissate per SHA (quasi tutte): `rustsec` 66 su 68, `sudo-rs` 39 su 39, `jose` 33 su 34, `helmet` 3 su 3, `better-auth` 78 su 78, `fastify` 54 su 55. `persist-credentials: false`: `rustls`, `rustsec`, `sudo-rs`, `jose`, `better-auth`, `fastify`. `zizmor`: `sudo-rs`, `better-auth`.
+Top-level permissions in most workflows: `rustls`, `RustCrypto/utils`, `rustsec`, `sudo-rs`, `jose`, `helmet`, `better-auth`, `fastify`. Actions pinned by SHA (nearly all): `rustsec` 66 of 68, `sudo-rs` 39 of 39, `jose` 33 of 34, `helmet` 3 of 3, `better-auth` 78 of 78, `fastify` 54 of 55. `persist-credentials: false`: `rustls`, `rustsec`, `sudo-rs`, `jose`, `better-auth`, `fastify`. `zizmor`: `sudo-rs`, `better-auth`.
 
-**Esempio**: `sudo-rs` `.github/workflows/zizmor.yml:9-23` (Apache-2.0 / MIT)
+**Example**: `sudo-rs` `.github/workflows/zizmor.yml:9-23` (Apache-2.0 / MIT)
 ```yaml
 permissions: {}
 
@@ -360,15 +360,15 @@ jobs:
       - name: Run zizmor
 ```
 
-Perché: un tag come `@v4` si può spostare. Se l'autore dell'azione viene compromesso, il tuo workflow esegue il suo codice con i tuoi permessi.
+Why: a tag like `@v4` can move. If the action author is compromised, your workflow runs their code with your permissions.
 
-### P11. Le dipendenze si controllano in CI e si aggiornano con un bot (8/10 controllo, 9/10 bot)
+### P11. Dependencies are checked in CI and updated by a bot (8/10 check, 9/10 bot)
 
-Regola: la CI lancia un controllo di avvisi e licenze (`cargo deny`, `cargo audit`, `zizmor`, CodeQL) e un bot (Dependabot o Renovate) apre le PR di aggiornamento. Il lockfile è nel repo e la CI lo usa (`--locked`, `npm ci`, `--frozen-lockfile`). In `deny.toml` le licenze ammesse e le dipendenze vietate sono scritte con il motivo.
+Rule: CI runs an advisory and license check (`cargo deny`, `cargo audit`, `zizmor`, CodeQL) and a bot (Dependabot or Renovate) opens update PRs. The lockfile is in the repo and CI uses it (`--locked`, `npm ci`, `--frozen-lockfile`). In `deny.toml` allowed licenses and banned dependencies are written with the reason.
 
-Repo con controllo in CI: `rustls` (`cargo-deny-action`), `RustCrypto/utils` e `password-hashes` (`cargo audit`), `rustsec`, `cargo-deny`, `sudo-rs` (`zizmor`), `jose` (CodeQL), `better-auth` (`zizmor`). Bot: tutti tranne `cargo-deny`. `deny.toml`: `rustls` e `cargo-deny`.
+Repos with CI check: `rustls` (`cargo-deny-action`), `RustCrypto/utils` and `password-hashes` (`cargo audit`), `rustsec`, `cargo-deny`, `sudo-rs` (`zizmor`), `jose` (CodeQL), `better-auth` (`zizmor`). Bot: all except `cargo-deny`. `deny.toml`: `rustls` and `cargo-deny`.
 
-**Esempio**: `cargo-deny` `deny.toml:13-20` (Apache-2.0 / MIT)
+**Example**: `cargo-deny` `deny.toml:13-20` (Apache-2.0 / MIT)
 ```toml
 [advisories]
 unmaintained = "all"
@@ -380,15 +380,15 @@ multiple-versions = "deny"
 wildcards = 'deny'
 ```
 
-Perché: la maggior parte degli attacchi alla catena di fornitura entra da una dipendenza. Un avviso si vede solo se qualcuno lo cerca ogni giorno, e il bot lo cerca.
+Why: most supply-chain attacks enter through a dependency. An advisory is only seen if someone looks for it daily, and the bot does that.
 
-### P12. Una `SECURITY.md` dice dove segnalare in privato (9/10)
+### P12. A `SECURITY.md` tells where to report privately (9/10)
 
-Regola: il repo ha `SECURITY.md` in radice. Dice di non aprire una issue pubblica, indica un canale privato (pagina di sicurezza di GitHub o email), elenca che cosa mettere nella segnalazione e quali versioni ricevono correzioni.
+Rule: the repo has `SECURITY.md` at root. It says not to open a public issue, points to a private channel (GitHub security page or email), lists what to include in the report and which versions receive fixes.
 
-Repo: tutti tranne `rustsec` (che pubblica gli avvisi e non ha la pagina in radice).
+Repos: all except `rustsec` (which publishes advisories and has no page at root).
 
-**Esempio**: `sudo-rs` `SECURITY.md:1-4` (Apache-2.0 / MIT)
+**Example**: `sudo-rs` `SECURITY.md:1-4` (Apache-2.0 / MIT)
 ```markdown
 # Security policy
 **Do not report security vulnerabilities through public GitHub issues.**
@@ -396,125 +396,125 @@ Repo: tutti tranne `rustsec` (che pubblica gli avvisi e non ha la pagina in radi
 Instead, you can report them using [our security page](https://github.com/trifectatechfoundation/sudo-rs/security). Alternatively, you can also send them
 ```
 
-Perché: chi trova un buco non deve avere come unica strada una issue pubblica.
+Why: someone who finds a hole must not have a public issue as the only path.
 
-### Visto in meno di 3 repo: non diventa regola
+### Seen in fewer than 3 repos: does not become a rule
 
-- Fuzzing in CI: 2/10 (`rustls` con CIFuzz, `password-hashes` con `fuzz/`). Consigliato per i parser, ma la scuola non lo impone.
-- Flag dei cookie (`httpOnly`, `secure`, `sameSite`): 1/10 (`better-auth` ne è pieno). Qui la fonte è lo standard OWASP, non un campione di repo.
-- Audit esterno nel repo: 2/10 (`rustls` in `audit/`, `sudo-rs` in `docs/audit`).
-- Filtro dei percorsi con lista ammessa (path traversal): 1/10 (`sudo-rs`).
-- Protezione da prototype pollution nel parser JSON: 1/10 (`fastify`).
+- Fuzzing in CI: 2/10 (`rustls` with CIFuzz, `password-hashes` with `fuzz/`). Recommended for parsers, but the school does not mandate it.
+- Cookie flags (`httpOnly`, `secure`, `sameSite`): 1/10 (`better-auth` is full of them). Here the source is the OWASP standard, not a repo sample.
+- External audit in repo: 2/10 (`rustls` in `audit/`, `sudo-rs` in `docs/audit`).
+- Path filtering with allowlist (path traversal): 1/10 (`sudo-rs`).
+- Prototype pollution protection in JSON parser: 1/10 (`fastify`).
 
-## 4. Anti-pattern: come non si scrive
+## 4. Anti-patterns: how not to write code
 
-Tutti gli esempi di questa sezione sono nostri, non vengono da un repo.
+All examples in this section are ours, not from a repo.
 
-**A1. `unwrap` su dati che arrivano da fuori.** Esempio nostro, non da un repo.
+**A1. `unwrap` on data coming from outside.** Our example, not from a repo.
 ```rust
 let port: u16 = req.headers().get("x-port").unwrap().to_str().unwrap().parse().unwrap();
 ```
-Come si scrive: tipo dedicato e errore tipizzato, con il limite nel tipo.
+How to write it: dedicated type and typed error, with the limit in the type.
 ```rust
 let port = parse_port(req.headers().get("x-port")).map_err(Error::BadPort)?;
 ```
 
-**A2. Segreto in un tipo normale che stampa tutto con `Debug`.** Esempio nostro, non da un repo.
+**A2. Secret in a normal type that prints everything with `Debug`.** Our example, not from a repo.
 ```rust
 #[derive(Debug, Clone)]
 struct ApiKey(String);
 tracing::info!(?key, "calling provider");
 ```
-Come si scrive: tipo che si azzera al drop e `Debug` scritto a mano che non mostra il valore (P2). Mai nei log.
+How to write it: type that zeroes on drop and hand-written `Debug` that does not show the value (P2). Never in logs.
 
-**A3. Token confrontato con `==`.** Esempio nostro, non da un repo.
+**A3. Token compared with `==`.** Our example, not from a repo.
 ```ts
 if (req.headers.get("authorization") === `Bearer ${process.env.API_TOKEN}`) {
 ```
-Come si scrive: `constantTimeEqual` o `timingSafeEqual` su byte, dopo avere controllato la lunghezza massima (P3).
+How to write it: `constantTimeEqual` or `timingSafeEqual` on bytes, after checking max length (P3).
 
-**A4. Comando costruito come stringa di shell.** Esempio nostro, non da un repo.
+**A4. Command built as a shell string.** Our example, not from a repo.
 ```rust
 Command::new("sh").arg("-c").arg(format!("git clone {url} {dir}"));
 ```
-Come si scrive: `Command::new("git").arg("clone").arg("--").arg(url).arg(dir)`, e `url` convalidato prima (P6, P7).
+How to write it: `Command::new("git").arg("clone").arg("--").arg(url).arg(dir)`, and `url` validated first (P6, P7).
 
-**A5. Corpo letto senza limite.** Esempio nostro, non da un repo.
+**A5. Body read without limit.** Our example, not from a repo.
 ```ts
 const body = await req.text();
 ```
-Come si scrive: controlla `content-length`, leggi a pezzi fino al limite e rispondi 413 oltre (P5).
+How to write it: check `content-length`, read in chunks up to the limit and respond 413 if exceeded (P5).
 
-**A6. Messaggio di errore che distingue utente e password.** Esempio nostro, non da un repo.
+**A6. Error message that distinguishes user and password.** Our example, not from a repo.
 ```ts
 if (!user) return fail("No such user");
 if (!ok) return fail("Wrong password");
 ```
-Come si scrive: un solo messaggio e un solo codice, `INVALID_EMAIL_OR_PASSWORD` (P8). Lo stesso tempo di risposta nei due casi.
+How to write it: single message and single code, `INVALID_EMAIL_OR_PASSWORD` (P8). Same response time in both cases.
 
-**A7. Opzione che spegne la verifica con un nome innocuo.** Esempio nostro, non da un repo.
+**A7. Option that disables verification with an innocuous name.** Our example, not from a repo.
 ```ts
 const client = makeClient({ verify: false });
 ```
-Come si scrive: `makeClient({ dangerouslyDisableTlsVerification: true })`, ammesso solo nei test e con un commento sul perché (P4).
+How to write it: `makeClient({ dangerouslyDisableTlsVerification: true })`, allowed only in tests and with a comment explaining why (P4).
 
-**A8. Azione di terzi su un tag mobile e permessi larghi.** Esempio nostro, non da un repo.
+**A8. Third-party action on a moving tag and broad permissions.** Our example, not from a repo.
 ```yaml
 permissions: write-all
 steps:
   - uses: someone/deploy-action@main
 ```
-Come si scrive: `permissions: {}`, permessi dati al job, azione fissata per SHA con la versione nel commento (P10).
+How to write it: `permissions: {}`, permissions granted to the job, action pinned by SHA with version in comment (P10).
 
-**A9. `unsafe` che «tanto funziona».** Esempio nostro, non da un repo.
+**A9. `unsafe` that "just works".** Our example, not from a repo.
 ```rust
 unsafe { std::str::from_utf8_unchecked(&buf) }
 ```
-Come si scrive: `std::str::from_utf8(&buf)?`. Se `unsafe` serve davvero, `// SAFETY:` con l'invariante e un test che prova il caso limite (P1).
+How to write it: `std::str::from_utf8(&buf)?`. If `unsafe` is truly needed, `// SAFETY:` with the invariant and a test that exercises the edge case (P1).
 
-**A10. Token JWT letto senza lista di algoritmi.** Esempio nostro, non da un repo.
+**A10. JWT token read without algorithm allowlist.** Our example, not from a repo.
 ```ts
 const claims = await verify(token, key);
 ```
-Come si scrive: `jwtVerify(token, key, { algorithms: ["EdDSA"], issuer, audience, maxTokenAge: "5m" })`, con la chiave del tipo giusto. L'algoritmo non si prende dall'intestazione del token.
+How to write it: `jwtVerify(token, key, { algorithms: ["EdDSA"], issuer, audience, maxTokenAge: "5m" })`, with the key of the correct type. The algorithm is not taken from the token header.
 
-**A11. Segreto in un file o in un commit.** Esempio nostro, non da un repo.
+**A11. Secret in a file or in a commit.** Our example, not from a repo.
 ```env
 OPENAI_API_KEY=sk-live-...
 ```
-Come si scrive: segreto in `autcir-secrets`, nel codice solo il nome della variabile. Il controllo `gitleaks` prima di ogni push resta obbligatorio.
+How to write it: secret in `autcir-secrets`, in code only the variable name. The `gitleaks` check before every push remains mandatory.
 
-## 5. Controlli automatici proposti
+## 5. Proposed Automated Checks
 
-Ogni riga misura il nostro codice contro la scuola. «Disponibile» vuol dire che lo strumento è già installato su questo PC il 4/12/2026 (`command -v`). Dove lo strumento non c'è, la riga è una proposta e serve il via libera di Ciro prima di installare qualcosa.
+Each row measures our code against the school. "Available" means the tool is already installed on this PC as of 4/12/2026 (`command -v`). Where the tool is missing, the row is a proposal and requires Ciro's approval before installing anything.
 
-| Codice | Cosa misura | Strumento | Soglia | Dove gira | Stato |
+| Code | What it measures | Tool | Threshold | Where it runs | Status |
 |---|---|---|---|---|---|
-| SE-01 | `unsafe` vietato di default (P1) | `-Dunsafe_code` in `.cargo/config.toml` o `[lints.rust] unsafe_code = "forbid"` | 0 `unsafe` fuori da una lista di eccezioni scritta | pre-commit e gate | disponibile (clippy, rustc) |
-| SE-02 | ogni `unsafe` ha `// SAFETY` (P1) | `clippy::undocumented_unsafe_blocks = "warn"` con `-D warnings` in CI | 0 blocchi senza commento | gate | disponibile (clippy) |
-| SE-03 | niente `unwrap`/`expect`/`panic` nel codice di produzione | `clippy::unwrap_used`, `expect_used`, `panic`, `unwrap_in_result` | 0 fuori dai test | gate | disponibile (clippy) |
-| SE-04 | segreti con tipo dedicato (P2) | `rg 'struct .*(Key\|Secret\|Token\|Password)'` e controllo che il tipo abbia `Drop` con `zeroize` e `Debug` scritto a mano | 100% dei tipi segreto | revisione e script | disponibile (rg); il crate `zeroize` va già deciso con il via libera |
-| SE-05 | confronti a tempo costante (P3) | `rg '(token\|secret\|signature\|hmac\|digest).*(==\|!=)'` su Rust e TS | 0 trovati fuori da test | pre-commit | disponibile (rg) |
-| SE-06 | opzioni pericolose con nome esplicito (P4) | `rg -i 'verify: *false\|rejectUnauthorized: *false\|danger_accept_invalid\|disable.*(csrf\|tls\|verif)'` | 0 senza `dangerous` nel nome e un commento | pre-commit | disponibile (rg) |
-| SE-07 | limiti su input non fidato (P5) | revisione guidata: ogni `req.text()`, `req.json()`, `read_to_end`, `read_to_string` ha un limite | 0 senza limite | revisione e CI | disponibile (rg + revisione) |
-| SE-08 | schemi ai confini (P6) | `rg '#\[derive\(.*Deserialize'` senza `deny_unknown_fields` sui tipi di configurazione; in TS `rg 'JSON.parse'` senza Zod nei 3 righe dopo | 0 su configurazioni e rotte | CI | disponibile (rg) |
-| SE-09 | niente shell nei sottoprocessi (P7) | `rg 'Command::new\("(sh\|bash)"\)'`; in TS `rg 'child_process.*exec\('` e `shell: true` | 0 in produzione | pre-commit e gate | disponibile (rg) |
-| SE-10 | errori senza segreti (P8) | revisione dei `format!`/template dentro errori e log: nessun valore di tipo segreto | 0 | revisione | disponibile (revisione) |
-| SE-11 | test di rifiuto per ogni controllo (P9) | `rg -c 'fn (rejects\|.*_invalid\|.*_too_long)'` per modulo con validazione | almeno 1 test di rifiuto per controllo | gate | disponibile (rg, cargo test, bun test) |
-| SE-12 | workflow con permessi minimi e azioni fissate (P10) | `rg 'uses: .*@(v?[0-9]\|main\|master)'` che non siano SHA di 40 caratteri; `rg -L '^permissions:'` | 0 azioni mobili, tutti i workflow con `permissions` | pre-commit | disponibile (rg); `zizmor` è proposta, serve via libera |
-| SE-13 | licenze, avvisi e dipendenze vietate (P11) | `cargo deny check` con un `deny.toml` come quello di `cargo-deny` | 0 errori; `multiple-versions` e `wildcards` in `deny` | gate | `cargo-deny` disponibile, `deny.toml` da scrivere |
-| SE-14 | avvisi sulle dipendenze JavaScript (P11) | `npm audit --omit=dev` e `bun pm` sul lockfile; lockfile usato con `--frozen-lockfile` | 0 avvisi alti o critici | CI | disponibile (npm, bun) |
-| SE-15 | segreti nei file e nei commit | `gitleaks git . --redact` e `--pre-commit --staged` | 0 trovati | pre-commit e gate | disponibile (gitleaks); già nel gate di er0s |
-| SE-16 | bot di aggiornamento attivo (P11) | esiste `.github/dependabot.yml` o `renovate.json` | 1 file | revisione una tantum | disponibile |
-| SE-17 | `SECURITY.md` presente (P12) | `test -f SECURITY.md` e controllo che contenga un canale privato | 1 file con indirizzo o link | CI | disponibile |
-| SE-18 | `unsafe` e memoria in Rust con Miri | `cargo miri test` sui moduli con `unsafe` | 0 errori | notturno | `cargo-miri` disponibile |
-| SE-19 | fuzzing dei parser (visto in 2/10, non è regola) | `cargo-fuzz` | un bersaglio per parser di input esterno | notturno | proposta, serve via libera (non installato) |
-| SE-20 | analisi dei workflow GitHub | `zizmor` | 0 avvisi alti | CI | proposta, serve via libera (non installato) |
+| SE-01 | `unsafe` forbidden by default (P1) | `-Dunsafe_code` in `.cargo/config.toml` or `[lints.rust] unsafe_code = "forbid"` | 0 `unsafe` outside a written exception list | pre-commit and gate | available (clippy, rustc) |
+| SE-02 | every `unsafe` has `// SAFETY` (P1) | `clippy::undocumented_unsafe_blocks = "warn"` with `-D warnings` in CI | 0 blocks without comment | gate | available (clippy) |
+| SE-03 | no `unwrap`/`expect`/`panic` in production code | `clippy::unwrap_used`, `expect_used`, `panic`, `unwrap_in_result` | 0 outside tests | gate | available (clippy) |
+| SE-04 | secrets with dedicated type (P2) | `rg 'struct .*(Key\|Secret\|Token\|Password)'` and check that type has `Drop` with `zeroize` and manual `Debug` | 100% of secret types | review and script | available (rg); `zeroize` crate needs prior approval |
+| SE-05 | constant-time comparisons (P3) | `rg '(token\|secret\|signature\|hmac\|digest).*(==\|!=)'` on Rust and TS | 0 found outside tests | pre-commit | available (rg) |
+| SE-06 | dangerous options with explicit name (P4) | `rg -i 'verify: *false\|rejectUnauthorized: *false\|danger_accept_invalid\|disable.*(csrf\|tls\|verif)'` | 0 without `dangerous` in name and a comment | pre-commit | available (rg) |
+| SE-07 | limits on untrusted input (P5) | guided review: every `req.text()`, `req.json()`, `read_to_end`, `read_to_string` has a limit | 0 without limit | review and CI | available (rg + review) |
+| SE-08 | schemas at boundaries (P6) | `rg '#\[derive\(.*Deserialize'` without `deny_unknown_fields` on config types; in TS `rg 'JSON.parse'` without Zod in next 3 lines | 0 on configs and routes | CI | available (rg) |
+| SE-09 | no shell in subprocesses (P7) | `rg 'Command::new\("(sh\|bash)"\)'`; in TS `rg 'child_process.*exec\('` and `shell: true` | 0 in production | pre-commit and gate | available (rg) |
+| SE-10 | errors without secrets (P8) | review of `format!`/templates inside errors and logs: no value of secret type | 0 | review | available (review) |
+| SE-11 | rejection test for every check (P9) | `rg -c 'fn (rejects\|.*_invalid\|.*_too_long)'` per module with validation | at least 1 rejection test per check | gate | available (rg, cargo test, bun test) |
+| SE-12 | workflows with minimal permissions and pinned actions (P10) | `rg 'uses: .*@(v?[0-9]\|main\|master)'` that are not 40-char SHA; `rg -L '^permissions:'` | 0 movable actions, all workflows with `permissions` | pre-commit | available (rg); `zizmor` is proposal, needs approval |
+| SE-13 | licenses, advisories and forbidden deps (P11) | `cargo deny check` with a `deny.toml` like `cargo-deny`'s | 0 errors; `multiple-versions` and `wildcards` in `deny` | gate | `cargo-deny` available, `deny.toml` to write |
+| SE-14 | JavaScript dependency advisories (P11) | `npm audit --omit=dev` and `bun pm` on lockfile; lockfile used with `--frozen-lockfile` | 0 high or critical advisories | CI | available (npm, bun) |
+| SE-15 | secrets in files and commits | `gitleaks git . --redact` and `--pre-commit --staged` | 0 found | pre-commit and gate | available (gitleaks); already in er0s gate |
+| SE-16 | update bot active (P11) | `.github/dependabot.yml` or `renovate.json` exists | 1 file | one-time review | available |
+| SE-17 | `SECURITY.md` present (P12) | `test -f SECURITY.md` and check it contains a private channel | 1 file with address or link | CI | available |
+| SE-18 | `unsafe` and memory in Rust with Miri | `cargo miri test` on modules with `unsafe` | 0 errors | nightly | `cargo-miri` available |
+| SE-19 | fuzzing of parsers (seen in 2/10, not a rule) | `cargo-fuzz` | one target per parser of external input | nightly | proposal, needs approval (not installed) |
+| SE-20 | GitHub workflow analysis | `zizmor` | 0 high advisories | CI | proposal, needs approval (not installed) |
 
-Nota di stato: il 4/12/2026 in `er0s_harness` non ci sono `deny.toml`, `clippy.toml` né `.github/dependabot.yml` (misurato con `ls`, sola lettura). Il gate lancia già `gitleaks`. Qui sopra SE-13 e SE-16 sono quindi i due passi più economici da fare per primi, perché `cargo-deny` è già installato.
+Status note: as of 4/12/2026 in `er0s_harness` there are no `deny.toml`, `clippy.toml` nor `.github/dependabot.yml` (measured with `ls`, read-only). The gate already runs `gitleaks`. Therefore SE-13 and SE-16 are the two cheapest steps to do first, because `cargo-deny` is already installed.
 
-## 6. Ordine di adozione consigliato
+## 6. Recommended Adoption Order
 
-1. Subito, senza nuovi strumenti: SE-01, SE-02, SE-03, SE-05, SE-06, SE-09, SE-12, SE-15 (clippy, rg, gitleaks).
-2. Con un file di configurazione da scrivere: SE-13 (`deny.toml`) e SE-16.
-3. Dopo il via libera di Ciro: SE-19, SE-20.
+1. Immediately, no new tools: SE-01, SE-02, SE-03, SE-05, SE-06, SE-09, SE-12, SE-15 (clippy, rg, gitleaks).
+2. With a config file to write: SE-13 (`deny.toml`) and SE-16.
+3. After Ciro's approval: SE-19, SE-20.
