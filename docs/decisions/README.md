@@ -26,6 +26,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0019](0019-migrations-gate.md) | Accepted | A migration merges on a mechanical gate and destroys data only with the owner's word |
 | [0020](0020-automations-are-orders.md) | Accepted | An automation is a scheduled order with a visible outcome |
 | [0021](0021-orchestrator-model-endpoint.md) | Accepted | The Orchestrator speaks one configured OpenAI-compatible endpoint |
+| [0022](0022-rust-only.md) | Accepted | Kepler ends as Rust only: one process, one database, the interface in Rust |
 
 
 Template:

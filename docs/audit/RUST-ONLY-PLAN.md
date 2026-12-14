@@ -1,0 +1,42 @@
+# Rust only: state and backlog
+
+The decision is [0022](../decisions/0022-rust-only.md). This file says where the work is.
+
+## State on 2026-12-14
+
+- Base: `main` at `f728d72`. Working branch: `lavoro/pulizia`.
+- Next action: L2, then R1.
+
+## Backlog
+
+Status: done, ready, needs owner, blocked.
+
+| ID | Work | Size | Done when | Status |
+|---|---|---|---|---|
+| L1 | Remove screens no entry point reaches, their tests, `post/` | 32,000 lines | typecheck, tests, web and Electron builds, screens opened | done |
+| L2 | Remove Node routes no screen calls (22) and client methods never used (17) | small | consumers checked one by one, tests | ready |
+| L3 | Remove the Electron shell, tray and quick window, `convex/`, release and open-source export scripts | about 65,000 lines | CI without the desktop job, web unchanged | needs owner |
+| L4 | Choose one web client: `web/` or the Command Center | 3,400 lines | one client left | needs owner |
+| R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | ready |
+| R2 | One user store: sign-in, sessions, roles (`auth`) | 10 routes | one set of accounts, backup taken | blocked by R1 |
+| R3 | `projects`, `repositories`, `workspace` | 44 routes | one project list | blocked by R2 |
+| R4 | `tasks`, board, routines, `approvals`, `incidents`, `budgets`, `policies`, `notifications` | about 30 routes | board and routines answered by Rust | blocked by R3 |
+| R5 | `brain`, `memory`, `documents` | 48 routes | brain answered by Rust | blocked by R3 |
+| R6 | `autonomous` (herdr), `verticals`, `agents`, `agent-catalog` | about 50 routes | terminal panes driven by Rust | blocked by R3 |
+| R7 | `workflows`, `governor`, `store`, the rest | about 60 routes | no route left in Node | blocked by R3 |
+| R8 | Delete the Node server | 41,000 lines | `desktop/src/server` is gone | blocked by R2-R7 |
+| U1 | Spike: one real screen in Dioxus, web and desktop, measured | one screen | numbers for memory, load time, size | needs owner (new dependency) |
+| U2 | Move screens one by one | about 98,000 lines including CSS | no React | blocked by U1, R8 |
+
+Route counts per family come from the routes the interface names, so they are a floor.
+
+## How L1 was checked
+
+Import trace from every entry point: `entry.tsx`, `webMain.tsx`, `server.ts`, `daemon.ts`, Electron
+`main`, `commandCenterWorker`, preload, and every `convex/` module. After deleting: typecheck with no
+errors, 3,359 tests passed and 4 skipped, web and Electron builds on a fresh install, and every main
+screen opened on a test instance with no console errors.
+
+## Still open from the owner's requests
+
+Kept in the session memory and in `docs/PIANO-2026-12-14-tutto-dinamico.md`.
