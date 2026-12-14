@@ -39,7 +39,7 @@ import { AGENT_PROMPT_PRESETS, AGENT_TOOL_PRESETS } from '../components/AgentVer
 import { EmptyStateCard, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { AgentsRunsView } from './AgentsRunsView';
-import { TeamRosterView } from './TeamRosterView';
+import { AgentsWorkspace } from './AgentsWorkspace';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
 
@@ -48,6 +48,8 @@ export type AgentsHubTab = 'team' | 'market' | 'agents' | 'studio' | 'verticals'
 interface AgentsHubViewProps {
   /** The project open in the workspace: a new agent starts there. */
   focusedProjectId?: string;
+  onAsk?: (projectId: string, verticalId: string, text: string) => void;
+  onAddProject?: () => void;
   heading?: string;
   subtitle?: string;
   activeTab: AgentsHubTab;
@@ -68,6 +70,8 @@ interface AgentsHubViewProps {
 
 export function AgentsHubView({
   focusedProjectId,
+  onAsk = () => undefined,
+  onAddProject = () => undefined,
   heading = 'Custom Agents',
   subtitle = 'Configure custom agents, specialist verticals, Herdr CLI runners, and parallel subagents.',
   activeTab,
@@ -300,6 +304,56 @@ export function AgentsHubView({
     }
   }
 
+  const nav = (
+      <div className="kp-agents-nav">
+        <div className="kp-ag-segmented" role="tablist" aria-label="Agents sections">
+          {([['team', 'Team'], ['market', 'Market'], ['runs', 'Runs']] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              className={`kp-ag-seg-btn ${activeTab === id ? 'active' : ''}`}
+              onClick={() => onTabChange(id)}
+            >
+              {label}
+              {id === 'runs' && activeRunCount > 0 ? ` (${activeRunCount})` : ''}
+            </button>
+          ))}
+        </div>
+        <select
+          className="kp-agents-more"
+          aria-label="More agent sections"
+          value={['team', 'market', 'runs'].includes(activeTab) ? '' : activeTab}
+          onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
+        >
+          <option value="">More</option>
+          <option value="teams">Edit teams</option>
+          <option value="studio">Agent studio</option>
+          <option value="agents">External agents ({effectiveAgents.length})</option>
+          <option value="verticals">Specialists ({verticals.length})</option>
+          <option value="herdr">CLIs ({installedCliCount}/{runtime.herdrCatalog.length})</option>
+          <option value="grid">Terminals ({runtime.activePtyCount})</option>
+        </select>
+      </div>
+  );
+
+  if (activeTab === 'team') {
+    return (
+      <AgentsWorkspace
+        projects={projects}
+        tasks={tasks}
+        focusedProjectId={focusedProjectId}
+        verticals={verticals}
+        nav={nav}
+        onAsk={onAsk}
+        onAddProject={onAddProject}
+        onEditTeam={() => onTabChange('teams')}
+        onAddAgents={() => onTabChange('market')}
+      />
+    );
+  }
+
   return (
     <div className="cc-stack-md">
       <header className="kp-ag-cust-header">
@@ -336,37 +390,7 @@ export function AgentsHubView({
         </div>
       </header>
 
-      <div className="kp-agents-nav">
-        <div className="kp-ag-segmented" role="tablist" aria-label="Agents sections">
-          {([['team', 'Team'], ['market', 'Market'], ['runs', 'Runs']] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              className={`kp-ag-seg-btn ${activeTab === id ? 'active' : ''}`}
-              onClick={() => onTabChange(id)}
-            >
-              {label}
-              {id === 'runs' && activeRunCount > 0 ? ` (${activeRunCount})` : ''}
-            </button>
-          ))}
-        </div>
-        <select
-          className="kp-agents-more"
-          aria-label="More agent sections"
-          value={['team', 'market', 'runs'].includes(activeTab) ? '' : activeTab}
-          onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
-        >
-          <option value="">More</option>
-          <option value="teams">Edit teams</option>
-          <option value="studio">Agent studio</option>
-          <option value="agents">External agents ({effectiveAgents.length})</option>
-          <option value="verticals">Specialists ({verticals.length})</option>
-          <option value="herdr">CLIs ({installedCliCount}/{runtime.herdrCatalog.length})</option>
-          <option value="grid">Terminals ({runtime.activePtyCount})</option>
-        </select>
-      </div>
+      {nav}
 
       {activeTab === 'studio' && (
         <div className="kp-studio-shell">
@@ -880,16 +904,6 @@ export function AgentsHubView({
           verticals={verticals}
           onRefresh={onRefresh}
           onToast={onToast}
-        />
-      )}
-
-      {activeTab === 'team' && (
-        <TeamRosterView
-          projects={projects}
-          focusedProjectId={focusedProjectId}
-          verticals={verticals}
-          onOpenTeamEditor={() => onTabChange('teams')}
-          onOpenMarket={() => onTabChange('market')}
         />
       )}
 

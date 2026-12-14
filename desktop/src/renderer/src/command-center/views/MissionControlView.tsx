@@ -2286,6 +2286,14 @@ export function MissionControlView({
     void dispatchMission(promptText, opts);
   };
 
+  // A question asked from the Agents screen is sent once its project is the open one.
+  const [pendingAsk, setPendingAsk] = useState<{ projectId: string; verticalId: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!pendingAsk || effectiveFocusedProjectId !== pendingAsk.projectId) return;
+    setPendingAsk(null);
+    handleRepromptTurn(pendingAsk.text, { verticalId: pendingAsk.verticalId || undefined });
+  });
+
   const composerElement = (compact: boolean) => (
     <AntigravityComposer
       compact={compact}
@@ -2743,12 +2751,15 @@ export function MissionControlView({
       <div className="kp-main ag-workspace-body">
         <KeplerTopBar
           context={
-            <ContextBar
-              projects={projects}
-              activeProjectId={effectiveFocusedProjectId}
-              onSelectProject={handleSelectProjectContext}
-              onOpenTarget={onOpenContext}
-            />
+            // The Agents screen lists every team itself, so the pickers would say the same thing twice.
+            centerMode === 'agents' ? undefined : (
+              <ContextBar
+                projects={projects}
+                activeProjectId={effectiveFocusedProjectId}
+                onSelectProject={handleSelectProjectContext}
+                onOpenTarget={onOpenContext}
+              />
+            )
           }
           leftOpen={sidebarOpen}
           rightOpen={rightOpen}
@@ -2866,6 +2877,13 @@ export function MissionControlView({
                 <div className="kp-ag-cust-page">
                   <AgentsHubView
                     focusedProjectId={focusedProjectId}
+                    onAsk={(projectId, verticalId, text) => {
+                      handleSelectProjectContext(projectId);
+                      setPendingAsk({ projectId, verticalId, text });
+                      onNavigate('mission_control');
+                      setCenterMode('agent_thread');
+                    }}
+                    onAddProject={() => setOnboardingOpen(true)}
                     heading="Agents"
                     subtitle="Who works on each project, and what they did."
                     activeTab={hubTabs.agents}

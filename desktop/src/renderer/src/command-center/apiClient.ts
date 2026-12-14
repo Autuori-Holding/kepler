@@ -93,6 +93,7 @@ import type {
   Team,
   TeamInvite,
   TeamNotification,
+  TeamAssignableAgent,
   TeamView,
   TelemetrySpan,
   UserPublic,
@@ -275,6 +276,7 @@ export const api = {
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   promoteBrainNote: (projectId: string, noteId: string, body: { targetScope: BrainNoteScope; agentId?: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}/promote`, { method: 'POST', body: JSON.stringify(body) }),
+  getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/team-agents'),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),
   updateProjectTeam: (projectId: string, body: { members: TeamView['members']; note: string }) =>

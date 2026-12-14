@@ -260,6 +260,22 @@ export async function getProjectTeamFromControlPlane(projectId: string): Promise
   }
 }
 
+/** Every agent of the organisation, for the screens that have no project to scope them to. */
+export async function getAgentsFromControlPlane(): Promise<TeamProxyResult | null> {
+  const config = controlPlaneConfig();
+  if (!config) return null;
+  try {
+    const response = await authenticatedRequest(config, (token) =>
+      fetchWithTimeout(`${config.baseUrl}/api/v1/agents`, { method: 'GET', headers: { authorization: `Bearer ${token}` } }),
+    );
+    if (!response.ok) return { status: 502, body: { error: 'could not load agents' } };
+    const agents = await readJson(response);
+    return { status: 200, body: { agents: mapTeamResponse({ available_agents: Array.isArray(agents) ? agents : [] }).available_agents } };
+  } catch {
+    return { status: 502, body: { error: 'control plane unreachable' } };
+  }
+}
+
 /** Writes a new immutable team version through the control plane. */
 export async function updateProjectTeamInControlPlane(
   projectId: string,

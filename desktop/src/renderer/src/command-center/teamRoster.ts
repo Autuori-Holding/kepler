@@ -1,4 +1,4 @@
-import type { EngineeringVertical, TeamView } from '../../../shared/commandCenter';
+import type { EngineeringVertical, TeamAssignableAgent, TeamView } from '../../../shared/commandCenter';
 
 export interface RosterMember {
   id: string;
@@ -21,6 +21,25 @@ const ROLES: Array<{ title: string; label: string; match: (role: string) => bool
   { title: 'Workers', label: 'Worker', match: (role) => role === 'worker' },
   { title: 'Review and release', label: 'Reviewer', match: () => true },
 ];
+
+/** Before any project exists, the agents that are ready to work, each with what it is for. */
+export function organisationGroups(agents: TeamAssignableAgent[], verticals: EngineeringVertical[]): RosterGroup[] {
+  const members = agents.map((agent) => {
+    const vertical = verticals.find((v) => v.name === agent.name);
+    return {
+      id: agent.id,
+      name: agent.name,
+      vertical: vertical?.id ?? '',
+      roleLabel: agent.enabled ? 'Ready' : 'Turned off',
+      runtime: agent.runtime,
+      model: agent.model ?? '',
+      enabled: agent.enabled,
+      mission: vertical?.mission ?? '',
+    };
+  });
+  members.sort((a, b) => a.name.localeCompare(b.name));
+  return members.length > 0 ? [{ title: 'Your agents', members }] : [];
+}
 
 /** The members of a team grouped by what they do, lead first, with names instead of ids. */
 export function rosterGroups(view: TeamView, verticals: EngineeringVertical[]): RosterGroup[] {

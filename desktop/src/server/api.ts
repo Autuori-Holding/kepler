@@ -68,7 +68,7 @@ import { createPhase9Router } from './intelligence/router';
 import { createWebParityRouter } from './execution/webParityRouter';
 import { createStoreCatalogRouter } from './storeCatalogRouter';
 import { createSwarmBoardRouter } from './swarmBoardRouter';
-import { getProjectTeamFromControlPlane, updateProjectTeamInControlPlane } from './teamsProxy';
+import { getAgentsFromControlPlane, getProjectTeamFromControlPlane, updateProjectTeamInControlPlane } from './teamsProxy';
 import { mountBrainNotes } from './brainNotes';
 import { brainNotesGateway } from './brainNotesGateway';
 import { catalogSources, scanCatalog } from './agentCatalog';
@@ -1074,6 +1074,12 @@ export function createApiRouter(
     } catch {
       res.status(502).json({ error: 'control plane unreachable' });
     }
+  });
+
+  router.get('/team-agents', requirePerm('read', 'agent'), async (_req: AuthedRequest, res) => {
+    const result = await getAgentsFromControlPlane();
+    if (!result) return res.status(404).json({ error: 'no control plane' });
+    return res.status(result.status).json(result.body);
   });
 
   router.put('/projects/:projectId/team', requirePerm('projects:write', 'project'), async (req: AuthedRequest, res) => {
