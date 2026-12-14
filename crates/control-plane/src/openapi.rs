@@ -88,6 +88,7 @@ use crate::{
         brain::scoped_api::promote_entry,
         crate::boards::read_board,
         crate::boards::save_board,
+        crate::boards::board_presence,
         orchestrator::api::orchestrate,
         orchestrator::api::validate_orders,
         orchestrator::api::dispatch_run,
@@ -122,6 +123,8 @@ use crate::{
     ),
     components(schemas(
         crate::boards::Board,
+        crate::boards::Peer,
+        crate::boards::Presence,
         domain::Project,
         domain::CreateProjectRequest,
         auth::User,

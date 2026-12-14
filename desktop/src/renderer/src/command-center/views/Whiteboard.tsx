@@ -1,30 +1,33 @@
 // The whiteboard of a project: an endless canvas of blocks, sections, words, pen lines and arrows.
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactElement } from 'react';
 import {
   Background,
   BackgroundVariant,
   ConnectionMode,
   Controls,
-  Handle,
   MarkerType,
-  NodeResizer,
   Position,
   ReactFlow,
   ReactFlowProvider,
+  ViewportPortal,
   useReactFlow,
+  useViewport,
   type Edge,
   type EdgeChange,
-  type Node,
   type NodeChange,
-  type NodeProps,
 } from '@xyflow/react';
-import { Circle, Diamond, Frame, MousePointer2, Pencil, Square, StickyNote, Trash2, Type, Undo2 } from 'lucide-react';
+import { Circle, Diamond, Frame, ImagePlus, MessageCircle, MousePointer2, Pencil, Square, StickyNote, Table2, Trash2, Type, Undo2 } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import './whiteboard.css';
-import { BOARD_COLORS, SIZES, nextId, strokeFrom, without, type BoardColor, type BoardElement } from '../boardModel';
+import { api } from '../apiClient';
+import { BOARD_COLORS, EMPTY_TABLE, FIRST_PAGE, SIZES, nextId, onPage, pagesOf, strokeFrom, without, type BoardColor, type BoardElement } from '../boardModel';
+import { exportPage, shrink } from '../boardFiles';
 import { useBoard } from '../useBoard';
+import { usePresence } from '../usePresence';
+import { EditingContext, NODE_TYPES, type BoardNode, type Editing } from '../components/BoardNodes';
+import { BoardPages, peerColor } from '../components/BoardPages';
 
-type Tool = 'select' | 'note' | 'box' | 'ellipse' | 'diamond' | 'section' | 'text' | 'pen';
+type Tool = 'select' | 'note' | 'box' | 'ellipse' | 'diamond' | 'section' | 'text' | 'table' | 'comment' | 'pen';
 const TOOLS: ReadonlyArray<{ id: Tool; label: string; key: string; Icon: typeof Square }> = [
   { id: 'select', label: 'Select', key: 'v', Icon: MousePointer2 },
   { id: 'note', label: 'Sticky note', key: 'n', Icon: StickyNote },
@@ -33,63 +36,10 @@ const TOOLS: ReadonlyArray<{ id: Tool; label: string; key: string; Icon: typeof 
   { id: 'diamond', label: 'Diamond', key: 'd', Icon: Diamond },
   { id: 'section', label: 'Section', key: 's', Icon: Frame },
   { id: 'text', label: 'Text', key: 't', Icon: Type },
+  { id: 'table', label: 'Table', key: 'g', Icon: Table2 },
+  { id: 'comment', label: 'Comment', key: 'c', Icon: MessageCircle },
   { id: 'pen', label: 'Pen', key: 'p', Icon: Pencil },
 ];
-
-type BoardNode = Node<{ el: BoardElement }>;
-
-interface Editing {
-  id: string;
-  start: (id: string) => void;
-  write: (id: string, text: string) => void;
-  resize: (id: string, box: { x: number; y: number; width: number; height: number }) => void;
-  remember: () => void;
-}
-const EditingContext = createContext<Editing>({ id: '', start: () => {}, write: () => {}, resize: () => {}, remember: () => {} });
-const SIDES = [Position.Top, Position.Right, Position.Bottom, Position.Left];
-
-function Words({ el }: { el: BoardElement }): ReactElement {
-  const editing = useContext(EditingContext);
-  if (editing.id !== el.id) return <span className="kp-wb-words">{el.text}</span>;
-  return (
-    <textarea
-      className="kp-wb-input nodrag nowheel"
-      autoFocus
-      aria-label="Text"
-      maxLength={2000}
-      value={el.text}
-      onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => editing.write(el.id, e.target.value)}
-      onBlur={() => editing.start('')}
-      onKeyDown={(e) => e.key === 'Escape' && editing.start('')}
-    />
-  );
-}
-
-function ElementNode({ data: { el }, selected }: NodeProps<BoardNode>): ReactElement {
-  const editing = useContext(EditingContext);
-  const joins = el.type === 'shape' || el.type === 'section';
-  return (
-    <div
-      className={`kp-wb-el is-${el.type === 'shape' ? el.kind : el.type} is-${el.color}`}
-      onDoubleClick={() => el.type !== 'stroke' && editing.start(el.id)}
-    >
-      {el.type !== 'stroke' && (
-        <NodeResizer isVisible={selected} minWidth={60} minHeight={36} onResizeStart={editing.remember} onResize={(_, box) => editing.resize(el.id, box)} />
-      )}
-      {el.type === 'stroke' ? (
-        <svg width={el.w} height={el.h} overflow="visible" aria-label="Pen line">
-          <polyline points={(el.points ?? []).join(' ')} />
-        </svg>
-      ) : (
-        <Words el={el} />
-      )}
-      {joins && SIDES.map((side) => <Handle key={side} id={side} type="source" position={side} />)}
-    </div>
-  );
-}
-
-const NODE_TYPES = { element: ElementNode };
 
 /** The side of each block that faces the other, so an arrow takes the short way. */
 function sides(a: BoardElement, b: BoardElement): { sourceHandle: Position; targetHandle: Position } {
@@ -102,7 +52,18 @@ function sides(a: BoardElement, b: BoardElement): { sourceHandle: Position; targ
 }
 
 function Canvas({ projectId }: { projectId: string }): ReactElement {
-  const { elements, setElements, ready, error, remember, undo } = useBoard(projectId);
+  const { elements, setElements, ready, error, remember, undo, catchUp } = useBoard(projectId);
+  const [tag] = useState(() => Math.random().toString(36).slice(2, 7));
+  const [openPage, setOpenPage] = useState(FIRST_PAGE);
+  const [me, setMe] = useState('');
+  const [problem, setProblem] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+  const pages = useMemo(() => pagesOf(elements), [elements]);
+  // A page removed in another window sends this one back to the first.
+  const page = pages.some((p) => p.id === openPage) ? openPage : FIRST_PAGE;
+  const { peers, pointer } = usePresence(projectId, page, tag, catchUp);
+  const { zoom } = useViewport();
+  const here = useMemo(() => onPage(elements, page), [elements, page]);
   const [tool, setTool] = useState<Tool>('select');
   const [color, setColor] = useState<BoardColor | ''>('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -110,17 +71,28 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
   const [ink, setInk] = useState<Array<{ x: number; y: number }>>([]);
   const pen = useRef<Array<{ x: number; y: number }>>([]);
   const flow = useReactFlow();
-  const fitted = useRef(false);
+  const fitted = useRef('');
 
   useEffect(() => {
-    if (!ready || fitted.current || !elements.length) return;
-    fitted.current = true;
-    // The toolbar sits over the bottom edge.
-    requestAnimationFrame(() => void flow.fitView({ padding: { top: '24px', left: '56px', right: '24px', bottom: '88px' }, maxZoom: 1 }));
-  }, [ready, elements.length, flow]);
+    if (!ready || fitted.current === page || !here.length) return;
+    fitted.current = page;
+    // Pages sit over the top edge and the toolbar over the bottom one.
+    requestAnimationFrame(() => void flow.fitView({ padding: { top: '64px', left: '56px', right: '24px', bottom: '88px' }, maxZoom: 1 }));
+  }, [ready, page, here.length, flow]);
+
+  useEffect(() => {
+    api.getMe().then(({ user }) => setMe(user.name)).catch(() => undefined);
+  }, []);
+
+  const tagged = (all: BoardElement[]): string => nextId(all, `-${tag}`)();
+  const where = page === FIRST_PAGE ? {} : { page };
 
   const change = (id: string, patch: Partial<BoardElement>): void =>
     setElements((all) => all.map((el) => (el.id === id ? { ...el, ...patch } : el)));
+  const add = (make: (id: string) => BoardElement, under = false): void => {
+    remember();
+    setElements((all) => (under ? [make(tagged(all)), ...all] : [...all, make(tagged(all))]));
+  };
   const remove = (ids: ReadonlySet<string>): void => {
     if (!ids.size) return;
     remember();
@@ -130,7 +102,7 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
 
   const nodes = useMemo(
     (): BoardNode[] =>
-      elements
+      here
         .filter((el) => el.type !== 'arrow')
         .map((el) => ({
           id: el.id,
@@ -139,21 +111,21 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           width: el.w,
           height: el.h,
           measured: { width: el.w, height: el.h },
-          zIndex: el.type === 'section' ? -1 : 0,
+          zIndex: el.type === 'section' ? -1 : el.type === 'comment' ? 10 : 0,
           selected: selected.has(el.id),
           data: { el },
         })),
-    [elements, selected],
+    [here, selected],
   );
   const edges = useMemo((): Edge[] => {
-    const byId = new Map(elements.map((el) => [el.id, el]));
-    return elements.flatMap((el) => {
+    const byId = new Map(here.map((el) => [el.id, el]));
+    return here.flatMap((el) => {
       const from = el.type === 'arrow' ? byId.get(el.from!) : undefined;
       const to = el.type === 'arrow' ? byId.get(el.to!) : undefined;
       if (!from || !to) return [];
       return [{ id: el.id, source: from.id, target: to.id, ...sides(from, to), type: 'smoothstep', label: el.text || undefined, selected: selected.has(el.id), markerEnd: { type: MarkerType.ArrowClosed } }];
     });
-  }, [elements, selected]);
+  }, [here, selected]);
 
   const select = (id: string, on: boolean): void =>
     setSelected((all) => {
@@ -182,24 +154,61 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
 
   const place = (at: { x: number; y: number }): void => {
     if (tool === 'select' || tool === 'pen') return;
-    const size = SIZES[tool];
-    const id = nextId(elements)();
+    const size = tool === 'comment' ? { w: 36, h: 36 } : SIZES[tool];
+    const plain = tool === 'section' || tool === 'text' || tool === 'table' || tool === 'comment' ? tool : null;
+    const id = tagged(elements);
     remember();
-    setElements((all) => {
-      const el: BoardElement = {
-        id,
-        type: tool === 'section' || tool === 'text' ? tool : 'shape',
-        ...(tool === 'section' || tool === 'text' ? {} : { kind: tool }),
-        x: Math.round(at.x - size.w / 2),
-        y: Math.round(at.y - size.h / 2),
-        ...size,
-        text: tool === 'section' ? 'Section' : '',
-        color: color || (tool === 'note' ? 'yellow' : tool === 'box' || tool === 'ellipse' || tool === 'diamond' ? 'blue' : 'gray'),
-      };
-      return tool === 'section' ? [el, ...all] : [...all, el];
-    });
+    const el: BoardElement = {
+      id,
+      type: plain ?? 'shape',
+      ...(plain ? {} : { kind: tool as BoardElement['kind'] }),
+      ...(tool === 'table' ? { rows: EMPTY_TABLE() } : {}),
+      ...(tool === 'comment' ? { by: me } : {}),
+      ...where,
+      x: Math.round(at.x - size.w / 2),
+      y: Math.round(at.y - size.h / 2),
+      ...size,
+      text: tool === 'section' ? 'Section' : '',
+      color: color || (tool === 'note' ? 'yellow' : plain ? 'gray' : 'blue'),
+    };
+    setElements((all) => (tool === 'section' ? [el, ...all] : [...all, el]));
     setEditingId(id);
+    if (tool === 'comment') setSelected(new Set([id]));
     setTool('select');
+  };
+
+  /** Puts pictures where they were dropped, or in the middle of what is in view. */
+  const insert = async (files: Iterable<File>, at?: { x: number; y: number }): Promise<void> => {
+    setProblem('');
+    let offset = 0;
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue;
+      try {
+        const picture = await shrink(file);
+        const box = document.querySelector('.kp-wb')!.getBoundingClientRect();
+        const centre = at ?? flow.screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+        const spot = { x: Math.round(centre.x - picture.w / 2 + offset), y: Math.round(centre.y - picture.h / 2 + offset) };
+        add((id) => ({ id, type: 'image', ...where, ...spot, ...picture, text: file.name.slice(0, 200), color: 'gray' }));
+        offset += 24;
+      } catch {
+        setProblem(`${file.name} is not a picture this browser can read.`);
+      }
+    }
+  };
+  const inserting = useRef(insert);
+  inserting.current = insert;
+  useEffect(() => {
+    const paste = (e: ClipboardEvent): void => {
+      if ((e.target as HTMLElement).closest?.('input, textarea')) return;
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length) void inserting.current(files);
+    };
+    document.addEventListener('paste', paste);
+    return () => document.removeEventListener('paste', paste);
+  }, []);
+  const drop = (e: DragEvent): void => {
+    e.preventDefault();
+    void insert([...e.dataTransfer.files], flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
   };
 
   const paint = (next: BoardColor): void => {
@@ -211,27 +220,33 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
 
   const at = (e: PointerEvent): { x: number; y: number } => flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
   const penUp = (): void => {
-    const stroke = strokeFrom(pen.current, nextId(elements)(), color || 'gray');
+    const stroke = strokeFrom(pen.current, tagged(elements), color || 'gray');
     pen.current = [];
     setInk([]);
     if (!stroke) return;
     remember();
-    setElements((all) => [...all, stroke]);
+    setElements((all) => [...all, { ...stroke, ...where }]);
   };
 
-  const editing = useMemo(
-    (): Editing => ({
-      id: editingId,
-      start: (id) => {
-        if (id) remember();
-        setEditingId(id);
-      },
-      write: (id, text) => change(id, { text }),
-      resize: (id, box) => change(id, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) }),
-      remember,
-    }),
-    [editingId, remember], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const editing: Editing = {
+    id: editingId,
+    start: (id) => {
+      if (id) remember();
+      // A comment left empty is no comment.
+      else setElements((all) => (all.some((el) => el.id === editingId && el.type === 'comment' && !el.text.trim()) ? without(all, new Set([editingId])) : all));
+      setEditingId(id);
+    },
+    change,
+    resize: (id, box) => change(id, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) }),
+    remember,
+    replies: (commentId) => elements.filter((el) => el.type === 'reply' && el.from === commentId),
+    reply: (commentId, text) => add((id) => ({ id, type: 'reply', from: commentId, by: me, text, x: 0, y: 0, w: 0, h: 0, color: 'gray' })),
+    resolve: (commentId) => remove(new Set([commentId])),
+  };
+  // Clicking away from a new comment closes it.
+  useEffect(() => {
+    if (editingId && !selected.has(editingId) && elements.some((el) => el.id === editingId && el.type === 'comment')) editing.start('');
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   const arrow = selected.size === 1 ? elements.find((el) => el.type === 'arrow' && selected.has(el.id)) : undefined;
 
   return (
@@ -241,6 +256,14 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
         role="application"
         aria-label="Whiteboard"
         tabIndex={0}
+        onPointerMove={(e) => {
+          pointer.current = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+        }}
+        onPointerLeave={() => {
+          pointer.current = null;
+        }}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={drop}
         onKeyDown={(e) => {
           if ((e.target as HTMLElement).closest('input, textarea')) return;
           if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
@@ -262,7 +285,7 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           onConnect={({ source, target }) => {
             if (!source || !target || source === target) return;
             remember();
-            setElements((all) => [...all, { id: nextId(all)(), type: 'arrow', from: source, to: target, x: 0, y: 0, w: 0, h: 0, text: '', color: 'gray' }]);
+            setElements((all) => [...all, { id: tagged(all), type: 'arrow', ...where, from: source, to: target, x: 0, y: 0, w: 0, h: 0, text: '', color: 'gray' }]);
           }}
           onPaneClick={(e) => place(flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }))}
           connectionMode={ConnectionMode.Loose}
@@ -273,7 +296,45 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
         >
           <Background variant={BackgroundVariant.Dots} gap={20} />
           <Controls showInteractive={false} position="top-left" />
+          <ViewportPortal>
+            {peers
+              .filter((peer) => peer.page === page && peer.x !== null && peer.y !== null)
+              .map((peer) => (
+                <div key={peer.id} className="kp-wb-cursor" style={{ transform: `translate(${peer.x}px, ${peer.y}px) scale(${1 / zoom})`, color: peerColor(peer.id) }}>
+                  <MousePointer2 size={18} fill="currentColor" aria-hidden="true" />
+                  <span style={{ background: peerColor(peer.id) }}>{peer.name}</span>
+                </div>
+              ))}
+          </ViewportPortal>
         </ReactFlow>
+
+        <BoardPages
+          pages={pages}
+          page={page}
+          peers={peers}
+          onOpen={(id) => {
+            setOpenPage(id);
+            setSelected(new Set());
+          }}
+          onAdd={() => {
+            const id = tagged(elements);
+            remember();
+            setElements((all) => [...all, { id, type: 'page', text: `Page ${pages.length + 1}`, x: 0, y: 0, w: 0, h: 0, color: 'gray' }]);
+            setOpenPage(id);
+            setSelected(new Set());
+          }}
+          onRename={(id, name) => {
+            if (elements.some((el) => el.id === id)) {
+              remember();
+              change(id, { text: name });
+            } else add(() => ({ id, type: 'page', text: name, x: 0, y: 0, w: 0, h: 0, color: 'gray' }));
+          }}
+          onRemove={(id) => remove(new Set([id]))}
+          onExport={(kind) => {
+            setProblem('');
+            exportPage(elements, page, pages.find((p) => p.id === page)?.name ?? 'whiteboard', kind).catch((e: unknown) => setProblem(e instanceof Error ? e.message : 'The export failed.'));
+          }}
+        />
 
         {tool === 'pen' && (
           <svg
@@ -301,6 +362,21 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
               <Icon size={16} aria-hidden="true" />
             </button>
           ))}
+          <button type="button" aria-label="Picture" title="Add a picture (or paste or drop one)" onClick={() => picker.current?.click()}>
+            <ImagePlus size={16} aria-hidden="true" />
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            aria-label="Picture file"
+            hidden
+            multiple
+            onChange={(e) => {
+              void insert([...(e.target.files ?? [])]);
+              e.target.value = '';
+            }}
+          />
           <span className="kp-wb-colors" role="group" aria-label="Color">
             {BOARD_COLORS.map((name) => (
               <button key={name} type="button" className={`is-${name}`} aria-label={name} aria-pressed={color === name} onClick={() => paint(name)} />
@@ -317,9 +393,9 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           </button>
         </div>
 
-        {(!ready || error) && (
-          <p className="kp-wb-state" role={error ? 'alert' : 'status'}>
-            {error || 'Opening the whiteboard…'}
+        {(!ready || error || problem) && (
+          <p className="kp-wb-state" role={error || problem ? 'alert' : 'status'}>
+            {error || problem || 'Opening the whiteboard…'}
           </p>
         )}
       </div>

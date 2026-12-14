@@ -1079,7 +1079,7 @@ export function createApiRouter(
   });
 
   // The whiteboard lives on the control plane, under the project of the same name.
-  const board = async (req: AuthedRequest, res: Response): Promise<void> => {
+  const onBoard = async (req: AuthedRequest, res: Response, call: (id: string) => Promise<unknown>): Promise<void> => {
     const project = store.getState().projects.find((item) => item.id === req.params.projectId);
     if (!project) {
       res.status(404).json({ error: 'Project not found' });
@@ -1095,15 +1095,28 @@ export function createApiRouter(
       return;
     }
     try {
-      const id = await resolveControlPlaneProjectOnce(config, project.name);
-      res.json(await controlPlaneClient.board(id, Number(req.query.since) || 0, req.method === 'PUT' ? req.body : undefined));
+      res.json(await call(await resolveControlPlaneProjectOnce(config, project.name)));
     } catch (error) {
       const status = error instanceof ControlPlaneClientError ? error.status : undefined;
       res.status(status ?? 502).json({ error: error instanceof Error ? error.message : 'control plane unreachable' });
     }
   };
+  const board = (req: AuthedRequest, res: Response): Promise<void> =>
+    onBoard(req, res, (id) => controlPlaneClient.board(id, Number(req.query.since) || 0, req.method === 'PUT' ? req.body : undefined));
   router.get('/projects/:projectId/board', requirePerm('read', 'project'), board);
   router.put('/projects/:projectId/board', requirePerm('projects:write', 'project'), board);
+  // Who else is looking: the name is the signed-in person's, never one the window sent.
+  router.post('/projects/:projectId/board/presence', requirePerm('read', 'project'), (req: AuthedRequest, res) =>
+    onBoard(req, res, (id) =>
+      controlPlaneClient.boardPresence(id, {
+        id: `${req.autcirUser!.id}:${str(req.body?.id, 16)}`,
+        name: req.autcirUser!.name,
+        page: str(req.body?.page, 40),
+        x: typeof req.body?.x === 'number' ? req.body.x : null,
+        y: typeof req.body?.y === 'number' ? req.body.y : null,
+      }),
+    ),
+  );
 
   router.get('/team-agents', requirePerm('read', 'agent'), async (_req: AuthedRequest, res) => {
     const result = await getAgentsFromControlPlane();

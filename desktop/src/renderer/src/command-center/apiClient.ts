@@ -102,6 +102,14 @@ import type {
 // Session Bearer token is held strictly in memory (never written to localStorage/sessionStorage).
 let memoryToken: string | null = null;
 
+export interface BoardPeer {
+  id: string;
+  name: string;
+  page: string;
+  x: number | null;
+  y: number | null;
+}
+
 export function setSessionToken(token: string | null): void {
   memoryToken = token;
 }
@@ -281,6 +289,8 @@ export const api = {
     request<{ content: unknown; version: number }>(`/projects/${encodeURIComponent(projectId)}/board${since ? `?since=${since}` : ''}`),
   saveBoard: (projectId: string, board: { content: unknown; version: number }) =>
     request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
+  boardPresence: (projectId: string, peer: { id: string; page: string; x: number | null; y: number | null }) =>
+    request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/team-agents'),
   installAgent: (body: { name: string; slug: string; instructions: string }) =>
     request<{ id: string }>('/team-agents', { method: 'POST', body: JSON.stringify(body) }),

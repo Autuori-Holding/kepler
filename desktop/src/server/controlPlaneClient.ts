@@ -116,6 +116,12 @@ export const controlPlaneClient = {
     return request(config, `/api/v1/projects/${encodeURIComponent(projectId)}/board${since > 0 ? `?since=${since}` : ''}`, init, REQUEST_TIMEOUT_MS);
   },
 
+  async boardPresence(projectId: string, peer: unknown): Promise<unknown> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    return request(config, `/api/v1/projects/${encodeURIComponent(projectId)}/board/presence`, json(peer), REQUEST_TIMEOUT_MS);
+  },
+
   /** Registers an agent with its instructions; the same slug returns the same agent. */
   async registerAgent(body: { name: string; slug: string; system_prompt: string }): Promise<string> {
     const config = controlPlaneConfig();
