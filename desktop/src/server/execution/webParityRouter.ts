@@ -275,6 +275,7 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
       agentId: str(req.body?.agentId, 80) || undefined,
       cliId: str(req.body?.cliId, 60) || undefined,
       modelId: str(req.body?.modelId, 120) || undefined,
+      effort: str(req.body?.effort, 10) || undefined,
       routeId: str(req.body?.routeId, 80) || undefined,
       activeSkillSlugs: Array.isArray(req.body?.activeSkillSlugs) ? strArray(req.body.activeSkillSlugs, 30, 80) : undefined,
       activeMcpIds: Array.isArray(req.body?.activeMcpIds) ? strArray(req.body.activeMcpIds, 20, 80) : undefined,

@@ -6,8 +6,10 @@ use uuid::Uuid;
 
 pub mod api;
 mod app;
+pub mod claude;
 pub mod context;
 pub mod model;
+pub mod options;
 mod roster;
 pub mod store;
 
@@ -45,6 +47,19 @@ pub struct CreateMessagePayload {
     pub project_id: Option<Uuid>,
     /// The run the answer may dispatch work into. Without it the plan is shown and not started.
     pub run_id: Option<Uuid>,
+    /// Which conversation this message belongs to. The model sees only that conversation; without it
+    /// the message joins the project's single thread.
+    #[serde(default)]
+    pub conversation_id: Option<String>,
+    /// A model from `GET /api/v1/orchestrator/options`. Absent or `auto` uses the configured one.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// How hard a Claude model should think. Ignored by the other models.
+    #[serde(default)]
+    pub effort: Option<String>,
+    /// Another agent to answer as, with its instructions and Brain notes.
+    #[serde(default)]
+    pub as_agent: Option<Uuid>,
 }
 
 /// One message of the model conversation. The system prompt is kept separate, so history stays

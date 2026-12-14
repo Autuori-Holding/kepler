@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiRouter } from './api';
+import { withAttachedFiles } from './brain/orchestratorStream';
 import { resetControlPlaneTokenCache } from './controlPlane';
+import { controlPlaneClient } from './controlPlaneClient';
 import { CommandCenterStore } from './store';
 
 describe('GET /api/v1/brain/project/:projectId', () => {
@@ -77,5 +79,51 @@ describe('GET /api/v1/brain/project/:projectId', () => {
 
     const anonymous = await fetch(`${baseUrl}/brain/project/abc`);
     expect(anonymous.status).toBe(401);
+  });
+});
+
+describe('what the chat composer sends to the control plane', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    resetControlPlaneTokenCache();
+  });
+
+  it('carries the conversation, the model, the effort and the agent', async () => {
+    vi.stubEnv('KEPLER_CONTROL_PLANE_URL', 'http://127.0.0.1:7717');
+    vi.stubEnv('KEPLER_DESKTOP_CREDENTIAL', 'probe-credential');
+    let sent: unknown;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/api/v1/desktop/session')) {
+        return Promise.resolve(new Response(JSON.stringify({ token: 'probe-token' }), { status: 200 }));
+      }
+      sent = JSON.parse(String(init?.body));
+      return Promise.resolve(new Response('', { status: 200 }));
+    });
+    const agent = '0b8a2f60-7c1e-4a55-9c3e-111111111111';
+
+    await controlPlaneClient.sendMessageStream(agent, 'Hello', undefined, undefined, {
+      conversationId: 'stream-1234',
+      model: 'claude:opus',
+      effort: 'high',
+      asAgent: agent,
+    });
+
+    expect(sent).toEqual({ content: 'Hello', conversation_id: 'stream-1234', model: 'claude:opus', effort: 'high', as_agent: agent });
+  });
+
+  it('puts the text of an attached file into the message and says what it cannot read', () => {
+    const file = (name: string, mimeType: string, text: string) => ({
+      name,
+      mimeType,
+      sizeBytes: text.length,
+      dataBase64: Buffer.from(text).toString('base64'),
+    });
+
+    const message = withAttachedFiles('Review this', [file('notes.md', 'text/markdown', 'the launch is on Friday'), file('shot.png', 'image/png', 'x')]);
+
+    expect(message).toContain('the launch is on Friday');
+    expect(message).toContain('shot.png: not text');
+    expect(withAttachedFiles('x', [file('big.txt', 'text/plain', 'a'.repeat(50_000))]).length).toBeLessThanOrEqual(32_000);
   });
 });

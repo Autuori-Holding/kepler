@@ -7,6 +7,8 @@
 //! it emits `dispatch` and the thread follows the run by its id.
 
 use std::convert::Infallible;
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
 
 use axum::{
     extract::{Path, Query, State},
@@ -15,7 +17,7 @@ use axum::{
     routing::get,
     Json, Router,
 };
-use futures::stream::StreamExt;
+use futures::stream::{Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -23,6 +25,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::claude;
 use super::model::{self, ModelConfig};
 use super::store;
 use super::{ChatMessage, CreateMessagePayload, PlannedOrder, Turn, TurnEvent, ViolationSummary};
@@ -47,6 +50,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/agents/{agent_id}/messages",
             get(list_messages).post(send_message),
+        )
+        .route(
+            "/api/v1/orchestrator/options",
+            get(super::options::chat_options),
         )
         .route(
             "/api/v1/agents/{agent_id}/messages/{turn_id}/events",
@@ -155,7 +162,7 @@ pub async fn send_message(
     headers: HeaderMap,
     Path(agent_id): Path<Uuid>,
     Json(payload): Json<CreateMessagePayload>,
-) -> Result<Sse<impl futures::stream::Stream<Item = Result<Event, Infallible>>>, ApiError> {
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     let context = guards::ensure_agent_access(&state, &headers, agent_id).await?;
 
     let content = payload.content.trim();
@@ -198,24 +205,52 @@ pub async fn send_message(
     .await
     .map_err(ApiError::internal)?;
 
+    let conversation_id = conversation_id(payload.conversation_id.as_deref());
+    if let Some(conversation) = &conversation_id {
+        store::set_conversation(&state.db, user_turn.id, conversation)
+            .await
+            .map_err(ApiError::internal)?;
+    }
+
     // The turn is written before this check: the message was received, and hiding it because the
     // model is absent would be a lie about what the owner said.
-    let Some(config) = ModelConfig::from_env() else {
-        return Err(ApiError::not_configured(
-            "The Orchestrator has no model. Set KEPLER_MODEL_BASE_URL and KEPLER_MODEL on the server, \
-             then send the message again.",
-        ));
-    };
+    let backend = Backend::choose(payload.model.as_deref(), payload.effort.as_deref())?;
 
-    let turns = store::list_turns(
-        &state.db,
-        context.organization.id,
-        agent_id,
-        payload.project_id,
-        HISTORY_TURNS,
-    )
-    .await
+    let turns = match &conversation_id {
+        Some(conversation) => {
+            store::list_conversation_turns(
+                &state.db,
+                context.organization.id,
+                conversation,
+                payload.project_id,
+                HISTORY_TURNS,
+            )
+            .await
+        }
+        None => {
+            store::list_turns(
+                &state.db,
+                context.organization.id,
+                agent_id,
+                payload.project_id,
+                HISTORY_TURNS,
+            )
+            .await
+        }
+    }
     .map_err(ApiError::internal)?;
+    let persona = match payload.as_agent {
+        Some(persona_id) if persona_id != agent_id => {
+            guards::ensure_agent_access(&state, &headers, persona_id).await?;
+            state
+                .agents
+                .get(persona_id)
+                .await
+                .map_err(ApiError::internal)?
+                .filter(|persona| persona.enabled)
+        }
+        _ => None,
+    };
     let history: Vec<ChatMessage> = turns
         .into_iter()
         .map(|turn| ChatMessage {
@@ -240,10 +275,11 @@ pub async fn send_message(
         },
         None => system_prompt,
     };
-    // The approved Brain notes of the owner, the project, its team and the Orchestrator itself.
+    // The approved Brain notes of the owner, the project, its team and the agent answering.
+    let speaker = persona.as_ref().map_or(agent_id, |persona| persona.id);
     let system_prompt = match payload.project_id {
         Some(project_id) => {
-            match crate::brain::prompt::load(&state.db, project_id, Some(agent_id)).await {
+            match crate::brain::prompt::load(&state.db, project_id, Some(speaker)).await {
                 Some(notes) => format!("{system_prompt}\n\n{notes}"),
                 None => system_prompt,
             }
@@ -253,6 +289,13 @@ pub async fn send_message(
 
     let app = super::app::load(&state, context.organization.id).await;
     let system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
+    let system_prompt = match &persona {
+        Some(persona) => format!(
+            "{system_prompt}\n\n# You are answering as {}\n{}",
+            persona.name, persona.system_prompt
+        ),
+        None => system_prompt,
+    };
 
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
     let background = BackgroundTurn {
@@ -263,13 +306,79 @@ pub async fn send_message(
         agent_id,
         system_prompt,
         history,
-        config,
+        backend,
+        conversation_id,
         user_turn_id: user_turn.id,
         tx,
     };
     tokio::spawn(background.run());
 
     Ok(Sse::new(ReceiverStream::new(rx)).keep_alive(KeepAlive::default()))
+}
+
+/// Who writes the answer.
+enum Backend {
+    Endpoint(ModelConfig),
+    Claude {
+        family: String,
+        effort: Option<String>,
+    },
+}
+
+impl Backend {
+    fn choose(model: Option<&str>, effort: Option<&str>) -> Result<Self, ApiError> {
+        let model = model
+            .map(str::trim)
+            .filter(|model| !model.is_empty() && *model != "auto");
+        if let Some(family) = model.and_then(claude::family) {
+            return Ok(Self::Claude {
+                family: family.to_string(),
+                effort: effort.map(str::to_string),
+            });
+        }
+        let Some(mut config) = ModelConfig::from_env() else {
+            return Err(ApiError::not_configured(
+                "The Orchestrator has no model. Set KEPLER_MODEL_BASE_URL and KEPLER_MODEL on the \
+                 server, or pick a Claude model, then send the message again.",
+            ));
+        };
+        if let Some(model) = model {
+            config.model = model.to_string();
+        }
+        Ok(Self::Endpoint(config))
+    }
+}
+
+/// A conversation name the database may keep: short and without control characters.
+fn conversation_id(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && value.len() <= 80)
+        .filter(|value| !value.chars().any(char::is_control))
+        .map(str::to_string)
+}
+
+type Tokens = Pin<Box<dyn Stream<Item = Result<String, String>> + Send>>;
+
+/// The model name to report. Claude says its exact one only once it has started.
+enum AnsweredBy {
+    Configured(String),
+    Claude {
+        family: String,
+        model: Arc<OnceLock<String>>,
+    },
+}
+
+impl AnsweredBy {
+    fn name(&self) -> String {
+        match self {
+            Self::Configured(model) => model.clone(),
+            Self::Claude { family, model } => model
+                .get()
+                .cloned()
+                .unwrap_or_else(|| format!("claude:{family}")),
+        }
+    }
 }
 
 struct BackgroundTurn {
@@ -280,7 +389,8 @@ struct BackgroundTurn {
     agent_id: Uuid,
     system_prompt: String,
     history: Vec<ChatMessage>,
-    config: ModelConfig,
+    backend: Backend,
+    conversation_id: Option<String>,
     user_turn_id: Uuid,
     tx: mpsc::Sender<Result<Event, Infallible>>,
 }
@@ -311,16 +421,20 @@ impl BackgroundTurn {
             }
         };
         let turn_id = assistant_turn.id;
+        if let Some(conversation) = &self.conversation_id {
+            if let Err(error) = store::set_conversation(&self.state.db, turn_id, conversation).await
+            {
+                tracing::warn!(%error, "failed to file the answer under its conversation");
+            }
+        }
 
-        let stream =
-            match model::open_stream(&self.config, &self.system_prompt, &self.history).await {
-                Ok(stream) => stream,
-                Err(error) => {
-                    self.fail(turn_id, error).await;
-                    return;
-                }
-            };
-        futures::pin_mut!(stream);
+        let (mut stream, answered_by) = match self.open().await {
+            Ok(opened) => opened,
+            Err(error) => {
+                self.fail(turn_id, error).await;
+                return;
+            }
+        };
 
         let mut answer = String::new();
         while let Some(chunk) = stream.next().await {
@@ -352,12 +466,40 @@ impl BackgroundTurn {
 
         let done = json!({
             "turn_id": turn_id,
-            "model": self.config.model,
+            "model": answered_by.name(),
             "plan": plan.as_ref().map(|(_, valid, _)| *valid).unwrap_or(false),
             "orders": plan.as_ref().map(|(orders, _, _)| orders.len()).unwrap_or(0),
             "dispatched": dispatched,
         });
         self.note("done", done).await;
+    }
+
+    async fn open(&self) -> Result<(Tokens, AnsweredBy), String> {
+        match &self.backend {
+            Backend::Endpoint(config) => {
+                let stream = model::open_stream(config, &self.system_prompt, &self.history).await?;
+                Ok((
+                    Box::pin(stream),
+                    AnsweredBy::Configured(config.model.clone()),
+                ))
+            }
+            Backend::Claude { family, effort } => {
+                let (stream, model) = claude::open_stream(
+                    family,
+                    effort.as_deref(),
+                    &self.system_prompt,
+                    &self.history,
+                )
+                .await?;
+                Ok((
+                    Box::pin(stream),
+                    AnsweredBy::Claude {
+                        family: family.clone(),
+                        model,
+                    },
+                ))
+            }
+        }
     }
 
     /// Reads the plan out of the answer. The plan is emitted only when the answer contained an

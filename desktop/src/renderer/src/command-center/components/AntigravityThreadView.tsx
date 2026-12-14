@@ -518,8 +518,10 @@ function readLaunched(key: string): LaunchedTask[] {
 }
 
 /** The tasks a plan card launched, kept across reloads so the same plan is not launched twice. */
-function useLaunchedTasks(key: string): [LaunchedTask[], (next: LaunchedTask[]) => void] {
-  const [tasks, setTasks] = useState<LaunchedTask[]>(() => readLaunched(key));
+function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[], (next: LaunchedTask[]) => void] {
+  const [saved, setTasks] = useState<LaunchedTask[]>(() => readLaunched(key));
+  // Work the engine started by itself counts as launched, also before anything was saved here.
+  const tasks = saved.length ? saved : started;
   const save = useCallback(
     (next: LaunchedTask[]) => {
       setTasks(next);
@@ -539,8 +541,9 @@ function useLaunchedTasks(key: string): [LaunchedTask[], (next: LaunchedTask[]) 
       api
         .planTasks(pending.split(','))
         .then((r) => {
+          const known = readLaunched(key);
           save(
-            readLaunched(key).map((t) => {
+            (known.length ? known : started).map((t) => {
               const now = r.tasks.find((u) => u.taskId === t.taskId);
               return now ? { ...t, status: now.status, summary: now.summary } : t;
             }),
@@ -549,6 +552,8 @@ function useLaunchedTasks(key: string): [LaunchedTask[], (next: LaunchedTask[]) 
         .catch(() => undefined);
     }, 4000);
     return () => clearInterval(timer);
+    // `started` is rebuilt on every render from the same plan; `pending` already tracks it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, key, save]);
 
   return [tasks, save];
@@ -635,7 +640,10 @@ function ArtifactCard({
     lineNum: number;
     lineText: string;
   } | null>(null);
-  const [launched, setLaunched] = useLaunchedTasks(`kp-plan:${turnId ?? ''}:${artifact.id}`);
+  const [launched, setLaunched] = useLaunchedTasks(
+    `kp-plan:${turnId ?? ''}:${artifact.id}`,
+    (artifact.tasks ?? []).map((task) => ({ ...task, status: 'running' })),
+  );
   const [diffLineDraft, setDiffLineDraft] = useState('');
 
   async function handleAcceptHunk(hunk: ClientBrainDiffHunk): Promise<void> {

@@ -26,6 +26,8 @@ export interface BrainArtifact {
   id: string;
   kind: 'plan' | 'diff' | 'walkthrough';
   /** The validated orders of a plan, as the control plane accepted them: what a run dispatches. */
+  /** The tasks the engine already started for this plan, when it did not wait for a click. */
+  tasks?: Array<{ taskId: string; title: string }>;
   orders?: string[];
   title: string;
   summary: string;

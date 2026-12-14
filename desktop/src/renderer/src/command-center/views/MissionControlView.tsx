@@ -79,7 +79,6 @@ import {
   groupMissionsByWorkspace,
   groupPlanStepsByLane,
   humanStatus,
-  starterPromptsForVertical,
   toneForStatus,
   type ArtifactComment,
 } from '../agentManagerHelpers';
@@ -130,7 +129,7 @@ import { AgentManagerInspector, type InspectorTab } from './AgentManagerInspecto
 import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
 import { SwarmBoardView } from './SwarmBoardView';
 import { HyperBoard } from './HyperBoard';
-import { AntigravityComposer, type ComposerMode, type ComposerPermissionMode } from './AntigravityComposer';
+import { AntigravityComposer, type ComposerAutonomy, type ComposerMode } from './AntigravityComposer';
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
 import { TeamDialog } from '../components/TeamDialog';
 import { useAgentAlerts, useAgentRows } from '../useAgentRows';
@@ -331,11 +330,10 @@ export function MissionControlView({
   const [agentStudioMode, setAgentStudioMode] = useState<AgentStudioMode>('agent');
 
   // Mammouth-style Dynamic Model & Live Context Stack controls
-  const [permissionMode, setPermissionMode] = useState<ComposerPermissionMode>('ask_edits');
-  const [activeSkillSlugs, setActiveSkillSlugs] = useState<string[] | null>(null);
-  const [activeMcpIds, setActiveMcpIds] = useState<string[] | null>(null);
-  const [activePluginIds, setActivePluginIds] = useState<string[] | null>(null);
-  const [includeBestPractices, setIncludeBestPractices] = useState<boolean>(true);
+  // Never remembered: starting work without a click is a choice made again each time.
+  const [autonomy, setAutonomy] = useState<ComposerAutonomy>('review');
+  const [cliModel, setCliModel] = useState('');
+  const [machineId, setMachineId] = useState('');
 
   // Phase 12 & SOTA — Streaming Central Brain, Checkpoints, Conversation Meta, Onboarding, Settings Dialog, Live Web Shell
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
@@ -353,7 +351,6 @@ export function MissionControlView({
   const [streamCheckpoints, setStreamCheckpoints] = useState<ClientBrainCheckpoint[]>([]);
   const [streamTelemetry, setStreamTelemetry] = useState<ClientSessionTelemetry | null>(null);
   const [streamSessionMeta, setStreamSessionMeta] = useState<ClientBrainSessionSummary[]>([]);
-  const [swarmReview, setSwarmReview] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [liveThinking, setLiveThinking] = useState('');
   const [liveTools, setLiveTools] = useState<ClientBrainToolTrace[]>([]);
@@ -976,11 +973,6 @@ export function MissionControlView({
     [herdrSessions],
   );
 
-  const recentMissions = useMemo(() => {
-    const all = workspaceGroups.flatMap((g) => g.missions.map((m) => ({ ...m, workspaceName: g.name })));
-    return all.sort((a, b) => Date.parse(b.timestamp || '0') - Date.parse(a.timestamp || '0')).slice(0, 4);
-  }, [workspaceGroups]);
-
   const activePlanLanes = useMemo(
     () => (activePlan ? groupPlanStepsByLane(activePlan.steps) : []),
     [activePlan],
@@ -1213,14 +1205,11 @@ export function MissionControlView({
             verticalId: effectiveVerticalId || undefined,
             agentId: effectiveAgentId,
             cliId: dockCliId,
-            mode: 'plan',
+            // `execute` is what lets the engine start the valid orders without a click.
+            mode: autonomy === 'turbo' ? 'execute' : 'plan',
             modelId: effectiveModelId,
             routeId: effectiveRouteId,
-            activeSkillSlugs: activeSkillSlugs ?? undefined,
-            activeMcpIds: activeMcpIds ?? undefined,
-            activePluginIds: activePluginIds ?? undefined,
-            includeBestPractices,
-            swarmReview: composerMode === 'planning' && swarmReview,
+            effort: layoutPrefs.effort ?? 'high',
             swarmMode: isSwarmTurn,
             attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
           },
@@ -1304,6 +1293,8 @@ export function MissionControlView({
           verticalId: selectedVerticalId || undefined,
           title: effectivePrompt.slice(0, 64),
           initialPrompt: effectivePrompt,
+          model: cliModel || undefined,
+          machineId: machineId || undefined,
           mcp: chosenMcpTools.length && missionMcpEndpoint && dockCliId === 'codex-cli'
             ? { endpoint: missionMcpEndpoint, tools: chosenMcpTools, bearerTokenEnv: mcpBearerEnv.trim() || undefined } : undefined,
         });
@@ -2183,7 +2174,6 @@ export function MissionControlView({
     }
   }, [paletteCommand]);
 
-  const boundProfile = cliNameById.get(dockCliId);
   const hasStreamThread = streamTurns.length > 0 || streaming || Boolean(streamError);
   const isHeroEmpty = centerMode === 'agent_thread' && !activeWorkflow && !activePlan && !hasStreamThread;
   const userInitials = currentUser.name
@@ -2207,7 +2197,7 @@ export function MissionControlView({
           ? activePlan.objective
           : (brainSessions.find((session) => session.id === activeStreamSessionId)?.title ?? 'New conversation');
 
-  async function askAboutFolder(localPath: string) {
+  async function openFolder(localPath: string) {
     setBusy(true);
     try {
       let repository = repositories.find((item) => item.localPath === localPath);
@@ -2221,7 +2211,6 @@ export function MissionControlView({
       setDockRepoId(repository.id);
       setSelectedPlanId(null);
       setSelectedWorkflowId(null);
-      setComposerMode('fast');
       onNavigate('mission_control');
     } catch (error) {
       onToast(error instanceof Error ? error.message : 'Could not attach the project');
@@ -2230,65 +2219,17 @@ export function MissionControlView({
     }
   }
 
+  async function askAboutFolder(localPath: string) {
+    setComposerMode('fast');
+    await openFolder(localPath);
+  }
+
   const pendingMcpTool = activeSession?.state === 'awaiting_input'
     ? activeSession.missionMcpTools?.find((tool) => activeSession.terminalBuffer.slice(-50)
       .some(({ stream, text }) => stream === 'stdout' && text.trim() === `Allow the vdo_mission MCP server to run tool "${tool}"?`))
     : undefined;
 
-  const bestPracticesCount = useMemo(
-    () =>
-      memoryEntries.filter(
-        (m) =>
-          m.status === 'active' &&
-          (m.type === 'best_practice' ||
-            m.type === 'lesson_learned' ||
-            m.type === 'architecture' ||
-            m.type === 'architecture_decision' ||
-            m.type === 'security_guardrail' ||
-            m.type === 'coding_convention'),
-      ).length,
-    [memoryEntries],
-  );
-
-  const enabledMcpCount = useMemo(
-    () => storeMcpServers.filter((s) => s.enabled).length,
-    [storeMcpServers],
-  );
-  const enabledPluginCount = useMemo(
-    () => storePlugins.filter((p) => p.enabled).length,
-    [storePlugins],
-  );
   const totalStoreCount = governorSkills.length + storeMcpServers.length + storePlugins.length;
-
-  const handleToggleSkillSlug = useCallback(
-    (slug: string) => {
-      setActiveSkillSlugs((prev) => {
-        const current = prev ?? governorSkills.filter((s) => s.trustStatus === 'approved').map((s) => s.slug);
-        return current.includes(slug) ? current.filter((item) => item !== slug) : [...current, slug];
-      });
-    },
-    [governorSkills],
-  );
-
-  const handleToggleMcpId = useCallback(
-    (id: string) => {
-      setActiveMcpIds((prev) => {
-        const current = prev ?? storeMcpServers.filter((s) => s.enabled).map((s) => s.id);
-        return current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
-      });
-    },
-    [storeMcpServers],
-  );
-
-  const handleTogglePluginId = useCallback(
-    (id: string) => {
-      setActivePluginIds((prev) => {
-        const current = prev ?? storePlugins.filter((p) => p.enabled).map((p) => p.id);
-        return current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
-      });
-    },
-    [storePlugins],
-  );
 
   const handleRepromptTurn = (
     promptText: string,
@@ -2318,42 +2259,37 @@ export function MissionControlView({
       canManage={canManage}
       composerMode={composerMode}
       onChangeMode={setComposerMode}
-      permissionMode={permissionMode}
-      onChangePermissionMode={setPermissionMode}
+      autonomy={autonomy}
+      onChangeAutonomy={setAutonomy}
       selectedModelId={selectedModelId}
-      onChangeModelId={(nextModelId, nextRouteId) => {
+      onChangeModelId={(nextModelId) => {
         setSelectedModelId(nextModelId);
-        setSelectedRouteId(nextRouteId);
-        setLayoutPrefs((prev) => ({ ...prev, modelId: nextModelId || 'auto', routeId: nextRouteId }));
+        setSelectedRouteId(undefined);
+        setLayoutPrefs((prev) => ({ ...prev, modelId: nextModelId || 'auto', routeId: undefined }));
       }}
-      modelRoutes={modelRoutes}
-      dockCliId={dockCliId}
-      onChangeCliId={changeDockCliId}
-      selectedVerticalId={selectedVerticalId}
-      onChangeVerticalId={setSelectedVerticalId}
+      effort={layoutPrefs.effort ?? 'high'}
+      onChangeEffort={(effort) => setLayoutPrefs((prev) => ({ ...prev, effort }))}
       selectedAgentId={selectedAgentId}
       onChangeAgentId={setSelectedAgentId}
+      dockCliId={dockCliId}
+      onChangeCliId={changeDockCliId}
+      cliModel={cliModel}
+      onChangeCliModel={setCliModel}
+      machines={herdrMachines}
+      machineId={machineId}
+      onChangeMachineId={setMachineId}
+      projects={projects}
+      projectId={activePlan?.projectId ?? repositories.find((r) => r.id === dockRepoId)?.projectId ?? (dockProjectId || adaptiveContext.currentProject?.id || '')}
+      onSelectProject={handleSelectProjectContext}
+      onOpenFolder={canManage ? (path) => void openFolder(path) : undefined}
+      selectedVerticalId={selectedVerticalId}
+      onChangeVerticalId={setSelectedVerticalId}
       dockPrompt={dockPrompt}
       onChangePrompt={setDockPrompt}
       herdrCatalog={herdrCatalog}
       verticals={verticals}
       agents={agents.length > 0 ? agents : herdrAgents}
-      skills={governorSkills}
-      mcpServers={storeMcpServers}
-      plugins={storePlugins}
-      activeSkillSlugs={activeSkillSlugs}
-      onToggleSkillSlug={handleToggleSkillSlug}
-      activeMcpIds={activeMcpIds}
-      onToggleMcpId={handleToggleMcpId}
-      activePluginIds={activePluginIds}
-      onTogglePluginId={handleTogglePluginId}
-      includeBestPractices={includeBestPractices}
-      onToggleBestPractices={() => setIncludeBestPractices((v) => !v)}
-      bestPracticesCount={bestPracticesCount}
-      swarmReview={swarmReview}
-      onToggleSwarmReview={() => setSwarmReview((v) => !v)}
       repositories={repositories}
-      verticalCliBindings={verticalCliBindings}
       attachments={composerAttachments}
       onChangeAttachments={setComposerAttachments}
       onSelectRepoId={setDockRepoId}
@@ -2367,7 +2303,6 @@ export function MissionControlView({
       onSpawnSquad={handleSpawnParallelSquad}
       onProbeCapabilities={handleProbeCapabilities}
       onOpenAgentStudio={openAgentStudio}
-      onOpenMarket={() => onNavigate('plugins', 'main')}
       onOpenModelSettings={() => {
         setSettingsDialogTab('models');
         setSettingsDialogOpen(true);
@@ -2515,11 +2450,6 @@ export function MissionControlView({
     activeWorkflow,
     activeSession,
   });
-  const starters = starterPromptsForVertical(
-    activeVertical,
-    adaptiveContext.currentProject,
-    adaptiveContext.primaryRepo,
-  );
 
   const handleSelectProjectContext = (projectId: string | null) => {
     onSelectProject(projectId);
@@ -2775,6 +2705,7 @@ export function MissionControlView({
                 activeProjectId={effectiveFocusedProjectId}
                 onSelectProject={handleSelectProjectContext}
                 onOpenTarget={onOpenContext}
+                agentPicker={centerMode !== 'agent_thread'}
               />
             )
           }
@@ -3051,46 +2982,8 @@ export function MissionControlView({
               <ActiveWorkspaceCanvas
                 userName={currentUser.name}
                 currentProject={adaptiveContext.currentProject}
-                projects={projects}
-                repositories={repositories}
-                agents={agents.length > 0 ? agents : herdrAgents}
-                verticals={verticals}
-                verticalCliBindings={verticalCliBindings}
-                herdrMachines={herdrMachines}
-                selectedVertical={activeVertical ?? null}
-                activeCli={boundProfile ?? null}
-                recentMissions={recentMissions}
-                activeSessions={adaptiveContext.activeSessions}
-                starters={starters}
-                dockProjectId={dockProjectId || adaptiveContext.currentProject?.id || ''}
-                dockRepoId={dockRepoId}
-                busy={busy}
-                canManage={canManage}
-                skillsCount={governorSkills.filter((s) => s.trustStatus === 'approved').length}
-                activeMcpCount={enabledMcpCount}
-                activePluginCount={enabledPluginCount}
-                bestPracticesCount={bestPracticesCount}
                 composerElement={composerElement(false)}
                 mcpOptionsElement={mcpOptionsElement}
-                onChangeDockProject={(projectId) => handleSelectProjectContext(projectId || null)}
-                onChangeDockRepo={setDockRepoId}
-                onSelectVertical={(verticalId) => setSelectedVerticalId(verticalId)}
-                onQuickLaunchAgent={(agent) => void handleQuickLaunchAgent(agent)}
-                onSelectStarter={(prompt) => setDockPrompt(prompt)}
-                onOpenMission={openMissionItem}
-                onFocusSession={(session) => {
-                  setSelectedSessionId(session.id);
-                  setRightTab('herdr');
-                  setTerminalOpen(true);
-                }}
-                onSpawnSquad={() => void handleSpawnParallelSquad()}
-                onOpenAgentStudio={openAgentStudio}
-                onOpenMarket={() => onNavigate('plugins', 'main')}
-                onOpenRepoStudy={() => onNavigate('plugins', 'skills_rules')}
-                onOpenParallelGrid={() => onNavigate('plugins', 'custom_agents')}
-                onProjectCreated={(project) => handleSelectProjectContext(project.id)}
-                onRefreshAll={onRefresh}
-                onToast={onToast}
               />
             ) : null}
 

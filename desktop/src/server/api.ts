@@ -1103,6 +1103,18 @@ export function createApiRouter(
   };
   const board = (req: AuthedRequest, res: Response): Promise<void> =>
     onBoard(req, res, (id) => controlPlaneClient.board(id, Number(req.query.since) || 0, req.method === 'PUT' ? req.body : undefined));
+  // The chat menus: only what the control plane can really use.
+  router.get('/orchestrator/options', requirePerm('read', 'project'), async (_req, res) => {
+    if (!controlPlaneConfig()) {
+      res.json({ models: [], default_model: null, efforts: [], agents: [], usage: [] });
+      return;
+    }
+    try {
+      res.json(await controlPlaneClient.chatOptions());
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : 'The control plane is unreachable' });
+    }
+  });
   router.get('/projects/:projectId/board', requirePerm('read', 'project'), board);
   router.put('/projects/:projectId/board', requirePerm('projects:write', 'project'), board);
   // Who else is looking: the name is the signed-in person's, never one the window sent.

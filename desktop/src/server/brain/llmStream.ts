@@ -101,6 +101,8 @@ export interface BrainStreamRequestInput {
   agentId?: string;
   cliId?: string;
   modelId?: string;
+  /** Reasoning effort, for the models that take one. */
+  effort?: string;
   routeId?: string;
   activeSkillSlugs?: string[];
   activeMcpIds?: string[];
