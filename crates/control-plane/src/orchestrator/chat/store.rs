@@ -93,6 +93,49 @@ pub async fn append_event(
     Ok(id)
 }
 
+pub async fn set_conversation(
+    pool: &PgPool,
+    turn_id: Uuid,
+    conversation_id: &str,
+) -> anyhow::Result<()> {
+    sqlx::query("UPDATE orchestrator_turns SET conversation_id = $2 WHERE id = $1")
+        .bind(turn_id)
+        .bind(conversation_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// The turns of one conversation, oldest first, whichever agent answered them.
+pub async fn list_conversation_turns(
+    pool: &PgPool,
+    organization_id: Uuid,
+    conversation_id: &str,
+    project_id: Option<Uuid>,
+    limit: i64,
+) -> anyhow::Result<Vec<Turn>> {
+    let sql = format!(
+        "SELECT {TURN_COLUMNS} FROM orchestrator_turns \
+         WHERE organization_id = $1 AND conversation_id = $2 \
+           AND project_id IS NOT DISTINCT FROM $3 \
+         ORDER BY created_at DESC, id DESC LIMIT $4"
+    );
+    let rows = sqlx::query(&sql)
+        .bind(organization_id)
+        .bind(conversation_id)
+        .bind(project_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?;
+
+    let mut turns = rows
+        .into_iter()
+        .map(map_turn)
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    turns.reverse();
+    Ok(turns)
+}
+
 /// The thread, oldest first. `project_id` scopes it: `None` is the organization-wide thread, not
 /// every project at once.
 pub async fn list_turns(
@@ -248,5 +291,22 @@ mod tests {
         let events = list_events(&pool, assistant.id).await.expect("events");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, "plan");
+
+        // A second conversation of the same project must not be handed the first one.
+        set_conversation(&pool, user.id, "first")
+            .await
+            .expect("conversation");
+        set_conversation(&pool, assistant.id, "first")
+            .await
+            .expect("conversation");
+        let first = list_conversation_turns(&pool, organization_id, "first", Some(project_id), 20)
+            .await
+            .expect("first conversation");
+        assert_eq!(first.len(), 2);
+        let second =
+            list_conversation_turns(&pool, organization_id, "second", Some(project_id), 20)
+                .await
+                .expect("second conversation");
+        assert!(second.is_empty());
     }
 }

@@ -19,6 +19,8 @@ The words Kepler uses, in code, in the interface and in reports.
 | **Vault** | The notes of one scope of the Brain (project, team, agent or owner), shown as files and folders. A slash in a title makes a folder; `[[Name]]` links a note. |
 | **Routine** | A prompt that starts by hand, on a clock or when a card changes, with a daily limit. It waits for approval unless told to launch by itself. |
 | **Away summary** | What routines and workers did since the last visit. |
+| **Conversation** | One thread of the chat. The model is given that thread and no other. |
+| **Autonomy** | How much a chat turn may do by itself: **Review** waits for a click before orders start, **Turbo** starts the valid ones at once. Changes to Kepler itself always wait. |
 | **Brain** | The notes, plans, memory and code graph of a project that a model receives with a request. |
 | **Lesson** | A rule learned from a failure. Once approved it can become an automatic check. |
 | **Vertical** | A specialist role (for example `v02-backend`) with its mission, skills and tool permissions. |

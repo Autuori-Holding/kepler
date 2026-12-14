@@ -2105,3 +2105,13 @@ export interface ProjectBrainSearchResult {
   decisions: ProjectBrainDecision[];
   lessons: ProjectBrainLesson[];
 }
+
+/** What the chat composer may offer, from `GET /api/v1/orchestrator/options`. */
+export interface ChatOptions {
+  models: Array<{ id: string; label: string; source: 'claude' | 'endpoint'; available: boolean }>;
+  default_model: string | null;
+  efforts: string[];
+  agents: Array<{ id: string; name: string }>;
+  /** The used fraction of each window of the Claude subscription, once a Claude turn has run. */
+  usage: Array<{ window: string; used: number; resets_at: number }>;
+}

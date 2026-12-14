@@ -1,5 +1,5 @@
 import { controlPlaneConfig, getDesktopToken, resetControlPlaneTokenCache, type ControlPlaneConfig } from './controlPlane';
-import type { Project, Task } from '../shared/commandCenter';
+import type { ChatOptions, Project, Task } from '../shared/commandCenter';
 
 // Local response types for control plane API
 interface RunResponse {
@@ -99,6 +99,14 @@ function json(body: unknown): RequestInit {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
+/** What the owner picked in the composer for one message. */
+export interface MessageChoices {
+  conversationId?: string;
+  model?: string;
+  effort?: string;
+  asAgent?: string;
+}
+
 export const controlPlaneClient = {
   /** Scoped Brain entries. The caller has already decided which scopes the desktop user may reach. */
   async brain<T>(path: string, method: 'GET' | 'POST' | 'PATCH' = 'GET', body?: unknown): Promise<T> {
@@ -172,13 +180,23 @@ export const controlPlaneClient = {
   },
 
   /** Send a message to an agent and return the raw Response for SSE streaming. */
-  async sendMessageStream(agentId: string, content: string, projectId?: string, runId?: string): Promise<Response> {
+  async sendMessageStream(
+    agentId: string,
+    content: string,
+    projectId?: string,
+    runId?: string,
+    choices: MessageChoices = {},
+  ): Promise<Response> {
     const config = controlPlaneConfig();
     if (!config) throw new ControlPlaneClientError('control plane not configured');
 
     const body: Record<string, unknown> = { content };
     if (projectId && UUID.test(projectId)) body.project_id = projectId;
     if (runId) body.run_id = runId;
+    if (choices.conversationId) body.conversation_id = choices.conversationId;
+    if (choices.model && choices.model !== 'auto') body.model = choices.model;
+    if (choices.effort) body.effort = choices.effort;
+    if (choices.asAgent && UUID.test(choices.asAgent)) body.as_agent = choices.asAgent;
 
     const attempt = async (token: string): Promise<Response> =>
       fetchWithTimeout(`${config.url}/api/v1/agents/${agentId}/messages`, {
@@ -200,6 +218,13 @@ export const controlPlaneClient = {
     }
 
     return response;
+  },
+
+  /** What the chat menus may offer. */
+  async chatOptions(): Promise<ChatOptions> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    return request<ChatOptions>(config, '/api/v1/orchestrator/options', { method: 'GET' }, REQUEST_TIMEOUT_MS);
   },
 
   /** Get task status. */
