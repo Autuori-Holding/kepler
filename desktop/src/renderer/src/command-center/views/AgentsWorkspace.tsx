@@ -4,6 +4,7 @@ import type { EngineeringVertical, HerdrControlKey, HerdrSession, Project, Task,
 import { api } from '../apiClient';
 import { AgentFace } from '../components/AgentFace';
 import { TeamDialog } from '../components/TeamDialog';
+import { projectColor } from '../projectColor';
 import { sessionLabel, sessionText } from '../liveSessions';
 import { organisationGroups, rosterGroups, type RosterGroup, type RosterMember } from '../teamRoster';
 import { forgetSession, useLiveSessions, useOpenSessionRequest } from '../useLiveSessions';
@@ -26,7 +27,6 @@ interface Section {
   groups: RosterGroup[];
 }
 
-const PROJECT_TONES = ['#c084fc', '#60a5fa', '#4ade80', '#fbbf24', '#f472b6', '#22d3ee'];
 
 const TASK_LABEL: Record<string, string> = {
   backlog: 'Backlog',
@@ -131,7 +131,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
   return (
     <div className="kp-ws">
       <header className="kp-ws-top">
-        <h1>Agents</h1>
+        <h1>Market</h1>
         {nav}
       </header>
 
@@ -170,7 +170,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
           return (
             <section key={section.id || 'organisation'}>
               <button type="button" className="kp-ws-project" aria-expanded={expanded} onClick={() => setOpen({ ...open, [section.id]: !expanded })}>
-                <i style={{ background: PROJECT_TONES[index % PROJECT_TONES.length] }} aria-hidden="true">{section.name.charAt(0).toUpperCase()}</i>
+                <i style={{ background: projectColor(projects, section.id), color: '#11111b' }} aria-hidden="true">{section.name.charAt(0).toUpperCase()}</i>
                 <strong>{section.name}</strong>
                 <small>{all || ''}</small>
                 <ChevronRight size={14} aria-hidden="true" />

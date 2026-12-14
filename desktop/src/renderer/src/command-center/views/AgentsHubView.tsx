@@ -39,6 +39,7 @@ import { AGENT_PROMPT_PRESETS, AGENT_TOOL_PRESETS } from '../components/AgentVer
 import { EmptyStateCard, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { AgentsRunsView } from './AgentsRunsView';
+import { MarketTabs } from '../components/MarketTabs';
 import { AgentsWorkspace } from './AgentsWorkspace';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
@@ -51,6 +52,7 @@ interface AgentsHubViewProps {
   onAsk?: (projectId: string, verticalId: string, text: string) => void;
   onAddProject?: () => void;
   heading?: string;
+  onOpenPlugins?: () => void;
   subtitle?: string;
   activeTab: AgentsHubTab;
   onTabChange: (tab: AgentsHubTab) => void;
@@ -72,7 +74,8 @@ export function AgentsHubView({
   focusedProjectId,
   onAsk = () => undefined,
   onAddProject = () => undefined,
-  heading = 'Custom Agents',
+  heading = 'Market',
+  onOpenPlugins,
   subtitle = 'Configure custom agents, specialist verticals, Herdr CLI runners, and parallel subagents.',
   activeTab,
   onTabChange,
@@ -306,21 +309,7 @@ export function AgentsHubView({
 
   const nav = (
       <div className="kp-agents-nav">
-        <div className="kp-ag-segmented" role="tablist" aria-label="Agents sections">
-          {([['team', 'Team'], ['market', 'Market'], ['runs', 'Runs']] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              className={`kp-ag-seg-btn ${activeTab === id ? 'active' : ''}`}
-              onClick={() => onTabChange(id)}
-            >
-              {label}
-              {id === 'runs' && activeRunCount > 0 ? ` (${activeRunCount})` : ''}
-            </button>
-          ))}
-        </div>
+        <MarketTabs active={activeTab} runs={activeRunCount} onOpen={(tab) => (tab === 'plugins' ? onOpenPlugins?.() : onTabChange(tab))} />
         <select
           className="kp-agents-more"
           aria-label="More agent sections"

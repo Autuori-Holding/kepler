@@ -133,6 +133,7 @@ import { HyperBoard } from './HyperBoard';
 import { AntigravityComposer, type ComposerMode, type ComposerPermissionMode } from './AntigravityComposer';
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
 import { TeamDialog } from '../components/TeamDialog';
+import { useAgentAlerts, useAgentRows } from '../useAgentRows';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
 import type { ProjectsHubTab } from './ProjectsHubView';
@@ -339,6 +340,8 @@ export function MissionControlView({
   // Phase 12 & SOTA — Streaming Central Brain, Checkpoints, Conversation Meta, Onboarding, Settings Dialog, Live Web Shell
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const agentStates = useAgentRows(tasks, projects, repositories, verticals);
+  useAgentAlerts(agentStates, onToast);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [settingsDialogTab, setSettingsDialogTab] = useState<SettingsHubTab>('appearance');
@@ -561,7 +564,7 @@ export function MissionControlView({
   const [workflowPropertiesHost, setWorkflowPropertiesHost] = useState<HTMLDivElement | null>(null);
   const [sidebarFilter, setSidebarFilter] = useState('');
 
-  const [selectedVerticalId, setSelectedVerticalId] = useState<string>('v02-backend');
+  const [selectedVerticalId, setSelectedVerticalId] = useState<string>('');
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(initialSelection.workflow ?? null);
   const [browserEvidenceRevision, setBrowserEvidenceRevision] = useState(0);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(initialSelection.plan ?? null);
@@ -1154,7 +1157,7 @@ export function MissionControlView({
             await api.createBrainSession({
               title: isSwarmTurn
                 ? `Swarm · ${effectivePrompt.replace(/^\/swarm\s*/i, '').slice(0, 46)}`
-                : `${activeVertical?.code || 'AG'} · ${effectivePrompt.slice(0, 48)}`,
+                : effectivePrompt.slice(0, 64),
               projectId,
             })
           ).session;
@@ -1207,7 +1210,7 @@ export function MissionControlView({
             prompt: effectivePrompt,
             projectId,
             repositoryId: repo?.id,
-            verticalId: effectiveVerticalId,
+            verticalId: effectiveVerticalId || undefined,
             agentId: effectiveAgentId,
             cliId: dockCliId,
             mode: 'plan',
@@ -1298,8 +1301,8 @@ export function MissionControlView({
           cliId: dockCliId,
           projectId,
           repositoryId: repo?.id,
-          verticalId: selectedVerticalId,
-          title: `${activeVertical?.code || 'AGT'} · ${effectivePrompt.slice(0, 64)}`,
+          verticalId: selectedVerticalId || undefined,
+          title: effectivePrompt.slice(0, 64),
           initialPrompt: effectivePrompt,
           mcp: chosenMcpTools.length && missionMcpEndpoint && dockCliId === 'codex-cli'
             ? { endpoint: missionMcpEndpoint, tools: chosenMcpTools, bearerTokenEnv: mcpBearerEnv.trim() || undefined } : undefined,
@@ -2643,6 +2646,7 @@ export function MissionControlView({
         skillsCount={totalStoreCount}
         attentionCount={inbox.attentionCount}
         selectedVerticalId={selectedVerticalId}
+        agentRows={agentStates}
         activeWorkflowId={activeWorkflow?.id}
         activePlanId={activePlan?.id}
         activeStreamSessionId={activeStreamSessionId}
@@ -2897,8 +2901,9 @@ export function MissionControlView({
                       setCenterMode('agent_thread');
                     }}
                     onAddProject={() => setOnboardingOpen(true)}
-                    heading="Agents"
-                    subtitle="Who works on each project, and what they did."
+                    heading="Market"
+                    subtitle="Agents, plugins and the teams of your projects."
+                    onOpenPlugins={() => onNavigate('plugins', 'main')}
                     activeTab={hubTabs.agents}
                     onTabChange={(tab) => onChangeHubTab('agents', tab)}
                     agents={agents.length > 0 ? agents : herdrAgents}

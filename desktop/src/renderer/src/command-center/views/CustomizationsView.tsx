@@ -62,6 +62,7 @@ import type { AutCirThemeId } from '../themes';
 import { RepoStudyKnowledgeHub } from '../components/RepoStudyKnowledgeHub';
 import { SkillsMarketplaceView } from '../components/SkillsMarketplaceView';
 import { SideSheet } from '../components/UiStates';
+import { MarketTabs } from '../components/MarketTabs';
 import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
 
 export type CustomizationsSubView = 'main' | 'skills_rules' | 'custom_agents' | 'mcp_servers' | 'orchestrator';
@@ -961,13 +962,8 @@ export function CustomizationsView({
   if (subView === 'custom_agents') {
     return (
       <div className="kp-ag-cust-page">
-        <div className="kp-ag-cust-crumb-row">
-          <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Customizations</span>
-          </button>
-        </div>
         <AgentsHubView
+          onOpenPlugins={() => onChangeSubView('main')}
           activeTab={agentsTab}
           onTabChange={onChangeAgentsTab}
           agents={agents}
@@ -1030,7 +1026,15 @@ export function CustomizationsView({
   return (
     <div className="kp-ag-cust-page">
       <header className="kp-ag-cust-header">
-        <h1 className="kp-ag-cust-title">Customizations</h1>
+        <h1 className="kp-ag-cust-title">Market</h1>
+        <MarketTabs
+          active="plugins"
+          onOpen={(tab) => {
+            if (tab === 'plugins') return;
+            onChangeAgentsTab(tab);
+            onChangeSubView('custom_agents');
+          }}
+        />
 
         <div className="kp-ag-cust-header-right">
           <div className="kp-ag-segmented" role="tablist" aria-label="Customization catalog view">

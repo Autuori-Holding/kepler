@@ -451,7 +451,6 @@
   padding: 24px 28px;
 }
 
-.kp-ws-say { max-width: 62ch; margin: 0; font-size: 15.5px; line-height: 1.65; text-wrap: pretty; }
 
 .kp-ws-card {
   display: grid;
@@ -590,9 +589,14 @@
 .kp-working-row > span { min-width: 0; }
 .kp-working-row strong { display: block; overflow: hidden; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .kp-working-row small { display: block; overflow: hidden; color: var(--cc-text-3); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.kp-working-row small[data-state='running'] { color: var(--cc-ok); }
-.kp-working-row small[data-state='awaiting_input'] { color: var(--cc-warn); }
-.kp-working-row small[data-state='failed'] { color: var(--cc-danger); }
+/* The four states of Herdr: red waits for you, yellow works, blue has finished, green is idle. */
+.kp-state { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cc-ok); }
+.kp-state[data-state='waiting'] { background: var(--cc-danger); }
+.kp-state[data-state='working'] { background: var(--cc-warn); animation: kp-beat 1.2s ease-in-out infinite; }
+.kp-state[data-state='done'] { background: #89b4fa; }
+.kp-ag-ws-trigger .kp-state { margin-left: auto; }
+@keyframes kp-beat { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .kp-state { animation: none !important; } }
 
 .kp-ws-new {
   display: flex;

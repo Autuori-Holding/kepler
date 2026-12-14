@@ -3,14 +3,12 @@ import type { HerdrSession } from '../../../shared/commandCenter';
 import { api } from './apiClient';
 import { liveSessions } from './liveSessions';
 
-const POLL_MS = 3000;
-// Every so often the server also asks Herdr which terminals still exist: closed ones drop off the list.
-const RECONCILE_EVERY = 10;
+// The server already follows Herdr every few seconds: the screen only has to keep up with it.
+const POLL_MS = 2500;
 
 // One timer for every screen that shows who is working.
 let sessions: HerdrSession[] = [];
 let signature = '';
-let reads = 0;
 let timer: number | undefined;
 const listeners = new Set<() => void>();
 
@@ -24,7 +22,6 @@ function publish(next: HerdrSession[]): void {
 
 async function read(): Promise<void> {
   if (document.hidden) return;
-  if (reads++ % RECONCILE_EVERY === 0) await api.reconcileHerdrSessions().catch(() => undefined);
   await api
     .getHerdrStatus()
     .then((next) => publish(liveSessions(next.sessions)))
