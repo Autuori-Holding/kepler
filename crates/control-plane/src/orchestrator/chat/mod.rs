@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 pub mod api;
 pub mod context;
-mod roster;
 pub mod model;
+mod roster;
 pub mod store;
 
 /// One message in the Orchestrator thread. A turn is written by the control plane, not by the
