@@ -8,6 +8,7 @@ pub mod agents;
 pub mod api;
 pub mod auth;
 pub mod automations;
+pub mod boards;
 pub mod brain;
 pub mod creative;
 pub mod domain;

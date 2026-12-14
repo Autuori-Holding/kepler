@@ -3227,6 +3227,138 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/board": {
+      "get": {
+        "tags": [
+          "boards"
+        ],
+        "operationId": "read_board",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Version already held",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The drawing, empty at version 0",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "boards"
+        ],
+        "operationId": "save_board",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Board"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, at its new version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since that version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a drawing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/brain/search": {
       "get": {
         "tags": [
@@ -6528,6 +6660,24 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Board": {
+        "type": "object",
+        "required": [
+          "content",
+          "version"
+        ],
+        "properties": {
+          "content": {
+            "type": "object",
+            "description": "The drawing. Null when the caller already holds this version."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 while nothing has been saved."
           }
         }
       },

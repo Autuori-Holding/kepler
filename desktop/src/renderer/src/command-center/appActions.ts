@@ -1,16 +1,31 @@
 // Changes to the app that the Orchestrator proposes with `ACTION: {…}` lines. They run only when the
 // owner confirms, through the same calls as the buttons.
 import type { EngineeringVertical, Project, TeamAssignableAgent } from '../../../shared/commandCenter';
-import { api } from './apiClient';
+import { api, ApiError } from './apiClient';
+import { addShapes, readElements, type BoardShape } from './boardModel';
 import { teamMembers } from './teamChoice';
 
 export type AppAction =
   | { do: 'create_project'; name: string; folder?: string; agents: string[]; reviewer?: string }
   | { do: 'set_team'; project: string; agents: string[]; reviewer?: string }
   | { do: 'add_note'; project: string; for: string; title: string; text: string }
-  | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number };
+  | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number }
+  | { do: 'draw'; project: string; shapes: BoardShape[] };
 
 const MAX_ACTIONS = 8;
+const MAX_SHAPES = 60;
+const SHAPE_KINDS: ReadonlyArray<BoardShape['kind']> = ['box', 'ellipse', 'diamond', 'note', 'section', 'text', 'arrow'];
+
+function shapes(value: unknown): BoardShape[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_SHAPES).flatMap((raw: Record<string, unknown> | null): BoardShape[] => {
+    const kind = raw?.kind as BoardShape['kind'];
+    if (!raw || !SHAPE_KINDS.includes(kind)) return [];
+    const size = (key: string): number | undefined => (typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? (raw[key] as number) : undefined);
+    const word = (key: string): string | undefined => text(raw[key], 500) || undefined;
+    return [{ kind, id: word('id'), text: word('text'), color: word('color'), from: word('from'), to: word('to'), x: size('x'), y: size('y'), w: size('w'), h: size('h') }];
+  });
+}
 
 const text = (value: unknown, max = 4000): string => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const names = (value: unknown): string[] => (Array.isArray(value) ? value.map((item) => text(item, 100)).filter(Boolean) : []);
@@ -48,6 +63,10 @@ export function readAction(json: string): AppAction | null {
         ? { do: 'add_automation', project, name, prompt, daily, every_minutes: Number.isInteger(every) && every >= 15 && every <= 10080 ? every : undefined }
         : null;
     }
+    case 'draw': {
+      const drawn = shapes(raw.shapes);
+      return project && drawn.length > 0 ? { do: 'draw', project, shapes: drawn } : null;
+    }
     default:
       return null;
   }
@@ -72,6 +91,10 @@ export function splitActions(answer: string): { body: string; actions: AppAction
 export function describeAction(action: AppAction): string {
   const team = (agents: string[], reviewer?: string): string => `${agents.join(', ')}${reviewer ? `, reviewed by ${reviewer}` : ''}`;
   switch (action.do) {
+    case 'draw': {
+      const words = action.shapes.map((shape) => shape.text).filter(Boolean);
+      return `Draw on the whiteboard of ${action.project}, ${action.shapes.length} shapes: ${words.join(', ')}`;
+    }
     case 'create_project':
       return `Create the project ${action.name}${action.folder ? ` from ${action.folder}` : ''} with ${team(action.agents, action.reviewer)}`;
     case 'set_team':
@@ -114,7 +137,15 @@ export async function runAction(action: AppAction, projects: Project[], vertical
   // A project made by an earlier action of the same answer is not in the list yet.
   const project = find(action.project) ?? (await api.getProjects()).projects.find((item) => same(item.name, action.project));
   if (!project) throw new Error(`There is no project called ${action.project}.`);
-  if (action.do === 'set_team') {
+  if (action.do === 'draw') {
+    const write = async (): Promise<void> => {
+      const board = await api.getBoard(project.id);
+      const elements = addShapes(readElements(board.content), action.shapes);
+      await api.saveBoard(project.id, { content: { elements }, version: board.version });
+    };
+    // Someone drawing at the same moment: read again and add to what is there now.
+    await write().catch((err: unknown) => (err instanceof ApiError && err.status === 409 ? write() : Promise.reject(err)));
+  } else if (action.do === 'set_team') {
     await saveTeam(project.id, action.agents, action.reviewer, verticals);
   } else if (action.do === 'add_note') {
     const scope = same(action.for, 'project') ? 'project' : same(action.for, 'team') ? 'team' : 'agent';

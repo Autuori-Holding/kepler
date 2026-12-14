@@ -1895,19 +1895,9 @@ button.kp-list-row:hover {
    SKILLS, CAPABILITIES & MCP MARKETPLACE
    ============================================================================ */
 
-.kp-market-page {
-  flex: 1;
-  overflow-y: auto;
-  padding: 22px 26px 36px;
-}
 
-.kp-market-inner {
-  max-width: 1120px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
+
+
 
 .kp-market-header {
   display: flex;
@@ -1926,31 +1916,11 @@ button.kp-list-row:hover {
   padding-bottom: 10px;
 }
 
-.kp-market-search-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  height: 38px;
-  border-radius: 9px;
-  border: 1px solid var(--cc-border);
-  background: var(--cc-surface);
-  color: var(--cc-text-3);
-}
 
-.kp-market-search-row:focus-within {
-  border-color: var(--cc-accent);
-}
 
-.kp-market-search-input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--cc-text);
-  font-size: 13px;
-  outline: none;
-}
+
+
+
 
 .kp-market-section {
   display: flex;
@@ -1980,12 +1950,7 @@ button.kp-list-row:hover {
   background: var(--cc-surface-2);
 }
 
-.kp-market-desc {
-  margin: 0;
-  font-size: 12px;
-  color: var(--cc-text-2);
-  line-height: 1.5;
-}
+
 
 /* ============================================================================
    GOOGLE ANTIGRAVITY AGENTS — IDENTICAL DUAL SIDEBAR SYSTEM (KEPLER EDITION)
@@ -5689,11 +5654,7 @@ button.kp-list-row:hover {
   background: var(--cc-surface);
 }
 
-.kp-market-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
-}
+
 
 .kp-market-form-foot {
   display: flex;
@@ -6457,14 +6418,7 @@ button.kp-list-row:hover {
 }
 
 /* Antigravity 3 Drill-Down Navigation Rows (Inline Left Flow: Title [count] ›) */
-.kp-ag-cust-drill-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 10px;
-  padding-top: 0;
-  border-top: 0;
-}
+
 
 .kp-ag-cust-drill-row {
   display: flex;
@@ -6523,12 +6477,7 @@ button.kp-list-row:hover {
   color: var(--cc-text);
 }
 
-.kp-ag-cust-foot-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding-top: 2px;
-}
+
 
 /* Customizations Subviews (Skills & Rules, Custom Agents, MCP Servers) */
 .kp-ag-cust-subhead {
@@ -7568,77 +7517,21 @@ button.kp-list-row:hover {
    OFFICIAL MULTI-ECOSYSTEM MARKETPLACE, JSON HOOKS, LIVE /BROWSER & /SWARM UI
    ============================================================================ */
 
-.kp-ag-market-sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 2px 0 8px;
-}
 
-.kp-ag-market-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 29px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--cc-border);
-  background: var(--cc-surface-2);
-  color: var(--cc-text-2);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background var(--cc-dur-fast) ease, border-color var(--cc-dur-fast) ease, color var(--cc-dur-fast) ease;
-}
 
-.kp-ag-market-tab:hover {
-  background: var(--cc-surface-hover);
-  color: var(--cc-text);
-}
 
-.kp-ag-market-tab.active {
-  border-color: var(--cc-accent);
-  background: var(--cc-accent-subtle);
-  color: var(--cc-text);
-  font-weight: 600;
-}
 
-.kp-ag-market-live-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 11.5px;
-  color: var(--cc-text-3);
-  padding: 4px 2px 8px;
-}
 
-.kp-ag-cust-install-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--cc-accent) 44%, transparent);
-  background: var(--cc-accent-subtle);
-  color: var(--cc-accent);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background var(--cc-dur-fast) ease, color var(--cc-dur-fast) ease;
-}
 
-.kp-ag-cust-install-btn:hover:not(:disabled) {
-  background: var(--cc-accent-solid);
-  color: var(--cc-primary-fg);
-}
 
-.kp-ag-cust-install-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
+
+
+
+
+
+
+
+
 
 /* JSON Lifecycle Hooks Panel */
 .kp-ag-hooks-panel {

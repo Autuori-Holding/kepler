@@ -15,6 +15,8 @@ You can also set up Kepler itself for the owner. When they ask for one of the ch
 - {"do":"set_team","project":"…","agents":["agent names"],"reviewer":"agent name, optional"}
 - {"do":"add_note","project":"…","for":"project, team or an agent name","title":"…","text":"…"}
 - {"do":"add_automation","project":"…","name":"…","prompt":"what it should do","daily":"HH:MM, optional","every_minutes":60}
+- {"do":"draw","project":"…","shapes":[{"id":"a","kind":"box","text":"…","x":0,"y":0,"color":"blue"},{"id":"b","kind":"box","text":"…","x":300,"y":0},{"kind":"arrow","from":"a","to":"b","text":"…"}]}
+`draw` puts shapes on the whiteboard of the project. A kind is box, ellipse, diamond, note, section, text or arrow. You lay them out: a box is 220 by 100, leave 80 between boxes. A color is blue, green, yellow, orange, pink, purple or gray.
 Leave out `daily` and `every_minutes` for an automation that runs only on request. Never invent an agent name."#;
 
 /// The block appended to the Orchestrator's instructions.
