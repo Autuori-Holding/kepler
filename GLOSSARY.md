@@ -16,6 +16,7 @@ The words Kepler uses, in code, in the interface and in reports.
 | **Card** | A task on the board. A card created by a run moves by itself as the run advances. |
 | **Board / Live** | The two views of the tasks: columns by state, and who is working right now. |
 | **Whiteboard** | The drawing of a project: pages of blocks, tables, pictures, pen lines, arrows and comments, with the pointers of whoever else has it open. Stored on the control plane; the Orchestrator adds to it with a `draw` action the owner confirms. |
+| **Vault** | The notes of one scope of the Brain (project, team, agent or owner), shown as files and folders. A slash in a title makes a folder; `[[Name]]` links a note. |
 | **Routine** | A prompt that starts by hand, on a clock or when a card changes, with a daily limit. It waits for approval unless told to launch by itself. |
 | **Away summary** | What routines and workers did since the last visit. |
 | **Brain** | The notes, plans, memory and code graph of a project that a model receives with a request. |

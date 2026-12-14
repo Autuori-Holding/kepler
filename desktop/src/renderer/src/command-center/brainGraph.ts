@@ -31,6 +31,8 @@ const WIKILINK = /\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g;
 
 const withoutCode = (content: string): string => content.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
 const key = (title: string): string => title.trim().toLowerCase();
+/** The last part of `folder/Name`: how a note is shown and can be linked. */
+export const noteName = (title: string): string => title.split('/').filter(Boolean).pop() ?? title;
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function wikiLinks(content: string): string[] {
@@ -44,7 +46,9 @@ export function wikiLinks(content: string): string[] {
 
 function byTitle(notes: BrainNote[]): Map<string, BrainNote[]> {
   const index = new Map<string, BrainNote[]>();
-  for (const note of notes) index.set(key(note.title), [...(index.get(key(note.title)) ?? []), note]);
+  for (const note of notes) {
+    for (const name of new Set([key(note.title), key(noteName(note.title))])) index.set(name, [...(index.get(name) ?? []), note]);
+  }
   return index;
 }
 
@@ -107,6 +111,8 @@ export function brainHealth(notes: BrainNote[], links: BrainLink[]): BrainHealth
     orphans: notes.filter((note) => !linked.has(note.id)).map((note) => note.id),
     suggested: links.filter((link) => link.kind === 'suggested').length,
     missing: missingLinks(notes).length,
-    duplicates: [...byTitle(notes).values()].filter((group) => group.length > 1).map((group) => group.map((note) => note.id)),
+    // A note in a folder is listed under two names: only the same full title is a duplicate.
+    duplicates: [...byTitle(notes).entries()]
+      .map(([name, group]) => group.filter((note) => key(note.title) === name)).filter((group) => group.length > 1).map((group) => group.map((note) => note.id)),
   };
 }

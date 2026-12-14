@@ -280,7 +280,7 @@ export const api = {
     request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes`),
   createBrainNote: (projectId: string, body: { scope: BrainNoteScope; agentId?: string; kind: string; title: string; content: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes`, { method: 'POST', body: JSON.stringify(body) }),
-  updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string }) =>
+  updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string; tags?: string[] }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   promoteBrainNote: (projectId: string, noteId: string, body: { targetScope: BrainNoteScope; agentId?: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}/promote`, { method: 'POST', body: JSON.stringify(body) }),
