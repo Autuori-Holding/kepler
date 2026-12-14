@@ -29,7 +29,7 @@ A changed yoji that you publish, through release builds, an app store, a package
 | Publisher, releases and updates | `vendor` and `maintainer` in `electron-builder.cjs`; its release repository, `firecrawl/yoji` unless `YOJI_RELEASE_REPO` or `GITHUB_REPOSITORY` names another; `.github/workflows/release.yml` and `scripts/release-mac.sh`; `homepage` in `package.json`; the download and GitHub links in `README.md` |
 | App icon | `resources/icon.png`, `resources/icon.icns`, `resources/icon.ico`, `resources/icons/`, `src/renderer/src/assets/app-icon.png`, `src/renderer/src/assets/logo.png` |
 | Menu bar glyph | `resources/trayGlyph.png`, `resources/trayGlyph@2x.png`, `docs/trayGlyph.svg` |
-| The blossom | The petals in `src/shared/agentMark.ts`, drawn by `src/renderer/src/AgentMark.tsx`, `src/renderer/src/PetalLoader.tsx` and `convex/flower.ts` |
+| The blossom | The petals in `src/shared/agentMark.ts`, drawn by `src/renderer/src/PetalLoader.tsx` and `convex/flower.ts` |
 | Website | yoji.sh is yoji's website, and its source isn't in this repository. Give your fork a site and domain of its own, and change the yoji.sh text in `convex/privacy.ts` |
 
 Names that people using the app never see can stay, which keeps upstream changes easy to merge: the `window.yoji` bridge, the `YOJI_*` environment variables, and the names of files, functions and tables.

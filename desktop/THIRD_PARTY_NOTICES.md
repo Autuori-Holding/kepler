@@ -45,7 +45,7 @@ yoji's own marks, the app icon, the menu bar glyph and the blossom, were made fo
 | --- | --- |
 | App icon (the blossom on the pink squircle) | `resources/icon.png`, `resources/icon.icns`, `resources/icon.ico`, `resources/icons/`, `src/renderer/src/assets/app-icon.png`, `src/renderer/src/assets/logo.png`, `mobile/assets/images/icon.png` |
 | Menu bar glyph | `resources/trayGlyph.png`, `resources/trayGlyph@2x.png`, `docs/trayGlyph.svg` |
-| yoji Agent's blossom mark | `src/shared/agentMark.ts`, `src/renderer/src/AgentMark.tsx`, `src/renderer/src/PetalLoader.tsx`, `convex/flower.ts`, `mobile/assets/agent-mark*.png` |
+| yoji Agent's blossom mark | `src/shared/agentMark.ts`, `src/renderer/src/PetalLoader.tsx`, `convex/flower.ts`, `mobile/assets/agent-mark*.png` |
 
 Everything else yoji draws was made for yoji and is part of yoji under the Apache License 2.0:
 
