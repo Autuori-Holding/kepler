@@ -86,7 +86,7 @@ These packages ship in the Mac app. The first table is every production dependen
 
 <!-- notices:start -->
 
-### Production dependencies (253)
+### Production dependencies (255)
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |
@@ -100,6 +100,7 @@ These packages ship in the Mac app. The first table is every production dependen
 | @codemirror/lang-html | 6.4.12 | MIT | <https://code.haverbeke.berlin/codemirror/lang-html> |
 | @codemirror/lang-javascript | 6.2.5 | MIT | <https://github.com/codemirror/lang-javascript> |
 | @codemirror/lang-json | 6.0.2 | MIT | <https://github.com/codemirror/lang-json> |
+| @codemirror/lang-markdown | 6.5.3 | MIT | <https://code.haverbeke.berlin/codemirror/lang-markdown> |
 | @codemirror/language | 6.13.1 | MIT | <https://code.haverbeke.berlin/codemirror/language> |
 | @codemirror/lint | 6.9.8 | MIT | <https://code.haverbeke.berlin/codemirror/lint> |
 | @codemirror/search | 6.7.3 | MIT | <https://code.haverbeke.berlin/codemirror/search> |
@@ -118,6 +119,7 @@ These packages ship in the Mac app. The first table is every production dependen
 | @lezer/javascript | 1.5.7 | MIT | <https://code.haverbeke.berlin/lezer/javascript> |
 | @lezer/json | 1.0.3 | MIT | <https://github.com/lezer-parser/json> |
 | @lezer/lr | 1.4.13 | MIT | <https://code.haverbeke.berlin/lezer/lr> |
+| @lezer/markdown | 1.8.3 | MIT | <https://code.haverbeke.berlin/lezer/markdown> |
 | @marijn/find-cluster-break | 1.0.4 | MIT | <https://code.haverbeke.berlin/marijn/find-cluster-break> |
 | @protobufjs/aspromise | 1.1.2 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
 | @protobufjs/base64 | 1.1.2 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
