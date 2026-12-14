@@ -1,10 +1,16 @@
 //! The whiteboard of a project. A save names the version it started from, so a drawing made
 //! somewhere else in the meantime is never overwritten.
 
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+    time::{Duration, Instant},
+};
+
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
     http::HeaderMap,
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -16,6 +22,9 @@ use uuid::Uuid;
 use crate::{api::guards, error::ApiError, state::AppState};
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
+/// A window that has not spoken for this long has left the board.
+const GONE_AFTER: Duration = Duration::from_secs(8);
+const MOST_PEERS: usize = 50;
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct Board {
@@ -31,11 +40,58 @@ pub struct Since {
     since: Option<i32>,
 }
 
+/// Where a window's pointer is on the drawing.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Peer {
+    /// One per window.
+    pub id: String,
+    pub name: String,
+    pub page: String,
+    /// Absent while the pointer is outside the drawing.
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Presence {
+    /// The others on this board.
+    pub peers: Vec<Peer>,
+    /// The drawing's version, so a change made elsewhere is read at once.
+    pub version: i32,
+}
+
+/// Kept in memory only: a restart empties it and the next heartbeat fills it again.
+type Room = HashMap<(Uuid, String), (Instant, Peer)>;
+static ROOM: LazyLock<Mutex<Room>> = LazyLock::new(Default::default);
+
+/// Records `me` and returns everyone else still on the same board.
+fn seen(room: &mut Room, project: Uuid, mut me: Peer, now: Instant) -> Vec<Peer> {
+    room.retain(|_, (at, _)| now.duration_since(*at) < GONE_AFTER);
+    for text in [&mut me.id, &mut me.name, &mut me.page] {
+        *text = text.chars().take(80).collect();
+    }
+    let key = (project, me.id.clone());
+    if room.contains_key(&key) || room.keys().filter(|k| k.0 == project).count() < MOST_PEERS {
+        room.insert(key, (now, me.clone()));
+    }
+    let mut others: Vec<Peer> = room
+        .iter()
+        .filter(|((board, id), _)| *board == project && *id != me.id)
+        .map(|(_, (_, peer))| peer.clone())
+        .collect();
+    others.sort_by(|a, b| a.id.cmp(&b.id));
+    others
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
             "/api/v1/projects/{project_id}/board",
             get(read_board).put(save_board),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/board/presence",
+            post(board_presence),
         )
         .layer(DefaultBodyLimit::max(MAX_BYTES))
 }
@@ -141,10 +197,63 @@ pub async fn save_board(
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{project_id}/board/presence",
+    tag = "boards",
+    params(("project_id" = Uuid, Path, description = "Project")),
+    request_body = Peer,
+    responses(
+        (status = 200, description = "Who else is on the drawing", body = Presence),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError)
+    )
+)]
+pub async fn board_presence(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+    Json(me): Json<Peer>,
+) -> Result<Json<Presence>, ApiError> {
+    guards::ensure_project_access(&state, &headers, project_id).await?;
+    let version = sqlx::query_scalar("SELECT version FROM project_boards WHERE project_id = $1")
+        .bind(project_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(ApiError::internal)?
+        .unwrap_or(0);
+    let peers = seen(
+        &mut ROOM.lock().unwrap_or_else(PoisonError::into_inner),
+        project_id,
+        me,
+        Instant::now(),
+    );
+    Ok(Json(Presence { peers, version }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_window_sees_the_others_on_its_board_until_they_fall_silent() {
+        let (mut room, board, other) = (Room::new(), Uuid::new_v4(), Uuid::new_v4());
+        let peer = |id: &str| Peer {
+            id: id.into(),
+            name: "n".repeat(200),
+            page: "p0".into(),
+            x: Some(1.0),
+            y: None,
+        };
+        let start = Instant::now();
+        assert!(seen(&mut room, board, peer("a"), start).is_empty());
+        assert!(seen(&mut room, other, peer("c"), start).is_empty());
+        let others = seen(&mut room, board, peer("b"), start);
+        assert_eq!(others.len(), 1);
+        assert_eq!((others[0].id.as_str(), others[0].name.len()), ("a", 80));
+        assert!(seen(&mut room, board, peer("b"), start + GONE_AFTER).is_empty());
+    }
 
     /// Runs only with `KEPLER_TEST_DATABASE_URL`, like the other PostgreSQL cases.
     #[tokio::test]

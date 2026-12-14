@@ -1,9 +1,10 @@
 import { BorderBeam } from 'border-beam';
-import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { Agent, Project, Task, TaskStatus } from '../../../../shared/commandCenter';
 import { AgentFace } from '../components/AgentFace';
+import { CardDrawer, type CardPatch } from '../components/CardDrawer';
 import { BOARD_COLUMNS, buildLanes, filterBoard, nextStatus, type LaneBy } from '../hyperBoard';
 import './hyperBoard.css';
 
@@ -16,7 +17,10 @@ interface HyperBoardProps {
   /** The project chosen in the header: the board opens on it. */
   projectId?: string;
   onMove: (taskId: string, status: TaskStatus) => Promise<void>;
-  onCreate: (projectId: string, title: string) => Promise<void>;
+  /** Resolves to the new card's id, so it opens ready to be filled in. */
+  onCreate: (projectId: string, title: string, parentId?: string) => Promise<string>;
+  onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
+  onDelete: (taskId: string) => Promise<void>;
 }
 
 const LANES: ReadonlyArray<{ id: LaneBy; label: string }> = [
@@ -45,7 +49,7 @@ function useNow(running: boolean): number {
   return now;
 }
 
-export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreate }: HyperBoardProps): ReactElement {
+export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreate, onUpdate, onDelete }: HyperBoardProps): ReactElement {
   const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
   const [laneBy, setLaneBy] = useState<LaneBy>(projectId ? 'agent' : 'project');
   const [project, setProject] = useState(projectId ?? '');
@@ -76,7 +80,7 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
     const title = draft.trim();
     if (!title || !project) return;
     setDraft('');
-    attempt(onCreate(project, title));
+    attempt(onCreate(project, title).then(setOpenId));
   };
 
   const card = (task: Task): ReactElement => {
@@ -265,36 +269,18 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
       )}
 
       {open && (
-        <aside className="kp-hb-detail" aria-label={`${open.key} details`}>
-          <header>
-            <span className="kp-hb-key">{open.key}</span>
-            <span className="kp-hb-tag">{open.status.replace('_', ' ')}</span>
-            <button type="button" aria-label="Close details" onClick={() => setOpenId(null)}>
-              <X size={15} aria-hidden="true" />
-            </button>
-          </header>
-          <h3>{open.title}</h3>
-          <p className="kp-hb-muted">{projectName(open.projectId)}</p>
-          {open.description && <p>{open.description}</p>}
-          {open.blockedReason && <p className="kp-hb-note is-bad">{open.blockedReason}</p>}
-          <label>
-            Status
-            <select className="cc-input" value={open.status} onChange={(e) => move(open.id, e.target.value as TaskStatus)}>
-              {BOARD_COLUMNS.map((column) => (
-                <option key={column.status} value={column.status}>{column.label}</option>
-              ))}
-            </select>
-          </label>
-          <h4>History</h4>
-          <ol>
-            {[...open.events].reverse().map((event) => (
-              <li key={event.id}>
-                <span>{event.summary}</span>
-                <small>{event.actor} · {elapsed(event.timestamp, now)} ago</small>
-              </li>
-            ))}
-          </ol>
-        </aside>
+        <CardDrawer
+          task={open}
+          tasks={tasks}
+          agents={agents}
+          projectName={projectName(open.projectId)}
+          age={(from) => elapsed(from, now)}
+          onUpdate={onUpdate}
+          onDelete={onDelete}
+          onSplit={async (parent, title) => void (await onCreate(parent.projectId, title, parent.id))}
+          onOpen={setOpenId}
+          onClose={() => setOpenId(null)}
+        />
       )}
     </section>
   );

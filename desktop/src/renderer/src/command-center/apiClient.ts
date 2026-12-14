@@ -102,6 +102,14 @@ import type {
 // Session Bearer token is held strictly in memory (never written to localStorage/sessionStorage).
 let memoryToken: string | null = null;
 
+export interface BoardPeer {
+  id: string;
+  name: string;
+  page: string;
+  x: number | null;
+  y: number | null;
+}
+
 export function setSessionToken(token: string | null): void {
   memoryToken = token;
 }
@@ -272,7 +280,7 @@ export const api = {
     request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes`),
   createBrainNote: (projectId: string, body: { scope: BrainNoteScope; agentId?: string; kind: string; title: string; content: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes`, { method: 'POST', body: JSON.stringify(body) }),
-  updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string }) =>
+  updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string; tags?: string[] }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   promoteBrainNote: (projectId: string, noteId: string, body: { targetScope: BrainNoteScope; agentId?: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}/promote`, { method: 'POST', body: JSON.stringify(body) }),
@@ -281,6 +289,8 @@ export const api = {
     request<{ content: unknown; version: number }>(`/projects/${encodeURIComponent(projectId)}/board${since ? `?since=${since}` : ''}`),
   saveBoard: (projectId: string, board: { content: unknown; version: number }) =>
     request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
+  boardPresence: (projectId: string, peer: { id: string; page: string; x: number | null; y: number | null }) =>
+    request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/team-agents'),
   installAgent: (body: { name: string; slug: string; instructions: string }) =>
     request<{ id: string }>('/team-agents', { method: 'POST', body: JSON.stringify(body) }),

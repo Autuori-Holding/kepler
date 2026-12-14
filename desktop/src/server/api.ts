@@ -1079,7 +1079,7 @@ export function createApiRouter(
   });
 
   // The whiteboard lives on the control plane, under the project of the same name.
-  const board = async (req: AuthedRequest, res: Response): Promise<void> => {
+  const onBoard = async (req: AuthedRequest, res: Response, call: (id: string) => Promise<unknown>): Promise<void> => {
     const project = store.getState().projects.find((item) => item.id === req.params.projectId);
     if (!project) {
       res.status(404).json({ error: 'Project not found' });
@@ -1095,15 +1095,28 @@ export function createApiRouter(
       return;
     }
     try {
-      const id = await resolveControlPlaneProjectOnce(config, project.name);
-      res.json(await controlPlaneClient.board(id, Number(req.query.since) || 0, req.method === 'PUT' ? req.body : undefined));
+      res.json(await call(await resolveControlPlaneProjectOnce(config, project.name)));
     } catch (error) {
       const status = error instanceof ControlPlaneClientError ? error.status : undefined;
       res.status(status ?? 502).json({ error: error instanceof Error ? error.message : 'control plane unreachable' });
     }
   };
+  const board = (req: AuthedRequest, res: Response): Promise<void> =>
+    onBoard(req, res, (id) => controlPlaneClient.board(id, Number(req.query.since) || 0, req.method === 'PUT' ? req.body : undefined));
   router.get('/projects/:projectId/board', requirePerm('read', 'project'), board);
   router.put('/projects/:projectId/board', requirePerm('projects:write', 'project'), board);
+  // Who else is looking: the name is the signed-in person's, never one the window sent.
+  router.post('/projects/:projectId/board/presence', requirePerm('read', 'project'), (req: AuthedRequest, res) =>
+    onBoard(req, res, (id) =>
+      controlPlaneClient.boardPresence(id, {
+        id: `${req.autcirUser!.id}:${str(req.body?.id, 16)}`,
+        name: req.autcirUser!.name,
+        page: str(req.body?.page, 40),
+        x: typeof req.body?.x === 'number' ? req.body.x : null,
+        y: typeof req.body?.y === 'number' ? req.body.y : null,
+      }),
+    ),
+  );
 
   router.get('/team-agents', requirePerm('read', 'agent'), async (_req: AuthedRequest, res) => {
     const result = await getAgentsFromControlPlane();
@@ -1648,7 +1661,18 @@ export function createApiRouter(
       createdAt: ts,
       updatedAt: ts,
     };
+    // A sub-card is linked in the same request that creates it, so a second one cannot drop the first.
+    const parentId = str(req.body?.parentId, 64);
+    const parent = state.tasks.find((t) => t.id === parentId && t.projectId === project.id);
+    if (parentId && !parent) {
+      res.status(400).json({ error: 'parentId is not a card of this project' });
+      return;
+    }
     state.tasks.unshift(task);
+    if (parent) {
+      parent.dependencyTaskIds = [...parent.dependencyTaskIds, task.id].slice(-20);
+      parent.updatedAt = ts;
+    }
     store.appendAudit({
       actorUserId: user.id,
       actorEmail: user.email,
@@ -1719,6 +1743,12 @@ export function createApiRouter(
     }
     if ('linkedPrUrl' in (req.body ?? {})) {
       task.linkedPrUrl = sanitizeHttpUrl(str(req.body.linkedPrUrl, 300));
+    }
+    if (Array.isArray(req.body?.dependencyTaskIds)) {
+      // Only other cards of the same project.
+      const mine = new Set(store.getState().tasks.filter((t) => t.projectId === task.projectId && t.id !== task.id).map((t) => t.id));
+      task.dependencyTaskIds = req.body.dependencyTaskIds.filter((x: unknown): x is string => typeof x === 'string' && mine.has(x)).slice(0, 20);
+      changes.push('sub-cards');
     }
     if (typeof req.body?.addEvidence === 'string' && req.body.addEvidence.trim()) {
       task.evidence.push(str(req.body.addEvidence, 500));

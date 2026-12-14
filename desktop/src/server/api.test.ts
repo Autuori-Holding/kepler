@@ -359,6 +359,27 @@ describe('AutCir /api/v1 Independent Verification Suite (Gates 2, 3, 4)', () => 
     expect((await apiCall(`${path}/runs`, { token: observer.token, method: 'POST', body: request })).status).toBe(403);
   });
 
+  it('keeps every sub-card of a card, and links only cards of the same project', async () => {
+    const { token } = await apiCall('/auth/claim', { method: 'POST', body: {
+      email: 'owner@autcir.dev', name: 'Owner', password: 'Owner-Password-2026!',
+    } }).then((r) => r.json());
+    const project = async (name: string) =>
+      (await apiCall('/projects', { method: 'POST', token, body: { name } }).then((r) => r.json())).project.id as string;
+    const card = async (body: Record<string, unknown>) =>
+      (await apiCall('/tasks', { method: 'POST', token, body }).then((r) => r.json())).task;
+    const projectId = await project('Alpha');
+    const foreign = await card({ projectId: await project('Beta'), title: 'Elsewhere' });
+    const parent = await card({ projectId, title: 'Parent' });
+    const first = await card({ projectId, title: 'First', parentId: parent.id });
+    const second = await card({ projectId, title: 'Second', parentId: parent.id });
+
+    const read = async () => (await apiCall(`/tasks/${parent.id}`, { token }).then((r) => r.json())).task;
+    expect((await read()).dependencyTaskIds).toEqual([first.id, second.id]);
+
+    await apiCall(`/tasks/${parent.id}`, { method: 'PATCH', token, body: { dependencyTaskIds: [second.id, foreign.id, parent.id] } });
+    expect((await read()).dependencyTaskIds).toEqual([second.id]);
+  });
+
   it('enforces full 7-role RBAC matrix across domains and rejects unauthorized actions', async () => {
     // 1. Unauthenticated access must return 401
     expect((await apiCall('/overview')).status).toBe(401);

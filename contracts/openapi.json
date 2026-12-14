@@ -3359,6 +3359,68 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/board/presence": {
+      "post": {
+        "tags": [
+          "boards"
+        ],
+        "operationId": "board_presence",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Peer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Who else is on the drawing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Presence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/brain/search": {
       "get": {
         "tags": [
@@ -8786,6 +8848,42 @@
           }
         }
       },
+      "Peer": {
+        "type": "object",
+        "description": "Where a window's pointer is on the drawing.",
+        "required": [
+          "id",
+          "name",
+          "page"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "One per window."
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "x": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Absent while the pointer is outside the drawing."
+          },
+          "y": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "PlannedOrder": {
         "type": "object",
         "description": "A plan entry, as it will be shown to the owner and (when the order is valid) dispatched.",
@@ -8823,6 +8921,27 @@
             "items": {
               "$ref": "#/components/schemas/ViolationSummary"
             }
+          }
+        }
+      },
+      "Presence": {
+        "type": "object",
+        "required": [
+          "peers",
+          "version"
+        ],
+        "properties": {
+          "peers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Peer"
+            },
+            "description": "The others on this board."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The drawing's version, so a change made elsewhere is read at once."
           }
         }
       },

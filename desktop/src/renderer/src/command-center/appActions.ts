@@ -2,7 +2,7 @@
 // owner confirms, through the same calls as the buttons.
 import type { EngineeringVertical, Project, TeamAssignableAgent } from '../../../shared/commandCenter';
 import { api, ApiError } from './apiClient';
-import { addShapes, readElements, type BoardShape } from './boardModel';
+import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
 import { teamMembers } from './teamChoice';
 
 export type AppAction =
@@ -14,7 +14,7 @@ export type AppAction =
 
 const MAX_ACTIONS = 8;
 const MAX_SHAPES = 60;
-const SHAPE_KINDS: ReadonlyArray<BoardShape['kind']> = ['box', 'ellipse', 'diamond', 'note', 'section', 'text', 'arrow'];
+const SHAPE_KINDS: ReadonlyArray<BoardShape['kind']> = ['box', 'ellipse', 'diamond', 'note', 'section', 'text', 'arrow', 'table'];
 
 function shapes(value: unknown): BoardShape[] {
   if (!Array.isArray(value)) return [];
@@ -23,7 +23,7 @@ function shapes(value: unknown): BoardShape[] {
     if (!raw || !SHAPE_KINDS.includes(kind)) return [];
     const size = (key: string): number | undefined => (typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? (raw[key] as number) : undefined);
     const word = (key: string): string | undefined => text(raw[key], 500) || undefined;
-    return [{ kind, id: word('id'), text: word('text'), color: word('color'), from: word('from'), to: word('to'), x: size('x'), y: size('y'), w: size('w'), h: size('h') }];
+    return [{ kind, id: word('id'), text: word('text'), color: word('color'), from: word('from'), to: word('to'), x: size('x'), y: size('y'), w: size('w'), h: size('h'), ...(kind === 'table' ? { rows: readRows(raw.rows) } : {}) }];
   });
 }
 

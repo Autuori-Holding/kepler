@@ -171,3 +171,11 @@
   .kp-hb-detail,
   .kp-hb-progress i { animation: none; transition: none; }
 }
+.kp-hb-detail { overflow-y: auto; }
+.kp-hb-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kp-hb-subs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.kp-hb-subs li { display: flex; gap: 4px; }
+.kp-hb-subs li > button:first-child { flex: 1; text-align: left; }
+.kp-hb-subs button { border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.kp-hb-subs li.is-done > button:first-child { color: var(--cc-text-3); text-decoration: line-through; }
+.kp-hb-delete { justify-self: start; color: var(--cc-danger, #f38ba8); }

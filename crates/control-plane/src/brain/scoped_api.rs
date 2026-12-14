@@ -86,9 +86,10 @@ fn validate_content(
             "Brain title must contain 1 to 200 characters.",
         ));
     }
-    if content.trim().is_empty() || content.len() > 100_000 {
+    // A note may be empty: it is created first and written after.
+    if content.len() > 100_000 {
         return Err(ApiError::validation(
-            "Brain content must contain 1 to 100000 bytes.",
+            "Brain content must be at most 100000 bytes.",
         ));
     }
     if tags.len() > 40
@@ -400,9 +401,9 @@ pub async fn update_entry(
         }
     }
     if let Some(content) = payload.content.as_deref() {
-        if content.trim().is_empty() || content.len() > 100_000 {
+        if content.len() > 100_000 {
             return Err(ApiError::validation(
-                "Brain content must contain 1 to 100000 bytes.",
+                "Brain content must be at most 100000 bytes.",
             ));
         }
     }
@@ -628,4 +629,16 @@ pub async fn promote_entry(
         .await
         .map_err(ApiError::internal)?;
     Ok(Json(entry))
+}
+
+#[cfg(test)]
+mod content_tests {
+    use super::validate_content;
+
+    #[test]
+    fn an_empty_note_is_accepted_and_an_unnamed_one_is_not() {
+        assert!(validate_content("context", "Untitled", "", &[]).is_ok());
+        assert!(validate_content("context", "  ", "text", &[]).is_err());
+        assert!(validate_content("context", "Big", &"x".repeat(100_001), &[]).is_err());
+    }
 }

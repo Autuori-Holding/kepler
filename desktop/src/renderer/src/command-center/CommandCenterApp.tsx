@@ -43,7 +43,7 @@ import { AuthGate } from './AuthGate';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
 import type { AgentsHubTab } from './views/AgentsHubView';
 import { BrainView } from './views/BrainView';
-import { BrainGraphView, type BrainFocus } from './views/BrainGraphView';
+import { BrainVault, type BrainFocus } from './views/BrainVault';
 import type { ContextTarget } from './contextMenu';
 import type { TaskFilter } from './taskTree';
 import type { AutomationsTab } from './views/AutomationsView';
@@ -656,7 +656,7 @@ export function CommandCenterApp(): ReactElement {
             ))}
           </div>
           {brainTab === 'notes' ? (
-            <BrainGraphView projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
+            <BrainVault projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
           ) : (
         <BrainView
           sessions={brainSessions}

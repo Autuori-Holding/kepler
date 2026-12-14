@@ -1,5 +1,23 @@
-import { Fragment, type ReactElement, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, type ReactElement, type ReactNode } from 'react';
 import { marked, type Token, type Tokens } from 'marked';
+
+export interface Wiki {
+  exists: (target: string) => boolean;
+  open: (target: string) => void;
+}
+/** Where `#wiki=` links lead. Without it they are shown as plain words. */
+export const WikiContext = createContext<Wiki | null>(null);
+
+function WikiLink({ target, children }: { target: string; children: ReactNode }): ReactElement {
+  const wiki = useContext(WikiContext);
+  if (!wiki) return <span>{children}</span>;
+  const known = wiki.exists(target);
+  return (
+    <button type="button" className={`cc-wiki${known ? '' : ' is-missing'}`} title={known ? target : `Create ${target}`} onClick={() => wiki.open(target)}>
+      {children}
+    </button>
+  );
+}
 
 function safeHref(raw: string | undefined): string | null {
   if (!raw) return null;
@@ -31,6 +49,13 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): ReactNode
         return <br key={k} />;
       case 'link': {
         const linkToken = token as Tokens.Link;
+        if (linkToken.href.startsWith('#wiki=')) {
+          return (
+            <WikiLink key={k} target={decodeURIComponent(linkToken.href.slice(6))}>
+              {renderInline(linkToken.tokens, k)}
+            </WikiLink>
+          );
+        }
         const href = safeHref(linkToken.href);
         const label = renderInline(linkToken.tokens, k);
         if (!href) return <span key={k}>{label}</span>;
@@ -81,6 +106,29 @@ function renderBlocks(tokens: Token[], keyPrefix: string): ReactNode[] {
       case 'text': {
         const txt = token as Tokens.Text;
         return <Fragment key={k}>{txt.tokens ? renderInline(txt.tokens, k) : txt.text}</Fragment>;
+      }
+      case 'table': {
+        const table = token as Tokens.Table;
+        return (
+          <table key={k}>
+            <thead>
+              <tr>
+                {table.header.map((cell, c) => (
+                  <th key={c}>{renderInline(cell.tokens, `${k}-h${c}`)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, r) => (
+                <tr key={r}>
+                  {row.map((cell, c) => (
+                    <td key={c}>{renderInline(cell.tokens, `${k}-${r}-${c}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        );
       }
       case 'hr':
         return <hr key={k} style={{ border: 'none', borderTop: '1px solid var(--cc-border)', margin: '12px 0' }} />;

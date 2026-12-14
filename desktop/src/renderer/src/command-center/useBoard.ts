@@ -77,5 +77,13 @@ export function useBoard(projectId: string) {
     if (previous) setElements(previous);
   }, []);
 
-  return { elements, setElements, ready, error, remember, undo };
+  /** Reads now when the drawing moved on elsewhere and nothing here is waiting to be saved. */
+  const catchUp = useCallback(
+    (latest: number): void => {
+      if (latest !== version.current && !saving.current && current.current === base.current) void pull().catch(() => undefined);
+    },
+    [pull],
+  );
+
+  return { elements, setElements, ready, error, remember, undo, catchUp };
 }
