@@ -193,7 +193,7 @@
   color: var(--cc-success, #15803d);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
   .kp-team-editor-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -203,7 +203,7 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 767px) {
   .kp-team-editor {
     padding: 10px;
   }

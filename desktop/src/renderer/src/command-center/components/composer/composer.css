@@ -196,7 +196,7 @@
 
 .kp-chat-dock { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 10px; }
 
-@media (max-width: 700px) {
+@media (max-width: 767px) {
   .kp-chat-empty { padding: 12px 8px 8px; }
   .ag-composer-card.kp-composer { border-radius: 20px; }
   .kp-pill > span { max-width: 112px; }

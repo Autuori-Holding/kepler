@@ -108,12 +108,12 @@ export function BenchView({ embedded = false }: BenchViewProps): ReactElement {
                   <tbody>
                     {board.models.map((m) => (
                       <tr key={`${m.agent}/${m.model}`}>
-                        <td>{m.agent}</td>
-                        <td className="cc-mono">{m.model}</td>
-                        <td className="cc-mono">{m.routes}</td>
-                        <td className="cc-mono">{m.averagePoints ?? '–'}</td>
-                        <td className="cc-mono">{m.averageSeconds ?? '–'}</td>
-                        <td>{formatBenchState(m.state)}</td>
+                        <td data-label="Agent">{m.agent}</td>
+                        <td data-label="Model" className="cc-mono">{m.model}</td>
+                        <td data-label="Routes" className="cc-mono">{m.routes}</td>
+                        <td data-label="Avg Score" className="cc-mono">{m.averagePoints ?? '–'}</td>
+                        <td data-label="Avg Latency (s)" className="cc-mono">{m.averageSeconds ?? '–'}</td>
+                        <td data-label="Status">{formatBenchState(m.state)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -143,10 +143,10 @@ export function BenchView({ embedded = false }: BenchViewProps): ReactElement {
                   <tbody>
                     {board.routes.map((r) => (
                       <tr key={r.key}>
-                        <td>{r.kind}</td>
-                        <td>{r.level}</td>
-                        <td className="cc-mono">{r.duration}</td>
-                        <td>
+                        <td data-label="Kind">{r.kind}</td>
+                        <td data-label="Difficulty">{r.level}</td>
+                        <td data-label="Duration" className="cc-mono">{r.duration}</td>
+                        <td data-label="Ranked Model Order">
                           {r.entries.map((e, i) => (
                             <span key={`${e.agent}/${e.model}/${i}`} className="cc-mono" style={{ marginRight: 10 }}>
                               {i + 1}. {e.agent} {e.model}

@@ -105,11 +105,11 @@
 .kw-brain-messages { max-height: 140px; padding-inline: 14px; overflow: auto; white-space: pre-wrap; }
 .kw-prompt { display: flex; gap: 6px; }
 .kw-prompt input { flex: 1; }
-@media (max-width: 819px) {
+@media (max-width: 1023px) {
   .kw-editor { flex-direction: column; height: auto; min-height: 0; }
   .kw-tile { width: 100%; max-width: 240px; }
 }
-@media (max-width: 700px) {
+@media (max-width: 767px) {
   .kw-operation-panels { grid-template-columns: 1fr; }
   .kw-console { border-left: 0; border-top: 1px solid var(--kw-border); }
 }
@@ -144,7 +144,7 @@
 }
 .kepler-properties-dock label { display: block; margin-bottom: 4px; color: var(--kw-muted); }
 .ag-resizer-v:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
-@media (min-width: 1020px) {
+@media (min-width: 1024px) {
   .kepler-properties-dock { max-width: 36vw; }
 }
 .kepler-context-content { padding: 0 15px; font-size: 13px; overflow-wrap: anywhere; }

@@ -368,7 +368,7 @@ export function AgentsRunsView({
                           onClick={() => setSelectedAgentId(a.id)}
                           style={{ cursor: 'pointer', background: activeAgent?.id === a.id ? 'var(--cc-accent-subtle)' : undefined }}
                         >
-                          <td>
+                          <td data-label="Agent">
                             <div className="kp-agent-cell">
                               <AgentFace
                                 id={a.id}
@@ -385,15 +385,15 @@ export function AgentsRunsView({
                               </div>
                             </div>
                           </td>
-                          <td className="cc-mono">{a.provider}</td>
-                          <td>
+                          <td data-label="Provider" className="cc-mono">{a.provider}</td>
+                          <td data-label="Adapter">
                             <StepStateBadge status={a.adapterStatus} />
                           </td>
-                          <td>
+                          <td data-label="Status">
                             <StepStateBadge status={a.status} />
                           </td>
-                          <td className="cc-num">{a.totalRuns}</td>
-                          <td className="cc-mono">${a.totalCostUsd.toFixed(2)}</td>
+                          <td data-label="Runs" className="cc-num">{a.totalRuns}</td>
+                          <td data-label="Cost" className="cc-mono">${a.totalCostUsd.toFixed(2)}</td>
                         </tr>
                       ))}
                     </tbody>

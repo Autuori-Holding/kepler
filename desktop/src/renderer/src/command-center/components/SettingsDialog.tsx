@@ -16,14 +16,16 @@ export function SettingsDialog({
 }: SettingsDialogProps): ReactElement | null {
   useEffect(() => {
     if (!open) return;
+    // Capture: a page behind the dialog (the board, a drawer, the studio) may stop the key from
+    // bubbling to window, and Escape must still close the dialog on top of it.
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open, onClose]);
 
   if (!open) return null;

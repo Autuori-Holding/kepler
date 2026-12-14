@@ -495,7 +495,7 @@
 .kp-ws-compose button { padding: 0; width: 40px; }
 .kp-ws-note { padding: 0 12px; font-size: 13.5px; color: var(--cc-text-2); }
 
-@media (max-width: 899px) {
+@media (max-width: 1023px) {
   .kp-ws { grid-template-columns: 1fr; grid-template-rows: 60px minmax(0, 42%) minmax(0, 1fr); }
   .kp-ws-list { border-right: 0; border-bottom: 1px solid var(--cc-border); }
   .kp-ws-talk header > span:not(.kp-ws-face) { display: none; }

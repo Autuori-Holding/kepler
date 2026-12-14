@@ -1211,12 +1211,12 @@ export function GovernorView({
                           <tbody>
                             {cap.tools.map((tool) => (
                               <tr key={tool.name}>
-                                <td className="cc-mono">{tool.name}</td>
-                                <td className="cc-mono">{tool.scope}</td>
-                                <td className="cc-mono">{tool.sideEffects}</td>
-                                <td>{tool.riskLevel.toUpperCase()}</td>
-                                <td>{tool.requiresApproval ? 'Human Approval' : 'Auto-gated'}</td>
-                                <td>
+                                <td data-label="Tool" className="cc-mono">{tool.name}</td>
+                                <td data-label="Scope" className="cc-mono">{tool.scope}</td>
+                                <td data-label="Side Effects" className="cc-mono">{tool.sideEffects}</td>
+                                <td data-label="Risk">{tool.riskLevel.toUpperCase()}</td>
+                                <td data-label="Gate">{tool.requiresApproval ? 'Human Approval' : 'Auto-gated'}</td>
+                                <td data-label="Policy">
                                   {canGovern ? (
                                     <button
                                       type="button"
@@ -1377,15 +1377,15 @@ export function GovernorView({
                       <tbody>
                         {latestBenchmark.results.map((r) => (
                           <tr key={r.taskId}>
-                            <td className="cc-mono">{r.taskId}</td>
-                            <td>{r.title}</td>
-                            <td>
+                            <td data-label="ID" className="cc-mono">{r.taskId}</td>
+                            <td data-label="Benchmark Task">{r.title}</td>
+                            <td data-label="Status">
                               <span className={`cc-status ${r.passed ? 'ok' : 'danger'}`}>
                                 {r.passed ? 'PASS' : 'FAIL'}
                               </span>
                             </td>
-                            <td className="cc-mono">{r.score}</td>
-                            <td className="cc-row-meta">{r.evidence}</td>
+                            <td data-label="Score" className="cc-mono">{r.score}</td>
+                            <td data-label="Verified Evidence" className="cc-row-meta">{r.evidence}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1497,10 +1497,10 @@ export function GovernorView({
                           <tbody>
                             {latestReport.sbom.components.slice(0, 60).map((c) => (
                               <tr key={`${c.purl}-${c.sourceFile}`}>
-                                <td className="cc-mono">{c.name}</td>
-                                <td className="cc-mono">{c.version}</td>
-                                <td>{c.ecosystem}</td>
-                                <td className="cc-mono">{c.sourceFile}</td>
+                                <td data-label="Package" className="cc-mono">{c.name}</td>
+                                <td data-label="Version" className="cc-mono">{c.version}</td>
+                                <td data-label="Ecosystem">{c.ecosystem}</td>
+                                <td data-label="Source" className="cc-mono">{c.sourceFile}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1561,12 +1561,12 @@ export function GovernorView({
                       <tbody>
                         {traceSlice.visible.map((sp) => (
                           <tr key={sp.spanId}>
-                            <td className="cc-mono">{new Date(sp.startedAt).toLocaleTimeString()}</td>
-                            <td className="cc-mono">{sp.traceId.slice(0, 10)} / {sp.spanId.slice(0, 8)}</td>
-                            <td className="cc-mono">{sp.component}</td>
-                            <td className="cc-mono">{sp.name}</td>
-                            <td><StepStateBadge status={sp.status === 'ok' ? 'completed' : sp.status === 'error' ? 'blocked' : 'running'} detail={sp.status} /></td>
-                            <td className="cc-mono">{sp.durationMs}ms</td>
+                            <td data-label="Time" className="cc-mono">{new Date(sp.startedAt).toLocaleTimeString()}</td>
+                            <td data-label="Trace / Span" className="cc-mono">{sp.traceId.slice(0, 10)} / {sp.spanId.slice(0, 8)}</td>
+                            <td data-label="Component" className="cc-mono">{sp.component}</td>
+                            <td data-label="Operation" className="cc-mono">{sp.name}</td>
+                            <td data-label="Status"><StepStateBadge status={sp.status === 'ok' ? 'completed' : sp.status === 'error' ? 'blocked' : 'running'} detail={sp.status} /></td>
+                            <td data-label="Duration" className="cc-mono">{sp.durationMs}ms</td>
                           </tr>
                         ))}
                       </tbody>

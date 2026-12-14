@@ -421,9 +421,9 @@ export function ProjectIntelligencePanel({
                           <tbody>
                             {activeIndex.directories.slice(0, 10).map((d) => (
                               <tr key={d.path}>
-                                <td className="cc-mono">{d.path}</td>
-                                <td>{d.kind}</td>
-                                <td className="cc-num">{d.fileCount}</td>
+                                <td data-label="Directory" className="cc-mono">{d.path}</td>
+                                <td data-label="Role">{d.kind}</td>
+                                <td data-label="Files" className="cc-num">{d.fileCount}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -448,9 +448,9 @@ export function ProjectIntelligencePanel({
                           <tbody>
                             {activeIndex.technologies.slice(0, 10).map((t) => (
                               <tr key={t.name}>
-                                <td style={{ fontWeight: 500 }}>{t.name}</td>
-                                <td>{t.category}</td>
-                                <td className="cc-mono cc-row-meta">{t.evidenceFile}</td>
+                                <td data-label="Technology" style={{ fontWeight: 500 }}>{t.name}</td>
+                                <td data-label="Category">{t.category}</td>
+                                <td data-label="Evidence File" className="cc-mono cc-row-meta">{t.evidenceFile}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -630,11 +630,11 @@ export function ProjectIntelligencePanel({
                     <tbody>
                       {activeIndex.technologies.map((tech) => (
                         <tr key={`${tech.name}-${tech.evidenceFile}`}>
-                          <td style={{ fontWeight: 600 }}>{tech.name}</td>
-                          <td>{tech.category}</td>
-                          <td className="cc-mono">{tech.evidenceFile}</td>
-                          <td className="cc-row-meta">{tech.evidenceDetail}</td>
-                          <td className="cc-num">{Math.round(tech.confidence * 100)}%</td>
+                          <td data-label="Technology" style={{ fontWeight: 600 }}>{tech.name}</td>
+                          <td data-label="Category">{tech.category}</td>
+                          <td data-label="Evidence File" className="cc-mono">{tech.evidenceFile}</td>
+                          <td data-label="Verification Detail" className="cc-row-meta">{tech.evidenceDetail}</td>
+                          <td data-label="Confidence" className="cc-num">{Math.round(tech.confidence * 100)}%</td>
                         </tr>
                       ))}
                     </tbody>
@@ -667,7 +667,7 @@ export function ProjectIntelligencePanel({
                       <tbody>
                         {filteredFiles.slice(0, 60).map((f) => (
                           <tr key={f.path}>
-                            <td>
+                            <td data-label="File Path">
                               <div className="cc-mono" style={{ fontWeight: 500 }}>{f.path}</div>
                               {f.symbols.length > 0 && (
                                 <div className="cc-row-meta cc-mono">
@@ -676,10 +676,10 @@ export function ProjectIntelligencePanel({
                                 </div>
                               )}
                             </td>
-                            <td>{f.kind}</td>
-                            <td className="cc-mono">{f.language}</td>
-                            <td className="cc-num">{f.symbols.length}</td>
-                            <td className="cc-num">{f.imports.length}</td>
+                            <td data-label="Kind">{f.kind}</td>
+                            <td data-label="Language" className="cc-mono">{f.language}</td>
+                            <td data-label="Symbols" className="cc-num">{f.symbols.length}</td>
+                            <td data-label="Imports" className="cc-num">{f.imports.length}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -717,11 +717,11 @@ export function ProjectIntelligencePanel({
                         const to = archNodes.find((n) => n.id === edge.toNodeId);
                         return (
                           <tr key={edge.id}>
-                            <td style={{ fontWeight: 500 }}>{from?.name ?? edge.fromNodeId}</td>
-                            <td className="cc-mono">{edge.relation}</td>
-                            <td style={{ fontWeight: 500 }}>{to?.name ?? edge.toNodeId}</td>
-                            <td className="cc-mono">{edge.evidenceFile}</td>
-                            <td className="cc-row-meta">{edge.evidenceDetail}</td>
+                            <td data-label="From Component" style={{ fontWeight: 500 }}>{from?.name ?? edge.fromNodeId}</td>
+                            <td data-label="Relation" className="cc-mono">{edge.relation}</td>
+                            <td data-label="To Component" style={{ fontWeight: 500 }}>{to?.name ?? edge.toNodeId}</td>
+                            <td data-label="Evidence File" className="cc-mono">{edge.evidenceFile}</td>
+                            <td data-label="Detail" className="cc-row-meta">{edge.evidenceDetail}</td>
                           </tr>
                         );
                       })}
@@ -749,11 +749,11 @@ export function ProjectIntelligencePanel({
                       <tbody>
                         {activeIndex.apiCatalog.slice(0, 100).map((apiEp, idx) => (
                           <tr key={`${apiEp.method}-${apiEp.path}-${idx}`}>
-                            <td className="cc-mono" style={{ fontWeight: 600 }}>{apiEp.method}</td>
-                            <td className="cc-mono">{apiEp.path}</td>
-                            <td>{apiEp.framework}</td>
-                            <td className="cc-mono cc-row-meta">{apiEp.filePath}:{apiEp.line}</td>
-                            <td>{apiEp.authProtected === false ? 'Public' : 'Protected'}</td>
+                            <td data-label="Method" className="cc-mono" style={{ fontWeight: 600 }}>{apiEp.method}</td>
+                            <td data-label="Endpoint Path" className="cc-mono">{apiEp.path}</td>
+                            <td data-label="Framework">{apiEp.framework}</td>
+                            <td data-label="Location" className="cc-mono cc-row-meta">{apiEp.filePath}:{apiEp.line}</td>
+                            <td data-label="Auth">{apiEp.authProtected === false ? 'Public' : 'Protected'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -781,14 +781,14 @@ export function ProjectIntelligencePanel({
                       <tbody>
                         {activeIndex.databaseCatalog.map((db, idx) => (
                           <tr key={`${db.name}-${idx}`}>
-                            <td style={{ fontWeight: 600 }}>
+                            <td data-label="Schema / Entity" style={{ fontWeight: 600 }}>
                               <Database size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
                               {db.name}
                             </td>
-                            <td>{db.engine}</td>
-                            <td className="cc-mono">{db.kind}</td>
-                            <td className="cc-mono cc-row-meta">{db.fields.slice(0, 8).join(', ') || '—'}</td>
-                            <td className="cc-mono">{db.filePath}</td>
+                            <td data-label="Engine">{db.engine}</td>
+                            <td data-label="Kind" className="cc-mono">{db.kind}</td>
+                            <td data-label="Fields" className="cc-mono cc-row-meta">{db.fields.slice(0, 8).join(', ') || '—'}</td>
+                            <td data-label="Source File" className="cc-mono">{db.filePath}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -815,13 +815,13 @@ export function ProjectIntelligencePanel({
                       <tbody>
                         {activeIndex.testCatalog.map((t) => (
                           <tr key={t.testFile}>
-                            <td className="cc-mono" style={{ fontWeight: 500 }}>
+                            <td data-label="Test File" className="cc-mono" style={{ fontWeight: 500 }}>
                               <TestTube2 size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
                               {t.testFile}
                             </td>
-                            <td>{t.framework}</td>
-                            <td className="cc-num">{t.testCount}</td>
-                            <td className="cc-mono cc-row-meta">{t.coveredFiles.slice(0, 6).join(', ') || 'Indirect / integration'}</td>
+                            <td data-label="Framework">{t.framework}</td>
+                            <td data-label="Test Cases" className="cc-num">{t.testCount}</td>
+                            <td data-label="Covered Local Modules" className="cc-mono cc-row-meta">{t.coveredFiles.slice(0, 6).join(', ') || 'Indirect / integration'}</td>
                           </tr>
                         ))}
                       </tbody>

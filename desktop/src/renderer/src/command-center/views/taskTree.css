@@ -184,7 +184,7 @@
   text-decoration: line-through;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
   .kp-tree-board {
     grid-template-columns: minmax(0, 1fr);
   }
