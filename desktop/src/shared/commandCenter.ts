@@ -60,6 +60,9 @@ export interface TeamAssignableAgent {
   model?: string | null;
   enabled: boolean;
   project_id?: string | null;
+  slug?: string | null;
+  /** The instructions the agent receives with every order. */
+  system_prompt?: string;
 }
 
 export interface ProjectTeam {

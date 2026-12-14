@@ -451,7 +451,6 @@
   padding: 24px 28px;
 }
 
-.kp-ws-say { max-width: 62ch; margin: 0; font-size: 15.5px; line-height: 1.65; text-wrap: pretty; }
 
 .kp-ws-card {
   display: grid;
@@ -590,9 +589,14 @@
 .kp-working-row > span { min-width: 0; }
 .kp-working-row strong { display: block; overflow: hidden; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .kp-working-row small { display: block; overflow: hidden; color: var(--cc-text-3); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.kp-working-row small[data-state='running'] { color: var(--cc-ok); }
-.kp-working-row small[data-state='awaiting_input'] { color: var(--cc-warn); }
-.kp-working-row small[data-state='failed'] { color: var(--cc-danger); }
+/* The four states of Herdr: red waits for you, yellow works, blue has finished, green is idle. */
+.kp-state { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cc-ok); }
+.kp-state[data-state='waiting'] { background: var(--cc-danger); }
+.kp-state[data-state='working'] { background: var(--cc-warn); animation: kp-beat 1.2s ease-in-out infinite; }
+.kp-state[data-state='done'] { background: #89b4fa; }
+.kp-ag-ws-trigger .kp-state { margin-left: auto; }
+@keyframes kp-beat { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .kp-state { animation: none !important; } }
 
 .kp-ws-new {
   display: flex;
@@ -678,3 +682,44 @@
 .kp-act li > :first-child { flex: none; margin-top: 2px; }
 .kp-act li[data-done='true'] { color: var(--cc-text-3); }
 .kp-act p { display: flex; gap: 6px; margin: 0; color: var(--cc-danger); font-size: 13px; }
+.kp-folder-chosen, .kp-folders-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kp-folder-chosen code, .kp-folders-bar code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cc-text-2); }
+.kp-folders { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--cc-border); border-radius: 10px; }
+.kp-folders ul { max-height: 220px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.kp-folders li { display: flex; align-items: center; gap: 6px; }
+.kp-folders li > button:first-child { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--cc-text); text-align: left; cursor: pointer; }
+.kp-folders li > button:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); }
+.kp-folders-pick { min-height: 30px; padding: 0 10px; border: 1px solid var(--cc-border); border-radius: 6px; background: none; color: var(--cc-text-2); cursor: pointer; }
+
+.kp-team-loadouts { display: grid; gap: 6px; }
+.kp-team-loadouts summary { min-height: 32px; cursor: pointer; }
+.kp-team-loadouts small { color: var(--cc-text-3); }
+.kp-team-loadouts details > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.kp-team-loadouts fieldset { display: grid; gap: 4px; align-content: start; max-height: 180px; margin: 0; overflow-y: auto; border: 1px solid var(--cc-border); border-radius: 8px; }
+.kp-team-loadouts label { display: flex; gap: 8px; align-items: center; min-height: 26px; }
+.kp-team-loadouts input[type='checkbox'] { width: auto; min-height: 0; margin: 0; }
+
+/* The Market: groups that open in place, as in Antigravity. */
+.kp-market-sections { display: grid; gap: 14px; }
+.kp-market-section { display: grid; gap: 10px; }
+.kp-market-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kp-market-section-head .kp-ag-cust-drill-row { width: auto; }
+.kp-market-section-head [aria-expanded='true'] .kp-ag-cust-drill-arrow { transform: rotate(90deg); }
+.kp-market-section-head .kp-ag-cust-menu-wrap { position: relative; }
+.kp-market-create-btn { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--cc-text-2); cursor: pointer; }
+.kp-market-create-btn:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); color: var(--cc-text); }
+.kp-market-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kp-market-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.kp-market-rows button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--cc-text); text-align: left; cursor: pointer; }
+.kp-market-rows button:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); }
+.kp-market-rows em { flex: none; padding: 1px 8px; border-radius: 9px; background: var(--cc-surface); color: var(--cc-text-3); font-size: 12px; font-style: normal; }
+.kp-market-rows span { overflow: hidden; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
+.kp-market-rows strong { flex: none; font-weight: 500; }
+.kp-market-rows pre, .kp-market-text { max-height: 50vh; overflow: auto; padding: 10px; border-radius: 8px; background: var(--cc-surface); white-space: pre-wrap; }
+.kp-market-form, .kp-market-form label { display: grid; gap: 8px; }
+.kp-ag-cust-popover [role='menuitemradio'] { justify-content: space-between; }
+/* The name wins over its badge, and narrow windows get one column. */
+.kp-market-sections .kp-ag-cust-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.kp-market-sections .kp-ag-cust-name { flex: 0 1 auto; min-width: 0; }
+.kp-market-sections .kp-ag-cust-tag { flex: 0 0 auto; }
+.kp-market-actions { display: flex; align-items: center; gap: 4px; }

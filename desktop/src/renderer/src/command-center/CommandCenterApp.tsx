@@ -173,6 +173,8 @@ export function CommandCenterApp(): ReactElement {
     if (entry.view !== 'workflows' && entry.view !== 'automations') {
       setWorkflowBrief(undefined);
     }
+    // Two changes made by one click must build on each other, not on the last render.
+    navStateRef.current = entry;
     updateActiveView(entry.view);
     setAutomationsTab(entry.automationsTab);
     setCustomSubView(entry.customSubView);

@@ -64,6 +64,8 @@ function mapAssignableAgent(value: unknown): TeamAssignableAgent | null {
     model: typeof agent.model === 'string' ? agent.model : null,
     enabled: true,
     project_id: typeof agent.project_id === 'string' ? agent.project_id : null,
+    ...(typeof agent.slug === 'string' ? { slug: agent.slug } : {}),
+    ...(readString(agent.system_prompt) ? { system_prompt: readString(agent.system_prompt) } : {}),
   };
 }
 
@@ -271,6 +273,22 @@ export async function getAgentsFromControlPlane(): Promise<TeamProxyResult | nul
     if (!response.ok) return { status: 502, body: { error: 'could not load agents' } };
     const agents = await readJson(response);
     return { status: 200, body: { agents: mapTeamResponse({ available_agents: Array.isArray(agents) ? agents : [] }).available_agents } };
+  } catch {
+    return { status: 502, body: { error: 'control plane unreachable' } };
+  }
+}
+
+/** Uninstalls an agent: the control plane also takes it off every team. */
+export async function deleteAgentFromControlPlane(agentId: string): Promise<TeamProxyResult | null> {
+  const config = controlPlaneConfig();
+  if (!config) return null;
+  if (!isUuid(agentId)) return { status: 400, body: { error: 'agent id required' } };
+  try {
+    const response = await authenticatedRequest(config, (token) =>
+      fetchWithTimeout(`${config.baseUrl}/api/v1/agents/${agentId}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } }),
+    );
+    if (!response.ok) return { status: response.status === 403 ? 403 : 502, body: { error: 'could not remove the agent' } };
+    return { status: 200, body: { ok: true } };
   } catch {
     return { status: 502, body: { error: 'control plane unreachable' } };
   }

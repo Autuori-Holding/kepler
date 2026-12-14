@@ -1,6 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import { MandatePreview } from '../components/MandatePreview';
-import { AgentMarketView } from './AgentMarketView';
 import {
   Bot,
   Check,
@@ -51,6 +50,7 @@ interface AgentsHubViewProps {
   onAsk?: (projectId: string, verticalId: string, text: string) => void;
   onAddProject?: () => void;
   heading?: string;
+  onOpenPlugins?: () => void;
   subtitle?: string;
   activeTab: AgentsHubTab;
   onTabChange: (tab: AgentsHubTab) => void;
@@ -72,8 +72,9 @@ export function AgentsHubView({
   focusedProjectId,
   onAsk = () => undefined,
   onAddProject = () => undefined,
-  heading = 'Custom Agents',
-  subtitle = 'Configure custom agents, specialist verticals, Herdr CLI runners, and parallel subagents.',
+  heading = 'Agents',
+  onOpenPlugins,
+  subtitle = 'Install what your project teams can use.',
   activeTab,
   onTabChange,
   agents,
@@ -306,28 +307,16 @@ export function AgentsHubView({
 
   const nav = (
       <div className="kp-agents-nav">
-        <div className="kp-ag-segmented" role="tablist" aria-label="Agents sections">
-          {([['team', 'Team'], ['market', 'Market'], ['runs', 'Runs']] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              className={`kp-ag-seg-btn ${activeTab === id ? 'active' : ''}`}
-              onClick={() => onTabChange(id)}
-            >
-              {label}
-              {id === 'runs' && activeRunCount > 0 ? ` (${activeRunCount})` : ''}
-            </button>
-          ))}
-        </div>
+        <button type="button" className="kp-ag-back-link" onClick={() => onOpenPlugins?.()}>Market</button>
         <select
           className="kp-agents-more"
           aria-label="More agent sections"
-          value={['team', 'market', 'runs'].includes(activeTab) ? '' : activeTab}
+          value={activeTab}
           onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
         >
           <option value="">More</option>
+          <option value="team">Project teams</option>
+          <option value="runs">Runs{activeRunCount > 0 ? ` (${activeRunCount})` : ''}</option>
           <option value="teams">Edit teams</option>
           <option value="studio">Agent studio</option>
           <option value="agents">External agents ({effectiveAgents.length})</option>
@@ -348,7 +337,7 @@ export function AgentsHubView({
         nav={nav}
         onAsk={onAsk}
         onChanged={() => void onRefresh()}
-        onAddAgents={() => onTabChange('market')}
+        onAddAgents={() => onOpenPlugins?.()}
       />
     );
   }
@@ -906,7 +895,9 @@ export function AgentsHubView({
         />
       )}
 
-      {activeTab === 'market' && <AgentMarketView projects={projects} focusedProjectId={focusedProjectId} onToast={onToast} />}
+      {activeTab === 'market' && (
+        <button type="button" className="kp-gold-cta" onClick={() => onOpenPlugins?.()}>Open the Market</button>
+      )}
 
       {activeTab === 'teams' && (
         <TeamsView projects={projects} agents={effectiveAgents} />

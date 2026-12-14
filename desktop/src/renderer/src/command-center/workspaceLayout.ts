@@ -235,11 +235,12 @@ export interface AdaptiveRightContext {
 }
 
 export function deriveRightContext(input: AdaptiveRightContextInput): AdaptiveRightContext {
+  // The project the owner chose wins: a terminal or plan of another one never takes over the screen.
   const effectiveProjectId =
+    input.focusedProjectId ??
     input.activeWorkflow?.projectId ??
     input.activePlan?.projectId ??
     input.activeSession?.projectId ??
-    input.focusedProjectId ??
     input.projects[0]?.id ??
     null;
 

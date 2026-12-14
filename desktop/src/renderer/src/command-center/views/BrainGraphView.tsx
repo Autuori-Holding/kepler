@@ -5,6 +5,7 @@ import type { Project } from '../../../../shared/commandCenter';
 import { BRAIN_NOTE_KINDS, type BrainNoteRecord, type BrainNoteScope, type BrainNotesView } from '../../../../shared/brainNotes';
 import { api, ApiError } from '../apiClient';
 import { brainHealth, brainLinks, missingLinks } from '../brainGraph';
+import { projectColor } from '../projectColor';
 import { agentHub, brainTree, PROJECT_HUB, TEAM_HUB, type TreePoint as Point } from '../brainTree';
 import { MarkdownView } from '../MarkdownView';
 import './brainGraph.css';
@@ -321,7 +322,7 @@ export function BrainGraphView({ projects, activeProjectId, focus, onToast }: Pr
                     }
                   }}
                 >
-                  <circle r={hub.radius} />
+                  <circle r={hub.radius} style={hub.id === PROJECT_HUB ? { fill: projectColor(projects, projectId), stroke: projectColor(projects, projectId) } : undefined} />
                   <text y={hub.radius + 14}>{hub.label.length > 20 ? `${hub.label.slice(0, 19)}…` : hub.label}</text>
                 </g>
               ))}

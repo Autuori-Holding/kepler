@@ -277,6 +277,9 @@ export const api = {
   promoteBrainNote: (projectId: string, noteId: string, body: { targetScope: BrainNoteScope; agentId?: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}/promote`, { method: 'POST', body: JSON.stringify(body) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/team-agents'),
+  installAgent: (body: { name: string; slug: string; instructions: string }) =>
+    request<{ id: string }>('/team-agents', { method: 'POST', body: JSON.stringify(body) }),
+  removeAgent: (agentId: string) => request<{ ok: boolean }>(`/team-agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' }),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),
   updateProjectTeam: (projectId: string, body: { members: TeamView['members']; note: string }) =>
@@ -565,6 +568,10 @@ export const api = {
         technologies: DetectedTechnology[];
       };
     }>(`/projects/${encodeURIComponent(projectId)}/intelligence`),
+  listFolders: (path = '') =>
+    request<{ path: string; parent: string | null; folders: Array<{ name: string; path: string; git: boolean }> }>(
+      `/repositories/attach-local/folders?path=${encodeURIComponent(path)}`,
+    ),
   attachLocalRepository: (body: { projectId: string; localPath?: string; useWorkspaceRoot?: boolean; name?: string }) =>
     request<{ repository: Repository; alreadyAttached?: boolean }>('/repositories/attach-local', {
       method: 'POST',

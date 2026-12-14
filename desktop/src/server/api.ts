@@ -68,7 +68,7 @@ import { createPhase9Router } from './intelligence/router';
 import { createWebParityRouter } from './execution/webParityRouter';
 import { createStoreCatalogRouter } from './storeCatalogRouter';
 import { createSwarmBoardRouter } from './swarmBoardRouter';
-import { getAgentsFromControlPlane, getProjectTeamFromControlPlane, updateProjectTeamInControlPlane } from './teamsProxy';
+import { deleteAgentFromControlPlane, getAgentsFromControlPlane, getProjectTeamFromControlPlane, updateProjectTeamInControlPlane } from './teamsProxy';
 import { mountBrainNotes } from './brainNotes';
 import { brainNotesGateway } from './brainNotesGateway';
 import { catalogSources, scanCatalog } from './agentCatalog';
@@ -1078,6 +1078,28 @@ export function createApiRouter(
 
   router.get('/team-agents', requirePerm('read', 'agent'), async (_req: AuthedRequest, res) => {
     const result = await getAgentsFromControlPlane();
+    if (!result) return res.status(404).json({ error: 'no control plane' });
+    return res.status(result.status).json(result.body);
+  });
+
+  // Install from the Market. The same slug updates the same agent.
+  router.post('/team-agents', requirePerm('projects:write', 'project'), async (req: AuthedRequest, res) => {
+    const name = str(req.body?.name, 100);
+    const slug = str(req.body?.slug, 120);
+    const instructions = typeof req.body?.instructions === 'string' ? req.body.instructions : '';
+    if (!name || !slug.startsWith('catalog-')) {
+      res.status(400).json({ error: 'name and slug required' });
+      return;
+    }
+    try {
+      res.json({ id: await controlPlaneClient.registerAgent({ name, slug, system_prompt: instructions }) });
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : 'could not install the agent' });
+    }
+  });
+
+  router.delete('/team-agents/:id', requirePerm('projects:write', 'project'), async (req: AuthedRequest, res) => {
+    const result = await deleteAgentFromControlPlane(paramStr(req.params.id));
     if (!result) return res.status(404).json({ error: 'no control plane' });
     return res.status(result.status).json(result.body);
   });

@@ -34,6 +34,7 @@ import {
   Webhook,
   Workflow,
   Wrench,
+  Loader2,
 } from 'lucide-react';
 import type {
   Agent,
@@ -62,6 +63,7 @@ import type { AutCirThemeId } from '../themes';
 import { RepoStudyKnowledgeHub } from '../components/RepoStudyKnowledgeHub';
 import { SkillsMarketplaceView } from '../components/SkillsMarketplaceView';
 import { SideSheet } from '../components/UiStates';
+import { MarketSections } from '../components/MarketSections';
 import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
 
 export type CustomizationsSubView = 'main' | 'skills_rules' | 'custom_agents' | 'mcp_servers' | 'orchestrator';
@@ -105,17 +107,6 @@ interface UnifiedPluginCard {
   marketplaceItem?: LiveMarketplaceItem;
   alreadyInstalled?: boolean;
 }
-
-const MARKET_SOURCES: Array<{ id: OfficialMarketSource; label: string }> = [
-  { id: 'all', label: 'All Official' },
-  { id: 'antigravity', label: 'Antigravity' },
-  { id: 'mcp_market', label: 'MCP Market' },
-  { id: 'anthropic', label: 'Claude / Anthropic' },
-  { id: 'openai', label: 'OpenAI' },
-  { id: 'google', label: 'Google' },
-  { id: 'skills_market', label: 'Skills Market' },
-  { id: 'open_vsx', label: 'OpenVSX' },
-];
 
 const INTEGRATION_DESCRIPTIONS: Record<string, string> = {
   github: 'Search code, inspect pull requests, review diffs, and manage repository webhooks.',
@@ -225,7 +216,6 @@ export function CustomizationsView({
   onToast,
 }: CustomizationsViewProps): ReactElement {
   const [scope, setScope] = useState<MainScope>('installed');
-  const [marketSource, setMarketSource] = useState<OfficialMarketSource>('all');
   const [search, setSearch] = useState('');
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -247,6 +237,7 @@ export function CustomizationsView({
   const [hookNote, setHookNote] = useState('');
   const [creatingHook, setCreatingHook] = useState(false);
 
+  const [panel, setPanel] = useState<'' | 'rules' | 'mcp'>('');
   // Configure integration SideSheet
   const [configIntegration, setConfigIntegration] = useState<IntegrationPublic | null>(null);
   const [endpointDraft, setEndpointDraft] = useState('');
@@ -297,7 +288,7 @@ export function CustomizationsView({
     const timer = setTimeout(() => {
       setMarketLoading(true);
       void api
-        .searchOfficialMarketplace({ source: marketSource, q: search.trim(), live: true })
+        .searchOfficialMarketplace({ source: 'all', q: search.trim(), live: true })
         .then((res) => {
           if (cancelled) return;
           setMarketItems(res.items);
@@ -314,11 +305,11 @@ export function CustomizationsView({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [subView, scope, marketSource, search]);
+  }, [subView, scope, search]);
 
   // Load JSON Hooks when Skills & Rules is opened
   useEffect(() => {
-    if (subView !== 'skills_rules') return;
+    if (subView !== 'skills_rules' && panel !== 'rules') return;
     let cancelled = false;
     setHooksLoading(true);
     void api
@@ -333,7 +324,7 @@ export function CustomizationsView({
     return () => {
       cancelled = true;
     };
-  }, [subView]);
+  }, [subView, panel]);
 
   const installedPluginSlugs = useMemo(
     () => new Set(runtime.storePlugins.map((p) => p.slug.toLowerCase())),
@@ -359,7 +350,7 @@ export function CustomizationsView({
         if (!plugin.enabled) {
           tag = { label: 'Disabled', tone: 'muted' };
         } else if (plugin.setupRequired && !plugin.configured && !plugin.hasSecret) {
-          tag = { label: 'Setup required', tone: 'warn' };
+          tag = { label: 'Setup', tone: 'warn' };
         } else if (plugin.slug === 'swarm') {
           tag = { label: 'Built In', tone: 'muted' };
         }
@@ -387,7 +378,7 @@ export function CustomizationsView({
         if (integ.status === 'error') {
           tag = { label: 'Error', tone: 'warn' };
         } else if (integ.status !== 'connected') {
-          tag = { label: 'Setup required', tone: 'warn' };
+          tag = { label: 'Setup', tone: 'warn' };
         }
         list.push({
           key: `int:${integ.id}`,
@@ -420,7 +411,7 @@ export function CustomizationsView({
         description: item.description,
         meta: sourceLabel,
         tag: isInstalled
-          ? { label: 'Installed', tone: 'ok' }
+          ? undefined
           : item.mcpAppSpec
             ? { label: item.mcpAppSpec, tone: 'muted' }
             : item.liveFromRegistry
@@ -700,16 +691,8 @@ export function CustomizationsView({
   }
 
   // DRILL-DOWN 1: Skills & Rules (+ JSON Hooks)
-  if (subView === 'skills_rules') {
-    return (
-      <div className="kp-ag-cust-page">
-        <div className="kp-ag-cust-crumb-row">
-          <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Customizations</span>
-          </button>
-        </div>
-
+  const renderRules = (): ReactElement => (
+    <>
         <header className="kp-ag-cust-header">
           <div>
             <h1 className="kp-ag-cust-title">Skills &amp; Rules</h1>
@@ -927,6 +910,20 @@ export function CustomizationsView({
             )}
           </section>
         )}
+    </>
+  );
+
+  if (subView === 'skills_rules') {
+    return (
+      <div className="kp-ag-cust-page">
+        <header className="kp-ag-cust-header">
+          <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Market</span>
+          </button>
+        </header>
+
+        {renderRules()}
       </div>
     );
   }
@@ -961,13 +958,8 @@ export function CustomizationsView({
   if (subView === 'custom_agents') {
     return (
       <div className="kp-ag-cust-page">
-        <div className="kp-ag-cust-crumb-row">
-          <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Customizations</span>
-          </button>
-        </div>
         <AgentsHubView
+          onOpenPlugins={() => onChangeSubView('main')}
           activeTab={agentsTab}
           onTabChange={onChangeAgentsTab}
           agents={agents}
@@ -988,6 +980,24 @@ export function CustomizationsView({
   }
 
   // DRILL-DOWN 3: MCP Servers
+  const renderMcp = (): ReactElement => (
+        <SkillsMarketplaceView
+          skills={runtime.governorSkills}
+          capabilities={runtime.governorCapabilities}
+          mcpServers={runtime.storeMcpServers}
+          plugins={runtime.storePlugins}
+          activeThemeId={activeThemeId}
+          allowedTabs={['mcp']}
+          initialTab="mcp"
+          hideHeader
+          canGovern={runtime.canGovern}
+          onSelectTheme={onSelectTheme}
+          onRefreshGovernor={runtime.onRefreshMission}
+          onRefreshStore={runtime.onRefreshStore}
+          onToast={onToast}
+        />
+  );
+
   if (subView === 'mcp_servers') {
     return (
       <div className="kp-ag-cust-page">
@@ -1007,30 +1017,241 @@ export function CustomizationsView({
           </div>
         </header>
 
-        <SkillsMarketplaceView
-          skills={runtime.governorSkills}
-          capabilities={runtime.governorCapabilities}
-          mcpServers={runtime.storeMcpServers}
-          plugins={runtime.storePlugins}
-          activeThemeId={activeThemeId}
-          allowedTabs={['mcp']}
-          initialTab="mcp"
-          hideHeader
-          canGovern={runtime.canGovern}
-          onSelectTheme={onSelectTheme}
-          onRefreshGovernor={runtime.onRefreshMission}
-          onRefreshStore={runtime.onRefreshStore}
-          onToast={onToast}
-        />
+        {renderMcp()}
       </div>
     );
   }
+
+  const renderCard = (card: UnifiedPluginCard): ReactElement => {
+    const tile = renderBrandTile(card.iconKey);
+    const isMenuOpen = openMenuKey === card.key;
+    const isBusy = busyKey === card.key;
+    const isDisabledPlugin = card.kind === 'installed_plugin' && !card.installedPlugin?.enabled;
+
+    return (
+      <div
+        key={card.key}
+        role="listitem"
+        className={`kp-ag-cust-item ${isMenuOpen ? 'menu-open' : ''}`}
+      >
+        <div
+          className="kp-ag-cust-icon"
+          style={{
+            background: tile.bg,
+            color: tile.fg,
+            opacity: isDisabledPlugin ? 0.55 : 1,
+          }}
+        >
+          {tile.icon}
+        </div>
+
+        <div
+          className="kp-ag-cust-body"
+          onClick={() => {
+            if (card.kind === 'integration' && card.integration) {
+              setConfigIntegration(card.integration);
+              setEndpointDraft(card.integration.endpointUrl || '');
+              setSecretDraft('');
+            } else if (card.kind === 'installed_plugin' && card.installedPlugin && (card.installedPlugin.setupRequired || card.installedPlugin.secretEnvVar)) {
+              setConfigPlugin(card.installedPlugin);
+              setPluginEndpointDraft(card.installedPlugin.endpointUrl || '');
+              setPluginSecretDraft('');
+            } else if (card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern) {
+              void handleInstallMarketplaceItem(card.marketplaceItem);
+            }
+          }}
+          style={{
+            cursor:
+              card.kind === 'integration' ||
+              (card.kind === 'installed_plugin' && Boolean(card.installedPlugin?.setupRequired || card.installedPlugin?.secretEnvVar)) ||
+              (card.kind === 'marketplace_item' && !card.alreadyInstalled)
+                ? 'pointer'
+                : 'default',
+          }}
+        >
+          <div className="kp-ag-cust-top">
+            <span className="kp-ag-cust-name">{card.name}</span>
+            {card.tag && (
+              <span className={`kp-ag-cust-tag ${card.tag.tone}`}>{card.tag.label}</span>
+            )}
+          </div>
+          <div className="kp-ag-cust-desc" title={card.meta ? `${card.meta}. ${card.description}` : card.description}>
+            {card.description}
+          </div>
+        </div>
+
+        <div className="kp-ag-cust-menu-wrap">
+          {card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern ? (
+            <button
+              type="button"
+              className="kp-ag-cust-more"
+              aria-label={`Install ${card.name}`}
+              title="Install"
+              disabled={isBusy}
+              onClick={() => void handleInstallMarketplaceItem(card.marketplaceItem!)}
+            >
+              {isBusy ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="kp-ag-cust-more"
+              aria-label={`Actions for ${card.name}`}
+              aria-expanded={isMenuOpen}
+              disabled={isBusy}
+              onClick={() => setOpenMenuKey((cur) => (cur === card.key ? null : card.key))}
+            >
+              <MoreVertical size={15} aria-hidden="true" />
+            </button>
+          )}
+
+          {isMenuOpen && (
+            <div className="kp-ag-cust-popover" role="menu">
+              {card.kind === 'integration' && card.integration && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      setConfigIntegration(card.integration!);
+                      setEndpointDraft(card.integration!.endpointUrl || '');
+                      setSecretDraft('');
+                    }}
+                  >
+                    <KeyRound size={13} aria-hidden="true" />
+                    <span>Configure</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const target = card.integration!;
+                      setOpenMenuKey(null);
+                      void handleTestIntegration(target);
+                    }}
+                  >
+                    <RefreshCw size={13} aria-hidden="true" />
+                    <span>Test Connection</span>
+                  </button>
+                  {card.integration.status === 'connected' && runtime.canGovern && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="danger"
+                      onClick={() => {
+                        const target = card.integration!;
+                        setOpenMenuKey(null);
+                        void handleDisconnectIntegration(target);
+                      }}
+                    >
+                      <Power size={13} aria-hidden="true" />
+                      <span>Disconnect</span>
+                    </button>
+                  )}
+                </>
+              )}
+
+              {card.kind === 'installed_plugin' && card.installedPlugin && (
+                <>
+                  {(card.installedPlugin.setupRequired || card.installedPlugin.secretEnvVar || card.installedPlugin.endpointUrl) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const target = card.installedPlugin!;
+                        setOpenMenuKey(null);
+                        setConfigPlugin(target);
+                        setPluginEndpointDraft(target.endpointUrl || '');
+                        setPluginSecretDraft('');
+                      }}
+                    >
+                      <KeyRound size={13} aria-hidden="true" />
+                      <span>Configure</span>
+                    </button>
+                  )}
+                  {runtime.canGovern && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const target = card.installedPlugin!;
+                        setOpenMenuKey(null);
+                        void handleTogglePlugin(target);
+                      }}
+                    >
+                      <Power size={13} aria-hidden="true" />
+                      <span>{card.installedPlugin.enabled ? 'Disable' : 'Enable'}</span>
+                    </button>
+                  )}
+                  {runtime.canGovern && !card.installedPlugin.builtIn && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="danger"
+                      onClick={() => {
+                        const target = card.installedPlugin!;
+                        setOpenMenuKey(null);
+                        void handleRemovePlugin(target);
+                      }}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>Uninstall</span>
+                    </button>
+                  )}
+                </>
+              )}
+
+              {card.kind === 'marketplace_item' && card.marketplaceItem && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={card.alreadyInstalled || !runtime.canGovern}
+                    onClick={() => {
+                      const target = card.marketplaceItem!;
+                      setOpenMenuKey(null);
+                      void handleInstallMarketplaceItem(target);
+                    }}
+                  >
+                    {card.alreadyInstalled ? (
+                      <>
+                        <Check size={13} aria-hidden="true" />
+                        <span>Installed</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={13} aria-hidden="true" />
+                        <span>Install</span>
+                      </>
+                    )}
+                  </button>
+                  {card.marketplaceItem.docsUrl && (
+                    <a
+                      role="menuitem"
+                      href={card.marketplaceItem.docsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setOpenMenuKey(null)}
+                    >
+                      <ExternalLink size={13} aria-hidden="true" />
+                      <span>Official Docs</span>
+                    </a>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   // PRIMARY ANTIGRAVITY CUSTOMIZATIONS SURFACE
   return (
     <div className="kp-ag-cust-page">
       <header className="kp-ag-cust-header">
-        <h1 className="kp-ag-cust-title">Customizations</h1>
+        <h1 className="kp-ag-cust-title">Market</h1>
 
         <div className="kp-ag-cust-header-right">
           <div className="kp-ag-segmented" role="tablist" aria-label="Customization catalog view">
@@ -1062,325 +1283,34 @@ export function CustomizationsView({
         <input
           type="search"
           aria-label="Search customizations"
-          placeholder={
-            scope === 'marketplace'
-              ? 'Search Antigravity, Official MCP Registry, Claude, OpenAI, Google, SKILL.md, OpenVSX...'
-              : 'Search customizations...'
-          }
+          placeholder="Search customizations..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        {scope === 'marketplace' && (
-          <span className="kp-ag-market-live-meta cc-mono">
-            {marketLoading ? 'Syncing…' : liveRegistryReachable ? 'Live registries' : 'Curated + Official'}
-          </span>
-        )}
       </div>
 
-      {/* Multi-Ecosystem Official Marketplace Source Strip */}
-      {scope === 'marketplace' && (
-        <div className="kp-ag-market-sources" role="tablist" aria-label="Official marketplace ecosystems">
-          {MARKET_SOURCES.map((src) => (
-            <button
-              key={src.id}
-              type="button"
-              role="tab"
-              aria-selected={marketSource === src.id}
-              className={`kp-ag-market-tab ${marketSource === src.id ? 'active' : ''}`}
-              onClick={() => setMarketSource(src.id)}
-            >
-              {src.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <MarketSections
+        scope={scope}
+        query={search.trim().toLowerCase()}
+        cards={cards}
+        renderCard={renderCard}
+        loading={marketLoading}
+        skills={runtime.governorSkills}
+        mcpServers={runtime.storeMcpServers}
+        onRefreshStore={runtime.onRefreshStore}
+        onAddPlugin={() => setShowAddPlugin(true)}
+        onToast={onToast}
+        canGovern={runtime.canGovern}
+        onManageRules={() => setPanel('rules')}
+        onManageMcp={() => setPanel('mcp')}
+      />
 
-      {/* Borderless 2-Column Plugin & Marketplace Grid */}
-      {cards.length === 0 ? (
-        <div className="kp-ag-cust-empty">
-          {marketLoading
-            ? 'Querying official registries…'
-            : `No customizations matched "${search}". Switch marketplace source or clear your query.`}
-        </div>
-      ) : (
-        <div className="kp-ag-cust-grid" role="list" aria-label="Plugins and integrations">
-          {cards.map((card) => {
-            const tile = renderBrandTile(card.iconKey);
-            const isMenuOpen = openMenuKey === card.key;
-            const isBusy = busyKey === card.key;
-            const isDisabledPlugin = card.kind === 'installed_plugin' && !card.installedPlugin?.enabled;
-
-            return (
-              <div
-                key={card.key}
-                role="listitem"
-                className={`kp-ag-cust-item ${isMenuOpen ? 'menu-open' : ''}`}
-              >
-                <div
-                  className="kp-ag-cust-icon"
-                  style={{
-                    background: tile.bg,
-                    color: tile.fg,
-                    opacity: isDisabledPlugin ? 0.55 : 1,
-                  }}
-                >
-                  {tile.icon}
-                </div>
-
-                <div
-                  className="kp-ag-cust-body"
-                  onClick={() => {
-                    if (card.kind === 'integration' && card.integration) {
-                      setConfigIntegration(card.integration);
-                      setEndpointDraft(card.integration.endpointUrl || '');
-                      setSecretDraft('');
-                    } else if (card.kind === 'installed_plugin' && card.installedPlugin && (card.installedPlugin.setupRequired || card.installedPlugin.secretEnvVar)) {
-                      setConfigPlugin(card.installedPlugin);
-                      setPluginEndpointDraft(card.installedPlugin.endpointUrl || '');
-                      setPluginSecretDraft('');
-                    } else if (card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern) {
-                      void handleInstallMarketplaceItem(card.marketplaceItem);
-                    }
-                  }}
-                  style={{
-                    cursor:
-                      card.kind === 'integration' ||
-                      (card.kind === 'installed_plugin' && Boolean(card.installedPlugin?.setupRequired || card.installedPlugin?.secretEnvVar)) ||
-                      (card.kind === 'marketplace_item' && !card.alreadyInstalled)
-                        ? 'pointer'
-                        : 'default',
-                  }}
-                >
-                  <div className="kp-ag-cust-top">
-                    <span className="kp-ag-cust-name">{card.name}</span>
-                    {card.tag && (
-                      <span className={`kp-ag-cust-tag ${card.tag.tone}`}>{card.tag.label}</span>
-                    )}
-                  </div>
-                  <div className="kp-ag-cust-desc" title={card.description}>
-                    {card.meta ? `${card.meta} — ${card.description}` : card.description}
-                  </div>
-                </div>
-
-                <div className="kp-ag-cust-menu-wrap">
-                  {card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern ? (
-                    <button
-                      type="button"
-                      className="kp-ag-cust-install-btn"
-                      disabled={isBusy}
-                      onClick={() => void handleInstallMarketplaceItem(card.marketplaceItem!)}
-                    >
-                      {isBusy ? 'Installing…' : 'Install'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="kp-ag-cust-more"
-                      aria-label={`Actions for ${card.name}`}
-                      aria-expanded={isMenuOpen}
-                      disabled={isBusy}
-                      onClick={() => setOpenMenuKey((cur) => (cur === card.key ? null : card.key))}
-                    >
-                      <MoreVertical size={15} aria-hidden="true" />
-                    </button>
-                  )}
-
-                  {isMenuOpen && (
-                    <div className="kp-ag-cust-popover" role="menu">
-                      {card.kind === 'integration' && card.integration && (
-                        <>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenMenuKey(null);
-                              setConfigIntegration(card.integration!);
-                              setEndpointDraft(card.integration!.endpointUrl || '');
-                              setSecretDraft('');
-                            }}
-                          >
-                            <KeyRound size={13} aria-hidden="true" />
-                            <span>Configure</span>
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              const target = card.integration!;
-                              setOpenMenuKey(null);
-                              void handleTestIntegration(target);
-                            }}
-                          >
-                            <RefreshCw size={13} aria-hidden="true" />
-                            <span>Test Connection</span>
-                          </button>
-                          {card.integration.status === 'connected' && runtime.canGovern && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="danger"
-                              onClick={() => {
-                                const target = card.integration!;
-                                setOpenMenuKey(null);
-                                void handleDisconnectIntegration(target);
-                              }}
-                            >
-                              <Power size={13} aria-hidden="true" />
-                              <span>Disconnect</span>
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      {card.kind === 'installed_plugin' && card.installedPlugin && (
-                        <>
-                          {(card.installedPlugin.setupRequired || card.installedPlugin.secretEnvVar || card.installedPlugin.endpointUrl) && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                const target = card.installedPlugin!;
-                                setOpenMenuKey(null);
-                                setConfigPlugin(target);
-                                setPluginEndpointDraft(target.endpointUrl || '');
-                                setPluginSecretDraft('');
-                              }}
-                            >
-                              <KeyRound size={13} aria-hidden="true" />
-                              <span>Configure</span>
-                            </button>
-                          )}
-                          {runtime.canGovern && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                const target = card.installedPlugin!;
-                                setOpenMenuKey(null);
-                                void handleTogglePlugin(target);
-                              }}
-                            >
-                              <Power size={13} aria-hidden="true" />
-                              <span>{card.installedPlugin.enabled ? 'Disable' : 'Enable'}</span>
-                            </button>
-                          )}
-                          {runtime.canGovern && !card.installedPlugin.builtIn && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="danger"
-                              onClick={() => {
-                                const target = card.installedPlugin!;
-                                setOpenMenuKey(null);
-                                void handleRemovePlugin(target);
-                              }}
-                            >
-                              <Trash2 size={13} aria-hidden="true" />
-                              <span>Uninstall</span>
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      {card.kind === 'marketplace_item' && card.marketplaceItem && (
-                        <>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled={card.alreadyInstalled || !runtime.canGovern}
-                            onClick={() => {
-                              const target = card.marketplaceItem!;
-                              setOpenMenuKey(null);
-                              void handleInstallMarketplaceItem(target);
-                            }}
-                          >
-                            {card.alreadyInstalled ? (
-                              <>
-                                <Check size={13} aria-hidden="true" />
-                                <span>Installed</span>
-                              </>
-                            ) : (
-                              <>
-                                <Plus size={13} aria-hidden="true" />
-                                <span>Install</span>
-                              </>
-                            )}
-                          </button>
-                          {card.marketplaceItem.docsUrl && (
-                            <a
-                              role="menuitem"
-                              href={card.marketplaceItem.docsUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={() => setOpenMenuKey(null)}
-                            >
-                              <ExternalLink size={13} aria-hidden="true" />
-                              <span>Official Docs</span>
-                            </a>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* 3 Antigravity Drill-Down Navigation Rows */}
-      <nav className="kp-ag-cust-drill-list" aria-label="Additional customization categories">
-        <button
-          type="button"
-          className="kp-ag-cust-drill-row"
-          onClick={() => onChangeSubView('skills_rules')}
-        >
-          <span className="kp-ag-cust-drill-left">
-            <span className="kp-ag-cust-drill-title">Skills &amp; Rules</span>
-            <span className="kp-ag-cust-drill-count cc-num">{skillsAndRulesCount}</span>
-          </span>
-          <ChevronRight size={14} className="kp-ag-cust-drill-arrow" aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          className="kp-ag-cust-drill-row"
-          onClick={() => onChangeSubView('custom_agents')}
-        >
-          <span className="kp-ag-cust-drill-left">
-            <span className="kp-ag-cust-drill-title">Custom Agents</span>
-            <span className="kp-ag-cust-drill-count cc-num">{customAgentsCount}</span>
-          </span>
-          <ChevronRight size={14} className="kp-ag-cust-drill-arrow" aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          className="kp-ag-cust-drill-row"
-          onClick={() => onChangeSubView('mcp_servers')}
-        >
-          <span className="kp-ag-cust-drill-left">
-            <span className="kp-ag-cust-drill-title">MCP Servers</span>
-            <span className="kp-ag-cust-drill-count cc-num">{mcpCount}</span>
-          </span>
-          <ChevronRight size={14} className="kp-ag-cust-drill-arrow" aria-hidden="true" />
-        </button>
-      </nav>
-
-      {scope === 'installed' && runtime.canGovern && (
-        <div className="kp-ag-cust-foot-row">
-          <button
-            type="button"
-            className="kp-ag-cust-add-btn"
-            onClick={() => setShowAddPlugin(true)}
-            title="Register custom plugin"
-          >
-            <Plus size={13} aria-hidden="true" />
-            <span>Add Custom Plugin</span>
-          </button>
-        </div>
-      )}
+      <SideSheet open={panel === 'rules'} title="Rules, policies and hooks" width="lg" onClose={() => setPanel('')}>
+        {panel === 'rules' && renderRules()}
+      </SideSheet>
+      <SideSheet open={panel === 'mcp'} title="MCP servers" width="lg" onClose={() => setPanel('')}>
+        {panel === 'mcp' && renderMcp()}
+      </SideSheet>
 
       {/* Configure Plugin SideSheet (AES-256-GCM Vault) */}
       <SideSheet

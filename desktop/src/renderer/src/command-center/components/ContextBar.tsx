@@ -1,4 +1,5 @@
 // Project / Team / Agent in the top bar: where you are, and one click to anywhere nearby.
+import { projectColor } from '../projectColor';
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
@@ -87,7 +88,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
           title={`${crumb.kind}: ${crumb.value}`}
           onClick={(event) => toggle(crumb.id, event.currentTarget)}
         >
-          <span className={`kp-cascade-dot is-${crumb.dot}`} aria-hidden="true" />
+          <span className={`kp-cascade-dot is-${crumb.dot}`} style={crumb.id === 'project' ? { background: projectColor(projects, project.id) } : undefined} aria-hidden="true" />
           <span className="kp-context-kind">{crumb.kind}</span>
           <span className="kp-context-value">{crumb.value}</span>
           <ChevronDown size={12} aria-hidden="true" />

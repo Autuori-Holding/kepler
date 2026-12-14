@@ -1303,7 +1303,7 @@ export function AntigravityComposer({
                 </span>
                 {!selectedAgentId && <Check size={ICON_MD} style={{ color: 'var(--cc-accent)', flexShrink: 0 }} />}
               </button>
-              {agents.map((agent) => {
+              {[...agents].sort((x, y) => x.name.localeCompare(y.name)).map((agent) => {
                 const active = agent.id === selectedAgentId;
                 return (
                   <button
@@ -1335,7 +1335,24 @@ export function AntigravityComposer({
           <div className="ag-popover-head" style={{ marginTop: agents.length > 0 ? 6 : 0 }}>
             <span>Main Agent · specialist verticals ({verticals.length})</span>
           </div>
-          {verticals.map((v) => {
+          <button
+            type="button"
+            className={`ag-popover-item ${!selectedAgentId && !selectedVerticalId ? 'active' : ''}`}
+            onClick={() => {
+              onChangeAgentId?.('');
+              onChangeVerticalId('');
+              closePopover();
+            }}
+          >
+            <span className="ag-popover-item-left">
+              <Sparkles size={ICON_MD} />
+              <span>
+                <strong>Orchestrator</strong>
+                <span className="ag-popover-sub">Plans the work and uses the app for you</span>
+              </span>
+            </span>
+          </button>
+          {[...verticals].sort((x, y) => x.name.localeCompare(y.name)).map((v) => {
             const active = !selectedAgentId && v.id === selectedVerticalId;
             const boundCli = herdrCatalog.find((c) => c.id === verticalCliBindings[v.id])?.name || 'Claude Code';
             return (
@@ -1501,7 +1518,7 @@ export function AntigravityComposer({
           >
             <Bot size={ICON_MD} aria-hidden="true" />
             <span className="ag-picker-truncate">
-              {selectedAgent ? selectedAgent.name : activeVertical?.name || 'Orchestrator'}
+              {selectedAgent?.name ?? verticals.find((v) => v.id === selectedVerticalId)?.name ?? 'Orchestrator'}
             </span>
             <ChevronDown size={ICON_SM} aria-hidden="true" />
           </button>
