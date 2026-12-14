@@ -1,0 +1,258 @@
+/*
+ * The calm layer: what every screen shares, whatever the theme. Three tones, hardly any borders,
+ * room to breathe and text large enough to read. Loaded last.
+ */
+
+/* The work sits on one card; the navigation sits on the window itself. */
+.cc-root .kp-main {
+  border-color: transparent;
+  border-radius: 16px;
+}
+
+.cc-root .kp-left,
+.cc-root .kp-ag-left {
+  border-color: transparent;
+}
+
+.cc-root .kp-topbar {
+  height: 48px;
+  padding: 4px 16px 0;
+}
+
+/* Navigation: tall rows, one filled row for where you are. */
+.cc-root .kp-ag-nav-row {
+  min-height: 40px;
+  padding: 0 12px;
+  gap: 12px;
+  border-radius: 10px;
+  border-color: transparent;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.cc-root .kp-ag-nav-row svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-root .kp-ag-nav-row.active {
+  background: var(--cc-surface-2);
+  border-color: transparent;
+  color: var(--cc-text);
+}
+
+.cc-root .kp-ag-section {
+  margin-top: 16px;
+}
+
+.cc-root .kp-ag-section-head {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cc-text-3);
+}
+
+.cc-root .kp-ag-tree button {
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.cc-root .kp-context-crumb {
+  font-size: 13.5px;
+}
+
+/* The composer is the one raised thing on an empty screen. */
+.cc-root .kp-ag-composer-frame {
+  border-radius: 18px;
+  border-color: var(--cc-border);
+  background: var(--cc-surface-2);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+}
+
+.cc-root .kp-ag-composer-frame:focus-within {
+  border-color: color-mix(in srgb, var(--cc-accent) 44%, transparent);
+}
+
+.cc-root ::selection {
+  background: color-mix(in srgb, var(--cc-accent) 32%, transparent);
+}
+
+/* A plan is a decision to take, so it reads like one. */
+.kp-decision {
+  margin-top: 14px;
+  border-radius: 16px;
+  background: var(--cc-surface-2);
+  overflow: hidden;
+}
+
+.kp-decision-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 0;
+  font-size: 15px;
+}
+
+.kp-decision-head span {
+  font-size: 13px;
+  color: var(--cc-text-3);
+}
+
+.kp-decision-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 20px;
+}
+
+.kp-decision-item {
+  display: flex;
+  gap: 14px;
+  padding: 16px 0;
+}
+
+.kp-decision-item + .kp-decision-item {
+  border-top: 1px solid var(--cc-border);
+}
+
+.kp-decision-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.kp-decision-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--cc-text-2);
+}
+
+.kp-decision-status {
+  padding: 1px 10px;
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-accent-subtle);
+  color: var(--cc-accent);
+  font-size: 12px;
+}
+
+.kp-decision-status[data-status='done'] { background: var(--cc-ok-subtle); color: var(--cc-ok); }
+.kp-decision-status[data-status='review'],
+.kp-decision-status[data-status='pending'] { background: var(--cc-warn-subtle); color: var(--cc-warn); }
+.kp-decision-status[data-status='failed'],
+.kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: var(--cc-danger); }
+
+.kp-decision-goal {
+  margin: 4px 0 10px;
+  font-size: 15.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.kp-decision-outcome {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: var(--cc-text-2);
+}
+
+.kp-decision-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kp-decision-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-bg);
+  font-size: 12.5px;
+  color: var(--cc-text-2);
+  overflow-wrap: anywhere;
+}
+
+.kp-decision-order summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--cc-text-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.kp-decision-order summary::-webkit-details-marker { display: none; }
+.kp-decision-order[open] summary svg { transform: rotate(90deg); }
+
+.kp-decision-order pre {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--cc-surface);
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kp-decision-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.kp-decision-foot p {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+  color: var(--cc-text-3);
+}
+
+.cc-root .kp-decision-foot .kp-ag-launch {
+  min-height: 40px;
+  margin: 0;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-accent-solid);
+  color: var(--cc-primary-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cc-root .kp-decision-foot .kp-ag-launch:hover { background: var(--cc-accent-hover); }
+
+.kp-decision-secondary {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: var(--cc-radius-pill);
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.kp-decision-secondary:hover { background: var(--cc-surface-hover); }
+
+.kp-decision-secondary:focus-visible,
+.kp-decision-order summary:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.kp-decision-ask {
+  display: flex;
+  gap: 10px;
+  padding: 0 20px 16px;
+}
+
+.kp-decision-ask input { flex: 1; min-width: 0; min-height: 40px; }
