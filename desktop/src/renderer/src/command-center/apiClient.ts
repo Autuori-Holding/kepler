@@ -1,3 +1,4 @@
+import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
@@ -264,6 +265,14 @@ export const api = {
   getOverview: () => request<OverviewSummary>('/overview'),
 
   getProjects: () => request<{ projects: Project[] }>('/projects'),
+  getBrainNotes: (projectId: string) =>
+    request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes`),
+  createBrainNote: (projectId: string, body: { scope: BrainNoteScope; agentId?: string; kind: string; title: string; content: string }) =>
+    request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes`, { method: 'POST', body: JSON.stringify(body) }),
+  updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string }) =>
+    request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  promoteBrainNote: (projectId: string, noteId: string, body: { targetScope: BrainNoteScope; agentId?: string }) =>
+    request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}/promote`, { method: 'POST', body: JSON.stringify(body) }),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),
   updateProjectTeam: (projectId: string, body: { members: TeamView['members']; note: string }) =>

@@ -5,11 +5,13 @@ repo=$1
 shift
 cd desktop
 if [ ! -e node_modules ]; then
-  ln -s /home/autcir/Projects/kepler/desktop/node_modules node_modules
+  ln -s "$repo/desktop/node_modules" node_modules
   trap 'rm -f node_modules' EXIT
 fi
 tests=()
+# The last argument is the dependency folder: naming it in the command is what mounts it in the sandbox.
 for file in "$@"; do
+  case "$file" in *node_modules) continue ;; esac
   file=${file#desktop/}
   case "$file" in *.test.ts) spec=$file ;; *) spec=${file%.ts}.test.ts ;; esac
   if [ -f "$spec" ]; then tests+=("$spec"); fi

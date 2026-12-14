@@ -100,6 +100,14 @@ function json(body: unknown): RequestInit {
 }
 
 export const controlPlaneClient = {
+  /** Scoped Brain entries. The caller has already decided which scopes the desktop user may reach. */
+  async brain<T>(path: string, method: 'GET' | 'POST' | 'PATCH' = 'GET', body?: unknown): Promise<T> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    const init = body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    return request<T>(config, `/api/v1/brain/entries${path}`, init, REQUEST_TIMEOUT_MS);
+  },
+
   /** Get the Orchestrator agent id. */
   async getOrchestratorId(): Promise<string> {
     const config = controlPlaneConfig();

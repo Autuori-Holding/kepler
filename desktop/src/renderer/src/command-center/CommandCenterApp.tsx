@@ -42,6 +42,9 @@ import { AuthGate } from './AuthGate';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
 import type { AgentsHubTab } from './views/AgentsHubView';
 import { BrainView } from './views/BrainView';
+import { BrainGraphView, type BrainFocus } from './views/BrainGraphView';
+import type { ContextTarget } from './contextMenu';
+import type { TaskFilter } from './taskTree';
 import type { AutomationsTab } from './views/AutomationsView';
 import type { CustomizationsSubView } from './views/CustomizationsView';
 import type { InboxHubTab } from './views/InboxHubView';
@@ -136,6 +139,9 @@ export function CommandCenterApp(): ReactElement {
   const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('agents');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
+  const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
+  const [brainFocus, setBrainFocus] = useState<BrainFocus>();
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>();
   const [workflowBrief, setWorkflowBrief] = useState<{ projectId: string; text: string }>();
   const [navigationRevision, setNavigationRevision] = useState(0);
 
@@ -599,9 +605,51 @@ export function CommandCenterApp(): ReactElement {
     setPaletteCommand({ seq: Date.now() + Math.random(), action, ...extra });
   };
 
+  const openContext = (target: ContextTarget): void => {
+    if ('projectId' in target) setFocusedProjectId(target.projectId);
+    switch (target.kind) {
+      case 'project':
+      case 'new-project':
+        navigateTo('projects', 'projects');
+        return;
+      case 'tasks':
+        setTaskFilter({ projectId: target.projectId, agentId: target.agentId });
+        navigateTo('projects', 'tasks');
+        return;
+      case 'brain':
+        setBrainFocus({ scope: target.scope, agentId: target.agentId });
+        setBrainTab('notes');
+        navigateTo('brain');
+        return;
+      case 'team':
+        navigateTo('agents', 'teams');
+        return;
+      case 'agent':
+        navigateTo('agents', 'agents');
+        return;
+      case 'new-agent':
+        navigateTo('agents', 'studio');
+        return;
+      case 'market':
+        navigateTo('plugins');
+        return;
+    }
+  };
+
   const workspaceContent = (
     <>
       {activeView === 'brain' && (
+        <div className="kp-brain-shell">
+          <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
+            {(['notes', 'plans'] as const).map((tab) => (
+              <button key={tab} type="button" role="tab" aria-selected={brainTab === tab} className={`kp-ag-seg-btn ${brainTab === tab ? 'active' : ''}`} onClick={() => setBrainTab(tab)}>
+                {tab === 'notes' ? 'Notes' : 'Plans'}
+              </button>
+            ))}
+          </div>
+          {brainTab === 'notes' ? (
+            <BrainGraphView projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onSelectProject={setFocusedProjectId} onToast={showToast} />
+          ) : (
         <BrainView
           sessions={brainSessions}
           plans={orchestrationPlans}
@@ -622,6 +670,8 @@ export function CommandCenterApp(): ReactElement {
             setWorkflowBrief({ projectId, text });
           }}
         />
+          )}
+        </div>
       )}
       {activeView === 'projects' && (
         <ProjectsHubView
@@ -636,6 +686,7 @@ export function CommandCenterApp(): ReactElement {
           verticals={verticals}
           currentUser={user}
           focusedProjectId={focusedProjectId}
+          taskFilter={taskFilter}
           onProjectAction={(projectId, action) => {
             setFocusedProjectId(projectId);
             navigateTo(action);
@@ -709,6 +760,7 @@ export function CommandCenterApp(): ReactElement {
         paletteOpen={paletteOpen}
         paletteCommand={paletteCommand}
         onNavigate={(view, tab) => navigateTo(view, tab)}
+        onOpenContext={openContext}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         onGoBack={handleGoBack}

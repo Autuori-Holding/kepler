@@ -67,6 +67,8 @@ import { createWebParityRouter } from './execution/webParityRouter';
 import { createStoreCatalogRouter } from './storeCatalogRouter';
 import { createSwarmBoardRouter } from './swarmBoardRouter';
 import { getProjectTeamFromControlPlane, updateProjectTeamInControlPlane } from './teamsProxy';
+import { mountBrainNotes } from './brainNotes';
+import { brainNotesGateway } from './brainNotesGateway';
 import { type AuthedRequest as BaseAuthedRequest, nowIso, paramStr, str } from './routerHelpers';
 import { CommandCenterStore, WorkspaceWriteConflict, type StoredUser } from './store';
 
@@ -3039,6 +3041,26 @@ export function createApiRouter(
     canAccessProjectId,
     denyProjectAccess,
   };
+  mountBrainNotes(router, {
+    gateway: brainNotesGateway,
+    read: requirePerm('read', 'project'),
+    write: requirePerm('projects:write', 'project'),
+    userOf: (req) => (req as AuthedRequest).autcirUser!,
+    project: (req, res) => {
+      const user = (req as AuthedRequest).autcirUser!;
+      const project = store.getState().projects.find((item) => item.id === paramStr(req.params.projectId));
+      if (!project) {
+        res.status(404).json({ error: 'Project not found' });
+        return null;
+      }
+      if (!canAccessProject(user, project)) {
+        denyProjectAccess(user, res, 'project', project.id, project.id);
+        return null;
+      }
+      return project;
+    },
+  });
+
   router.use(createBrainRouter(store, brainHelpers));
   router.use(createWorkflowRouter(store, brainHelpers));
 

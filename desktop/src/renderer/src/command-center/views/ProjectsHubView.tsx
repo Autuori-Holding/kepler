@@ -1,3 +1,4 @@
+import type { TaskFilter } from '../taskTree';
 import type { ReactElement } from 'react';
 import type {
   Agent,
@@ -19,6 +20,7 @@ interface ProjectsHubViewProps {
   projects: Project[];
   repositories: Repository[];
   tasks: Task[];
+  taskFilter?: TaskFilter;
   documents: KnowledgeDocument[];
   members: UserPublic[];
   agents: Agent[];
@@ -42,6 +44,7 @@ export function ProjectsHubView({
   verticals,
   currentUser,
   focusedProjectId,
+  taskFilter,
   onProjectAction,
   onRefresh,
   onToast,
@@ -122,6 +125,7 @@ export function ProjectsHubView({
       {activeTab === 'tasks' && (
         <TasksView
           hideHeader
+          treeFilter={taskFilter}
           tasks={tasks}
           projects={projects}
           repositories={repositories}

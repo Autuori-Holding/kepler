@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,6 +17,8 @@ import {
 import { KeplerMarkSmall } from '../KeplerBrand';
 
 export interface KeplerTopBarProps {
+  /** Project, team and agent switcher. */
+  context?: ReactNode;
   leftOpen: boolean;
   rightOpen: boolean;
   terminalOpen: boolean;
@@ -40,6 +42,7 @@ export interface KeplerTopBarProps {
 }
 
 export function KeplerTopBar({
+  context,
   leftOpen,
   rightOpen,
   terminalOpen,
@@ -122,6 +125,8 @@ export function KeplerTopBar({
             </button>
           </div>
         )}
+
+        {context}
 
         {centerMode === 'editor' && (
           <button

@@ -120,6 +120,8 @@ import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
 import { KeplerTopBar } from '../components/KeplerTopBar';
+import { ContextBar } from '../components/ContextBar';
+import type { ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
 import { SettingsDialog } from '../components/SettingsDialog';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
@@ -196,6 +198,7 @@ interface Props {
     repositoryId?: string;
   } | null;
   onNavigate: (view: string, tab?: string) => void;
+  onOpenContext: (target: ContextTarget) => void;
   canGoBack?: boolean;
   canGoForward?: boolean;
   onGoBack?: () => void;
@@ -268,6 +271,7 @@ export function MissionControlView({
   paletteOpen,
   paletteCommand,
   onNavigate,
+  onOpenContext,
   canGoBack = false,
   canGoForward = false,
   onGoBack,
@@ -2726,6 +2730,14 @@ export function MissionControlView({
       {/* MAIN WORKSPACE BODY */}
       <div className="kp-main ag-workspace-body">
         <KeplerTopBar
+          context={
+            <ContextBar
+              projects={projects}
+              activeProjectId={effectiveFocusedProjectId}
+              onSelectProject={handleSelectProjectContext}
+              onOpenTarget={onOpenContext}
+            />
+          }
           leftOpen={sidebarOpen}
           rightOpen={rightOpen}
           terminalOpen={terminalOpen}
