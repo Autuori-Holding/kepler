@@ -1,0 +1,74 @@
+//! What the Orchestrator may change in the app itself, and the names it needs to do it.
+//!
+//! The model only writes the request. The interface shows it to the owner and, on their click, runs it
+//! with their own session and the same calls as the buttons: text read from a project can never act.
+
+use uuid::Uuid;
+
+use crate::state::AppState;
+
+const LISTED: usize = 40;
+
+const ACTIONS: &str = r#"# Changing the app
+You can also set up Kepler itself for the owner. When they ask for one of the changes below, write one line per change, exactly `ACTION: ` followed by one JSON object, then say in one sentence what will happen. They confirm with one click, so never say it is already done. Write an action only when the owner asks for that change. Do not write orders for these changes.
+- {"do":"create_project","name":"…","folder":"/path or GitHub address, optional","agents":["agent names"],"reviewer":"agent name, optional"}
+- {"do":"set_team","project":"…","agents":["agent names"],"reviewer":"agent name, optional"}
+- {"do":"add_note","project":"…","for":"project, team or an agent name","title":"…","text":"…"}
+- {"do":"add_automation","project":"…","name":"…","prompt":"what it should do","daily":"HH:MM, optional","every_minutes":60}
+Leave out `daily` and `every_minutes` for an automation that runs only on request. Never invent an agent name."#;
+
+/// The block appended to the Orchestrator's instructions.
+pub fn compose(projects: &[String], agents: &[String]) -> String {
+    let names = |list: &[String]| {
+        if list.is_empty() {
+            return "none yet".to_string();
+        }
+        list.iter()
+            .take(LISTED)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "{ACTIONS}\nProjects that exist: {}.\nAgents that exist: {}.",
+        names(projects),
+        names(agents)
+    )
+}
+
+/// The same block with the organization's current names. A read that fails leaves its list empty.
+pub async fn load(state: &AppState, organization_id: Uuid) -> String {
+    let projects = match state.list_projects(organization_id).await {
+        Ok(projects) => projects.into_iter().map(|project| project.name).collect(),
+        Err(error) => {
+            tracing::warn!(%error, "failed to read the projects");
+            Vec::new()
+        }
+    };
+    let agents = match state.agents.list(organization_id, None).await {
+        Ok(agents) => agents
+            .into_iter()
+            .filter(|agent| agent.enabled)
+            .map(|agent| agent.name)
+            .collect(),
+        Err(error) => {
+            tracing::warn!(%error, "failed to read the agents");
+            Vec::new()
+        }
+    };
+    compose(&projects, &agents)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_model_is_given_the_names_it_may_use() {
+        let block = compose(&["storefront".into()], &[]);
+
+        assert!(block.contains("ACTION: "));
+        assert!(block.contains("Projects that exist: storefront."));
+        assert!(block.contains("Agents that exist: none yet."));
+    }
+}

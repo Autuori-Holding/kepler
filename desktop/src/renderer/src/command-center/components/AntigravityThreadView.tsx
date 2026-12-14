@@ -32,7 +32,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { Agent, EngineeringVertical, ModelRoute } from '../../../../shared/commandCenter';
+import type { Project, Agent, EngineeringVertical, ModelRoute } from '../../../../shared/commandCenter';
 import {
   BUILTIN_DYNAMIC_MODELS,
   type SwarmBoardMessage,
@@ -53,6 +53,8 @@ import { withoutOrderBlocks } from '../planOrders';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useCommandCenterMode } from '../../affectui';
 import { splitChoices } from '../choices';
+import { splitActions } from '../appActions';
+import { AppActionCard } from './AppActionCard';
 import './choices.css';
 
 export interface AntigravityThreadViewProps {
@@ -73,6 +75,8 @@ export interface AntigravityThreadViewProps {
   agents?: Agent[];
   verticals?: EngineeringVertical[];
   modelRoutes?: ModelRoute[];
+  projects?: Project[];
+  onAppChanged?: (projectId: string) => void;
   onRepromptTurn?: (
     promptText: string,
     opts: { modelId?: string; routeId?: string; agentId?: string; verticalId?: string },
@@ -1396,6 +1400,8 @@ export function AntigravityThreadView({
   agents = [],
   verticals = [],
   modelRoutes = [],
+  projects = [],
+  onAppChanged,
   onRepromptTurn,
   onDispatchStepToHerdr,
   onSteerWithComment,
@@ -1563,9 +1569,18 @@ export function AntigravityThreadView({
 
                 <ThinkingAndToolsAccordion thinking={turn.thinking} tools={turn.toolCalls} />
                 <SafeMarkdownBlocks
-                  text={turn.artifacts.some((art) => art.orders?.length) ? withoutOrderBlocks(splitChoices(turn.content).body) : splitChoices(turn.content).body}
+                  text={splitActions(turn.artifacts.some((art) => art.orders?.length) ? withoutOrderBlocks(splitChoices(turn.content).body) : splitChoices(turn.content).body).body}
                   onOpenFile={onOpenFile}
                 />
+                {splitActions(turn.content).actions.length > 0 && (
+                  <AppActionCard
+                    turnId={turn.id}
+                    actions={splitActions(turn.content).actions}
+                    projects={projects}
+                    verticals={verticals}
+                    onDone={(touched) => onAppChanged?.(touched)}
+                  />
+                )}
                 {onRepromptTurn && splitChoices(turn.content).choices.length > 0 && (
                   <div className="kp-ag-choices" role="group" aria-label="Choose an answer">
                     {splitChoices(turn.content).choices.map((choice) => (

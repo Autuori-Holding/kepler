@@ -3105,6 +3105,11 @@ export function MissionControlView({
                         agents={agents.length > 0 ? agents : herdrAgents}
                         verticals={verticals}
                         modelRoutes={modelRoutes}
+                        projects={projects}
+                        onAppChanged={(projectId) => {
+                          handleSelectProjectContext(projectId);
+                          void Promise.all([loadData(), onRefresh()]);
+                        }}
                         onRepromptTurn={handleRepromptTurn}
                         onOpenFile={(filePath, line) => openEditorFile(filePath, line)}
                         onOpenReview={() => {
