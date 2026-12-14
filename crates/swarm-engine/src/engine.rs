@@ -107,6 +107,29 @@ fn host_tool_paths(home: &str) -> Vec<String> {
     tool_paths(home, &mise, &std::env::var("PATH").unwrap_or_default())
 }
 
+/// `etc/npmrc` of every installed Node, under mise or nvm.
+fn global_npm_configs(home: &str) -> Vec<String> {
+    let dirs = |path: PathBuf| -> Vec<PathBuf> {
+        std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            // Version aliases are symlinks to the real folder, which is listed on its own.
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .map(|entry| entry.path())
+            .collect()
+    };
+    let home = Path::new(home);
+    [".local/share/mise/installs", ".nvm/versions"]
+        .iter()
+        .flat_map(|root| dirs(home.join(root)))
+        .flat_map(dirs)
+        .map(|version| version.join("etc/npmrc"))
+        .filter(|config| config.is_file())
+        .map(|config| config.to_string_lossy().into_owned())
+        .collect()
+}
+
 /// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
 fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
@@ -149,8 +172,15 @@ fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<Strin
     if Path::new(&registry).is_dir() {
         push(&["--overlay-src", &registry, "--tmp-overlay", &registry]);
     }
+    // A global npm config lives inside the installed tools and can hold a registry token.
+    for config in global_npm_configs(home) {
+        push(&["--ro-bind", "/dev/null", &config]);
+    }
     let worktree = worktree.to_string_lossy();
     push(&["--bind", &worktree, &worktree]);
+    // The host runs git here afterwards: what runs inside must not be able to point git elsewhere.
+    let git_link = format!("{worktree}/.git");
+    push(&["--ro-bind-try", &git_link, &git_link]);
     push(&["--clearenv"]);
     let mut entries = vec![format!("{home}/.cargo/bin")];
     entries.extend_from_slice(tool_paths);
@@ -742,10 +772,16 @@ impl SwarmEngine {
                     report.changed_files.clear();
                     if chain_index + 1 < chain.len() {
                         chain_index += 1;
-                        feedback = Some(
+                        let mut next =
                             "The previous worker wrote nothing and was terminated. Do the same task."
-                                .to_string(),
-                        );
+                                .to_string();
+                        if let Some(rejection) = &rejection {
+                            next.push_str(
+                                " The attempt before it was rejected and its work is still here: ",
+                            );
+                            next.push_str(rejection);
+                        }
+                        feedback = Some(next);
                         report.outcome = TaskOutcome::Failed("silent worker".to_string());
                     } else {
                         let mut reason =
@@ -1191,6 +1227,40 @@ mod tests {
             .expect("bwrap");
         assert!(status.success(), "the installed tool did not run");
         assert!(worktree.join("made").exists());
+        std::fs::remove_dir_all(base).expect("clean");
+    }
+
+    #[test]
+    fn a_check_cannot_redirect_git_or_read_a_registry_token() {
+        if std::process::Command::new("bwrap")
+            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .status()
+            .map_or(true, |status| !status.success())
+        {
+            return;
+        }
+        let base = unique_dir("sandbox-escape");
+        let (home, worktree) = (base.join("home"), base.join("worktree"));
+        let etc = home.join(".local/share/mise/installs/node/1/etc");
+        std::fs::create_dir_all(&etc).expect("etc");
+        std::fs::create_dir_all(&worktree).expect("worktree");
+        std::fs::write(etc.join("npmrc"), "token").expect("npmrc");
+        std::fs::write(worktree.join(".git"), "gitdir: /real\n").expect("git link");
+        let home = home.to_string_lossy().into_owned();
+        let script = format!(
+            "test -z \"$(cat {home}/.local/share/mise/installs/node/1/etc/npmrc)\" || exit 1; \
+             (echo 'gitdir: fake' > .git) 2>/dev/null; rm -f .git 2>/dev/null; mv .git moved 2>/dev/null; true"
+        );
+        let status = std::process::Command::new("bwrap")
+            .args(sandbox_args(&worktree, &home, &[]))
+            .args(["sh", "-c", &script])
+            .status()
+            .expect("bwrap");
+        assert!(status.success(), "the token was readable");
+        assert_eq!(
+            std::fs::read_to_string(worktree.join(".git")).expect("git link"),
+            "gitdir: /real\n"
+        );
         std::fs::remove_dir_all(base).expect("clean");
     }
 
