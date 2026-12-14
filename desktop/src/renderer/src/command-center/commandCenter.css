@@ -5115,26 +5115,40 @@
   color: var(--cc-accent);
 }
 
-/* Side Sheet for creation forms & item details */
-.kp-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  background: rgba(0, 0, 0, 0.48);
-  display: flex;
-  justify-content: flex-end;
-  animation: kp-fade-in var(--cc-dur-fast) linear;
-}
-
+/* Side sheet, a native modal dialog: Esc, focus containment, the top layer and the backdrop
+   come from the browser, and `closedby="any"` adds light dismiss where it is supported. */
 .kp-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
   width: min(100vw, 520px);
+  max-width: 100vw;
   height: 100%;
-  background: var(--cc-surface);
+  max-height: 100%;
+  padding: 0;
+  border: 0;
   border-left: 1px solid var(--cc-border-strong);
-  display: flex;
+  background: var(--cc-surface);
+  color: var(--cc-text);
   flex-direction: column;
   min-width: 0;
   box-shadow: -12px 0 36px rgba(0, 0, 0, 0.24);
+}
+
+/* The display comes only when the dialog is open; an unconditional display would show it closed. */
+.kp-sheet[open] {
+  display: flex;
+}
+
+.kp-sheet:modal {
+  overscroll-behavior: contain;
+}
+
+.kp-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.48);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  animation: kp-fade-in var(--cc-dur-fast) linear;
 }
 
 .kp-sheet--sm {

@@ -1,39 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
   Check,
   ChevronRight,
-  Cloud,
-  Code2,
-  CreditCard,
-  Database,
   ExternalLink,
-  FileCode2,
-  Flame,
-  PenTool,
-  FlaskConical,
-  GitBranch,
-  Globe2,
-  HeartPulse,
   KeyRound,
-  Layers,
   MoreVertical,
-  Network,
-  Palette,
-  Plug,
   Plus,
   Power,
-  Puzzle,
   RefreshCw,
   Search,
-  Server,
-  ShieldCheck,
-  Sparkles,
   Trash2,
   Webhook,
-  Workflow,
-  Wrench,
   Loader2,
 } from 'lucide-react';
 import type {
@@ -57,6 +35,9 @@ import {
   type LiveMarketplaceItem,
   type OfficialMarketSource,
 } from '../../../../shared/storeCatalog';
+import { brandTile } from '../components/brandTile';
+import { PluginDetailSheet } from '../components/PluginDetailSheet';
+import { PLUGIN_STAGE_LABELS, pluginStage } from '../../../../shared/pluginPresentation';
 import { api } from '../apiClient';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import type { AutCirThemeId } from '../themes';
@@ -121,77 +102,6 @@ const INTEGRATION_DESCRIPTIONS: Record<string, string> = {
   eros: 'External execution telemetry & reasoning orchestrator control bridge.',
 };
 
-function renderBrandTile(iconKey: string): { icon: ReactElement; bg: string; fg: string } {
-  const k = iconKey.toLowerCase();
-  if (k.includes('swarm')) {
-    return { icon: <Network size={18} aria-hidden="true" />, bg: '#152538', fg: '#60a5fa' };
-  }
-  if (k.includes('aaa-ui') || k.includes('mobbin') || k.includes('design')) {
-    return { icon: <Palette size={18} aria-hidden="true" />, bg: '#211834', fg: '#c084fc' };
-  }
-  if (k.includes('chrome')) {
-    return { icon: <Globe2 size={18} aria-hidden="true" />, bg: '#10262b', fg: '#2dd4bf' };
-  }
-  if (k.includes('cloudflare')) {
-    return { icon: <Cloud size={18} aria-hidden="true" />, bg: '#2b1b0e', fg: '#fb923c' };
-  }
-  if (k.includes('figma')) {
-    return { icon: <PenTool size={18} aria-hidden="true" />, bg: '#261428', fg: '#f472b6' };
-  }
-  if (k.includes('firebase')) {
-    return { icon: <Flame size={18} aria-hidden="true" />, bg: '#2b1e0c', fg: '#fbbf24' };
-  }
-  if (k.includes('stripe')) {
-    return { icon: <CreditCard size={18} aria-hidden="true" />, bg: '#211f45', fg: '#818cf8' };
-  }
-  if (k.includes('health')) {
-    return { icon: <HeartPulse size={18} aria-hidden="true" />, bg: '#29141a', fg: '#fb7185' };
-  }
-  if (k.includes('n8n') || k.includes('workflow')) {
-    return { icon: <Workflow size={18} aria-hidden="true" />, bg: '#2b151e', fg: '#f43f5e' };
-  }
-  if (k.includes('claude') || k.includes('anthropic')) {
-    return { icon: <Sparkles size={18} aria-hidden="true" />, bg: '#2b1d14', fg: '#f59e0b' };
-  }
-  if (k.includes('openai') || k.includes('codex')) {
-    return { icon: <Layers size={18} aria-hidden="true" />, bg: '#112520', fg: '#34d399' };
-  }
-  if (k.includes('knowledge') || k.includes('docs') || k.includes('skill')) {
-    return { icon: <BookOpen size={18} aria-hidden="true" />, bg: '#132234', fg: '#38bdf8' };
-  }
-  if (k.includes('github') || k.includes('git')) {
-    return { icon: <GitBranch size={18} aria-hidden="true" />, bg: '#11131a', fg: '#eceef2' };
-  }
-  if (k.includes('gemini') || k.includes('ai') || k.includes('elephant')) {
-    return { icon: <Sparkles size={18} aria-hidden="true" />, bg: '#16243b', fg: '#60a5fa' };
-  }
-  if (k.includes('security') || k.includes('owasp') || k.includes('eros')) {
-    return { icon: <ShieldCheck size={18} aria-hidden="true" />, bg: '#261b0e', fg: '#fbbf24' };
-  }
-  if (k.includes('test') || k.includes('vitest') || k.includes('playwright')) {
-    return { icon: <FlaskConical size={18} aria-hidden="true" />, bg: '#11251f', fg: '#34d399' };
-  }
-  if (k.includes('sql') || k.includes('database') || k.includes('postgres') || k.includes('supabase')) {
-    return { icon: <Database size={18} aria-hidden="true" />, bg: '#162138', fg: '#60a5fa' };
-  }
-  if (k.includes('typescript') || k.includes('language') || k.includes('rust') || k.includes('web')) {
-    return { icon: <Code2 size={18} aria-hidden="true" />, bg: '#142533', fg: '#38bdf8' };
-  }
-  if (k.includes('docker') || k.includes('devops') || k.includes('aws') || k.includes('cloud')) {
-    return { icon: <Server size={18} aria-hidden="true" />, bg: '#2b180e', fg: '#fb923c' };
-  }
-  if (k.includes('mcp')) {
-    return { icon: <Plug size={18} aria-hidden="true" />, bg: '#1e1933', fg: '#a78bfa' };
-  }
-  if (k.includes('lint')) {
-    return { icon: <FileCode2 size={18} aria-hidden="true" />, bg: '#261524', fg: '#f472b6' };
-  }
-  if (k.includes('slack') || k.includes('sentry')) {
-    return { icon: <Wrench size={18} aria-hidden="true" />, bg: '#2a1623', fg: '#f472b6' };
-  }
-  return { icon: <Puzzle size={18} aria-hidden="true" />, bg: '#1a1d26', fg: '#cbd5e1' };
-}
-
 export function CustomizationsView({
   subView,
   onChangeSubView,
@@ -244,11 +154,11 @@ export function CustomizationsView({
   const [secretDraft, setSecretDraft] = useState('');
   const [savingIntegration, setSavingIntegration] = useState(false);
 
-  // Configure Plugin SideSheet (AES-256-GCM vault + endpoint URL)
-  const [configPlugin, setConfigPlugin] = useState<InstalledPlugin | null>(null);
-  const [pluginEndpointDraft, setPluginEndpointDraft] = useState('');
-  const [pluginSecretDraft, setPluginSecretDraft] = useState('');
-  const [savingPluginConfig, setSavingPluginConfig] = useState(false);
+  // Plugin detail sheet: identity, requirements, diagnostics and every action in one place.
+  const [detailPlugin, setDetailPlugin] = useState<InstalledPlugin | null>(null);
+  const [detailMarket, setDetailMarket] = useState<LiveMarketplaceItem | null>(null);
+  const [pluginError, setPluginError] = useState<string | null>(null);
+  const [pluginBusy, setPluginBusy] = useState(false);
 
   // Custom Plugin SideSheet
   const [showAddPlugin, setShowAddPlugin] = useState(false);
@@ -346,14 +256,25 @@ export function CustomizationsView({
     if (scope === 'installed') {
       const sortedPlugins = [...runtime.storePlugins].sort((a, b) => a.name.localeCompare(b.name));
       for (const plugin of sortedPlugins) {
-        let tag: UnifiedPluginCard['tag'];
-        if (!plugin.enabled) {
-          tag = { label: 'Disabled', tone: 'muted' };
-        } else if (plugin.setupRequired && !plugin.configured && !plugin.hasSecret) {
-          tag = { label: 'Setup', tone: 'warn' };
-        } else if (plugin.slug === 'swarm') {
-          tag = { label: 'Built In', tone: 'muted' };
-        }
+        const stage = pluginStage(
+          {
+            installed: true,
+            builtIn: plugin.builtIn,
+            setupRequired: plugin.setupRequired,
+            enabled: plugin.enabled,
+            hasSecret: plugin.hasSecret,
+            secretEnvVar: plugin.secretEnvVar,
+            companionMcpSlug: plugin.companionMcpSlug,
+            endpointUrl: plugin.endpointUrl,
+          },
+          { installedMcpSlugs },
+        );
+        const tag: UnifiedPluginCard['tag'] =
+          stage === 'needs-setup'
+            ? { label: PLUGIN_STAGE_LABELS[stage], tone: 'warn' }
+            : stage === 'disabled' || stage === 'native'
+              ? { label: PLUGIN_STAGE_LABELS[stage], tone: 'muted' }
+              : { label: PLUGIN_STAGE_LABELS[stage], tone: 'ok' };
         list.push({
           key: `plg:${plugin.id}`,
           kind: 'installed_plugin',
@@ -462,42 +383,46 @@ export function CustomizationsView({
     }
   }
 
-  async function handleSavePluginConfig(e: FormEvent): Promise<void> {
-    e.preventDefault();
-    if (!configPlugin) return;
-    setSavingPluginConfig(true);
+  async function handleSavePluginConfig(
+    plugin: InstalledPlugin,
+    input: { endpointUrl: string; secret: string },
+  ): Promise<boolean> {
+    setPluginBusy(true);
+    setPluginError(null);
     try {
-      await api.updateStorePlugin(configPlugin.id, {
-        endpointUrl: pluginEndpointDraft.trim(),
-      });
-      if (pluginSecretDraft.trim()) {
-        await api.setStorePluginSecret(configPlugin.id, {
-          secret: pluginSecretDraft.trim(),
-          secretEnvVar: configPlugin.secretEnvVar,
+      await api.updateStorePlugin(plugin.id, { endpointUrl: input.endpointUrl });
+      if (input.secret) {
+        await api.setStorePluginSecret(plugin.id, {
+          secret: input.secret,
+          secretEnvVar: plugin.secretEnvVar,
         });
       }
       await runtime.onRefreshStore();
-      onToast(`Saved secure configuration for ${configPlugin.name}`);
-      setConfigPlugin(null);
-      setPluginSecretDraft('');
+      onToast(`Saved secure configuration for ${plugin.name}`);
+      return true;
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to configure plugin');
+      const message = err instanceof Error ? err.message : 'Failed to configure plugin';
+      setPluginError(message);
+      onToast(message);
+      return false;
     } finally {
-      setSavingPluginConfig(false);
+      setPluginBusy(false);
     }
   }
 
   async function handleClearPluginSecret(plugin: InstalledPlugin): Promise<void> {
-    setSavingPluginConfig(true);
+    setPluginBusy(true);
+    setPluginError(null);
     try {
       await api.clearStorePluginSecret(plugin.id);
       await runtime.onRefreshStore();
-      setConfigPlugin((cur) => (cur ? { ...cur, hasSecret: false, configured: Boolean(cur.endpointUrl) } : null));
       onToast(`Cleared vaulted credential for ${plugin.name}`);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to clear secret');
+      const message = err instanceof Error ? err.message : 'Failed to clear secret';
+      setPluginError(message);
+      onToast(message);
     } finally {
-      setSavingPluginConfig(false);
+      setPluginBusy(false);
     }
   }
 
@@ -533,12 +458,15 @@ export function CustomizationsView({
 
   async function handleTogglePlugin(plugin: InstalledPlugin): Promise<void> {
     setBusyKey(`plg:${plugin.id}`);
+    setPluginError(null);
     try {
       await api.updateStorePlugin(plugin.id, { enabled: !plugin.enabled });
       await runtime.onRefreshStore();
       onToast(`${plugin.name} ${plugin.enabled ? 'disabled' : 'enabled'}`);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to update plugin');
+      const message = err instanceof Error ? err.message : 'Failed to update plugin';
+      setPluginError(message);
+      onToast(message);
     } finally {
       setBusyKey(null);
     }
@@ -546,19 +474,24 @@ export function CustomizationsView({
 
   async function handleRemovePlugin(plugin: InstalledPlugin): Promise<void> {
     setBusyKey(`plg:${plugin.id}`);
+    setPluginError(null);
     try {
       await api.deleteStorePlugin(plugin.id);
+      setDetailPlugin(null);
       await runtime.onRefreshStore();
       onToast(`Removed ${plugin.name}`);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to remove plugin');
+      const message = err instanceof Error ? err.message : 'Failed to remove plugin';
+      setPluginError(message);
+      onToast(message);
     } finally {
       setBusyKey(null);
     }
   }
 
-  async function handleInstallMarketplaceItem(item: LiveMarketplaceItem): Promise<void> {
+  async function handleInstallMarketplaceItem(item: LiveMarketplaceItem): Promise<boolean> {
     setBusyKey(item.id);
+    setPluginError(null);
     try {
       if (item.kind === 'mcp') {
         await api.installStoreMcpServer({
@@ -602,8 +535,12 @@ export function CustomizationsView({
         await runtime.onRefreshStore();
         onToast(`Installed "${item.name}"`);
       }
+      return true;
     } catch (err) {
-      onToast(err instanceof Error ? err.message : `Failed to install ${item.name}`);
+      const message = err instanceof Error ? err.message : `Failed to install ${item.name}`;
+      setPluginError(message);
+      onToast(message);
+      return false;
     } finally {
       setBusyKey(null);
     }
@@ -1023,7 +960,7 @@ export function CustomizationsView({
   }
 
   const renderCard = (card: UnifiedPluginCard): ReactElement => {
-    const tile = renderBrandTile(card.iconKey);
+    const tile = brandTile(card.iconKey);
     const isMenuOpen = openMenuKey === card.key;
     const isBusy = busyKey === card.key;
     const isDisabledPlugin = card.kind === 'installed_plugin' && !card.installedPlugin?.enabled;
@@ -1052,18 +989,22 @@ export function CustomizationsView({
               setConfigIntegration(card.integration);
               setEndpointDraft(card.integration.endpointUrl || '');
               setSecretDraft('');
-            } else if (card.kind === 'installed_plugin' && card.installedPlugin && (card.installedPlugin.setupRequired || card.installedPlugin.secretEnvVar)) {
-              setConfigPlugin(card.installedPlugin);
-              setPluginEndpointDraft(card.installedPlugin.endpointUrl || '');
-              setPluginSecretDraft('');
+            } else if (card.kind === 'installed_plugin' && card.installedPlugin) {
+              setPluginError(null);
+              setDetailPlugin(card.installedPlugin);
             } else if (card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern) {
-              void handleInstallMarketplaceItem(card.marketplaceItem);
+              if (card.marketplaceItem.kind === 'plugin') {
+                setPluginError(null);
+                setDetailMarket(card.marketplaceItem);
+              } else {
+                void handleInstallMarketplaceItem(card.marketplaceItem);
+              }
             }
           }}
           style={{
             cursor:
               card.kind === 'integration' ||
-              (card.kind === 'installed_plugin' && Boolean(card.installedPlugin?.setupRequired || card.installedPlugin?.secretEnvVar)) ||
+              card.kind === 'installed_plugin' ||
               (card.kind === 'marketplace_item' && !card.alreadyInstalled)
                 ? 'pointer'
                 : 'default',
@@ -1091,6 +1032,20 @@ export function CustomizationsView({
               onClick={() => void handleInstallMarketplaceItem(card.marketplaceItem!)}
             >
               {isBusy ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+            </button>
+          ) : card.kind === 'installed_plugin' && card.installedPlugin ? (
+            <button
+              type="button"
+              className="kp-ag-cust-more"
+              aria-label={`Details for ${card.name}`}
+              title="Details, configuration and actions"
+              disabled={isBusy}
+              onClick={() => {
+                setPluginError(null);
+                setDetailPlugin(card.installedPlugin!);
+              }}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
           ) : (
             <button
@@ -1147,56 +1102,6 @@ export function CustomizationsView({
                     >
                       <Power size={13} aria-hidden="true" />
                       <span>Disconnect</span>
-                    </button>
-                  )}
-                </>
-              )}
-
-              {card.kind === 'installed_plugin' && card.installedPlugin && (
-                <>
-                  {(card.installedPlugin.setupRequired || card.installedPlugin.secretEnvVar || card.installedPlugin.endpointUrl) && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        const target = card.installedPlugin!;
-                        setOpenMenuKey(null);
-                        setConfigPlugin(target);
-                        setPluginEndpointDraft(target.endpointUrl || '');
-                        setPluginSecretDraft('');
-                      }}
-                    >
-                      <KeyRound size={13} aria-hidden="true" />
-                      <span>Configure</span>
-                    </button>
-                  )}
-                  {runtime.canGovern && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        const target = card.installedPlugin!;
-                        setOpenMenuKey(null);
-                        void handleTogglePlugin(target);
-                      }}
-                    >
-                      <Power size={13} aria-hidden="true" />
-                      <span>{card.installedPlugin.enabled ? 'Disable' : 'Enable'}</span>
-                    </button>
-                  )}
-                  {runtime.canGovern && !card.installedPlugin.builtIn && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="danger"
-                      onClick={() => {
-                        const target = card.installedPlugin!;
-                        setOpenMenuKey(null);
-                        void handleRemovePlugin(target);
-                      }}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                      <span>Uninstall</span>
                     </button>
                   )}
                 </>
@@ -1312,70 +1217,56 @@ export function CustomizationsView({
         {panel === 'mcp' && renderMcp()}
       </SideSheet>
 
-      {/* Configure Plugin SideSheet (AES-256-GCM Vault) */}
-      <SideSheet
-        open={Boolean(configPlugin)}
-        title={configPlugin ? `Configure ${configPlugin.name}` : 'Configure Plugin'}
-        subtitle={
-          configPlugin?.setupHint ||
-          'Credentials are encrypted server-side in Kepler AES-256-GCM vault and synced with companion MCP servers.'
+      {/* One detail sheet per plugin: identity, requirements, diagnostics, every action. */}
+      <PluginDetailSheet
+        key={detailPlugin?.id ?? detailMarket?.id ?? 'none'}
+        installed={detailPlugin ? runtime.storePlugins.find((p) => p.id === detailPlugin.id) ?? detailPlugin : null}
+        curated={
+          detailMarket
+            ? {
+                slug: detailMarket.slug,
+                name: detailMarket.name,
+                publisher: detailMarket.publisher,
+                version: detailMarket.version,
+                description: detailMarket.description,
+                category: (detailMarket.category as InstalledPlugin['category']) || 'language',
+                builtIn: detailMarket.builtIn,
+                setupRequired: detailMarket.setupRequired,
+                companionMcpSlug: detailMarket.companionMcpSlug,
+                secretEnvVar: detailMarket.secretEnvVar,
+                docsUrl: detailMarket.docsUrl,
+                capabilities: detailMarket.capabilities ?? [],
+              }
+            : null
         }
-        onClose={() => setConfigPlugin(null)}
-      >
-        {configPlugin && (
-          <form className="cc-stack-md" onSubmit={(e) => void handleSavePluginConfig(e)}>
-            <label className="cc-stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span className="cc-panel-sub">Endpoint URL (optional)</span>
-              <input
-                className="cc-input cc-mono"
-                placeholder="https://api.service.com"
-                value={pluginEndpointDraft}
-                onChange={(e) => setPluginEndpointDraft(e.target.value)}
-              />
-            </label>
-            <label className="cc-stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span className="cc-panel-sub">
-                {configPlugin.secretEnvVar || 'API Token / Secret'}{' '}
-                {configPlugin.hasSecret ? '(vaulted — enter new value to rotate)' : ''}
-              </span>
-              <input
-                type="password"
-                className="cc-input cc-mono"
-                placeholder="Enter secret token..."
-                value={pluginSecretDraft}
-                onChange={(e) => setPluginSecretDraft(e.target.value)}
-                autoFocus
-              />
-            </label>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 8 }}>
-              <div>
-                {configPlugin.hasSecret && runtime.canGovern && (
-                  <button
-                    type="button"
-                    className="cc-btn cc-btn-sm"
-                    disabled={savingPluginConfig}
-                    onClick={() => void handleClearPluginSecret(configPlugin)}
-                  >
-                    Clear Secret
-                  </button>
-                )}
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="cc-btn cc-btn-sm" onClick={() => setConfigPlugin(null)}>
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="cc-btn cc-btn-primary cc-btn-sm"
-                  disabled={savingPluginConfig || !runtime.canGovern}
-                >
-                  {savingPluginConfig ? 'Saving…' : 'Save Vault Config'}
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
-      </SideSheet>
+        installedMcpSlugs={installedMcpSlugs}
+        canGovern={runtime.canGovern}
+        busy={pluginBusy || Boolean(busyKey)}
+        error={pluginError}
+        onClose={() => {
+          setDetailPlugin(null);
+          setDetailMarket(null);
+          setPluginError(null);
+        }}
+        onInstall={() => {
+          if (!detailMarket) return;
+          void handleInstallMarketplaceItem(detailMarket).then((ok) => {
+            if (ok) setDetailMarket(null);
+          });
+        }}
+        onToggle={() => {
+          if (detailPlugin) void handleTogglePlugin(detailPlugin);
+        }}
+        onRemove={() => {
+          if (detailPlugin) void handleRemovePlugin(detailPlugin);
+        }}
+        onSaveConfig={(input) =>
+          detailPlugin ? handleSavePluginConfig(detailPlugin, input) : Promise.resolve(false)
+        }
+        onClearSecret={() => {
+          if (detailPlugin) void handleClearPluginSecret(detailPlugin);
+        }}
+      />
 
       {/* Configure Integration SideSheet */}
       <SideSheet
