@@ -37,6 +37,8 @@ const TASK_LABEL: Record<string, string> = {
 };
 
 const SESSION_POLL_MS = 3000;
+// Every so often the server also asks Herdr which terminals still exist: closed ones drop off the list.
+const RECONCILE_EVERY = 10;
 
 /** Each project is a team: the list on the left, a conversation with one of its agents on the right. */
 export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, nav, onAsk, onAddProject, onEditTeam, onAddAgents }: AgentsWorkspaceProps): ReactElement {
@@ -77,10 +79,12 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
 
   useEffect(() => {
     let current = true;
+    let reads = 0;
     const read = (): void => {
       if (document.hidden) return;
-      api
-        .getHerdrStatus()
+      const checked = reads++ % RECONCILE_EVERY === 0 ? api.reconcileHerdrSessions().catch(() => undefined) : Promise.resolve();
+      checked
+        .then(() => api.getHerdrStatus())
         .then((next) => current && setSessions(liveSessions(next.sessions)))
         .catch(() => undefined);
     };
