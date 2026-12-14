@@ -704,12 +704,18 @@ export function CustomizationsView({
   if (subView === 'skills_rules') {
     return (
       <div className="kp-ag-cust-page">
-        <div className="kp-ag-cust-crumb-row">
-          <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Customizations</span>
-          </button>
-        </div>
+        <header className="kp-ag-cust-header">
+          <h1 className="kp-ag-cust-title">Market</h1>
+          <MarketTabs
+            active="skills"
+            onOpen={(tab) => {
+              if (tab === 'skills') return;
+              if (tab === 'plugins') return onChangeSubView('main');
+              onChangeAgentsTab(tab);
+              onChangeSubView('custom_agents');
+            }}
+          />
+        </header>
 
         <header className="kp-ag-cust-header">
           <div>
@@ -964,6 +970,7 @@ export function CustomizationsView({
       <div className="kp-ag-cust-page">
         <AgentsHubView
           onOpenPlugins={() => onChangeSubView('main')}
+          onOpenSkills={() => onChangeSubView('skills_rules')}
           activeTab={agentsTab}
           onTabChange={onChangeAgentsTab}
           agents={agents}
@@ -1031,6 +1038,7 @@ export function CustomizationsView({
           active="plugins"
           onOpen={(tab) => {
             if (tab === 'plugins') return;
+            if (tab === 'skills') return onChangeSubView('skills_rules');
             onChangeAgentsTab(tab);
             onChangeSubView('custom_agents');
           }}

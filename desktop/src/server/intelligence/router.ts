@@ -26,6 +26,7 @@ import {
   stopOpenHandsRun,
 } from '../integrations/openhands';
 import { redactSecrets } from '../security';
+import { listFolders } from './folders';
 import type { CommandCenterStore } from '../store';
 import {
   answerIntelligenceQuestion,
@@ -106,6 +107,16 @@ export function createPhase9Router(store: CommandCenterStore, helpers: BrainRout
   });
 
   // Attach a real local Git repository (defaults to current workspace root if path === '.' or useWorkspaceRoot === true)
+  // Under attach-local on purpose: a hosted server refuses both.
+  router.get('/repositories/attach-local/folders', requirePerm('repos:write', 'repository'), (req, res) => {
+    const list = listFolders(str(req.query.path, 1000));
+    if (!list) {
+      res.status(400).json({ error: 'That folder cannot be opened' });
+      return;
+    }
+    res.json(list);
+  });
+
   router.post('/repositories/attach-local', requirePerm('repos:write', 'repository'), (req: AuthedBrainRequest, res) => {
     const user = req.autcirUser!;
     const state = store.getState();

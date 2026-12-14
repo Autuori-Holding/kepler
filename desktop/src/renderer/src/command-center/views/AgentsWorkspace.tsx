@@ -4,6 +4,7 @@ import type { EngineeringVertical, HerdrControlKey, HerdrSession, Project, Task,
 import { api } from '../apiClient';
 import { AgentFace } from '../components/AgentFace';
 import { TeamDialog } from '../components/TeamDialog';
+import { shownName } from '../loadout';
 import { projectColor } from '../projectColor';
 import { sessionLabel, sessionText } from '../liveSessions';
 import { organisationGroups, rosterGroups, type RosterGroup, type RosterMember } from '../teamRoster';
@@ -70,7 +71,12 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
       api
         .getProjectTeam(id)
         .catch(() => new Promise((resolve) => window.setTimeout(resolve, 1500)).then(() => api.getProjectTeam(id)))
-        .then((view) => current && setTeams((prev) => ({ ...prev, [id]: view })))
+        .then((view) => {
+          const all = view.available_agents ?? [];
+          // A copy made for the project reads as the agent it was made from.
+          const named = { ...view, available_agents: all.map((a) => ({ ...a, name: shownName(a, all) })) };
+          if (current) setTeams((prev) => ({ ...prev, [id]: named }));
+        })
         .catch(() => current && setTeams((prev) => ({ ...prev, [id]: null })));
     }
     return () => {

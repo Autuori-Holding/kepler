@@ -43,60 +43,6 @@
   list-style: none;
 }
 
-.kp-market-team {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--cc-border-strong);
-  border-radius: 12px;
-  background: var(--cc-surface);
-}
-
-.kp-market-team p {
-  margin: 0;
-  color: var(--cc-text-3);
-}
-
-.kp-market-team ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.kp-market-team li button {
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 10px;
-  padding: 6px 10px;
-  border: 1px solid var(--cc-border);
-  border-radius: 9px;
-  background: var(--cc-bg);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.kp-market-team li span {
-  grid-column: 1;
-  color: var(--cc-text-3);
-  font-size: 12px;
-}
-
-.kp-market-team li em {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
-  color: var(--cc-text-3);
-  font-style: normal;
-}
-
-.kp-market-team > button {
-  justify-self: end;
-  min-height: 34px;
-  padding: 0 14px;
-}
-
 .kp-market-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -112,7 +58,7 @@
 
 .kp-market-list li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: start;
   padding: 8px;
@@ -121,11 +67,6 @@
 
 .kp-market-list li.is-chosen {
   background: var(--cc-surface);
-}
-
-.kp-market-list input {
-  margin-top: 3px;
-  accent-color: var(--cc-accent);
 }
 
 .kp-market-list button {
@@ -192,3 +133,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.kp-market-action { min-height: 32px; padding: 0 12px; white-space: nowrap; }
+.kp-market-list .kp-market-action { display: inline-flex; align-self: center; align-items: center; }
+.kp-market-list button.kp-ws-primary.kp-market-action { background: var(--cc-accent); color: var(--cc-bg); border-radius: 8px; }
+.kp-market-list button.cc-btn.kp-market-action { border: 1px solid var(--cc-border); border-radius: 8px; }
+.kp-market-create { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--cc-border-strong); border-radius: 12px; background: var(--cc-surface); }
+.kp-market-create label { display: grid; gap: 4px; }
+.kp-market-create > div { display: flex; justify-content: flex-end; gap: 8px; }
+.kp-market-create p { margin: 0; }

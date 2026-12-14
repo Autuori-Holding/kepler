@@ -53,6 +53,7 @@ interface AgentsHubViewProps {
   onAddProject?: () => void;
   heading?: string;
   onOpenPlugins?: () => void;
+  onOpenSkills?: () => void;
   subtitle?: string;
   activeTab: AgentsHubTab;
   onTabChange: (tab: AgentsHubTab) => void;
@@ -76,7 +77,8 @@ export function AgentsHubView({
   onAddProject = () => undefined,
   heading = 'Market',
   onOpenPlugins,
-  subtitle = 'Configure custom agents, specialist verticals, Herdr CLI runners, and parallel subagents.',
+  onOpenSkills,
+  subtitle = 'Install what your project teams can use.',
   activeTab,
   onTabChange,
   agents,
@@ -309,14 +311,16 @@ export function AgentsHubView({
 
   const nav = (
       <div className="kp-agents-nav">
-        <MarketTabs active={activeTab} runs={activeRunCount} onOpen={(tab) => (tab === 'plugins' ? onOpenPlugins?.() : onTabChange(tab))} />
+        <MarketTabs active={activeTab} onOpen={(tab) => (tab === 'plugins' ? onOpenPlugins?.() : tab === 'skills' ? onOpenSkills?.() : onTabChange(tab))} />
         <select
           className="kp-agents-more"
           aria-label="More agent sections"
-          value={['team', 'market', 'runs'].includes(activeTab) ? '' : activeTab}
+          value={activeTab === 'market' ? '' : activeTab}
           onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
         >
           <option value="">More</option>
+          <option value="team">Project teams</option>
+          <option value="runs">Runs{activeRunCount > 0 ? ` (${activeRunCount})` : ''}</option>
           <option value="teams">Edit teams</option>
           <option value="studio">Agent studio</option>
           <option value="agents">External agents ({effectiveAgents.length})</option>
@@ -349,7 +353,7 @@ export function AgentsHubView({
           <h1 className="kp-ag-cust-title">{heading}</h1>
           <p className="kp-ag-cust-subtitle">{subtitle}</p>
         </div>
-        <div className="kp-view-actions">
+        {activeTab !== 'market' && <div className="kp-view-actions">
           <button
             type="button"
             className="kp-ag-cust-add-btn"
@@ -375,7 +379,7 @@ export function AgentsHubView({
               <span>Spawn Squad</span>
             </button>
           )}
-        </div>
+        </div>}
       </header>
 
       {nav}
@@ -895,7 +899,7 @@ export function AgentsHubView({
         />
       )}
 
-      {activeTab === 'market' && <AgentMarketView projects={projects} focusedProjectId={focusedProjectId} onToast={onToast} />}
+      {activeTab === 'market' && <AgentMarketView focusedProjectId={focusedProjectId} onToast={onToast} />}
 
       {activeTab === 'teams' && (
         <TeamsView projects={projects} agents={effectiveAgents} />

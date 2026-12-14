@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { Check, X } from 'lucide-react';
-import type { EngineeringVertical, Project, TeamAssignableAgent, TeamView } from '../../../../shared/commandCenter';
+import type { AgentSkill, EngineeringVertical, Project, TeamAssignableAgent, TeamView } from '../../../../shared/commandCenter';
+import type { InstalledPlugin } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
+import { composeInstructions, copyName, copySlug, installedAgents, readCopy, type Loadout } from '../loadout';
 import { teamMembers, type TeamChoice } from '../teamChoice';
 import { AgentFace } from './AgentFace';
+import { FolderPicker } from './FolderPicker';
 
 interface TeamDialogProps {
   /** Null to create a project together with its team. */
@@ -24,15 +27,29 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<Project | null>(null);
+  const [skills, setSkills] = useState<AgentSkill[]>([]);
+  const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
+  const [loadouts, setLoadouts] = useState<Record<string, Loadout>>({});
 
   useEffect(() => {
     let current = true;
     const load = async (): Promise<void> => {
       const team: TeamView | null = project ? await api.getProjectTeam(project.id) : null;
       const all = (await api.getOrganisationAgents()).agents.filter((a) => a.enabled);
+      // Only what was installed from the Market can be given to an agent.
+      const [governor, store] = await Promise.all([api.getGovernorSummary(), api.getStorePlugins()]);
       if (!current) return;
+      setSkills(governor.skills.filter((skill) => skill.trustStatus === 'approved').sort((a, b) => a.name.localeCompare(b.name)));
+      setPlugins(store.plugins.filter((plugin) => plugin.enabled).sort((a, b) => a.name.localeCompare(b.name)));
       setAgents(all);
-      const of = (role: string): string[] => team?.members.filter((m) => m.role === role).map((m) => m.agent_id) ?? [];
+      // A member made for this project shows as the agent it was made from, with its ticks.
+      const copies = new Map(all.map((agent) => [agent.id, readCopy(agent)]));
+      const base = (id: string): string => copies.get(id)?.base ?? id;
+      setLoadouts(Object.fromEntries((team?.members ?? []).flatMap((m) => {
+        const copy = copies.get(m.agent_id);
+        return copy ? [[copy.base, { skills: copy.skills, plugins: copy.plugins }]] : [];
+      })));
+      const of = (role: string): string[] => team?.members.filter((m) => m.role === role).map((m) => base(m.agent_id)) ?? [];
       setChoice({
         leadId: of('coordinator')[0] ?? all.find((a) => a.name === LEAD)?.id ?? all[0]?.id ?? '',
         workerIds: of('worker'),
@@ -77,10 +94,9 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
       }
       // Reading the team once is what creates the project on the control plane.
       await api.getProjectTeam(saved.id);
-      await api.updateProjectTeam(saved.id, { members: teamMembers(choice, agents, verticals), note: 'Chosen in Kepler' });
-      const source = folder.trim();
-      if (/^(https:\/\/|git@)/.test(source)) await api.cloneGitHubWorkspace(source, saved.id);
-      else if (source) await api.attachLocalRepository({ projectId: saved.id, localPath: source });
+      const { choice: staffed, roster } = await dress(saved.id, saved.name, agents);
+      await api.updateProjectTeam(saved.id, { members: teamMembers(staffed, roster, verticals), note: 'Chosen in Kepler' });
+      if (folder) await api.attachLocalRepository({ projectId: saved.id, localPath: folder });
       onSaved(saved.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the team');
@@ -88,6 +104,33 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
       setBusy(false);
     }
   }
+
+  /** Members with skills or plugins join as their own copy for this project. */
+  async function dress(projectId: string, projectName: string, all: TeamAssignableAgent[]): Promise<{ choice: TeamChoice; roster: TeamAssignableAgent[] }> {
+    const roster = [...all];
+    const worn = new Map<string, string>();
+    for (const id of [...workers, ...(choice.reviewerId ? [choice.reviewerId] : [])]) {
+      const loadout = loadouts[id];
+      const base = all.find((a) => a.id === id);
+      if (!base || !loadout || (!loadout.skills.length && !loadout.plugins.length)) continue;
+      const mission = verticals.find((v) => v.name === base.name)?.mission;
+      const instructions = composeInstructions(base, projectId, loadout, skills, plugins, mission);
+      const copy = (await api.installAgent({ name: copyName(base, projectName), slug: copySlug(base, projectId), instructions })).id;
+      worn.set(id, copy);
+      roster.push({ ...base, id: copy });
+    }
+    const of = (id: string): string => worn.get(id) ?? id;
+    return { choice: { leadId: choice.leadId, workerIds: choice.workerIds.map(of), reviewerId: choice.reviewerId && of(choice.reviewerId) }, roster };
+  }
+
+  const tick = (agentId: string, kind: keyof Loadout, value: string): void =>
+    setLoadouts((all) => {
+      const current = all[agentId] ?? { skills: [], plugins: [] };
+      const list = current[kind].includes(value) ? current[kind].filter((v) => v !== value) : [...current[kind], value];
+      return { ...all, [agentId]: { ...current, [kind]: list } };
+    });
+  const installed = installedAgents(agents ?? []);
+  const members = installed.filter((a) => workers.includes(a.id) || a.id === choice.reviewerId);
 
   return (
     <div className="kp-team-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -105,17 +148,17 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
               Project name
               <input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="storefront" />
             </label>
-            <label>
-              Folder or GitHub address (optional)
-              <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="/home/you/Projects/storefront" />
-            </label>
+            <div>
+              Folder on this computer (optional)
+              <FolderPicker value={folder} onChange={(path) => { setFolder(path); if (!name.trim()) setName(path.split('/').pop() ?? ''); }} />
+            </div>
           </div>
         )}
 
         <p className="kp-team-hint">Tick who works on it. {agents?.find((a) => a.id === choice.leadId)?.name ?? LEAD} leads.</p>
 
         <div className="kp-team-agents">
-          {agents?.filter((a) => a.id !== choice.leadId).map((agent) => {
+          {installed.filter((a) => a.id !== choice.leadId).map((agent) => {
             const vertical = verticals.find((v) => v.name === agent.name);
             const on = choice.workerIds.includes(agent.id);
             return (
@@ -132,6 +175,42 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
           {!agents && !error && <p role="status">Reading the agents…</p>}
         </div>
 
+        {members.length > 0 && (
+          <section className="kp-team-loadouts" aria-label="Skills and plugins of each agent">
+            <p className="kp-team-hint">What each one carries on this project. Install more in the Market.</p>
+            {members.map((agent) => {
+              const mine = loadouts[agent.id] ?? { skills: [], plugins: [] };
+              return (
+                <details key={agent.id}>
+                  <summary>
+                    {agent.name} <small>{mine.skills.length} skills · {mine.plugins.length} plugins</small>
+                  </summary>
+                  <div>
+                    <fieldset>
+                      <legend>Skills</legend>
+                      {skills.map((skill) => (
+                        <label key={skill.slug} title={skill.description}>
+                          <input type="checkbox" checked={mine.skills.includes(skill.slug)} onChange={() => tick(agent.id, 'skills', skill.slug)} /> {skill.name}
+                        </label>
+                      ))}
+                      {skills.length === 0 && <span>No skill installed</span>}
+                    </fieldset>
+                    <fieldset>
+                      <legend>Plugins</legend>
+                      {plugins.map((plugin) => (
+                        <label key={plugin.id} title={plugin.description}>
+                          <input type="checkbox" checked={mine.plugins.includes(plugin.id)} onChange={() => tick(agent.id, 'plugins', plugin.id)} /> {plugin.name}
+                        </label>
+                      ))}
+                      {plugins.length === 0 && <span>No plugin installed</span>}
+                    </fieldset>
+                  </div>
+                </details>
+              );
+            })}
+          </section>
+        )}
+
         {error && <p className="kp-team-error" role="alert">{error}</p>}
 
         <footer>
@@ -139,7 +218,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
             Reviewer
             <select value={choice.reviewerId} onChange={(event) => setChoice((c) => ({ ...c, reviewerId: event.target.value }))}>
               <option value="">None</option>
-              {agents?.filter((a) => choice.workerIds.includes(a.id)).map((a) => (
+              {installed.filter((a) => choice.workerIds.includes(a.id)).map((a) => (
                 <option key={a.id} value={a.id}>{a.name}</option>
               ))}
             </select>

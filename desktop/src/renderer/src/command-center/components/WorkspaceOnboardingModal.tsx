@@ -1,9 +1,9 @@
 import { useState, type FormEvent, type ReactElement } from 'react';
+import { FolderPicker } from './FolderPicker';
 import {
   Check,
   CheckCircle2,
   Copy,
-  Download,
   FolderGit2,
   FolderPlus,
   GitBranch,
@@ -50,10 +50,9 @@ export function WorkspaceOnboardingModal({
   onWorkspaceReady,
   onToast,
 }: WorkspaceOnboardingModalProps): ReactElement | null {
-  const [tab, setTab] = useState<'attach' | 'clone' | 'create' | 'clis'>('attach');
+  const [tab, setTab] = useState<'attach' | 'create' | 'clis'>('attach');
   const [selectedProjectId, setSelectedProjectId] = useState(focusedProjectId || projects[0]?.id || '');
   const [localPath, setLocalPath] = useState('');
-  const [cloneUrl, setCloneUrl] = useState('');
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,30 +76,12 @@ export function WorkspaceOnboardingModal({
     setBusy(true);
     try {
       const pid = await ensureTargetProject();
-      const res = await api.attachCurrentWorkspace(pid, localPath.trim() || undefined);
+      const res = await api.attachCurrentWorkspace(pid, localPath);
       await onWorkspaceReady(pid);
       onToast(`Attached local repository "${res.repository.fullName}"`);
       onClose();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to attach local directory');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleCloneGitHub(e: FormEvent): Promise<void> {
-    e.preventDefault();
-    if (!cloneUrl.trim()) return;
-    setBusy(true);
-    try {
-      const pid = await ensureTargetProject();
-      const res = await api.cloneGitHubWorkspace(cloneUrl.trim(), pid);
-      setCloneUrl('');
-      await onWorkspaceReady(pid);
-      onToast(`Cloned and attached "${res.repository.fullName}"`);
-      onClose();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to clone repository');
     } finally {
       setBusy(false);
     }
@@ -145,7 +126,7 @@ export function WorkspaceOnboardingModal({
           <div>
             <h2 className="kp-modal-title">Workspace &amp; Repository Setup</h2>
             <p className="kp-modal-sub">
-              Attach a local folder, clone an open-source GitHub repository, or verify local Herdr CLI binaries.
+              Attach a folder of this computer, or verify local Herdr CLI binaries.
             </p>
           </div>
           <button type="button" className="ag-icon-btn" aria-label="Close workspace setup" onClick={onClose}>
@@ -163,16 +144,6 @@ export function WorkspaceOnboardingModal({
           >
             <FolderGit2 size={13} />
             <span>Attach Local</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'clone'}
-            className={`kp-modal-tab ${tab === 'clone' ? 'active' : ''}`}
-            onClick={() => setTab('clone')}
-          >
-            <Download size={13} />
-            <span>Clone GitHub</span>
           </button>
           <button
             type="button"
@@ -215,15 +186,10 @@ export function WorkspaceOnboardingModal({
               </label>
             )}
 
-            <label className="kp-field">
-              <span>Local Directory Path (leave blank to attach current Kepler host folder)</span>
-              <input
-                className="cc-input cc-mono"
-                placeholder="/path/to/your/repository (or leave blank for current folder)"
-                value={localPath}
-                onChange={(e) => setLocalPath(e.target.value)}
-              />
-            </label>
+            <div className="kp-field">
+              <span>Folder on this computer</span>
+              <FolderPicker value={localPath} onChange={setLocalPath} />
+            </div>
 
             {attachedRepos.length > 0 && (
               <div className="kp-studio-roster">
@@ -248,53 +214,9 @@ export function WorkspaceOnboardingModal({
 
             <footer className="kp-modal-foot">
               <button type="button" className="cc-btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="kp-gold-cta" disabled={busy}>
+              <button type="submit" className="kp-gold-cta" disabled={busy || !localPath}>
                 <FolderGit2 size={13} />
-                <span>{busy ? 'Attaching…' : localPath.trim() ? 'Attach Directory' : 'Attach Current Workspace'}</span>
-              </button>
-            </footer>
-          </form>
-        )}
-
-        {tab === 'clone' && (
-          <form className="kp-modal-form" onSubmit={(e) => void handleCloneGitHub(e)}>
-            {projects.length > 0 && (
-              <label className="kp-field">
-                <span>Target Workspace</span>
-                <select
-                  className="cc-select"
-                  value={activeProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.key})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <label className="kp-field">
-              <span>HTTPS GitHub / GitLab Repository URL or owner/repo</span>
-              <input
-                className="cc-input cc-mono"
-                required
-                placeholder="e.g. vercel/next.js or https://github.com/owner/repo"
-                value={cloneUrl}
-                onChange={(e) => setCloneUrl(e.target.value)}
-                autoFocus
-              />
-            </label>
-            <p className="kp-empty-note" style={{ margin: 0 }}>
-              Performs a shallow HTTPS clone into a confined Kepler workspace directory and automatically connects it to the active project.
-            </p>
-
-            <footer className="kp-modal-foot">
-              <button type="button" className="cc-btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="kp-gold-cta" disabled={busy || !cloneUrl.trim()}>
-                <Download size={13} />
-                <span>{busy ? 'Cloning…' : 'Clone & Attach'}</span>
+                <span>{busy ? 'Attaching…' : 'Attach folder'}</span>
               </button>
             </footer>
           </form>
