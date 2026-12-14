@@ -252,13 +252,8 @@ export function deriveRightContext(input: AdaptiveRightContextInput): AdaptiveRi
     ? input.repositories.filter((r) => r.projectId === currentProject.id)
     : input.repositories;
 
-  const primaryRepo =
-    (input.activeWorkflow
-      ? input.repositories.find((r) => r.id === input.activeWorkflow?.repositoryId)
-      : null) ??
-    projectRepos[0] ??
-    input.repositories[0] ??
-    null;
+  // Never another project's repository: a project without one shows none.
+  const primaryRepo = projectRepos.find((r) => r.id === input.activeWorkflow?.repositoryId) ?? projectRepos[0] ?? null;
 
   const branchName = primaryRepo?.defaultBranch || 'main';
 

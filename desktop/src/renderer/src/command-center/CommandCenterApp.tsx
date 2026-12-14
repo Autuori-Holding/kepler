@@ -36,6 +36,7 @@ import type {
 } from '../../../shared/commandCenter';
 import './commandCenter.css';
 import './keplerIde.css';
+import './calm.css';
 import { ApiError, api, setSessionToken } from './apiClient';
 import { KeplerMark } from './KeplerBrand';
 import { AuthGate } from './AuthGate';
@@ -136,7 +137,7 @@ export function CommandCenterApp(): ReactElement {
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
   const [projectsTab, setProjectsTab] = useState<ProjectsHubTab>('projects');
-  const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('agents');
+  const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
   const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
@@ -149,7 +150,7 @@ export function CommandCenterApp(): ReactElement {
     view: 'mission_control',
     automationsTab: 'routines',
     customSubView: 'main',
-    agentsTab: 'agents',
+    agentsTab: 'team',
     projectsTab: 'projects',
     settingsTab: 'appearance',
   };
@@ -287,6 +288,7 @@ export function CommandCenterApp(): ReactElement {
           return;
         case 'agents': {
           const nextAgentsTab: AgentsHubTab =
+            explicitTab === 'team' ||
             explicitTab === 'studio' ||
             explicitTab === 'market' ||
             explicitTab === 'agents' ||
@@ -652,7 +654,7 @@ export function CommandCenterApp(): ReactElement {
             ))}
           </div>
           {brainTab === 'notes' ? (
-            <BrainGraphView projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onSelectProject={setFocusedProjectId} onToast={showToast} />
+            <BrainGraphView projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
           ) : (
         <BrainView
           sessions={brainSessions}

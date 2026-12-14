@@ -383,3 +383,10 @@ textarea.kp-brain-input {
   color: var(--cc-text-3);
   font-size: 12px;
 }
+
+.kp-brain-branch { stroke: var(--cc-border); stroke-width: 1; }
+.kp-brain-hub circle { fill-opacity: 0.45; stroke-width: 2; }
+.kp-brain-hub.is-project circle { stroke: var(--cc-accent); }
+.kp-brain-hub:hover circle,
+.kp-brain-hub:focus-visible circle { fill-opacity: 0.6; }
+.kp-brain-hint { position: absolute; right: 16px; bottom: 34px; left: 16px; margin: 0; color: var(--cc-text-2); font-size: 13px; text-align: center; pointer-events: none; }

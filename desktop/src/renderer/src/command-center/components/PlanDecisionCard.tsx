@@ -1,0 +1,113 @@
+import { useState, type ReactElement, type ReactNode } from 'react';
+import { CheckCircle2, ChevronRight, FileText } from 'lucide-react';
+import type { EngineeringVertical } from '../../../../shared/commandCenter';
+import { readOrder } from '../planOrders';
+import { AgentFace } from './AgentFace';
+
+export interface PlanProgress {
+  status: string;
+  outcome: string;
+}
+
+interface PlanDecisionCardProps {
+  orders: string[];
+  verticals: EngineeringVertical[];
+  progress: PlanProgress[];
+  /** The launch button, absent once the plan has been launched. */
+  action: ReactNode;
+  onAskChange?: (note: string) => void;
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  running: 'Working',
+  in_progress: 'Working',
+  pending: 'Waiting',
+  review: 'In review',
+  done: 'Done',
+  failed: 'Failed',
+  blocked: 'Blocked',
+};
+
+function specialistName(id: string, verticals: EngineeringVertical[]): string {
+  const known = verticals.find((v) => v.id === id || v.code === id);
+  if (known) return known.name;
+  const words = id.replace(/^v\d+-/i, '').replaceAll('-', ' ');
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Worker';
+}
+
+/** A plan as a decision: what will change, who does it, how it is checked, and one button. */
+export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange }: PlanDecisionCardProps): ReactElement {
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState('');
+  const launched = progress.length > 0;
+
+  return (
+    <section className="kp-decision" aria-label="Plan to approve">
+      <header className="kp-decision-head">
+        <strong>{launched ? 'Workers started' : 'Your decision'}</strong>
+        <span>{orders.length === 1 ? '1 change' : `${orders.length} changes`}</span>
+      </header>
+
+      <ul className="kp-decision-list">
+        {orders.map((text, index) => {
+          const order = readOrder(text);
+          const name = specialistName(order.vertical, verticals);
+          const now = progress[index];
+          return (
+            <li key={index} className="kp-decision-item">
+              <AgentFace id={order.vertical || 'worker'} name={name} size={40} status={now?.status === 'running' || now?.status === 'in_progress' ? 'running' : 'idle'} />
+              <div className="kp-decision-body">
+                <div className="kp-decision-who">
+                  <span>{name}</span>
+                  {now && <span className="kp-decision-status" data-status={now.status}>{STATUS_LABEL[now.status] ?? now.status}</span>}
+                </div>
+                <p className="kp-decision-goal">{order.goal}</p>
+                {now?.outcome && <p className="kp-decision-outcome">{now.outcome}</p>}
+                <div className="kp-decision-facts">
+                  {order.files.map((file) => (
+                    <span key={file} className="kp-decision-fact"><FileText size={13} aria-hidden="true" />{file}</span>
+                  ))}
+                  {order.verify && (
+                    <span className="kp-decision-fact"><CheckCircle2 size={13} aria-hidden="true" />Checked with {order.verify}</span>
+                  )}
+                </div>
+                <details className="kp-decision-order">
+                  <summary><ChevronRight size={13} aria-hidden="true" />Full order</summary>
+                  <pre>{order.text}</pre>
+                </details>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {!launched && (
+        <footer className="kp-decision-foot">
+          <p>Nothing runs until you launch it.</p>
+          {onAskChange && (
+            <button type="button" className="kp-decision-secondary" aria-expanded={asking} onClick={() => setAsking(!asking)}>
+              Ask for changes
+            </button>
+          )}
+          {action}
+        </footer>
+      )}
+
+      {asking && !launched && (
+        <form
+          className="kp-decision-ask"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!note.trim()) return;
+            onAskChange?.(note.trim());
+            setAsking(false);
+            setNote('');
+          }}
+        >
+          <input className="cc-input" aria-label="What should change" placeholder="What should change?" value={note} onChange={(event) => setNote(event.target.value)} autoFocus />
+          <button type="submit" className="kp-decision-secondary">Send</button>
+        </form>
+      )}
+    </section>
+  );
+}

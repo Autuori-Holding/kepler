@@ -39,14 +39,17 @@ import { AGENT_PROMPT_PRESETS, AGENT_TOOL_PRESETS } from '../components/AgentVer
 import { EmptyStateCard, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { AgentsRunsView } from './AgentsRunsView';
+import { AgentsWorkspace } from './AgentsWorkspace';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
 
-export type AgentsHubTab = 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
+export type AgentsHubTab = 'team' | 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
 
 interface AgentsHubViewProps {
   /** The project open in the workspace: a new agent starts there. */
   focusedProjectId?: string;
+  onAsk?: (projectId: string, verticalId: string, text: string) => void;
+  onAddProject?: () => void;
   heading?: string;
   subtitle?: string;
   activeTab: AgentsHubTab;
@@ -67,6 +70,8 @@ interface AgentsHubViewProps {
 
 export function AgentsHubView({
   focusedProjectId,
+  onAsk = () => undefined,
+  onAddProject = () => undefined,
   heading = 'Custom Agents',
   subtitle = 'Configure custom agents, specialist verticals, Herdr CLI runners, and parallel subagents.',
   activeTab,
@@ -299,6 +304,55 @@ export function AgentsHubView({
     }
   }
 
+  const nav = (
+      <div className="kp-agents-nav">
+        <div className="kp-ag-segmented" role="tablist" aria-label="Agents sections">
+          {([['team', 'Team'], ['market', 'Market'], ['runs', 'Runs']] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              className={`kp-ag-seg-btn ${activeTab === id ? 'active' : ''}`}
+              onClick={() => onTabChange(id)}
+            >
+              {label}
+              {id === 'runs' && activeRunCount > 0 ? ` (${activeRunCount})` : ''}
+            </button>
+          ))}
+        </div>
+        <select
+          className="kp-agents-more"
+          aria-label="More agent sections"
+          value={['team', 'market', 'runs'].includes(activeTab) ? '' : activeTab}
+          onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
+        >
+          <option value="">More</option>
+          <option value="teams">Edit teams</option>
+          <option value="studio">Agent studio</option>
+          <option value="agents">External agents ({effectiveAgents.length})</option>
+          <option value="verticals">Specialists ({verticals.length})</option>
+          <option value="herdr">CLIs ({installedCliCount}/{runtime.herdrCatalog.length})</option>
+          <option value="grid">Terminals ({runtime.activePtyCount})</option>
+        </select>
+      </div>
+  );
+
+  if (activeTab === 'team') {
+    return (
+      <AgentsWorkspace
+        projects={projects}
+        tasks={tasks}
+        focusedProjectId={focusedProjectId}
+        verticals={verticals}
+        nav={nav}
+        onAsk={onAsk}
+        onChanged={() => void onRefresh()}
+        onAddAgents={() => onTabChange('market')}
+      />
+    );
+  }
+
   return (
     <div className="cc-stack-md">
       <header className="kp-ag-cust-header">
@@ -335,80 +389,7 @@ export function AgentsHubView({
         </div>
       </header>
 
-      <div className="kp-ag-segmented" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }} role="tablist" aria-label="Agents sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'market'}
-          className={`kp-ag-seg-btn ${activeTab === 'market' ? 'active' : ''}`}
-          onClick={() => onTabChange('market')}
-        >
-          Market
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'studio'}
-          className={`kp-ag-seg-btn ${activeTab === 'studio' ? 'active' : ''}`}
-          onClick={() => onTabChange('studio')}
-        >
-          Studio ({effectiveAgents.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'agents'}
-          className={`kp-ag-seg-btn ${activeTab === 'agents' ? 'active' : ''}`}
-          onClick={() => onTabChange('agents')}
-        >
-          Roster ({effectiveAgents.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'teams'}
-          className={`kp-ag-seg-btn ${activeTab === 'teams' ? 'active' : ''}`}
-          onClick={() => onTabChange('teams')}
-        >
-          Teams
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'verticals'}
-          className={`kp-ag-seg-btn ${activeTab === 'verticals' ? 'active' : ''}`}
-          onClick={() => onTabChange('verticals')}
-        >
-          Verticals ({verticals.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'runs'}
-          className={`kp-ag-seg-btn ${activeTab === 'runs' ? 'active' : ''}`}
-          onClick={() => onTabChange('runs')}
-        >
-          Runs ({activeRunCount || runs.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'herdr'}
-          className={`kp-ag-seg-btn ${activeTab === 'herdr' ? 'active' : ''}`}
-          onClick={() => onTabChange('herdr')}
-        >
-          CLIs ({installedCliCount}/{runtime.herdrCatalog.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'grid'}
-          className={`kp-ag-seg-btn ${activeTab === 'grid' ? 'active' : ''}`}
-          onClick={() => onTabChange('grid')}
-        >
-          Grid ({runtime.activePtyCount})
-        </button>
-      </div>
+      {nav}
 
       {activeTab === 'studio' && (
         <div className="kp-studio-shell">

@@ -1,4 +1,5 @@
 export type AutCirThemeId =
+  | 'kepler-night'
   | 'vdo-studio'
   | 'antigravity-dark'
   | 'antigravity-light'
@@ -39,6 +40,25 @@ export const DEFAULT_WORKSPACE_THEME: AutCirThemeId = 'catppuccin-mocha';
 export const THEME_STORAGE_KEY = 'autcir_theme_id';
 
 export const AUTCIR_THEMES: AutCirThemeDefinition[] = [
+  {
+    id: 'kepler-night',
+    name: 'Kepler Night',
+    family: 'Kepler',
+    mode: 'dark',
+    tagline: 'Neutral black with one blue-violet accent for actions and live work',
+    inspiration: 'Kepler',
+    palette: {
+      bg: '#151517',
+      surface: '#0c0c0e',
+      surface2: '#1f1f23',
+      text: '#f4f4f5',
+      accent: '#939bff',
+      ok: '#4ade80',
+      warn: '#fbbf24',
+      danger: '#f87171',
+      terminalBg: '#0c0c0e',
+    },
+  },
   {
     id: 'catppuccin-mocha',
     name: 'Catppuccin Mocha',

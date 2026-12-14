@@ -132,6 +132,7 @@ import { SwarmBoardView } from './SwarmBoardView';
 import { HyperBoard } from './HyperBoard';
 import { AntigravityComposer, type ComposerMode, type ComposerPermissionMode } from './AntigravityComposer';
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
+import { TeamDialog } from '../components/TeamDialog';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
 import type { ProjectsHubTab } from './ProjectsHubView';
@@ -337,6 +338,7 @@ export function MissionControlView({
 
   // Phase 12 & SOTA — Streaming Central Brain, Checkpoints, Conversation Meta, Onboarding, Settings Dialog, Live Web Shell
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [settingsDialogTab, setSettingsDialogTab] = useState<SettingsHubTab>('appearance');
@@ -583,6 +585,17 @@ export function MissionControlView({
   const [composerMode, setComposerMode] = useState<ComposerMode>('planning');
   const [dockProjectId, setDockProjectId] = useState(() => focusedProjectId ?? layoutPrefs.focusedProjectId ?? '');
   const [dockRepoId, setDockRepoId] = useState<string>('');
+  // Every screen shows the same project: the one chosen last time, or the first.
+  const savedProject = useRef(layoutPrefs.focusedProjectId);
+  const projectSeeded = useRef(false);
+  useEffect(() => {
+    if (projectSeeded.current || projects.length === 0) return;
+    projectSeeded.current = true;
+    if (focusedProjectId) return;
+    const saved = projects.find((item) => item.id === savedProject.current) ?? projects[0]!;
+    onSelectProject(saved.id);
+  }, [projects, focusedProjectId, onSelectProject]);
+
   useEffect(() => {
     if (!focusedProjectId) return;
     setDockProjectId(focusedProjectId);
@@ -2286,6 +2299,14 @@ export function MissionControlView({
     void dispatchMission(promptText, opts);
   };
 
+  // A question asked from the Agents screen is sent once its project is the open one.
+  const [pendingAsk, setPendingAsk] = useState<{ projectId: string; verticalId: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!pendingAsk || effectiveFocusedProjectId !== pendingAsk.projectId) return;
+    setPendingAsk(null);
+    handleRepromptTurn(pendingAsk.text, { verticalId: pendingAsk.verticalId || undefined });
+  });
+
   const composerElement = (compact: boolean) => (
     <AntigravityComposer
       compact={compact}
@@ -2704,7 +2725,7 @@ export function MissionControlView({
           if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
         }}
         onOpenWorkspaceOnboarding={() => {
-          setOnboardingOpen(true);
+          setNewProjectOpen(true);
           if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
         }}
         pinnedSessionIds={pinnedSessionIds}
@@ -2743,12 +2764,15 @@ export function MissionControlView({
       <div className="kp-main ag-workspace-body">
         <KeplerTopBar
           context={
-            <ContextBar
-              projects={projects}
-              activeProjectId={effectiveFocusedProjectId}
-              onSelectProject={handleSelectProjectContext}
-              onOpenTarget={onOpenContext}
-            />
+            // The Agents screen lists every team itself, so the pickers would say the same thing twice.
+            centerMode === 'agents' ? undefined : (
+              <ContextBar
+                projects={projects}
+                activeProjectId={effectiveFocusedProjectId}
+                onSelectProject={handleSelectProjectContext}
+                onOpenTarget={onOpenContext}
+              />
+            )
           }
           leftOpen={sidebarOpen}
           rightOpen={rightOpen}
@@ -2866,8 +2890,15 @@ export function MissionControlView({
                 <div className="kp-ag-cust-page">
                   <AgentsHubView
                     focusedProjectId={focusedProjectId}
+                    onAsk={(projectId, verticalId, text) => {
+                      handleSelectProjectContext(projectId);
+                      setPendingAsk({ projectId, verticalId, text });
+                      onNavigate('mission_control');
+                      setCenterMode('agent_thread');
+                    }}
+                    onAddProject={() => setOnboardingOpen(true)}
                     heading="Agents"
-                    subtitle="The organisation's agents, project teams, verticals, runs and CLIs."
+                    subtitle="Who works on each project, and what they did."
                     activeTab={hubTabs.agents}
                     onTabChange={(tab) => onChangeHubTab('agents', tab)}
                     agents={agents.length > 0 ? agents : herdrAgents}
@@ -3074,6 +3105,11 @@ export function MissionControlView({
                         agents={agents.length > 0 ? agents : herdrAgents}
                         verticals={verticals}
                         modelRoutes={modelRoutes}
+                        projects={projects}
+                        onAppChanged={(projectId) => {
+                          handleSelectProjectContext(projectId);
+                          void Promise.all([loadData(), onRefresh()]);
+                        }}
                         onRepromptTurn={handleRepromptTurn}
                         onOpenFile={(filePath, line) => openEditorFile(filePath, line)}
                         onOpenReview={() => {
@@ -4117,6 +4153,19 @@ export function MissionControlView({
           onToast={onToast}
         />
       </SettingsDialog>
+
+      {newProjectOpen && (
+        <TeamDialog
+          project={null}
+          verticals={verticals}
+          onClose={() => setNewProjectOpen(false)}
+          onSaved={(projectId) => {
+            setNewProjectOpen(false);
+            handleSelectProjectContext(projectId);
+            void Promise.all([loadData(), onRefresh()]);
+          }}
+        />
+      )}
 
       {/* 1-CLICK OPEN-SOURCE WORKSPACE ONBOARDING & CLI READINESS MODAL */}
       <WorkspaceOnboardingModal

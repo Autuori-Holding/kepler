@@ -35,13 +35,36 @@ const ATTEMPT_LEASE_SECS: i64 = 3600;
 /// to `opencode run -m` unchanged.
 pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
     let raw = raw.trim();
-    let chosen;
-    let raw = if is_worker_alias(raw) {
-        chosen = default_worker(std::env::var("KEPLER_WORKER_MODEL").ok().as_deref())?;
-        chosen.as_str()
-    } else {
-        raw
-    };
+    if is_worker_alias(raw) {
+        return worker_chain(&default_worker(
+            std::env::var("KEPLER_WORKER_MODEL").ok().as_deref(),
+        )?);
+    }
+    single_launch(raw)
+}
+
+/// `KEPLER_WORKER_MODEL` may list several models of one runtime, comma separated: when one stays
+/// silent, the next one takes the task over.
+fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
+    let mut entries = configured
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty());
+    let mut launch = single_launch(entries.next().unwrap_or_default())?;
+    for entry in entries {
+        let next = single_launch(entry)?;
+        if next.runtime != launch.runtime {
+            return Err(format!(
+                "KEPLER_WORKER_MODEL mixes runtimes: \"{entry}\" is not {}.",
+                launch.runtime
+            ));
+        }
+        launch.fallbacks.extend(next.model);
+    }
+    Ok(launch)
+}
+
+fn single_launch(raw: &str) -> Result<AgentLaunch, String> {
     let (alias, model) = raw.split_once('/').unwrap_or((raw, ""));
     let model = model.trim();
     if model.is_empty() {
@@ -113,8 +136,42 @@ fn inherit_model(mut launch: AgentLaunch, fallback: Option<&AgentLaunch>) -> Age
     let unset = launch.model.as_deref().is_none_or(|m| m.trim().is_empty());
     if let Some(fallback) = fallback.filter(|f| unset && f.runtime == launch.runtime) {
         launch.model = fallback.model.clone();
+        launch.fallbacks = fallback.fallbacks.clone();
     }
     launch
+}
+
+/// The reviewer must not be the model that wrote the change: the first reviewer model that did not
+/// write it, or else one of the worker's other models, untried ones first.
+fn other_than_writer(
+    mut reviewer: AgentLaunch,
+    worker: &AgentLaunch,
+    written: &[String],
+) -> AgentLaunch {
+    let Some(writer) = written
+        .last()
+        .filter(|_| reviewer.runtime == worker.runtime)
+    else {
+        return reviewer;
+    };
+    let workers = || worker.model.iter().chain(&worker.fallbacks);
+    let mut candidates: Vec<String> = Vec::new();
+    for model in reviewer
+        .model
+        .iter()
+        .chain(&reviewer.fallbacks)
+        .chain(workers().filter(|model| !written.contains(model)))
+        .chain(workers())
+    {
+        if model != writer && !candidates.contains(model) {
+            candidates.push(model.clone());
+        }
+    }
+    if !candidates.is_empty() {
+        reviewer.model = Some(candidates.remove(0));
+        reviewer.fallbacks = candidates;
+    }
+    reviewer
 }
 
 /// The readable name of a launch, recorded on the attempt and on the review row.
@@ -725,6 +782,7 @@ async fn run_review(
             Err(reason) => return failed_review("reviewer-runtime", reason),
         },
     };
+    let reviewer_process = other_than_writer(reviewer_process, worker, &result.models);
     let name = reviewer_name(&reviewer_process);
 
     let Some(branch) = result.branch.as_deref() else {
@@ -966,6 +1024,11 @@ mod tests {
         );
         assert!(default_worker(Some(" ")).is_err());
         assert!(default_worker(None).is_err());
+
+        let chain = worker_chain("opencode/a/one, opencode/b/two,").expect("chain");
+        assert_eq!(chain.model.as_deref(), Some("a/one"));
+        assert_eq!(chain.fallbacks, vec!["b/two".to_string()]);
+        assert!(worker_chain("opencode/a/one,claude/sonnet").is_err());
     }
 
     use super::*;
@@ -1114,5 +1177,18 @@ mod tests {
             passing_evidence: false,
             latest_review_ok: true,
         }));
+    }
+
+    #[test]
+    fn the_reviewer_is_never_the_model_that_wrote() {
+        let worker = worker_chain("opencode/a/one,opencode/b/two,opencode/c/three").unwrap();
+        let reviewer = single_launch("opencode/b/two").unwrap();
+        let written = ["a/one".to_string(), "b/two".to_string()];
+
+        let chosen = other_than_writer(reviewer.clone(), &worker, &written);
+        assert_eq!(chosen.model.as_deref(), Some("c/three"));
+
+        let untouched = other_than_writer(reviewer.clone(), &worker, &written[..1]);
+        assert_eq!(untouched.model, reviewer.model);
     }
 }

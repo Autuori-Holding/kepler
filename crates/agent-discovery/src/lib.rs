@@ -182,7 +182,8 @@ pub fn builtin_catalog() -> &'static [AgentCatalogEntry] {
         AgentCatalogEntry {
             id: "cursor",
             display_name: "Cursor Agent",
-            binary_names: &["cursor-agent", "cursor"],
+            // `cursor` is the editor, not the agent CLI.
+            binary_names: &["cursor-agent"],
             version_args: &["--version"],
             tier: AdapterTier::Native,
             declared_capabilities: AgentCapabilities {
@@ -212,7 +213,8 @@ pub fn builtin_catalog() -> &'static [AgentCatalogEntry] {
         AgentCatalogEntry {
             id: "antigravity",
             display_name: "Antigravity CLI",
-            binary_names: &["antigravity", "agy"],
+            // Only the CLI: `antigravity` is the desktop app, and probing it opens a window.
+            binary_names: &["agy"],
             version_args: &["--version"],
             tier: AdapterTier::Native,
             declared_capabilities: AgentCapabilities {
@@ -739,5 +741,18 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_entry_probes_a_desktop_app() {
+        for entry in builtin_catalog() {
+            for name in entry.binary_names {
+                assert!(
+                    !["antigravity", "cursor"].contains(name),
+                    "{} would open a window when probed",
+                    entry.id
+                );
+            }
+        }
     }
 }

@@ -32,7 +32,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { Agent, EngineeringVertical, ModelRoute } from '../../../../shared/commandCenter';
+import type { Project, Agent, EngineeringVertical, ModelRoute } from '../../../../shared/commandCenter';
 import {
   BUILTIN_DYNAMIC_MODELS,
   type SwarmBoardMessage,
@@ -48,9 +48,13 @@ import {
   type ClientRichBrainTurn,
 } from '../apiClient';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
+import { PlanDecisionCard } from './PlanDecisionCard';
+import { withoutOrderBlocks } from '../planOrders';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useCommandCenterMode } from '../../affectui';
 import { splitChoices } from '../choices';
+import { splitActions } from '../appActions';
+import { AppActionCard } from './AppActionCard';
 import './choices.css';
 
 export interface AntigravityThreadViewProps {
@@ -71,6 +75,8 @@ export interface AntigravityThreadViewProps {
   agents?: Agent[];
   verticals?: EngineeringVertical[];
   modelRoutes?: ModelRoute[];
+  projects?: Project[];
+  onAppChanged?: (projectId: string) => void;
   onRepromptTurn?: (
     promptText: string,
     opts: { modelId?: string; routeId?: string; agentId?: string; verticalId?: string },
@@ -553,14 +559,12 @@ function PlanLaunch({
   projectId,
   goal,
   orders,
-  tasks,
   onLaunched,
   onToast,
 }: {
   projectId?: string;
   goal: string;
   orders: string[];
-  tasks: LaunchedTask[];
   onLaunched: (tasks: LaunchedTask[]) => void;
   onToast: (message: string) => void;
 }): ReactElement {
@@ -582,28 +586,17 @@ function PlanLaunch({
     }
   }
 
-  if (tasks.length === 0) {
-    return (
-      <button type="button" className="kp-ag-mini-btn accent kp-ag-launch kp-touch-btn" disabled={busy} onClick={() => void launch()}>
-        <Play size={12} aria-hidden="true" />
-        <span>{busy ? 'Launching…' : 'Launch workers'}</span>
-      </button>
-    );
-  }
   return (
-    <ul className="kp-ag-artifact-sub kp-ag-plan-tasks" aria-live="polite">
-      {tasks.map((t) => (
-        <li key={t.taskId}>
-          <strong>{t.status}</strong>
-          {taskOutcome(t) ? `: ${taskOutcome(t)}` : ''}
-        </li>
-      ))}
-    </ul>
+    <button type="button" className="kp-ag-mini-btn accent kp-ag-launch kp-touch-btn" disabled={busy} onClick={() => void launch()}>
+      <Play size={12} aria-hidden="true" />
+      <span>{busy ? 'Launching…' : 'Launch workers'}</span>
+    </button>
   );
 }
 
 function ArtifactCard({
   artifact,
+  verticals,
   projectId,
   sessionId,
   turnId,
@@ -615,6 +608,7 @@ function ArtifactCard({
   onToast,
 }: {
   artifact: ClientBrainArtifact;
+  verticals: EngineeringVertical[];
   projectId?: string;
   sessionId?: string;
   turnId?: string;
@@ -691,6 +685,26 @@ function ArtifactCard({
     }
   }
 
+  if (artifact.kind === 'plan' && artifact.orders?.length) {
+    return (
+      <PlanDecisionCard
+        orders={artifact.orders}
+        verticals={verticals}
+        progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t) }))}
+        onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
+        action={
+          <PlanLaunch
+            projectId={projectId}
+            goal={artifact.steps?.[0]?.title ?? artifact.title}
+            orders={artifact.orders}
+            onLaunched={setLaunched}
+            onToast={onToast}
+          />
+        }
+      />
+    );
+  }
+
   return (
     <div className="kp-ag-artifact-card">
       <div className="kp-ag-artifact-head">
@@ -708,17 +722,6 @@ function ArtifactCard({
         {artifact.summary && <p className="kp-ag-artifact-sub">{artifact.summary}</p>}
       </div>
 
-      {artifact.kind === 'plan' && artifact.orders?.length ? (
-        <PlanLaunch
-          projectId={projectId}
-          goal={artifact.steps?.[0]?.title ?? artifact.title}
-          orders={artifact.orders}
-          tasks={launched}
-          onLaunched={setLaunched}
-          onToast={onToast}
-        />
-      ) : null}
-
       {artifact.steps && artifact.steps.length > 0 && (
         <div className="kp-ag-artifact-steps">
           {artifact.steps.map((step, i) => (
@@ -729,7 +732,7 @@ function ArtifactCard({
                 {/* Badge and actions wrap as one block: apart, on a narrow window they landed on the title
                     or outside the card. */}
                 <div className="kp-ag-step-actions">
-                  <StepStateBadge status={launched[i]?.status ?? (step.status || 'ready')} />
+                  <StepStateBadge status={step.status || 'ready'} />
                   {step.verticalCode && <span className="cc-mono kp-ag-sec-pill">{step.verticalCode}</span>}
                   {step.cliId && <span className="cc-mono kp-ag-sec-pill">{step.cliId}</span>}
                   <button
@@ -744,8 +747,7 @@ function ArtifactCard({
                   >
                     <MessageSquarePlus size={13} aria-hidden="true" />
                   </button>
-                  {/* A plan with orders runs only through "Launch workers": worktree, check and review. */}
-                  {onDispatchStepToHerdr && !artifact.orders?.length && (
+                  {onDispatchStepToHerdr && (
                     <button
                       type="button"
                       className="kp-ag-mini-btn accent kp-touch-btn"
@@ -1398,6 +1400,8 @@ export function AntigravityThreadView({
   agents = [],
   verticals = [],
   modelRoutes = [],
+  projects = [],
+  onAppChanged,
   onRepromptTurn,
   onDispatchStepToHerdr,
   onSteerWithComment,
@@ -1564,7 +1568,19 @@ export function AntigravityThreadView({
                 </div>
 
                 <ThinkingAndToolsAccordion thinking={turn.thinking} tools={turn.toolCalls} />
-                <SafeMarkdownBlocks text={splitChoices(turn.content).body} onOpenFile={onOpenFile} />
+                <SafeMarkdownBlocks
+                  text={splitActions(turn.artifacts.some((art) => art.orders?.length) ? withoutOrderBlocks(splitChoices(turn.content).body) : splitChoices(turn.content).body).body}
+                  onOpenFile={onOpenFile}
+                />
+                {splitActions(turn.content).actions.length > 0 && (
+                  <AppActionCard
+                    turnId={turn.id}
+                    actions={splitActions(turn.content).actions}
+                    projects={projects}
+                    verticals={verticals}
+                    onDone={(touched) => onAppChanged?.(touched)}
+                  />
+                )}
                 {onRepromptTurn && splitChoices(turn.content).choices.length > 0 && (
                   <div className="kp-ag-choices" role="group" aria-label="Choose an answer">
                     {splitChoices(turn.content).choices.map((choice) => (
@@ -1578,6 +1594,7 @@ export function AntigravityThreadView({
                 {turn.artifacts.map((art) => (
                   <ArtifactCard
                     key={art.id}
+                    verticals={verticals}
                     artifact={art}
                     projectId={projectId}
                     sessionId={sessionId}
@@ -1667,6 +1684,7 @@ export function AntigravityThreadView({
             {liveArtifacts.map((art) => (
               <ArtifactCard
                 key={art.id}
+                verticals={verticals}
                 artifact={art}
                 projectId={projectId}
                 sessionId={sessionId}

@@ -5,7 +5,7 @@ import type { Project } from '../../../../shared/commandCenter';
 import { BRAIN_NOTE_KINDS, type BrainNoteRecord, type BrainNoteScope, type BrainNotesView } from '../../../../shared/brainNotes';
 import { api, ApiError } from '../apiClient';
 import { brainHealth, brainLinks, missingLinks } from '../brainGraph';
-import { layoutGraph, type Point } from '../graphLayout';
+import { agentHub, brainTree, PROJECT_HUB, TEAM_HUB, type TreePoint as Point } from '../brainTree';
 import { MarkdownView } from '../MarkdownView';
 import './brainGraph.css';
 
@@ -18,7 +18,6 @@ interface Props {
   projects: Project[];
   activeProjectId: string | null;
   focus?: BrainFocus;
-  onSelectProject: (projectId: string) => void;
   onToast: (message: string) => void;
 }
 
@@ -38,7 +37,7 @@ interface Draft {
   content: string;
 }
 
-export function BrainGraphView({ projects, activeProjectId, focus, onSelectProject, onToast }: Props): ReactElement {
+export function BrainGraphView({ projects, activeProjectId, focus, onToast }: Props): ReactElement {
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0];
   const projectId = project?.id;
   const [data, setData] = useState<BrainNotesView | null>(null);
@@ -95,16 +94,9 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
   const links = useMemo(() => brainLinks(notes), [notes]);
   const health = useMemo(() => brainHealth(notes, links), [notes, links]);
   const missing = useMemo(() => missingLinks(notes), [notes]);
-  const groupOf = useCallback((note: BrainNoteRecord) => (note.scope === 'agent' ? `agent:${note.scopeId}` : note.scope), []);
   const positions = useMemo(
-    () =>
-      layoutGraph(
-        notes.map((note) => ({ id: note.id, group: groupOf(note) })),
-        links,
-        size,
-        { margin: Math.min(64, size.width / 8) },
-      ),
-    [notes, links, size, groupOf],
+    () => brainTree(data?.agents.map((agent) => agent.id) ?? [], Boolean(data?.teamId), notes, size),
+    [data, notes, size],
   );
   const at = (id: string): Point => moved[id] ?? positions.get(id) ?? { x: 0, y: 0 };
 
@@ -157,7 +149,8 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
   };
 
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>): void => {
-    const id = (event.target as Element).closest<SVGGElement>('[data-note]')?.dataset.note ?? null;
+    const node = (event.target as Element).closest<SVGGElement>('[data-note], [data-hub]');
+    const id = node?.dataset.note ?? node?.dataset.hub ?? null;
     drag.current = { id, x: event.clientX, y: event.clientY, moved: false };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -185,7 +178,7 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
   const onPointerUp = (): void => {
     const state = drag.current;
     drag.current = null;
-    if (state?.id && !state.moved) select(state.id);
+    if (state?.id && !state.moved) (hubs.find((hub) => hub.id === state.id)?.write ?? (() => select(state.id!)))();
   };
 
   const zoom = (factor: number): void =>
@@ -212,18 +205,31 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
   }
   if (!data) return <div className="kp-brain-state" aria-busy="true">Loading the Brain…</div>;
 
+  // The project's own shape: each point starts a note for whoever it stands for.
+  const write = (scope: BrainNoteScope, agentId?: string) => (): void => {
+    setSelectedId(null);
+    setDraft({ scope, agentId, kind: 'context', title: '', content: '' });
+  };
+  const hubs = [
+    { id: PROJECT_HUB, scope: 'project' as const, label: project.name, radius: 17, parent: undefined, write: write('project') },
+    ...(data.teamId ? [{ id: TEAM_HUB, scope: 'team' as const, label: 'Team', radius: 13, parent: PROJECT_HUB, write: write('team') }] : []),
+    ...data.agents.map((agent) => ({
+      id: agentHub(agent.id),
+      scope: 'agent' as const,
+      label: agent.name,
+      radius: 11,
+      parent: data.teamId ? TEAM_HUB : PROJECT_HUB,
+      write: write('agent', agent.id),
+    })),
+  ].filter((hub) => !hidden.includes(hub.scope));
+  const hubOf = (note: BrainNoteRecord): string | undefined =>
+    note.scope === 'owner' ? undefined : note.scope === 'agent' ? agentHub(note.scopeId ?? '') : note.scope === 'team' ? TEAM_HUB : PROJECT_HUB;
+
   const writableScopes = SCOPES.filter(([scope]) => (scope === 'owner' ? data.ownerVisible : scope === 'team' ? data.teamId : scope === 'agent' ? data.agents.length : true));
 
   return (
     <div className="kp-brain">
       <aside className="kp-brain-list" aria-label="Notes">
-        <select className="kp-brain-input" value={projectId} onChange={(event) => onSelectProject(event.target.value)} aria-label="Project">
-          {projects.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
         <input className="kp-brain-input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" />
         <button
           type="button"
@@ -272,12 +278,7 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
             <button type="button" className="kp-brain-chip" onClick={() => zoom(1.25)} aria-label="Zoom in">+</button>
           </span>
         </div>
-        {notes.length === 0 ? (
-          <div className="kp-brain-state">
-            <p>This Brain is empty.</p>
-            <p>Write the first note. Link notes by typing [[their title]].</p>
-          </div>
-        ) : (
+        {notes.length === 0 && <p className="kp-brain-hint">Click the project, the team or an agent to write its first note.</p>}
           <svg
             role="group"
             aria-label="Graph of notes"
@@ -288,6 +289,42 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
             onWheel={(event) => zoom(event.deltaY < 0 ? 1.1 : 1 / 1.1)}
           >
             <g transform={`translate(${view.x},${view.y}) scale(${view.scale})`}>
+              {hubs.map(
+                (hub) =>
+                  hub.parent &&
+                  hubs.some((other) => other.id === hub.parent) && (
+                    <line key={`${hub.id}-up`} className="kp-brain-branch" x1={at(hub.parent).x} y1={at(hub.parent).y} x2={at(hub.id).x} y2={at(hub.id).y} />
+                  ),
+              )}
+              {visible.map((note) => {
+                const parent = hubOf(note);
+                return (
+                  parent &&
+                  hubs.some((hub) => hub.id === parent) && (
+                    <line key={`${note.id}-own`} className="kp-brain-branch" x1={at(parent).x} y1={at(parent).y} x2={at(note.id).x} y2={at(note.id).y} />
+                  )
+                );
+              })}
+              {hubs.map((hub) => (
+                <g
+                  key={hub.id}
+                  data-hub={hub.id}
+                  className={`kp-brain-node kp-brain-hub is-${hub.scope}`}
+                  transform={`translate(${at(hub.id).x},${at(hub.id).y})`}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`New note for ${hub.label}`}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      hub.write();
+                    }
+                  }}
+                >
+                  <circle r={hub.radius} />
+                  <text y={hub.radius + 14}>{hub.label.length > 20 ? `${hub.label.slice(0, 19)}…` : hub.label}</text>
+                </g>
+              ))}
               {links
                 .filter((link) => shown.has(link.from) && shown.has(link.to))
                 .map((link) => (
@@ -326,7 +363,6 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
               })}
             </g>
           </svg>
-        )}
         <div className="kp-brain-legend">
           <span><i />written or copied</span>
           <span><i className="is-suggested" />suggested: same words</span>
