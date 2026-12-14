@@ -1,5 +1,5 @@
 // The Brain of a project as a vault: files on the left, notes in tabs, what connects on the right.
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactElement, lazy, Suspense } from 'react';
 import { Code2, FilePlus, Network, PanelLeft, PanelRight, Search, Trash2, X } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../../shared/brainNotes';
@@ -8,10 +8,12 @@ import { brainHealth, brainLinks, noteName, wikiLinks } from '../brainGraph';
 import { MarkdownView, WikiContext, type Wiki } from '../MarkdownView';
 import { backlinks, findNote, headings, noteGraph, renameLinks, vaultOf, vaultsOf, type Vault } from '../vaultModel';
 import { GraphPane, VAULT_COLORS } from '../components/vault/GraphPane';
-import { NoteEditor } from '../components/vault/NoteEditor';
 import { Switcher } from '../components/vault/Switcher';
 import { VaultTree } from '../components/vault/VaultTree';
 import './brainVault.css';
+
+// The editor and its Markdown parser load when a note is first opened.
+const NoteEditor = lazy(() => import('../components/vault/NoteEditor').then((m) => ({ default: m.NoteEditor })));
 
 export interface BrainFocus {
   scope: BrainNoteScope;
@@ -38,6 +40,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
   const [active, setActive] = useState(GRAPH);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState(false);
+  const [jump, setJump] = useState<{ line: number; at: number } | null>(null);
   const [switching, setSwitching] = useState(false);
   const [left, setLeft] = useState(() => window.innerWidth > 760);
   const [right, setRight] = useState(() => window.innerWidth > 1100);
@@ -78,6 +81,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
     setTabs((all) => (all.includes(id) ? all : [...all, id]));
     setActive(id);
     setSure(false);
+    setJump(null);
     if (window.innerWidth <= 760) setLeft(false);
   }, []);
   const shut = (id: string): void => {
@@ -253,7 +257,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
           </header>
 
           {note ? (
-            <article key={`${note.id}-${source}`} className="kp-note">
+            <article key={note.id} className="kp-note">
               <p>
                 <span style={{ background: VAULT_COLORS[note.scope] }} />
                 {vaultLabel(note)}
@@ -274,7 +278,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                 }}
                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               />
-              <NoteEditor content={note.content} names={names} source={source} onSave={(content) => void change(note, { content })} />
+              <Suspense fallback={<div className="kp-md" aria-busy="true" />}>
+                <NoteEditor content={note.content} names={names} wiki={wiki} source={source} jump={jump} onSave={(content) => void change(note, { content })} />
+              </Suspense>
             </article>
           ) : (
             <div className="kp-vault-graph">
@@ -347,7 +353,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
               <>
                 <h3>Outline</h3>
                 {headings(note.content).map((h) => (
-                  <button key={h.block} type="button" style={{ paddingLeft: 6 + (h.level - 1) * 10 }} onClick={() => document.querySelector(`.kp-note [data-block="${h.block}"]`)?.scrollIntoView({ behavior: 'smooth' })}>
+                  <button key={h.line} type="button" style={{ paddingLeft: 6 + (h.level - 1) * 10 }} onClick={() => setJump({ line: h.line, at: Date.now() })}>
                     {h.text}
                   </button>
                 ))}

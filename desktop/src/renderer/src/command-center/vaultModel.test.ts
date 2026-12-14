@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrainNoteRecord } from '../../../shared/brainNotes';
-import { backlinks, findNote, folderTree, headings, joinBlocks, linkify, noteGraph, renameLinks, splitBlocks } from './vaultModel';
+import { backlinks, findNote, folderTree, headings, noteGraph, renameLinks } from './vaultModel';
 import { brainHealth, brainLinks } from './brainGraph';
 
 const note = (id: string, title: string, content = 'x', scope: BrainNoteRecord['scope'] = 'project'): BrainNoteRecord => ({
@@ -33,20 +33,16 @@ describe('vault model', () => {
     expect(noteGraph(notes, 'a').nodes.map((n) => n.id).sort()).toEqual(['a', 'b']);
   });
 
-  it('splits into blocks that join back, keeping fenced code whole', () => {
-    const text = '# Title\n\n- one\n- two\n\n```\na\n\nb\n```\n\nend';
-    expect(splitBlocks(text)).toEqual(['# Title', '- one\n- two', '```\na\n\nb\n```', 'end']);
-    expect(joinBlocks(splitBlocks(text))).toBe(text);
-    expect(headings(text)).toEqual([{ level: 1, text: 'Title', block: 0 }]);
+  it('lists the headings with their lines, skipping fenced code', () => {
+    expect(headings('# Title\n\n```\n# not one\n```\n## Part')).toEqual([
+      { level: 1, text: 'Title', line: 1 },
+      { level: 2, text: 'Part', line: 6 },
+    ]);
   });
 
   it('moves links to a renamed note, keeping what they show', () => {
     expect(renameLinks('[[Palette]] [[design/palette|colors]] [[Other]] `[[Palette]]`', 'design/Palette', 'design/Colors')).toBe(
       '[[Colors]] [[Colors|colors]] [[Other]] `[[Palette]]`',
     );
-  });
-
-  it('turns wiki links into links, except inside code', () => {
-    expect(linkify('[[A (b)|shown]] `[[code]]`')).toBe('[shown](#wiki=A%20%28b%29) `[[code]]`');
   });
 });
