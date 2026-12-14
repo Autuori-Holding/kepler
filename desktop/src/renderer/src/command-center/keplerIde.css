@@ -3775,6 +3775,11 @@ button.kp-list-row:hover {
   color: var(--cc-text);
 }
 
+.kp-ag-plan-tasks {
+  list-style: none;
+  padding: 8px 12px;
+}
+
 .kp-ag-artifact-sub {
   margin: 4px 0 0;
   font-size: 11.5px;

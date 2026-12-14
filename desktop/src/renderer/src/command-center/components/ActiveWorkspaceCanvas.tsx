@@ -43,6 +43,7 @@ export interface ActiveWorkspaceCanvasProps {
   dockRepoId: string;
   busy: boolean;
   canManage: boolean;
+  userName?: string;
   skillsCount: number;
   activeMcpCount?: number;
   activePluginCount?: number;
@@ -68,6 +69,7 @@ export interface ActiveWorkspaceCanvasProps {
 
 export function ActiveWorkspaceCanvas({
   currentProject,
+  userName,
   projects,
   repositories,
   herdrMachines = [],
@@ -316,7 +318,7 @@ export function ActiveWorkspaceCanvas({
         {/* Clean Antigravity Greeting */}
         <section className="kp-ag-hero-v2" aria-label="Start new conversation">
           <h1 className="kp-ag-greeting">
-            {currentProject ? currentProject.name : 'Hi, Ciro.'}
+            {currentProject ? currentProject.name : (userName ? `Hi, ${userName.split(' ')[0]}.` : 'Hi.')}
           </h1>
           <p className="kp-ag-hero-sub">
             Ask the Orchestrator: it reads the project, prepares the plan, and sends it to the workers.

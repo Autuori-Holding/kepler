@@ -112,6 +112,7 @@ mod tests {
             verify: Some("cargo check".to_string()),
             agent_id: None,
             role: None,
+            vertical: None,
         }
     }
 

@@ -5,6 +5,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 pub mod api;
+pub mod context;
 pub mod model;
 pub mod store;
 

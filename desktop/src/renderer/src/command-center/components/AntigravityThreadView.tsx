@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -483,6 +483,123 @@ function ThinkingAndToolsAccordion({
   );
 }
 
+const FINISHED_TASK = /^(done|failed)$/;
+
+export interface LaunchedTask {
+  taskId: string;
+  title: string;
+  status: string;
+  summary?: string;
+}
+
+/** Where the work is, or why it failed: the two things the owner needs from a finished task. */
+export function taskOutcome(task: LaunchedTask): string {
+  const summary = task.summary ?? '';
+  if (task.status === 'failed') return summary.split('; exit_code=')[0]!.replace(/^failed: /, '');
+  const branch = /branch=Some\("([^"]+)"\)/.exec(summary)?.[1];
+  return task.status === 'done' && branch ? `branch ${branch}, not merged` : '';
+}
+
+function readLaunched(key: string): LaunchedTask[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as LaunchedTask[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The tasks a plan card launched, kept across reloads so the same plan is not launched twice. */
+function useLaunchedTasks(key: string): [LaunchedTask[], (next: LaunchedTask[]) => void] {
+  const [tasks, setTasks] = useState<LaunchedTask[]>(() => readLaunched(key));
+  const save = useCallback(
+    (next: LaunchedTask[]) => {
+      setTasks(next);
+      try {
+        window.localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // Storage can be full or blocked: the card still works until the next reload.
+      }
+    },
+    [key],
+  );
+
+  const pending = tasks.filter((t) => !FINISHED_TASK.test(t.status)).map((t) => t.taskId).join(',');
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => {
+      api
+        .planTasks(pending.split(','))
+        .then((r) => {
+          save(
+            readLaunched(key).map((t) => {
+              const now = r.tasks.find((u) => u.taskId === t.taskId);
+              return now ? { ...t, status: now.status, summary: now.summary } : t;
+            }),
+          );
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [pending, key, save]);
+
+  return [tasks, save];
+}
+
+/** The approval of a plan: nothing runs until this button is pressed, and the outcome stays on the card. */
+function PlanLaunch({
+  projectId,
+  goal,
+  orders,
+  tasks,
+  onLaunched,
+  onToast,
+}: {
+  projectId?: string;
+  goal: string;
+  orders: string[];
+  tasks: LaunchedTask[];
+  onLaunched: (tasks: LaunchedTask[]) => void;
+  onToast: (message: string) => void;
+}): ReactElement {
+  const [busy, setBusy] = useState(false);
+
+  async function launch(): Promise<void> {
+    if (!projectId) {
+      onToast('Choose a project before launching workers.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.launchPlan({ projectId, goal, orders });
+      onLaunched(res.tasks.map((t) => ({ taskId: t.taskId, title: t.title, status: 'running' })));
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to launch workers');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (tasks.length === 0) {
+    return (
+      <button type="button" className="kp-ag-mini-btn accent kp-touch-btn" disabled={busy} onClick={() => void launch()}>
+        <Play size={12} aria-hidden="true" />
+        <span>{busy ? 'Launching…' : 'Launch workers'}</span>
+      </button>
+    );
+  }
+  return (
+    <ul className="kp-ag-artifact-sub kp-ag-plan-tasks" aria-live="polite">
+      {tasks.map((t) => (
+        <li key={t.taskId}>
+          <strong>{t.status}</strong>
+          {taskOutcome(t) ? `: ${taskOutcome(t)}` : ''}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ArtifactCard({
   artifact,
   projectId,
@@ -522,6 +639,7 @@ function ArtifactCard({
     lineNum: number;
     lineText: string;
   } | null>(null);
+  const [launched, setLaunched] = useLaunchedTasks(`kp-plan:${turnId ?? ''}:${artifact.id}`);
   const [diffLineDraft, setDiffLineDraft] = useState('');
 
   async function handleAcceptHunk(hunk: ClientBrainDiffHunk): Promise<void> {
@@ -589,7 +707,14 @@ function ArtifactCard({
       </div>
 
       {artifact.kind === 'plan' && artifact.orders?.length ? (
-        <p className="kp-ag-artifact-sub">Workers will be launched automatically once the plan is approved.</p>
+        <PlanLaunch
+          projectId={projectId}
+          goal={artifact.steps?.[0]?.title ?? artifact.title}
+          orders={artifact.orders}
+          tasks={launched}
+          onLaunched={setLaunched}
+          onToast={onToast}
+        />
       ) : null}
 
       {artifact.steps && artifact.steps.length > 0 && (
@@ -602,7 +727,7 @@ function ArtifactCard({
                 {/* Badge e comandi stanno insieme e vanno a capo come un blocco solo: separati, su una
                     finestra stretta finivano sopra il titolo o fuori dalla scheda. */}
                 <div className="kp-ag-step-actions">
-                  <StepStateBadge status={step.status || 'ready'} />
+                  <StepStateBadge status={launched[i]?.status ?? (step.status || 'ready')} />
                   {step.verticalCode && <span className="cc-mono kp-ag-sec-pill">{step.verticalCode}</span>}
                   {step.cliId && <span className="cc-mono kp-ag-sec-pill">{step.cliId}</span>}
                   <button
@@ -617,7 +742,8 @@ function ArtifactCard({
                   >
                     <MessageSquarePlus size={13} aria-hidden="true" />
                   </button>
-                  {onDispatchStepToHerdr && (
+                  {/* A plan with orders runs only through "Launch workers": worktree, check and review. */}
+                  {onDispatchStepToHerdr && !artifact.orders?.length && (
                     <button
                       type="button"
                       className="kp-ag-mini-btn accent kp-touch-btn"
