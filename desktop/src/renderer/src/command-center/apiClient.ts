@@ -1,5 +1,6 @@
 import type { CatalogAgent, CatalogEntry, TeamSuggestion } from '../../../shared/agentCatalog';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
+import type { AwayReport, Routine } from '../../../shared/routines';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
@@ -312,6 +313,17 @@ export const api = {
     request<{ task: Task }>(`/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteTask: (id: string) =>
     request<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  getRoutines: () => request<{ routines: Routine[] }>('/routines'),
+  getAway: (since: string) => request<AwayReport>(`/routines/away?since=${encodeURIComponent(since)}`),
+  createRoutine: (body: Record<string, unknown>) =>
+    request<{ routine: Routine }>('/routines', { method: 'POST', body: JSON.stringify(body) }),
+  updateRoutine: (id: string, body: Record<string, unknown>) =>
+    request<{ routine: Routine }>(`/routines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteRoutine: (id: string) => request<{ ok: boolean }>(`/routines/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  runRoutine: (id: string) => request<{ started: boolean }>(`/routines/${encodeURIComponent(id)}/run`, { method: 'POST' }),
+  launchRoutineRun: (id: string, runId: string) =>
+    request<unknown>(`/routines/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/launch`, { method: 'POST' }),
 
   getAgents: () => request<{ agents: Agent[] }>('/agents'),
   getAgentCatalog: () => request<{ agents: CatalogEntry[] }>('/agent-catalog'),

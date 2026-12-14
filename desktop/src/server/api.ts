@@ -61,6 +61,7 @@ import { createBrainRouter } from './brain/router';
 import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
 import { findControlPlaneProjectId, taskStatuses } from './brain/runPlan';
 import { controlPlaneClient } from './controlPlaneClient';
+import { createRoutineRouter } from './routines/router';
 import { createWorkflowRouter } from './workflows/router';
 import { createGovernorRouter } from './governor/router';
 import { createPhase9Router } from './intelligence/router';
@@ -3100,6 +3101,7 @@ export function createApiRouter(
     },
   });
   router.use(createBrainRouter(store, brainHelpers));
+  router.use(createRoutineRouter(store, brainHelpers));
   router.use(createWorkflowRouter(store, brainHelpers));
 
   // Phase 9 — Project Intelligence, Incremental Indexing, Multi-Agent Parallel DAG, Workspaces & Review

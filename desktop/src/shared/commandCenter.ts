@@ -287,6 +287,10 @@ export interface Task {
   dueDate?: string;
   linkedPrUrl?: string;
   linkedRunIds: string[];
+  /** Set on cards created from a plan launch: the worker task they follow. */
+  controlPlaneTaskId?: string;
+  /** Set when a routine launched the work: routines do not react to their own cards. */
+  routineId?: string;
   evidence: string[];
   events: Array<{
     id: string;

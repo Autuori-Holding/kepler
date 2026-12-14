@@ -28,6 +28,7 @@ import {
   Terminal,
   Trash2,
   X,
+  Columns3,
 } from 'lucide-react';
 import type {
   Agent,
@@ -102,7 +103,7 @@ export interface KeplerLeftSidebarProps {
   onToggleGroup: (group: LeftNavGroupKey) => void;
   onSidebarFilterChange: (value: string) => void;
   onNavigateView: (view: string, tab?: string) => void;
-  onSetCenterMode: (mode: 'agent_thread' | 'editor' | 'workflows' | 'automations' | 'plugins') => void;
+  onSetCenterMode: (mode: 'agent_thread' | 'editor' | 'workflows' | 'automations' | 'plugins' | 'board') => void;
   onStartNewMission: (projectId?: string, repositoryId?: string) => void;
   onOpenMission: (kind: 'workflow' | 'plan' | 'chat', id: string) => void;
   onFocusSession: (session: HerdrSession) => void;
@@ -219,6 +220,7 @@ export function KeplerLeftSidebar({
     if (id === 'brain') return activeView === 'brain';
     if (id === 'orchestrator') return activeView === 'mission_control' || centerMode === 'agent_thread';
     if (id === 'agents') return activeView === 'agents' || centerMode === 'agents' || orchestratorOpen;
+    if (id === 'board') return centerMode === 'board';
     if (id === 'automations') {
       return centerMode === 'automations' || centerMode === 'workflows' || activeView === 'automations';
     }
@@ -449,6 +451,15 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
+            className={`kp-nav-item ${isNavActive('board') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('board')}
+            aria-label="Board"
+            title="Board"
+          >
+            <Columns3 size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             className={`kp-nav-item ${isNavActive('automations') ? 'active' : ''}`}
             onClick={() => onSetCenterMode('automations')}
             aria-label="Automations"
@@ -634,6 +645,18 @@ export function KeplerLeftSidebar({
             <span className="kp-ag-nav-row-left">
               <Bot size={15} aria-hidden="true" />
               <span className="kp-ag-nav-row-label">Agents</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`kp-ag-nav-row ${isNavActive('board') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('board')}
+            title="Board: the tasks of every project and team"
+          >
+            <span className="kp-ag-nav-row-left">
+              <Columns3 size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Board</span>
             </span>
           </button>
         </nav>

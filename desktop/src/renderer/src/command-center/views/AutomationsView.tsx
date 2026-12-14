@@ -22,9 +22,10 @@ import { api } from '../apiClient';
 import { EmptyStateCard, SideSheet, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { InboxHubView, type InboxHubTab } from './InboxHubView';
+import { RoutinesPanel } from './RoutinesPanel';
 import { WorkflowsView } from './WorkflowsView';
 
-export type AutomationsTab = 'workflows' | 'mandates' | 'approvals';
+export type AutomationsTab = 'routines' | 'workflows' | 'mandates' | 'approvals';
 
 export interface AutomationsViewProps {
   activeTab: AutomationsTab;
@@ -143,6 +144,15 @@ export function AutomationsView({
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'routines'}
+            className={`kp-ag-seg-btn ${activeTab === 'routines' ? 'active' : ''}`}
+            onClick={() => onTabChange('routines')}
+          >
+            Routines
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'workflows'}
             className={`kp-ag-seg-btn ${activeTab === 'workflows' ? 'active' : ''}`}
             onClick={() => onTabChange('workflows')}
@@ -169,6 +179,10 @@ export function AutomationsView({
           </button>
         </div>
       </div>
+
+      {activeTab === 'routines' && (
+        <RoutinesPanel projects={projects} focusedProjectId={focusedProjectId} active={active} />
+      )}
 
       {/* Tab 1: Visual Workflows Canvas */}
       <div className="kp-ag-auto-canvas" hidden={activeTab !== 'workflows'}>
