@@ -360,3 +360,30 @@
   font: inherit;
   font-size: 13.5px;
 }
+
+/* Around a reply, the tools stay quiet until the reply is being read or a key reaches them. */
+.cc-root .kp-ag-turn-actions { border-top: 0; }
+
+.cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn,
+.cc-root .kp-ag-parity-strip > .kp-ag-subtle-btn {
+  width: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--cc-text-3);
+}
+
+.cc-root .kp-ag-parity-strip > .kp-ag-subtle-btn { margin-inline: auto; }
+
+.cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn:hover,
+.cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn:focus-visible,
+.cc-root .kp-ag-parity-strip > .kp-ag-subtle-btn:hover {
+  background: var(--cc-surface-2);
+  color: var(--cc-text);
+}
+
+/* The model that answered is a detail, not a headline. */
+.cc-root .kp-ag-assistant-head .kp-ag-sec-pill {
+  background: transparent;
+  border-color: transparent;
+  color: var(--cc-text-3);
+}
