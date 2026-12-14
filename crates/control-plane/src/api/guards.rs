@@ -13,6 +13,36 @@ pub async fn require_auth_context(
     require_auth(state, headers).await
 }
 
+/// A session whose role may change things: everyone but a viewer.
+pub async fn require_writer(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AuthContext, ApiError> {
+    let context = require_auth(state, headers).await?;
+    if !context.role.can_create_project() {
+        return Err(ApiError::forbidden("Viewers have read-only access"));
+    }
+    Ok(context)
+}
+
+/// A task id taken from a request body must belong to the run that was authorized.
+pub async fn ensure_task_in_run(
+    state: &AppState,
+    task_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), ApiError> {
+    let found: Option<Uuid> = sqlx::query_scalar("SELECT run_id FROM tasks WHERE id = $1")
+        .bind(task_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(ApiError::internal)?;
+
+    if found != Some(run_id) {
+        return Err(ApiError::validation("Task not found in this run"));
+    }
+    Ok(())
+}
+
 pub async fn ensure_project_access(
     state: &AppState,
     headers: &HeaderMap,

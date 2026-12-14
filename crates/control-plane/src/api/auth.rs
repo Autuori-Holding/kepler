@@ -77,11 +77,20 @@ pub async fn register(
     State(state): State<AppState>,
     Json(payload): Json<RegisterPayload>,
 ) -> Result<(StatusCode, Json<AuthResponse>), ApiError> {
+    // The desktop sidecar signs in as an account in this domain without a password. Whoever
+    // registered that address first would share its organization.
+    if is_reserved_email(&payload.email) {
+        return Err(ApiError::validation("This email domain is reserved"));
+    }
+
     let (user, organization) = state
         .auth
         .register(&payload.email, &payload.password)
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?;
+        .map_err(|error| match error.downcast_ref::<sqlx::Error>() {
+            Some(_) => ApiError::internal(error),
+            None => ApiError::validation(error.to_string()),
+        })?;
 
     let token = state
         .auth
@@ -231,6 +240,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/logout", post(logout))
         .route("/api/v1/auth/me", get(me))
         .route("/api/v1/desktop/session", post(desktop_session))
+}
+
+fn is_reserved_email(email: &str) -> bool {
+    email.trim().to_lowercase().ends_with("@kepler.local")
 }
 
 /// Compares the desktop credential without leaking where it differs.
