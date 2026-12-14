@@ -92,7 +92,7 @@ describe('POST /brain/plans/:id/execute', () => {
         expect(s.level).toBeTruthy();
       }
       const routed = steps.filter((s) => s.route);
-      for (const s of routed) expect(s.route?.note).toMatch(/^modello .+ scelto dalla rotta /);
+      for (const s of routed) expect(s.route?.note).toMatch(/^model .+ chosen by route /);
       const session = msg.data.session as { messages: Array<{ role: string; content: string }> };
       const reply = session.messages.filter((m) => m.role === 'brain').at(-1)?.content ?? '';
       expect(reply).toMatch(/Step 1 \(/);

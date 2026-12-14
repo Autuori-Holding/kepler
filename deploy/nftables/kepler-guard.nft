@@ -21,6 +21,10 @@
 # Not opened on purpose, uncomment only if the machine needs them:
 #   tcp/631 (CUPS printing from the LAN), udp/5353 (mDNS), samba, VNC.
 
+# Declaring and deleting first makes loading this file replace the table instead of adding to it.
+table inet kepler_guard
+delete table inet kepler_guard
+
 table inet kepler_guard {
     chain input {
         type filter hook input priority 0; policy drop;

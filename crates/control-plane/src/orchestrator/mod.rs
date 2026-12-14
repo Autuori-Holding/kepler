@@ -237,7 +237,7 @@ pub async fn orchestrate_run(
             "leader".into(),
             format!("Pianifica round {round}"),
             Vec::new(),
-            "Brief operativo creato per ogni worker".into(),
+            "Working brief created for each worker".into(),
             0,
         )
         .await?;

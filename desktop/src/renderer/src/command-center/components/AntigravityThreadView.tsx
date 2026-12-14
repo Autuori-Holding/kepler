@@ -1533,7 +1533,7 @@ export function AntigravityThreadView({
               <div className="kp-ag-assistant-msg">
                 <div className="kp-ag-assistant-head">
                   <Bot size={13} style={{ color: 'var(--cc-accent)' }} />
-                  {/* Un turno del control plane e' l'Orchestrator: il thread vive in Postgres, non nel BFF. */}
+                  {/* A control plane turn is the Orchestrator: its thread lives in Postgres, not in the interface server. */}
                   <span>{turn.metrics?.provider === 'control-plane' ? 'Orchestrator' : 'Kepler Central Brain'}</span>
                   {turn.model && <span className="cc-mono kp-ag-sec-pill">{turn.model}</span>}
                   {turn.metrics?.durationMs && (

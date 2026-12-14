@@ -593,7 +593,7 @@ CHECK:
     #[test]
     fn extracts_orders_from_a_reply() {
         let reply = format!(
-            "Ecco il piano.\n\n```\n{}\n```\n\nRestano aperti due punti.\n",
+            "Here is the plan.\n\n```\n{}\n```\n\nTwo points remain open.\n",
             VALID.trim_end()
         );
         let orders = extract_orders(&reply);

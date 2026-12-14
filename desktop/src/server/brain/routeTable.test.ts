@@ -70,7 +70,7 @@ describe('chooseRoute', () => {
     expect(r.agent).toBe('opencode');
     expect(r.model).toBe('opencode/big-pickle');
     expect(r.routeKey).toBe('codice:medio:breve');
-    expect(r.note).toBe('modello opencode/big-pickle scelto dalla rotta codice:medio:breve');
+    expect(r.note).toBe('model opencode/big-pickle chosen by route codice:medio:breve');
   });
 
   it('prefers the specific kind when the table has it', () => {

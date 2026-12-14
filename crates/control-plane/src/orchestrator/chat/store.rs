@@ -218,7 +218,7 @@ mod tests {
         )
         .await
         .expect("assistant turn");
-        set_content(&pool, assistant.id, "Ecco il piano.")
+        set_content(&pool, assistant.id, "Here is the plan.")
             .await
             .expect("content");
         append_event(
@@ -235,7 +235,7 @@ mod tests {
             .expect("thread");
         assert_eq!(turns.len(), 2);
         assert_eq!(turns[0].id, user.id);
-        assert_eq!(turns[1].content, "Ecco il piano.");
+        assert_eq!(turns[1].content, "Here is the plan.");
 
         let other_project = list_turns(&pool, organization_id, agent_id, None, 20)
             .await
