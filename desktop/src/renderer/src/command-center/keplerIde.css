@@ -2846,6 +2846,15 @@ button.kp-list-row:hover {
   color: var(--cc-primary-fg);
 }
 
+/* The launch button carries a label: the square icon size would clip it. */
+.kp-ag-mini-btn.kp-ag-launch {
+  width: auto;
+  min-height: 32px;
+  gap: 6px;
+  padding: 0 14px;
+  margin: 10px 14px;
+}
+
 .kp-ag-tile-expand {
   display: flex;
   flex-direction: column;
@@ -8115,3 +8124,10 @@ button.kp-list-row:hover {
 
 
 
+
+/* On a wide window the conversation title gives way, so project, team and agent stay readable. */
+@media (min-width: 1100px) {
+  .kp-topbar-left > .kp-context {
+    flex-shrink: 0;
+  }
+}

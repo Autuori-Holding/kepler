@@ -1,94 +1,94 @@
-# Antigravity 2.39.0: reverse dell'app desktop
+# Antigravity 2.39.0: Desktop App Reverse Engineering
 
-Documento di riferimento. Ogni affermazione viene da una osservazione fatta sul pacchetto
-spedito `/opt/Antigravity/resources/app.asar`, non da fonti esterne.
+Reference document. Every statement comes from an observation made on the shipped package
+`/opt/Antigravity/resources/app.asar`, not from external sources.
 
-## Cosa si può e non si può recuperare
+## What Can and Cannot Be Recovered
 
-| Cosa | Stato reale | Perché |
+| Item | Actual Status | Why |
 |---|---|---|
-| JavaScript dell'app, leggibile | **Sì, già così nel pacchetto** | `dist/` è output di `tsc`, non un bundle minificato |
-| Nomi di funzione e variabili | **Sì** | `tsc` li conserva; 0 occorrenze di minificazione |
-| Commenti JSDoc | **Sì**, 2.402 blocchi | il codice sorgente dei commenti è spedito |
-| Grafo IPC, finestre, bridge | **Sì**, estratti con REA e verificati sui file |
-| Source map del codice app | **No**, 0 file `.map` in `dist/` | non sono state spedite |
-| File TypeScript `.ts` originali | **No**, 0 file `.ts` | stanno solo nel repo di chi ha compilato |
-| Tipi, interfacce, generics TS | **No** | si perdono nella compilazione verso JS |
+| App JavaScript, readable | **Yes, already so in the package** | `dist/` is `tsc` output, not a minified bundle |
+| Function and variable names | **Yes** | `tsc` preserves them; 0 occurrences of minification |
+| JSDoc comments | **Yes**, 2,402 blocks | comment source is shipped |
+| IPC graph, windows, bridge | **Yes**, extracted with REA and verified on files |
+| App source maps | **No**, 0 `.map` files in `dist/` | not shipped |
+| Original TypeScript `.ts` files | **No**, 0 `.ts` files | only in the builder's repo |
+| TS types, interfaces, generics | **No** | lost in compilation to JS |
 
-In breve: la logica si legge quasi come il sorgente, i tipi no. Nessun offuscamento da rimuovere.
+In short: the logic reads almost like source, the types do not. No obfuscation to remove.
 
-## Identità del pacchetto
+## Package Identity
 
-- `package.json` dentro l'asar: `name: antigravity`, `productName: Antigravity`, `version: 2.39.0`,
+- `package.json` inside the asar: `name: antigravity`, `productName: Antigravity`, `version: 2.39.0`,
   `main: dist/main.js`, `description: "Antigravity - Agentic Desktop Application"`
-- Pacchetto pacman: `antigravity 2.39.0-1`
-- Contenuto: 1.194 file, 202 file JS in `dist/`, 78.161 righe, 2.402 blocchi JSDoc, nessun `.ts`
+- Pacman package: `antigravity 2.39.0-1`
+- Contents: 1,194 files, 202 JS files in `dist/`, 78,161 lines, 2,402 JSDoc blocks, no `.ts`
 
-Altre due installazioni sulla stessa macchina, diverse e non confuse con questa:
+Two other installations on the same machine, distinct and not confused with this one:
 
-- `/opt/antigravity-ide`: **Antigravity IDE 2.9.0**, fork di VS Code (`product.json` con
+- `/opt/antigravity-ide`: **Antigravity IDE 2.9.0**, VS Code fork (`product.json` with
   `applicationName: antigravity-ide`, `dataFolderName: .antigravity-ide`)
-- `/usr/bin/agy`: **antigravity-cli 1.5.26**, la CLI senza interfaccia
+- `/usr/bin/agy`: **antigravity-cli 1.5.26**, the headless CLI
 
-## Architettura delle connessioni
+## Connection Architecture
 
-Tre livelli, tutti osservati.
+Three levels, all observed.
 
-### 1. Renderer → main via IPC
+### 1. Renderer → Main via IPC
 
-Il preload espone **17 nomi di bridge** con `contextBridge.exposeInMainWorld` (alcuni esposti due
-volte, per la finestra locale e quella SSH: `electronNative`, `desktopMic`, `sshRemote`), il main
-registra **102 canali distinti** su 107 punti di registrazione. Le API esposte al renderer:
+The preload exposes **17 bridge names** via `contextBridge.exposeInMainWorld` (some exposed twice,
+for the local window and the SSH one: `electronNative`, `desktopMic`, `sshRemote`), the main
+registers **102 distinct channels** across 107 registration points. APIs exposed to the renderer:
 
-| API (`window.*`) | membri | canali | cosa fa |
+| API (`window.*`) | Members | Channels | Function |
 |---|---|---|---|
-| `electronNative` | 67 | 60 | webview, download, JS in world isolato, finestre |
-| `wcvBrowser` | 32 | 26 | browser controllato (navigate, click, capture, find) |
-| `computerPreview` | 25 | 25 | anteprima e permessi di controllo computer |
-| `updaterAPI` | 5 | 5 | aggiornamenti |
-| `sshRemote` | — | — | sessioni SSH (locale e remota) |
-| `desktopMic` | 3 | 3 | microfono |
-| `notificationAPI` | 3 | 3 | notifiche |
-| `storageAPI` | 3 | 3 | storage locale |
-| `dialogAPI` | 2 | 2 | finestre di dialogo |
-| `deepLinkAPI` | 2 | 2 | deep link |
+| `electronNative` | 67 | 60 | webview, download, JS in isolated world, windows |
+| `wcvBrowser` | 32 | 26 | controlled browser (navigate, click, capture, find) |
+| `computerPreview` | 25 | 25 | computer control preview and permissions |
+| `updaterAPI` | 5 | 5 | updates |
+| `sshRemote` | — | — | SSH sessions (local and remote) |
+| `desktopMic` | 3 | 3 | microphone |
+| `notificationAPI` | 3 | 3 | notifications |
+| `storageAPI` | 3 | 3 | local storage |
+| `dialogAPI` | 2 | 2 | dialog windows |
+| `deepLinkAPI` | 2 | 2 | deep links |
 | `wslAPI` | 2 | 2 | WSL |
-| `agentAPI` | 1 | 1 | conteggio agenti attivi |
-| `logsAPI`, `extensionsAPI`, `ideAPI` | 1 | 1 | log, autorità estensioni, IDE installata |
+| `agentAPI` | 1 | 1 | active agent count |
+| `logsAPI`, `extensionsAPI`, `ideAPI` | 1 | 1 | logs, extensions authority, installed IDE |
 
-In più `agyMcpAppHost` è esposto dal preload separato `dist/mcpAppViewPreload.js`.
+Additionally, `agyMcpAppHost` is exposed from the separate preload `dist/mcpAppViewPreload.js`.
 
-### 2. Guardia locale/remota su 58 canali
+### 2. Local/Remote Guard on 58 Channels
 
-Quasi tutti i canali che toccano il sistema verificano il mittente: se è un contenuto remoto
-(finestra SSH) il comando viene rifiutato o instradato al backend remoto. Il commento nel codice:
+Almost all channels that touch the system verify the sender: if it is remote content
+(SSH window) the command is rejected or routed to the remote backend. The comment in the code:
 
 ```js
 // The tray counts local agents (remote ones outlive quitting).
 if ((0, remoteWindowSecurity_1.isRemoteContents)(event?.sender)) return;
 ```
 
-Lo stesso schema in `extensions:send-authorities`: se il mittente è remoto, la richiesta passa
-da `remoteBackendOf` e senza rotte risponde `is not available in this SSH window`.
+Same pattern in `extensions:send-authorities`: if the sender is remote, the request goes
+through `remoteBackendOf` and without routes responds `is not available in this SSH window`.
 
-### 3. Protocolli e processi
+### 3. Protocols and Processes
 
-- `dist/customScheme.js`: registrazione schema privilegiato alle righe 30, 36, 42, `handle` alla 111.
-  Schema letterale osservato: `plugin` (righe 19 e 84). Gli altri tre sono espressioni dinamiche,
-  quindi il valore a runtime resta ignoto.
-- `dist/main.js:266`: `setAsDefaultProtocolClient` per il deep link dell'app.
-- Processi figli, tutti concentrati: `dist/computerActuator/scriptRunner.js` (spawn con `env: {}`,
-  argomenti vuoti, `binaryPath` configurabile), `dist/computer/permissionGuide.js`,
-  `dist/computer/desktopHelper.js`, `dist/ideInstall/service.js` (unzip/tar/mv per installare la IDE),
+- `dist/customScheme.js`: privileged scheme registration at lines 30, 36, 42, `handle` at 111.
+  Literal scheme observed: `plugin` (lines 19 and 84). The other three are dynamic expressions,
+  so the runtime value remains unknown.
+- `dist/main.js:266`: `setAsDefaultProtocolClient` for the app deep link.
+- Child processes, all concentrated: `dist/computerActuator/scriptRunner.js` (spawn with `env: {}`,
+  empty arguments, configurable `binaryPath`), `dist/computer/permissionGuide.js`,
+  `dist/computer/desktopHelper.js`, `dist/ideInstall/service.js` (unzip/tar/mv to install the IDE),
   `dist/languageServer.js`, `dist/remote/sshPrompts.js`, `dist/wsl.js`.
 
-## Sicurezza delle finestre
+## Window Security
 
-Tutte le 14 `BrowserWindow` dichiarano le opzioni sicure: **10** `nodeIntegration: false`,
+All 14 `BrowserWindow` instances declare safe options: **10** `nodeIntegration: false`,
 **11** `contextIsolation: true`, **11** `sandbox: true`, zero `nodeIntegration: true`.
-Non ho trovato `webSecurity: false`.
+No `webSecurity: false` found.
 
-Il controllo degli agenti sul browser passa da permessi negati esplicitamente
+Agent control over the browser comes from explicitly denied permissions
 (`dist/guestPermissionPolicy.js`):
 
 ```js
@@ -97,30 +97,30 @@ exports.AGENT_DENIED_PERMISSIONS = new Set([
 ]);
 ```
 
-Il motivo, dal commento nel file: fullscreen lascia a una pagina coprire la chrome dell'Hub
-(tab strip, barra URL, overlay agente), pointer lock e keyboard lock completano lo spoof nascondendo
-il cursore e mangiandosi Escape e le scorciatoie di sistema.
+Reason, from the file comment: fullscreen lets a page cover the Hub chrome
+(tab strip, URL bar, agent overlay), pointer lock and keyboard lock complete the spoof
+by hiding the cursor and swallowing Escape and system shortcuts.
 
-Gli agenti di pagina girano in un world isolato chiamato `agy_page_agent`
+Page agents run in an isolated world named `agy_page_agent`
 (`dist/guestFramePolicy.js:13`).
 
-## Inventario completo dei canali IPC
+## Complete IPC Channel Inventory
 
-#### `agent` — 1 canali
+#### `agent` — 1 channel
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `agent:update-active-count` | `dist/ipcHandlers.js` | 477 | `ipcMain.handle` |
 
-#### `app` — 1 canali
+#### `app` — 1 channel
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `app:relaunch` | `dist/ipcHandlers.js` | 649 | `ipcMain.handle` |
 
-#### `computer-preview` — 7 canali
+#### `computer-preview` — 7 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `computer-preview:answer` | `dist/computer/previewIpc.js` | 168 | `ipcMain.handle` |
 | `computer-preview:close` | `dist/computer/previewIpc.js` | 179 | `ipcMain.handle` |
@@ -130,72 +130,72 @@ Gli agenti di pagina girano in un world isolato chiamato `agy_page_agent`
 | `computer-preview:open` | `dist/computer/previewIpc.js` | 116 | `ipcMain.handle` |
 | `computer-preview:renew` | `dist/computer/previewIpc.js` | 171 | `ipcMain.handle` |
 
-#### `deep-link` — 1 canali
+#### `deep-link` — 1 channel
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `deep-link:get-stored` | `dist/main.js` | 449 | `ipcMain.handle` |
 
-#### `dialog` — 4 canali
+#### `dialog` — 4 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `dialog:get-default-download-dir` | `dist/ipcHandlers.js` | 227 | `localOnly` |
 | `dialog:open-workspace` | `dist/ipcHandlers.js` | 216 | `localOnly` |
 | `dialog:open-workspaces` | `dist/ipcHandlers.js` | 258 | `localOnly` |
 | `dialog:select-download-dir` | `dist/ipcHandlers.js` | 820 | `localOnly` |
 
-#### `extensions` — 1 canali
+#### `extensions` — 1 channel
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `extensions:send-authorities` | `dist/ipcHandlers.js` | 458 | `ipcMain.handle` |
 
-#### `ide` — 1 canali
+#### `ide` — 1 channel
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `ide:is-installed` | `dist/ipcHandlers.js` | 862 | `localOnly` |
 
-#### `logs` — 1 canali
+#### `logs` — 1 channel
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `logs:electron` | `dist/ipcHandlers.js` | 445 | `localOnly` |
 
-#### `mic` — 3 canali
+#### `mic` — 3 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `mic:get-access-status` | `dist/ipcHandlers.js` | 369 | `ipcMain.handle` |
 | `mic:open-system-preferences` | `dist/ipcHandlers.js` | 415 | `ipcMain.handle` |
 | `mic:request-access` | `dist/ipcHandlers.js` | 379 | `localOnly` |
 
-#### `notification` — 2 canali
+#### `notification` — 2 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `notification:open-system-preferences` | `dist/ipcHandlers.js` | 315 | `ipcMain.handle` |
 | `notification:send` | `dist/ipcHandlers.js` | 280 | `ipcMain.handle` |
 
-#### `script-jail` — 3 canali
+#### `script-jail` — 3 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `script-jail:abort` | `dist/ipcHandlers.js` | 1173 | `localOnly` |
 | `script-jail:run` | `dist/ipcHandlers.js` | 1170 | `localOnly` |
 | `script-jail:warm` | `dist/ipcHandlers.js` | 1176 | `localOnly` |
 
-#### `shell` — 2 canali
+#### `shell` — 2 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `shell:open-external` | `dist/ipcHandlers.js` | 685 | `ipcMain.handle` |
 | `shell:reveal-in-file-picker` | `dist/ipcHandlers.js` | 698 | `localOnly` |
 
-#### `ssh` — 13 canali
+#### `ssh` — 13 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `ssh:choose-config-file` | `dist/remote/sshBridge.js` | 100 | `ipcMain.handle` |
 | `ssh:choose-config-file` | `dist/remote/sshBridge.js` | 101 | `localOnly` |
@@ -211,26 +211,26 @@ Gli agenti di pagina girano in un world isolato chiamato `agy_page_agent`
 | `ssh:stop-server` | `dist/remote/sshBridge.js` | 141 | `ipcMain.handle` |
 | `ssh:take-intent` | `dist/remote/sshBridge.js` | 137 | `ipcMain.handle` |
 
-#### `storage` — 3 canali
+#### `storage` — 3 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `storage:get-items` | `dist/ipcHandlers.js` | 438 | `ipcMain.handle` |
 | `storage:get-items-sync` | `dist/ipcHandlers.js` | 433 | `ipcMain.on` |
 | `storage:update-items` | `dist/ipcHandlers.js` | 441 | `ipcMain.handle` |
 
-#### `updater` — 4 canali
+#### `updater` — 4 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `updater:apply` | `dist/ipcHandlers.js` | 272 | `localOnly` |
 | `updater:check-for-updates` | `dist/ipcHandlers.js` | 681 | `localOnly` |
 | `updater:get-state` | `dist/ipcHandlers.js` | 276 | `localOnly` |
 | `updater:quit-and-install` | `dist/ipcHandlers.js` | 275 | `localOnly` |
 
-#### `wcv` — 22 canali
+#### `wcv` — 22 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `wcv:acquire` | `dist/wcvIpcHandlers.js` | 426 | `registerHandle` |
 | `wcv:capture-page` | `dist/wcvIpcHandlers.js` | 690 | `registerHandle` |
@@ -255,9 +255,9 @@ Gli agenti di pagina girano in un world isolato chiamato `agy_page_agent`
 | `wcv:show` | `dist/wcvIpcHandlers.js` | 444 | `registerHandle` |
 | `wcv:stop-find` | `dist/wcvIpcHandlers.js` | 570 | `registerHandle` |
 
-#### `webview` — 23 canali
+#### `webview` — 23 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `webview:cancel-download` | `dist/ipcHandlers.js` | 778 | `localOnly` |
 | `webview:clear-network-requests` | `dist/ipcHandlers.js` | 1021 | `localOnly` |
@@ -283,9 +283,9 @@ Gli agenti di pagina girano in un world isolato chiamato `agy_page_agent`
 | `webview:webmcp-list-tools` | `dist/ipcHandlers.js` | 1045 | `localOnly` |
 | `webview:webmcp-set-enabled` | `dist/ipcHandlers.js` | 1038 | `localOnly` |
 
-#### `window` — 12 canali
+#### `window` — 12 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `window:close` | `dist/ipcHandlers.js` | 532 | `ipcMain.handle` |
 | `window:close-context-menu` | `dist/ipcHandlers.js` | 626 | `ipcMain.handle` |
@@ -300,48 +300,41 @@ Gli agenti di pagina girano in un world isolato chiamato `agy_page_agent`
 | `window:zoom-in` | `dist/ipcHandlers.js` | 645 | `ipcMain.handle` |
 | `window:zoom-out` | `dist/ipcHandlers.js` | 646 | `ipcMain.handle` |
 
-#### `wizard` — 1 canali
+#### `wizard` — 1 channel
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `wizard:complete` | `dist/ideInstall/wizard.js` | 100 | `ipcMain.handle` |
 
-#### `wsl` — 2 canali
+#### `wsl` — 2 channels
 
-| canale | file | riga | registrazione |
+| channel | file | line | registration |
 |---|---|---|---|
 | `wsl:connect` | `dist/ipcHandlers.js` | 949 | `localOnly` |
 | `wsl:get-state` | `dist/ipcHandlers.js` | 931 | `localOnly` |
 
-## Aree del codice per dimensione
+## Code areas by size
 
-| Area | dimensione | contenuto |
+| Area | size | content |
 |---|---|---|
-| `dist/remote/` | 484 KB | SSH, transport, sign-in, host di config |
-| `dist/computerActuator/` | 424 KB | esecuzione azioni sul computer |
-| `dist/computer/` | 296 KB | permessi, anteprima, helper desktop |
-| `dist/desktopHost/` | 220 KB | host desktop |
-| `dist/browserStream/` | 160 KB | cattura e streaming del browser |
-| `dist/wcv*` | 260 KB | registry e z-order (controllo browser) |
-| `dist/ideInstall/` | — | installazione della IDE |
-| `dist/vendor/`, `dist/proto/` | 168 KB | codice di terzi e protobuf |
+| `dist/remote/` | 484 KB | SSH, transport, sign-in, config host |
+| `dist/computerActuator/` | 424 KB | computer action execution |
+| `dist/computer/` | 296 KB | permissions, preview, desktop helpers |
+| `dist/desktopHost/` | 220 KB | desktop host |
+| `dist/browserStream/` | 160 KB | browser capture and streaming |
+| `dist/wcv*` | 260 KB | registry and z-order (browser control) |
+| `dist/ideInstall/` | — | IDE installation |
+| `dist/vendor/`, `dist/proto/` | 168 KB | third-party code and protobuf |
 
-## Ignoti dichiarati
+## Declared unknowns
 
-- Copertura dell'analisi statica: **parziale**. 38 sorgenti che caricano Electron non sono state
-  esaminate del tutto; 143 sorgenti hanno semantica non risolta.
-- Accoppiamento chiamata renderer → handler: **ambiguo per 149 trasmissioni su 150**, perché più
-  handler candidati condividono il canale o l'identità è dinamica. Non affermo quale handler serve
-  quale chiamata.
-- 31 operazioni IPC con canale espresso in modo dinamico: valore ignoto.
-- Nessuna esecuzione: raggiungibilità a runtime, registrazione effettiva dei protocolli e permessi
-  non sono provati. Il parsing è inerte.
-- Analisi fatta con `semantic_analysis: structure-only`: nessun grafo semantico, 2.000 record
-  semantici non trattenuti sono dichiarati ignoti.
-- Le 50 source map presenti sono solo di `builder-util-runtime` in `node_modules`, non del codice
-  dell'app.
+- Static analysis coverage: **partial**. 38 sources that load Electron were not fully examined; 143 sources have unresolved semantics.
+- Renderer → handler call coupling: **ambiguous for 149 out of 150 dispatches**, because multiple candidate handlers share the channel or identity is dynamic. I do not assert which handler serves which call.
+- 31 IPC operations with dynamically expressed channel: value unknown.
+- No execution: runtime reachability, actual protocol registration, and permissions are not proven. Parsing is inert.
+- Analysis performed with `semantic_analysis: structure-only`: no semantic graph, 2,000 unretained semantic records declared unknown.
+- The 50 source maps present belong only to `builder-util-runtime` in `node_modules`, not to app code.
 
-## Dove sta l'estrazione
+## Where extraction lives
 
-`~/.cache/rea-antigravity/out/` (24 MB). L'asar originale in `/opt/Antigravity/resources/app.asar`
-non è stato modificato.
+`~/.cache/rea-antigravity/out/` (24 MB). The original asar at `/opt/Antigravity/resources/app.asar` was not modified.

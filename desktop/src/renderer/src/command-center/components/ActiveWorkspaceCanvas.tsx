@@ -333,8 +333,8 @@ export function ActiveWorkspaceCanvas({
           {currentProject && <FirstRunCard projectId={currentProject.id} projectName={currentProject.name} />}
         </section>
 
-        {/* Il contesto di lavoro, i prompt suggeriti e la personalizzazione stanno sotto il composer:
-            la prima schermata e' il saluto e una riga di scrittura. */}
+        {/* Project context, suggested prompts and customisation sit under the composer: the first
+            screen is the greeting and one line to type in. */}
         <details className="kp-ag-starters">
           <summary className="kp-ag-text-link">Project, repos and context</summary>
           {workspaceControls}

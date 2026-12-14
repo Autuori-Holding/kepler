@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// Prova viva dell'AppImage: apre l'artefatto su un display vero, scrive nel composer come farebbe una
-// persona e legge il turno che l'app ha salvato.
+// Live proof of the AppImage: opens the artifact on a real display, types into the composer the way a
+// person would, and reads the turn the app saved.
 //
-// Perché non il DevTools Protocol: una build pacchettizzata rifiuta di partire con
-// `--remote-debugging-port` (guard.ts), perché la console raggiungerebbe il bridge come un utente
-// firmato. La prova allora usa quello che usa una persona: mouse e tastiera sul display, e il
-// database dell'app come riscontro. Il display è un Xvnc sui 600-899, mai :0.
+// Why not the DevTools Protocol: a packaged build refuses to start with `--remote-debugging-port`
+// (guard.ts), because the console would reach the bridge as a signed-in user. So the proof uses what
+// a person uses, mouse and keyboard on the display, and checks the app's database. The display is an
+// Xvnc on 600-899, never :0.
 //
-//   GEMINI_API_KEY="$(autcir-secrets get GEMINI_API_KEY)" ./scripts/prova-appimage.mjs Kepler.AppImage
+//   GEMINI_API_KEY=... ./scripts/prove-appimage.mjs Kepler.AppImage
 //
-// Esce 0 solo se nel database compare un turno assistant con del testo dopo il nostro turno. "Not
-// Found", nessun provider, una schermata bianca o un timeout sono un fallimento, non un verde: uno
-// script che non distingue questi casi dichiara riuscito un artefatto rotto.
+// Exits 0 only if the database shows a non-empty assistant turn after ours. "Not Found", no provider,
+// a blank screen or a timeout are failures: a script that cannot tell these apart would call a broken
+// artifact a success.
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -20,21 +20,21 @@ import { join } from 'node:path';
 
 const image = process.argv[2];
 if (!image || !existsSync(image)) {
-  console.error('Uso: prova-appimage.mjs <AppImage> [testo del turno]');
+  console.error('Usage: prove-appimage.mjs <AppImage> [turn text]');
   process.exit(2);
 }
 if (!process.env.GEMINI_API_KEY?.trim()) {
-  console.error('Manca GEMINI_API_KEY: passala dall’ambiente, non da un file.');
+  console.error('GEMINI_API_KEY is missing: pass it through the environment, not a file.');
   process.exit(2);
 }
 
-const prompt = process.argv[3] || 'Rispondi in una sola frase: quanto fa 17 per 3?';
+const prompt = process.argv[3] || 'Answer in one sentence: what is 17 times 3?';
 const display = `:${600 + Math.floor(Math.random() * 200)}`;
 const rfbPort = 5900 + Math.floor(Math.random() * 99);
-const profile = mkdtempSync(join(tmpdir(), 'kepler-prova-'));
+const profile = mkdtempSync(join(tmpdir(), 'kepler-proof-'));
 const stateFile = join(profile, 'command-center.json');
 const database = join(profile, 'command-center.sqlite');
-const screenshots = process.env.KEPLER_PROVA_SCATTI || profile;
+const screenshots = process.env.KEPLER_PROOF_SHOTS || profile;
 
 const children = [];
 const log = [];
@@ -57,7 +57,7 @@ function cleanup() {
     try {
       child.kill('SIGTERM');
     } catch {
-      // già uscito
+      // already exited
     }
   }
 }
@@ -81,7 +81,7 @@ function shot(name) {
   }
 }
 
-/** Un pixel medio: una schermata bianca o nera non è una finestra. */
+/** Mean pixel: a white or black screen is not a window. */
 function looksPainted(file) {
   if (!file || !existsSync(file)) return false;
   try {
@@ -92,11 +92,11 @@ function looksPainted(file) {
   }
 }
 
-/** Il rettangolo della finestra: i pixel che non sono il nero dello sfondo. */
+/** The window rectangle: the pixels that are not the black of the background. */
 function windowBox(file) {
   const [width, height] = magickText([file, '-format', '%w %h', 'info:']).trim().split(/\s+/).map(Number);
   const pixels = magick([file, '-colorspace', 'gray', '-depth', '8', 'gray:-']);
-  if (pixels.length < width * height) throw new Error('schermata più corta del previsto');
+  if (pixels.length < width * height) throw new Error('screenshot shorter than expected');
   let minX = width;
   let minY = height;
   let maxX = -1;
@@ -111,7 +111,7 @@ function windowBox(file) {
       }
     }
   }
-  if (maxX < 0) throw new Error('schermata tutta nera');
+  if (maxX < 0) throw new Error('screenshot is entirely black');
   return { width: maxX - minX + 1, height: maxY - minY + 1, x: minX, y: minY };
 }
 
@@ -138,17 +138,17 @@ function turns() {
 async function waitFor(check, timeoutMs, what) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    // Nessun catch: un controllo che risponde "l'app ha risposto con un errore" deve fermare la prova
-    // subito, non essere riprovato per tre minuti.
+    // No catch: a check that reports "the app answered with an error" must stop the proof at once, not be
+    // retried for three minutes.
     const value = await check();
     if (value) return value;
     await sleep(500);
   }
   const tail = log.join('').split('\n').filter(Boolean).slice(-12).join('\n');
-  throw new Error(`Timeout (${what}). Ultime righe:\n${tail}`);
+  throw new Error(`Timeout (${what}). Last lines:\n${tail}`);
 }
 
-/** Un client RFB minimo: mouse e tastiera sul display, senza xdotool. */
+/** A minimal RFB client: mouse and keyboard on the display, without xdotool. */
 async function openRfb(port) {
   const socket = connect(port, '127.0.0.1');
   socket.setNoDelay(true);
@@ -173,14 +173,14 @@ async function openRfb(port) {
   };
 
   await waitForBytes(12);
-  if (!take(12).toString().startsWith('RFB 003.008')) throw new Error('il server non parla RFB 3.8');
+  if (!take(12).toString().startsWith('RFB 003.008')) throw new Error('the server does not speak RFB 3.8');
   socket.write('RFB 003.008\n');
   await waitForBytes(1);
   const offered = [...take(take(1)[0])];
-  if (!offered.includes(1)) throw new Error(`security types offerti: ${offered.join(',')}, serve None`);
+  if (!offered.includes(1)) throw new Error(`offered security types: ${offered.join(',')}, None is required`);
   socket.write(Buffer.from([1]));
   await waitForBytes(4);
-  if (take(4).readUInt32BE(0) !== 0) throw new Error('autenticazione RFB rifiutata');
+  if (take(4).readUInt32BE(0) !== 0) throw new Error('RFB authentication refused');
   socket.write(Buffer.from([1]));
   await waitForBytes(24);
   const init = take(24);
@@ -209,7 +209,7 @@ async function openRfb(port) {
   const type = async (text) => {
     for (const char of text) {
       const code = char.codePointAt(0);
-      if (code > 0xff) throw new Error(`carattere non mappato: ${char}`);
+      if (code > 0xff) throw new Error(`unmapped character: ${char}`);
       await key(code, true);
       await key(code, false);
     }
@@ -229,7 +229,7 @@ async function openRfb(port) {
 }
 
 const main = async () => {
-  console.log(`display ${display}, profilo ${profile}`);
+  console.log(`display ${display}, profile ${profile}`);
   launch('Xvnc', [display, '-geometry', '1600x1000', '-depth', '24', '-SecurityTypes', 'None', '-rfbport', String(rfbPort), '-localhost'], {
     WAYLAND_DISPLAY: '',
   });
@@ -241,36 +241,36 @@ const main = async () => {
     { DISPLAY: display, WAYLAND_DISPLAY: '', AUTCIR_STATE_FILE: stateFile, ELECTRON_ENABLE_LOGGING: '1' },
   );
 
-  // La finestra è viva quando l'app ha aperto il suo database e la schermata non è vuota.
-  await waitFor(() => existsSync(database), 90_000, 'l’app non ha aperto il database');
+  // The window is alive once the app has opened its database and the screen is not empty.
+  await waitFor(() => existsSync(database), 90_000, 'the app did not open its database');
   await sleep(3000);
-  const before = shot('1-avvio.png');
-  if (!looksPainted(before)) throw new Error('la finestra è nera o bianca: l’app non ha disegnato niente');
-  console.log('finestra disegnata:', before);
+  const before = shot('1-start.png');
+  if (!looksPainted(before)) throw new Error('the window is black or white: the app drew nothing');
+  console.log('window drawn:', before);
 
   const rfb = await openRfb(rfbPort);
-  // Il composer sta nel centro della colonna della conversazione, sotto il thread. Il punto si
-  // calcola sul rettangolo vero della finestra, che cambia con lo schermo e con lo zoom dell'app.
+  // The composer sits in the middle of the conversation column, below the thread. The point is computed
+  // on the real window rectangle, which changes with the screen and the app zoom.
   const box = windowBox(before);
   const spot = { x: box.x + Math.round(box.width * 0.4), y: box.y + Math.round(box.height * 0.52) };
-  console.log(`finestra ${box.width}x${box.height}+${box.x}+${box.y}, clic in ${spot.x},${spot.y}`);
+  console.log(`window ${box.width}x${box.height}+${box.x}+${box.y}, clicking ${spot.x},${spot.y}`);
   await rfb.click(spot.x, spot.y);
   await sleep(300);
   await rfb.type(prompt);
   await sleep(400);
-  const typed = shot('2-turno-scritto.png');
-  if (!looksPainted(typed)) throw new Error('la finestra è sparita dopo aver scritto');
-  // Se il testo non è arrivato nel composer la schermata è identica a prima: fermarsi qui, invece di
-  // aspettare tre minuti una risposta che non arriverà.
+  const typed = shot('2-typed.png');
+  if (!looksPainted(typed)) throw new Error('the window disappeared after typing');
+  // If the text never reached the composer the screen is unchanged: stop here instead of waiting three
+  // minutes for an answer that will not come.
   const difference = Number(
     magickText([before, typed, '-compose', 'difference', '-composite', '-colorspace', 'gray', '-format', '%[fx:mean]', 'info:']).trim(),
   );
-  console.log(`differenza fra la schermata prima e dopo la scrittura: ${difference}`);
+  console.log(`difference between the screen before and after typing: ${difference}`);
   if (Number.isFinite(difference) && difference < 0.0005) {
-    throw new Error('il testo non è arrivato nel composer: clic a vuoto');
+    throw new Error('the text did not reach the composer: the click missed');
   }
   await rfb.send();
-  console.log('turno inviato, aspetto la risposta nel database');
+  console.log('turn sent, waiting for the answer in the database');
 
   const answer = await waitFor(() => {
     const all = turns();
@@ -280,26 +280,26 @@ const main = async () => {
     if (!reply) return null;
     const text = reply.content.trim();
     if (/^Not Found$/i.test(text) || /No live LLM provider/i.test(text)) {
-      throw new Error(`l’app ha risposto con un errore invece che con un modello: ${text}`);
+      throw new Error(`the app answered with an error instead of a model: ${text}`);
     }
     return text.length > 2 ? text : null;
-  }, 180_000, 'nessuna risposta del modello entro 180 s');
+  }, 180_000, 'no model answer within 180 s');
 
-  const after = shot('3-risposta.png');
-  console.log('\n--- risposta letta nel database dell’app ---');
+  const after = shot('3-answer.png');
+  console.log('\n--- answer read from the app database ---');
   console.log(answer.slice(0, 600));
-  console.log('--- fine ---');
-  console.log('schermata con la risposta:', after || 'non salvata');
+  console.log('--- end ---');
+  console.log('screenshot with the answer:', after || 'not saved');
   rfb.close();
-  console.log('PROVA SUPERATA');
+  console.log('PROOF PASSED');
 };
 
 main().then(
   () => process.exit(0),
   (error) => {
-    const fail = shot('9-fallimento.png');
-    console.error('PROVA FALLITA:', error.message);
-    if (fail) console.error('schermata al momento del guasto:', fail);
+    const fail = shot('9-failure.png');
+    console.error('PROOF FAILED:', error.message);
+    if (fail) console.error('screenshot at the failure:', fail);
     process.exit(1);
   },
 );

@@ -1,47 +1,48 @@
-# Firewall di input (K-1)
+# Input Firewall (K-1)
 
-Il PC non ha un firewall vivo: `nftables.service` è spento e `/etc/nftables.conf` non viene applicato.
-Il file che c'è è una policy drop con solo ssh e icmp, e accenderlo così com'è taglierebbe Tailscale e
-Docker. Per questo la guardia vive in una **tabella separata**, `inet kepler_guard`: si applica, si
-prova e si cancella senza toccare le regole di ufw e di Docker.
+The PC has no active firewall: `nftables.service` is off and `/etc/nftables.conf` is not applied.
+The existing file is a drop policy with only ssh and icmp, and enabling it as-is would cut off Tailscale and
+Docker. For this reason the guard lives in a **separate table**, `inet kepler_guard`: it applies, is
+tested, and is removed without touching ufw and Docker rules.
 
-## Cosa tiene e cosa butta
+## What it keeps and what it drops
 
-| tiene | perché |
+| keeps | why |
 | --- | --- |
-| `lo` | il desktop parla con il suo worker su 127.0.0.1 |
-| `tailscale0` | canale di gestione: tagliarlo vuol dire perdere la macchina |
-| `ct state established,related` | risposte al traffico in uscita |
-| DHCP v4/v6 e ICMPv6 ND | senza, la macchina perde indirizzo o i neighbor IPv6 |
-| `docker0`, `br-*` | container che raggiungono una porta pubblicata da Docker |
-| `tcp/22` | percorso dell'operatore; si toglie per tenere SSH solo sulla tailnet |
-| `udp/41641` | connessioni dirette di Tailscale, altrimenti tutto passa dal relay |
+| `lo` | desktop talks to its worker on 127.0.0.1 |
+| `tailscale0` | management channel: cutting it means losing the machine |
+| `ct state established,related` | replies to outbound traffic |
+| DHCP v4/v6 and ICMPv6 ND | without them, the machine loses address or IPv6 neighbors |
+| `docker0`, `br-*` | containers reaching a port published by Docker |
+| `tcp/22` | operator path; remove to keep SSH only on the tailnet |
+| `udp/41641` | Tailscale direct connections, otherwise everything goes through relay |
 
-Tutto il resto in ingresso è scartato e contato, compreso AnyDesk sulla 7070 dall'internet e dalla LAN.
-CUPS (631), mDNS (5353), samba e VNC non sono aperti: si scommentano solo se servono.
+Everything else inbound is dropped and counted, including AnyDesk on 7070 from the internet and LAN.
+CUPS (631), mDNS (5353), samba and VNC are not open: uncomment only if needed.
 
-## Come si chiude
+## How to close it
 
-Da una sessione SSH o dalla tailnet, non da una console locale:
+From an SSH session or the tailnet, not from a local console:
 
 ```bash
-sudo ./scripts/chiudi-k1.sh
+sudo ./scripts/firewall-guard.sh
 ```
 
-Lo script controlla la sintassi con `nft -c` prima di applicare, mostra le porte in ascolto, applica la
-tabella e lascia **180 secondi** per confermare che la macchina risponda. Se la sessione cade o la
-risposta non arriva, cancella la tabella da solo: la macchina torna com'era. Confermando, installa
-`/etc/nftables/kepler-guard.nft` e l'unità `kepler-guard.service`, che riapplica il file a ogni avvio.
+The script checks syntax with `nft -c` before applying, shows listening ports, applies the
+table and leaves **180 seconds** to confirm the machine responds. If the session drops or the
+reply does not arrive, it removes the table by itself: the machine returns to how it was.
+Confirming installs `/etc/nftables/kepler-guard.nft` and the `kepler-guard.service` unit,
+which reapplies the file at every boot.
 
-Per tornare indietro: `sudo ./scripts/chiudi-k1.sh --revert`.
+To revert: `sudo ./scripts/firewall-guard.sh --revert`.
 
-## Cosa è stato provato, e cosa no
+## What has been tested, and what has not
 
-Provato in un network namespace privato (`unshare -rn`): la tabella si carica, `nft list table` la
-mostra e il loopback continua a funzionare.
+Tested in a private network namespace (`unshare -rn`): the table loads, `nft list table`
+shows it and loopback keeps working.
 
-Non provato: il traffico da internet e dalla LAN, perché su questa macchina non c'è una seconda
-interfaccia. La prova vera è la conferma dopo l'applicazione, ed è per questo che lo script si annulla
-da solo.
+Not tested: traffic from internet and LAN, because this machine has no second interface.
+The real test is the confirmation after application, and that is why the script rolls back
+by itself.
 
-K-1 resta **aperto** finché l'owner non lancia lo script e conferma.
+K-1 remains **open** until the owner runs the script and confirms.

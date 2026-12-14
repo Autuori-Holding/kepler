@@ -27,7 +27,7 @@ afterEach(() => {
   container.remove();
 });
 
-const user = { id: 'u1', name: 'Ciro', email: 'c@example.com', role: 'owner' } as never;
+const user = { id: 'u1', name: 'Alex', email: 'c@example.com', role: 'owner' } as never;
 const common = {
   projects: [], verticals: [], repositories: [], documents: [], memoryEntries: [],
   modelRoutes: [], members: [], integrations: [], policies: [], budgets: [], auditLogs: [],

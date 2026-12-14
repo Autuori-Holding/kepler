@@ -88,7 +88,7 @@ const runtime = {
   canApprove: true,
 } as unknown as Parameters<typeof SettingsHubView>[0]['runtime'];
 
-const user = { id: 'u1', name: 'Ciro', email: 'c@example.com', role: 'owner' } as Parameters<typeof SettingsHubView>[0]['currentUser'];
+const user = { id: 'u1', name: 'Alex', email: 'c@example.com', role: 'owner' } as Parameters<typeof SettingsHubView>[0]['currentUser'];
 
 const base = {
   onTabChange: () => {},

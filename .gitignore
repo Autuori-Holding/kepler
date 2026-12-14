@@ -28,3 +28,6 @@ test-results/
 
 # Scratch analysis notes
 .scratch/
+
+# Diagram working files: the published diagrams live in docs/architecture
+.archify/

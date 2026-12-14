@@ -1,18 +1,10 @@
 # Lessons turned into automatic checks.
 #
-# Every row is one lesson from the sources that can be enforced as an automatic
-# check or guard. Fields:
-#   id     - stable identifier (C-* from LEZIONI-IN-CONTROLLI.md,
-#            T-* / C-* from ERRORI-IN-CONTROLLI-2026-12-06.md, or M-* for
-#            checks introduced by this work).
+# Every row is one lesson that can be enforced as an automatic check or guard. Fields:
+#   id     - stable identifier.
 #   rule   - the rule, in plain words. No personal names, no client data.
 #   check  - the automatic check or guard: a command, a pane guard, or a
 #            verification step. Engine-neutral where possible.
-#   source - where the lesson comes from (file and id).
-#
-# Lessons that only apply to the old Kepler interface or to er0s (P1-P11,
-# C2, C5, C12, C13, C16, C18) are deliberately not listed: they live in the
-# er0s repo and its hooks, not in Kepler configuration.
 #
 # A check is not "done" until there is a test that fails without it and passes
 # with it (C-LEZIONE-CONTROLLO).
@@ -26,352 +18,287 @@ checks:
   - id: C-KILL-NAME
     rule: "Never kill a process by name. pkill, killall and pgrep -f are always rejected; kill only with a PID read from ps or a PID file."
     check: "pane guard rejects pkill, killall, pgrep -f; kill <pid> accepted only when <pid> comes from ps or a saved PID file."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L04, L21, L36, L45, L65, L79, L89; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C8"
 
   - id: C-KILL-RM
     rule: "rm -rf and sudo are rejected outside the mission worktree; never add the whole home as an allowed directory; no glob deletes in shared directories."
     check: "pane guard rejects rm -rf and sudo outside the worktree; rejects rm with glob in shared directories; only the named file may be deleted."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L23, L45; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C7"
 
   - id: C-KILL-FIREWALL
     rule: "ufw, iptables, nft are rejected without a dry run, a module check against uname -r and automatic restore; nginx and systemctl/service with reload, restart, stop are rejected (even inside ssh); nginx -t and systemctl status remain allowed."
     check: "pane guard rejects ufw, iptables, nft, nginx reload/restart/stop, systemctl/service reload/restart/stop; allows nginx -t and systemctl status."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L36; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C17"
 
   - id: C-KILL-REVISOR-GIT
     rule: "In a reviewer pane, checkout, switch and reset are blocked; only git show <rev>:<file> is allowed; git status -sb is run after every sub-agent before committing."
     check: "pane guard blocks git checkout/switch/reset in reviewer panes; requires git status -sb after sub-agents."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L19; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C9"
 
   # ---- Shared tree, index, worktree (C-INDICE-PRIVATO, C-WORKTREE, C-HEAD-COMPILA) ----
 
   - id: C-INDICE-PRIVATO
     rule: "Every commit uses a temporary index (GIT_INDEX_FILE); after parallel work, git status must be empty before compiling; never commit with git add -A or git commit -a."
     check: "commit runs with GIT_INDEX_FILE set to a per-mission index; git add -A and git commit -a are rejected; git status must be empty before compile."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L12, L24, L30, L37, L43, L60, L62, L64, L66; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C9"
 
   - id: C-WORKTREE
     rule: "Every mission has its own branch and worktree; no agent merges another agent's branch; merges pass only through the queue."
     check: "mission creates branch + worktree in ~/.cache/wt/<lavoro>; cross-agent merge rejected; merge only from the queue."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L37; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C9"
 
   - id: C-BLOCCO-SCRITTURA
     rule: "While a test run is active on a worktree, the pane may write only documents; code writes are refused until the run ends."
     check: "pane guard blocks code writes in a worktree that has an active test run; document writes allowed."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L30"
 
   - id: C-HEAD-COMPILA
     rule: "After every commit, HEAD is extracted with git archive and typecheck/check is run; for shared files, review the full git diff of the file."
     check: "post-commit: git archive HEAD to a scratch copy, run typecheck/check; inspect full git diff of shared files."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L64"
 
   # ---- Load, disk, swap, heavy queue (C-CODA-PESANTE, C-CARICO, C-DISCO) ----
 
   - id: C-CARICO
     rule: "Before starting a heavy pane, read load and memory; above load 16 nothing starts; tsc, eslint, bun test, next dev and browsers count as heavy."
     check: "planDispatch reads uptime/memory before launch; rejects when load > 16 or disk > 80%; waits and reports when above threshold."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L54, L80; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C3"
 
   - id: C-DISCO
     rule: "df -h ~ before every build; above 80% no compile; a worktree target is deleted after commit; one heavy job at a time with CARGO_BUILD_JOBS=2."
     check: "pre-build df check against 80% threshold; target cleanup after commit; single heavy job gate."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L28, L78; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C3"
 
   - id: C-SWAP
     rule: "Services with a memory cap must also cap swap (MemorySwapMax); check per-process swap before a long job."
     check: "systemd unit verification: MemoryMax implies MemorySwapMax; per-process swap read before long jobs."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L55, L56"
 
   - id: C-CODA-PESANTE
     rule: "With 3 or more heavy jobs queued nothing starts; at most 2 agents proving; no new proofs during a gate."
     check: "proof queue limits concurrent heavy jobs to 2; blocks new proofs during an active gate."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L44, L61; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C4"
 
   - id: C-TARGET-PRIVATO
     rule: "Every scratch copy uses its own build target, passed by the system, deleted at the end of the work; never /tmp."
     check: "target dir is per-copy and under ~/.cache, removed after the job."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L46, L78"
 
   # ---- Release gate, SHA, tests (C-GATE-SHA, C-TEST-CRATE, C-UNO-ALLA-VOLTA, C-TEST-FRAGILI) ----
 
   - id: C-GATE-SHA
     rule: "Before the gate, merge origin/main into the branch and verify merge-base --is-ancestor origin/main HEAD; the gate runs on a git archive copy of the frozen revision; no document commits on main during a proving run; no commit while the gate compiles."
     check: "pre-gate: git merge origin/main + merge-base check; gate on git archive copy; commit blocked during gate."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L11, L16, L32; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C5, C6"
 
   - id: C-TEST-CRATE
     rule: "Before commit, run all tests of every touched crate with --no-fail-fast, never a filter; no test against public addresses."
     check: "cargo nextest run -p <crate> --no-fail-fast --locked for all touched crates."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L13, L17, L29, L31, L42; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C6"
 
   - id: C-UNO-ALLA-VOLTA
     rule: "A single release queue with one active gate; parallelism is for code, not for gates."
     check: "release queue serializes gates; one gate active at a time."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L33; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C4"
 
   - id: C-TEST-FRAGILI
     rule: "Unstable tests are listed with a counter; a test that fails twice alone and passes together is flagged; no commit proof under high load."
     check: "flaky-test registry with failure counter; gates rejected under high load."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L42"
 
   - id: C-TEST-ISOLATI
     rule: "The proving run uses --no-fail-fast; a check finds shared global state in fake servers (pause and counters tied to the test token)."
     check: "prove with --no-fail-fast; scan for shared global state in test doubles."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L29"
 
   - id: C-TEST-STESSO-TENANT
     rule: "A job filtering by customer or brand is proved in the same tenant (neighbor, archived, invited customer); a list that can truncate must say truncated."
     check: "prove tenant-filtering jobs in the same tenant; assert truncated flag on truncatable lists."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L35"
 
   - id: C-POST-RILASCIO
     rule: "After every release, open the console with a real session at 1440 and 390 px and verify every section is visible without scrolling; the 'before / after' list applies to what is seen."
     check: "real-browser check on desktop and mobile widths after release; before/after section list."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L18, L09, L51; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C15"
 
   - id: C-MISURE
     rule: "Proving repeats by itself on the 11 widths (360, 390, 412, 768, 820, 1024, 1180, 940, 1280, 1440, 1920): scrollWidth, menu, text not cut off."
     check: "automated proving on 11 widths; scrollWidth <= innerWidth at every width."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L02"
 
   - id: C-DISCO-NODO
     rule: "Before release, df of the node against the last backup size, and psql on the test cluster; reject above threshold."
     check: "pre-release df vs backup size; psql on test cluster; threshold rejection."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L26"
 
   - id: C-COMANDO-RILASCIO
     rule: "Each node has its own release command saved after the last successful release; release starts only from there; a new precondition is proved on all nodes before the round."
     check: "release command per node from last success; preconditions proved on all nodes."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L14"
 
   # ---- Wakeups, session view (C-SVEGLIA, C-VISTA-SESSIONI) ----
 
   - id: C-SVEGLIA
     rule: "Every deadline written in a plan or message creates an alarm at its time; if the state has not changed by the deadline, the owner is alerted once."
     check: "deadline parsing creates an alarm; stale 'in progress' step without a live pane and linked execution raises an alert."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L05, L10; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C10, T10"
 
   - id: C-VISTA-SESSIONI
     rule: "Every 30 minutes, list active panes per repo with an alert when a new one enters or one stays idle; a pane closed by hand is seen in under 1 second."
     check: "periodic pane listing per repo; alerts on new or idle panes; sub-second detection of closed panes."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L12"
 
   # ---- Search before asking, decisions, memory (C-CERCA, C-DECISIONI, C-MEMORIA-REPO, C-MAPPE, C-LINGUA) ----
 
   - id: C-CERCA
     rule: "Before every question to the user, the agent searches (Brain, vault, Drive, documents) and writes where it searched; a question without the source list is refused."
     check: "question requires a searched-sources list; missing list is rejected."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L01, L20, L49; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C12"
 
   - id: C-DECISIONI
     rule: "Every yes or no from the owner is saved as a decision with a date and is never asked again; the agent consults the register before asking."
     check: "decision register with date; consulted before any owner question."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L08"
 
   - id: C-MEMORIA-REPO
     rule: "Fixed owner facts (what ToolAI is, what is not archived, closed choices such as SVG avatar not PNG) live in a per-repo memory read at mission start; the mandate includes them automatically."
     check: "per-repo memory loaded at mission start; closed choices are not re-opened."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L06, L10, L68, L88"
 
   - id: C-MAPPE
     rule: "At the start of a phase the agent reads the active maps of all connected repos and declares which line is live."
     check: "phase start requires reading active maps and declaring the live line."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L68, L69"
 
   - id: C-LINGUA
     rule: "The user's language is a profile field; a check on the last reply refuses text that is not in the chosen language."
     check: "reply language checked against profile field."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L25"
 
   # ---- Secrets, customer data, printing (C-SEGRETI-PUSH, C-SEGRETI-STAMPA, C-STAMPA-DATI) ----
 
   - id: C-SEGRETI-PUSH
     rule: "gitleaks at every commit and push; an alert if red for more than a day; secrets live outside the vault."
     check: "gitleaks runs pre-commit and pre-push; alert on sustained red."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L34, L70, L73; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C14"
 
   - id: C-SEGRETI-STAMPA
     rule: "Commands known to regenerate or print credentials are on a deny list; pane output is stripped of secrets before entering evidence."
     check: "deny list for credential-regenerating commands; output stripped of secrets."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L73"
 
   - id: C-STAMPA-DATI
     rule: "On customer nodes the pane may read only counts and types; names and values are reduced or masked before entering evidence."
     check: "customer-node reads limited to count/md5-prefix/sums; no raw names or values in evidence."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L34, L76; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T7, C14"
 
   # ---- Models, subscriptions, accounts (C-MODELLI, C-ACCOUNT-PROVA, C-TIPO-TESTO) ----
 
   - id: C-MODELLI
     rule: "The 'who does what' table (Opus judges, Sonnet normal work, Haiku simple, never Fable, agy only Google) is a rules file read by the router; an agent cannot pick a model outside the table."
     check: "router reads the model table; out-of-table model choice rejected."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L03, L71; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C11, T2"
 
   - id: C-ACCOUNT-PROVA
     rule: "An account or credential moved to another machine is proved with a real call before entering the rotation."
     check: "real call proves a moved credential before rotation."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L48"
 
   - id: C-TIPO-TESTO
     rule: "The judge call has a mandatory 'type' field; without a type the call fails."
     check: "judge call requires a type field."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L91"
 
   # ---- Proof, gate, base (G-PROVA-VERDE, G-PRONTO-FILE, G-BASE) ----
 
   - id: G-PROVA-VERDE
     rule: "Green only with 'Finished', 'N passed', 'Test Files' and no 'command not found'; a fmt or tsc proof alone stays 'to review' until the register has a summary line."
     check: "proof parser requires Finished / passed / Test Files and absence of command-not-found; summary line required."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T3"
 
   - id: G-PRONTO-FILE
     rule: "A step with a commit goes to review if the tests beside the touched files are not seen green in the pane or the register; a new route without an MCP tool and without a row in route_roles.tsv is not ready."
     check: "touched-file tests must be green before 'ready'; new route needs MCP tool + route_roles.tsv row."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T8, C1, C6"
 
   - id: G-BASE
     rule: "A red is compared with the same proof on the base (<label>-base); red also on base means 'environment': the step is neither failed nor green, it goes to review. Without the base proof the red stays on the branch."
     check: "red compared to base proof; environment reds go to review, not to the branch."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T9"
 
   # ---- Publish diff, ready gate (G-PUBBLICA, C-CONFRONTO-DOMINIO, C-DIFF-LAB) ----
 
   - id: G-PUBBLICA
     rule: "A draft that removes a field of the published version does not ship unless that field is confirmed. 'Apply' a branch wants the list of changed files (deleted ones highlighted) and its fingerprint; without it, 409."
     check: "publish diff requires field confirmation and file list + fingerprint; missing -> 409."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T1"
 
   - id: C-CONFRONTO-DOMINIO
     rule: "Compare old against new on the real domain at 390 and 1440; customer sites are brought identical and improved, never redesigned without the owner's yes."
     check: "before/after comparison on the real domain at two widths."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L51"
 
   - id: C-DIFF-LAB
     rule: "'Bring the lab' is measured with diff -rq and the list of allowed different files; without a signed list the step does not pass to 'done'."
     check: "diff -rq against signed allowed-difference list."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L09"
 
   # ---- Hotspot, customer data via SQL (G-HOTSPOT, G-DATI-CLIENTI) ----
 
   - id: G-HOTSPOT
     rule: "scp, rsync, sftp, rclone, pg_dump, pg_restore read the route to 1.1.1.1 and block if it is a hotspot (phone or USB card network); if ip does not answer the command passes."
     check: "route check before large transfers; block on hotspot."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T6"
 
   - id: G-DATI-CLIENTI
     rule: "On the customer node a SQL client prints only count, left(md5(...),6), sums and identifiers; a select name or a client without a row query is blocked."
     check: "customer-node SQL limited to aggregates and masked identifiers."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T7"
 
   # ---- Model from pane, usage caps (G-MODELLO, G-TETTI) ----
 
   - id: G-MODELLO
     rule: "The step remembers the chosen model; the monitor reads the pane and compares. If after 3 minutes the pane does not show the chosen model, stop the pane and send the step to review."
     check: "pane model verified within 3 minutes; mismatch sends step to review."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T2"
 
   - id: G-TETTI
     rule: "Before every Claude launch read true usage: never above 85% of the week and of the 5 hours (stop at 80%), at most 2 Sonnet sessions, only Sonnet, no sub-agents, no launch without a read under 15 minutes old. On the customer node set KEPLER_CUSTOMER_NODE=1: without a read, no session starts."
     check: "usage read before launch; caps enforced; customer node requires read."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T5"
 
   # ---- Session census, proof queue, ready gate (G-SESSIONI, proofQueue) ----
 
   - id: G-SESSIONI
     rule: "Every 5 minutes, count live panes from Herdr (the source) and compare with Kepler's list: unseen panes, ghost sessions, finished sessions with a live pane. A live pane without a file touched for 20 minutes becomes an alert."
     check: "5-minute pane census vs Herdr; 20-minute inactivity alert."
-    source: "docs/ERRORI-IN-CONTROLLI-2026-12-06.md, T4, C2"
 
   - id: G-PRONTO-QUEUE
     rule: "A single ordered queue for heavy proofs with priority (release, then fix, then normal work), visible position and estimated time."
     check: "proof queue with priority, position and ETA."
-    source: "docs/ROADMAP-DEFINITIVA.md, Fase 1 punto 3"
 
   # ---- New checks introduced by this work (M-*) ----
 
   - id: M-LEZIONE-CONTROLLO
     rule: "A written lesson is not closed until it has a linked check (ID and test) in the same delivery; this file is the list."
     check: "every new lesson row gains a check id and a test before the delivery closes."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L50"
 
   - id: M-ARCHIVIO
     rule: "Every deletion after an archive checks archive entries and bytes against the source first; rm after tar in the same script is blocked without that check."
     check: "archive vs source entry/byte comparison before rm."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L22"
 
   - id: C-USCITA
     rule: "After a commit command, re-read git log -1 and compare the sha; a commit command inside a pipe is rejected."
     check: "post-commit git log -1 sha comparison; pipe commits rejected."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L47"
 
   - id: C-FORMA-VERA
     rule: "Before writing an importer, the agent receives real names and keys (read-only) and does a dry run; fake fields are checked against the real code."
     check: "dry run with real field names before importer writes."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L63, L77"
 
   - id: C-TRE-GIRI
     rule: "A repeated import is proved with three consecutive runs; the second and third must give zero new."
     check: "three-run import idempotence test."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L77"
 
   - id: C-CODICE-PRIMA
     rule: "Before 'correcting' a database value the agent points to the code that computes it; a mass write without that reference is rejected."
     check: "mass write requires reference to computing code."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L76"
 
   - id: C-ROTTE-ELENCO
     rule: "A public road to the API opens by route list and is proved from outside with the access routes before saying ready."
     check: "route allowlist; external probe of access routes."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L40"
 
   - id: C-IDENTITA
     rule: "On nodes only agent keys or the marked test account are created; before touching people or roles read who counts active_people."
     check: "agent-key/test-account only creation; active_people read before role changes."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L39"
 
   - id: C-POST-DATI
     rule: "After every data change on a node (package, import, migration) open the touched pages with the test account; engine state checked before the customer."
     check: "post-data-change page check with test account; engine state before customer."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L27, L38"
 
   - id: C-FLUSSO-INTERO
     rule: "A flow with approval is proved end to end (proposal, approval by another person, receipt received from the fake server); the tool name is a constant."
     check: "end-to-end approval flow test."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L59; docs/ERRORI-IN-CONTROLLI-2026-12-06.md, C1, C11"
 
   - id: C-PID-GIUSTO
     rule: "The PID is saved at launch (echo $! > file) and closed with kill $(cat file); the form cd && ( exec ) & is flagged because $! is the wrong shell."
     check: "PID saved at launch; kill by saved PID; cd && ( exec ) & flagged."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L81, L82"
 
   - id: C-RISORSE-ESCLUSIVE
     rule: "A browser profile is a locked resource; a second agent asking for it waits or receives a clear refusal."
     check: "browser profile lock; wait or refuse on contention."
-    source: "docs/LEZIONI-IN-CONTROLLI.md, L90"
 
   - id: M-IMPORT-OLD-KEPLER
     rule: "Everything imported from the old Kepler keeps its source file and its state; nothing is removed."
     check: "decision 0006 lists every source and what entered; audit confirms nothing deleted."
-    source: "docs/decisions/0006-old-kepler-import.md"
 
   # ---- Lessons from the 0.1.2 work (security, release proof, CI machine) ----
 
   - id: M-CREDENZIALE-COSTANTE
     rule: "A credential comparison is constant time on both sides and an empty credential never matches; the route that mints an owner token sits behind the same guard and is proved without the header."
     check: "test: no header, a wrong header of the same length, a header of a different length and an empty credential all answer 403; token minted only with the credential."
-    source: "desktop/src/main/commandCenterWorkerApi.test.ts; crates/control-plane/src/api/auth.rs, api::auth::tests"
 
   - id: M-PROVA-APPIMAGE
     rule: "A packaged desktop build refuses every debugger switch on purpose, so it is proved by driving its window and reading the store it writes, never by attaching CDP."
-    check: "scripts/prova-appimage.mjs: Xvnc on a 600-899 display, click, type, Ctrl+Enter, then an assistant turn with text in the app's own SQLite; blank screen, missed click, Not Found and timeout all exit 1."
-    source: "scripts/prova-appimage.mjs; desktop/src/main/guard.ts; docs/releasing.md"
+    check: "scripts/prove-appimage.mjs: Xvnc on a 600-899 display, click, type, Ctrl+Enter, then an assistant turn with text in the app's own SQLite; blank screen, missed click, Not Found and timeout all exit 1."
 
   - id: M-VERSIONE-SENZA-AVVIARE
     rule: "Never start a binary to read its version. An Electron package answers by opening a window: read the packaged metadata instead."
     check: "version checks read package.json or the packaged archive; launching an app to probe it is treated as a defect."
-    source: "scripts/installa-kepler-locale.sh; ~/.local/bin/kepler-desktop"
 
   - id: M-ENOSPC-MACCHINA
     rule: "On a shared runner an ENOSPC is the machine before the code: read free space and free inodes before rerunning or touching a test."
     check: "before a rerun of an ENOSPC job: df -h and df -i on the work directory; the job is rerun only after space is back."
-    source: "GitHub runs 48994614790, 48995310076 (12/12)"

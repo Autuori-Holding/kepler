@@ -48,7 +48,7 @@ const VALID_CHECKS: readonly MandateCheckScope[] = [
 ];
 
 const DEFAULT_MANDATE_PROMPT =
-  'Mantieni questo repository in condizioni tecniche conformi agli standard AutCir. Controlla sicurezza, dipendenze, qualità, architettura e pipeline. Individua autonomamente i problemi, stabilisci le priorità, assegna il lavoro agli agenti e porta gli interventi fino alla verifica. Richiedi autorizzazione per le operazioni protette.';
+  'Keep this repository in good technical shape. Check security, dependencies, quality, architecture and pipelines. Find problems on your own, set priorities, assign the work to agents and carry each change through to verification. Ask for authorization before protected operations.';
 
 export function createAutonomousRouter(
   store: CommandCenterStore,

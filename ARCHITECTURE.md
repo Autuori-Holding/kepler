@@ -11,29 +11,34 @@ the boundaries, the data flow and the rules that keep the product one system.
 </picture>
 
 Every arrow is checked against the source at the commit pinned in
-`.archify/architecture-kepler-overview-20261212-175235/candidate.json`: the renderer never fetches
+`docs/architecture/kepler-overview.archify.json`: the renderer never fetches
 `app://`, the loopback BFF is reachable only with the per-launch credential, and the Rust routes are
 reached from the desktop only when `KEPLER_CONTROL_PLANE_URL` is set (501 otherwise).
 
 ## Components
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│ web/                                                         │
-│ React 19 + Vite + TypeScript                                 │
-│ Kepler design tokens, auth gate, projects, runs, task board  │
-└───────────────────────────────┬──────────────────────────────┘
-                                │ /api/v1 (JSON, bearer token)
-┌───────────────────────────────▼──────────────────────────────┐
-│ crates/control-plane                                        │
-│ Axum 0.8 router, auth middleware, stores, orchestration      │
-└───────────────────────────────┬──────────────────────────────┘
+┌────────────────────────────────┐   ┌────────────────────────────┐
+│ Command Center (React)         │   │ web/ (React, second client)│
+│ desktop/src/renderer           │   │                            │
+└───────────────┬────────────────┘   └─────────────┬──────────────┘
+                │ /api/v1                           │
+┌───────────────▼────────────────┐                  │
+│ Interface server (Node)        │                  │
+│ desktop/server.ts, own state   │                  │
+└───────────────┬────────────────┘                  │
+                │ /api/v1 (per-launch credential)   │ /api/v1 (bearer token)
+┌───────────────▼───────────────────────────────────▼──────────────┐
+│ crates/control-plane: Axum router, auth, stores, orchestration   │
+└───────────────────────────────┬──────────────────────────────────┘
                                 │ SQLx
-┌───────────────────────────────▼──────────────────────────────┐
-│ PostgreSQL 16                                               │
-│ organizations, projects, runs, tasks, evidence, brain        │
-└──────────────────────────────────────────────────────────────┘
+┌───────────────────────────────▼──────────────────────────────────┐
+│ PostgreSQL 16                                                    │
+└──────────────────────────────────────────────────────────────────┘
 ```
+
+Two servers and two stores are the current state, not the design: [decision 0022](docs/decisions/0022-rust-only.md)
+moves every route to Rust and removes the Node server.
 
 In production, nginx serves `web/dist` and proxies `/api/` to the API container. In development,
 Vite proxies `/api` and `/health` to `127.0.0.1:8080`. The browser never needs CORS in the Docker

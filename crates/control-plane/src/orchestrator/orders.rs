@@ -600,7 +600,7 @@ CHECK:
         assert_eq!(orders.len(), 1, "one fenced block is one order");
         assert!(validate_order(&orders[0]).is_ok());
 
-        let prose = "Ecco il piano, senza blocchi.";
+        let prose = "Here is the plan, with no blocks.";
         assert!(
             extract_orders(prose).is_empty(),
             "prose that is not an order is not dispatched"

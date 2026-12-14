@@ -37,6 +37,8 @@ Import trace from every entry point: `entry.tsx`, `webMain.tsx`, `server.ts`, `d
 errors, 3,359 tests passed and 4 skipped, web and Electron builds on a fresh install, and every main
 screen opened on a test instance with no console errors.
 
-## Still open from the owner's requests
+## Open product requests
 
-Kept in the session memory and in `docs/PIANO-2026-12-14-tutto-dinamico.md`.
+Tracked here until each has an issue: computer control with levels, a sandbox for agent scripts, signed
+pairing for remote access, new projects getting the chosen team instead of thirteen fixed agents, a
+tidier Agents page, an explanation for each answer, a brain health check, and undo for a whole task.

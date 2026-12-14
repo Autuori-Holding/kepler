@@ -1,68 +1,68 @@
-# Scuola del codice: TypeScript, Next e React (frontend)
+# Code School: TypeScript, Next and React (frontend)
 
-Questa pagina insegna agli agenti a scrivere TypeScript come i repo che fanno scuola. Ogni regola nasce da un conteggio fatto sul codice vero di 10 repo, scaricati il 4/12/2026 in `~/.cache/scuola-repo/` (solo lettura, mai eseguiti). Un pattern c'è solo se almeno 3 repo su 10 lo usano. Accanto a ogni pattern trovi «N/10» e i nomi.
+This page teaches agents to write TypeScript like the repos that set the standard. Every rule comes from a count done on real code from 10 repos, downloaded on 12/4/2026 in `~/.cache/scuola-repo/` (read-only, never executed). A pattern exists only if at least 3 out of 10 repos use it. Next to each pattern you will find "N/10" and the names.
 
-La versione corta per gli agenti è `skills/scuola-typescript-next-react/SKILL.md`. Gli esempi sono copiati parola per parola dai file e controllati da `scripts/scuola/verifica-esempi.py`.
+The short version for agents is `skills/scuola-typescript-next-react/SKILL.md`. Examples are copied word-for-word from files and verified by `scripts/scuola/verifica-esempi.py`.
 
-## 1. Come abbiamo scelto
+## 1. How we chose
 
-- **Manutenzione nel 2026.** Ultimo push da `gh api repos/<r>` e ultima release. Tutti e 10 hanno un push tra il 2 e il 4 dicembre 2026.
-- **Uso in produzione.** Sono librerie e framework che altri mettono in produzione, più un framework applicativo in produzione (Payload) con 1934 file TypeScript nei pacchetti `payload`, `ui` e `next`.
-- **Qualità riconosciuta.** Test dei tipi, controlli di pacchetto in CI, regole scritte per chi contribuisce (`AGENTS.md`, `CONTRIBUTING.md`). Non abbiamo scelto per stelle.
-- **Licenza.** Tutti e 10 sono MIT. Possiamo citare righe brevi con la licenza accanto. Esclusi i repo AGPL, GPL e MPL.
-- **Copertura.** Un repo per ruolo: framework (Next.js, React Router, TanStack Router), dati (TanStack Query), validazione e API (Zod, tRPC), componenti (Radix, shadcn/ui), stato (Zustand), app di produzione (Payload).
+- **Maintained in 2026.** Last push from `gh api repos/<r>` and latest release. All 10 have a push between Dec 2 and Dec 4, 2026.
+- **Production use.** They are libraries and frameworks that others put in production, plus one production application framework (Payload) with 1934 TypeScript files in the `payload`, `ui` and `next` packages.
+- **Recognized quality.** Type tests, package checks in CI, written rules for contributors (`AGENTS.md`, `CONTRIBUTING.md`). We did not choose by stars.
+- **License.** All 10 are MIT. We can quote short lines with the license attached. AGPL, GPL and MPL repos excluded.
+- **Coverage.** One repo per role: framework (Next.js, React Router, TanStack Router), data (TanStack Query), validation and API (Zod, tRPC), components (Radix, shadcn/ui), state (Zustand), production app (Payload).
 
-## 2. I 10 repo
+## 2. The 10 repos
 
-Le 10 righe sono quelle studiate. «Uso» dice che tipo di codice è. «Perché è scuola» è un fatto misurato da noi.
+The 10 rows are those studied. "Use" says what kind of code it is. "Why it's school" is a fact measured by us.
 
-| Repo (cartella) | Stelle | Ultimo push | Ultima release | Licenza | Uso | Perché è scuola |
+| Repo (folder) | Stars | Last push | Latest release | License | Use | Why it's school |
 |---|---|---|---|---|---|---|
-| vercel/next.js (`nextjs`) | 143.964 | 4/12/2026 | v16.5.0 (2/12) | MIT | framework React in produzione ovunque | `switch` esaustivi: 165 `satisfies never` o simili, 2441 `import type` nel pacchetto `next`; `packages/next` è `strict` |
-| TanStack/query (`tanstack-query`) | 50.832 | 4/12/2026 | 23/11/2026 | MIT | dati asincroni nei frontend React, Vue, Solid, Svelte, Angular | 26 pacchetti pubblici, tutti con `exports` e `files`, 3496 test dei tipi, `knip`, `size-limit`, `publint`, `attw` in CI |
-| TanStack/router (`tanstack-router`) | 15.452 | 4/12/2026 | 28/11/2026 | MIT | router e framework Start | 41 pacchetti, 2881 test dei tipi, mediana file di 48 righe, `knip` |
-| shadcn-ui/ui (`shadcn-ui`) | 129.975 | 4/12/2026 | shadcn@4.24.1 (4/12) | MIT | CLI e registro di componenti copiati nei progetti | Zod sulle opzioni dei comandi, 0,1 `any` ogni 1000 righe, 646 test a istantanea |
-| radix-ui/primitives (`radix-primitives`) | 19.805 | 4/12/2026 | tag 1.6.7 (nessuna release GitHub) | MIT | componenti accessibili senza stile | un pacchetto per componente (63), `Props` esportate, 522 usi di `ref`, test con controllo di accessibilità, `AGENTS.md` con regole di stile |
-| colinhacks/zod (`zod`) | 44.617 | 2/12/2026 | v4.6.7 (12/10) | MIT | validazione con schema, tipi dedotti | `strict` più `exactOptionalPropertyTypes`, 724 test dei tipi, `madge` contro i cicli, regole su commenti brevi |
-| pmndrs/zustand (`zustand`) | 59.192 | 2/12/2026 | v5.1.0 (6/11) | MIT | stato per React | 1765 righe in tutto, `isolatedDeclarations` e `verbatimModuleSyntax`, nucleo senza React più adattatore di 64 righe |
-| remix-run/react-router (`react-router`) | 56.661 | 4/12/2026 | react-router@8.5.3 (24/11) | MIT | router e framework full-stack | 10 pacchetti, `verbatimModuleSyntax` e `erasableSyntaxOnly`, 352 `@param` nella documentazione del codice |
-| payloadcms/payload (`payload`) | 46.137 | 4/12/2026 | v3.94.2 (24/11) | MIT | CMS e framework applicativo su Next, in produzione | 210.014 righe TypeScript con 1,3 `any` ogni 1000, `noUncheckedIndexedAccess`, 45 pacchetti core più adattatori |
-| trpc/trpc (`trpc`) | 41.022 | 4/12/2026 | v11.36.3 (4/12) | MIT | API con tipi condivisi tra server e client | lint con `no-floating-promises`, `switch-exhaustiveness-check`, `consistent-type-imports`, `no-non-null-assertion` come errori |
+| vercel/next.js (`nextjs`) | 143,964 | 12/4/2026 | v16.5.0 (12/2) | MIT | React framework in production everywhere | Exhaustive `switch`: 165 `satisfies never` or similar, 2441 `import type` in `next` package; `packages/next` is `strict` |
+| TanStack/query (`tanstack-query`) | 50,832 | 12/4/2026 | 11/23/2026 | MIT | Async data in React, Vue, Solid, Svelte, Angular frontends | 26 public packages, all with `exports` and `files`, 3496 type tests, `knip`, `size-limit`, `publint`, `attw` in CI |
+| TanStack/router (`tanstack-router`) | 15,452 | 12/4/2026 | 11/28/2026 | MIT | Router and Start framework | 41 packages, 2881 type tests, median file 48 lines, `knip` |
+| shadcn-ui/ui (`shadcn-ui`) | 129,975 | 12/4/2026 | shadcn@4.24.1 (12/4) | MIT | CLI and registry of components copied into projects | Zod on command options, 0.1 `any` per 1000 lines, 646 snapshot tests |
+| radix-ui/primitives (`radix-primitives`) | 19,805 | 12/4/2026 | tag 1.6.7 (no GitHub release) | MIT | Accessible unstyled components | One package per component (63), exported `Props`, 522 `ref` uses, tests with accessibility checks, `AGENTS.md` with style rules |
+| colinhacks/zod (`zod`) | 44,617 | 12/2/2026 | v4.6.7 (10/12) | MIT | Schema validation, inferred types | `strict` plus `exactOptionalPropertyTypes`, 724 type tests, `madge` against cycles, rules on short comments |
+| pmndrs/zustand (`zustand`) | 59,192 | 12/2/2026 | v5.1.0 (11/6) | MIT | State for React | 1765 lines total, `isolatedDeclarations` and `verbatimModuleSyntax`, React-free core plus 64-line adapter |
+| remix-run/react-router (`react-router`) | 56,661 | 12/4/2026 | react-router@8.5.3 (11/24) | MIT | Router and full-stack framework | 10 packages, `verbatimModuleSyntax` and `erasableSyntaxOnly`, 352 `@param` in code docs |
+| payloadcms/payload (`payload`) | 46,137 | 12/4/2026 | v3.94.2 (11/24) | MIT | CMS and app framework on Next, in production | 210,014 TypeScript lines with 1.3 `any` per 1000, `noUncheckedIndexedAccess`, 45 core packages plus adapters |
+| trpc/trpc (`trpc`) | 41,022 | 12/4/2026 | v11.36.3 (12/4) | MIT | API with shared types between server and client | Lint with `no-floating-promises`, `switch-exhaustiveness-check`, `consistent-type-imports`, `no-non-null-assertion` as errors |
 
-Studiato e lasciato fuori dai conteggi per tenerne 10: `react-hook-form/react-hook-form` (44.934 stelle, push 4/12/2026, MIT, usa Jest, un solo pacchetto). Esclusi, con il motivo: `facebook/react` (il codice è JavaScript con Flow, non TypeScript), `vercel/swr` (ultimo push 16/10/2026), `t3-oss/create-t3-app` (fermo da 12/2025), `documenso/documenso` e `openstatusHQ/openstatus` (AGPL, non si cita codice), `microsoft/TypeScript` (ora scritto in Go) e `microsoft/vscode` (app troppo grande per studiarla in una sera). Candidati da studiare in un secondo giro: `vitest-dev/vitest`, `TanStack/table`, `honojs/hono`, `typescript-eslint/typescript-eslint`.
+Studied and left out of counts to keep 10: `react-hook-form/react-hook-form` (44,934 stars, push 12/4/2026, MIT, uses Jest, single package). Excluded, with reason: `facebook/react` (code is JavaScript with Flow, not TypeScript), `vercel/swr` (last push 10/16/2026), `t3-oss/create-t3-app` (stopped since 12/2025), `documenso/documenso` and `openstatusHQ/openstatus` (AGPL, cannot quote code), `microsoft/TypeScript` (now written in Go) and `microsoft/vscode` (app too large to study in one evening). Candidates for a second round: `vitest-dev/vitest`, `TanStack/table`, `honojs/hono`, `typescript-eslint/typescript-eslint`.
 
-Una nota su Next.js: il `tsconfig.json` alla radice del repo ha `"strict": false` per i test. Il pacchetto `packages/next/tsconfig.json` ha `"strict": true`. Contiamo il pacchetto.
+A note on Next.js: the root `tsconfig.json` of the repo has `"strict": false` for tests. The `packages/next/tsconfig.json` has `"strict": true`. We count the package.
 
-## 3. Come abbiamo contato
+## 3. How we counted
 
-Tutti i numeri vengono da script che leggono i file senza eseguirli. Si contano solo i file di produzione: niente test, niente `.d.ts`, niente fixture, niente `node_modules`, niente codice compilato. Le espressioni regolari sono approssimate, quindi i numeri sono ordini di grandezza e non verità fiscali.
+All numbers come from scripts that read files without executing them. Only production files are counted: no tests, no `.d.ts`, no fixtures, no `node_modules`, no compiled code. Regular expressions are approximated, so numbers are orders of magnitude and not fiscal truths.
 
-| Repo | File | Righe | Mediana file | 90° percentile | `any` / 1000 righe | `@ts-ignore` | `@ts-expect-error` | `!` / 1000 righe |
+| Repo | Files | Lines | Median file | 90th percentile | `any` / 1000 lines | `@ts-ignore` | `@ts-expect-error` | `!` / 1000 lines |
 |---|---|---|---|---|---|---|---|---|
-| nextjs | 1577 | 304.385 | 64 | 442 | 5,5 | 61 | 100 | 0,5 |
-| tanstack-query | 307 | 55.277 | 104 | 391 | 5,3 | 0 | 15 | 0,3 |
-| tanstack-router | 628 | 95.068 | 48 | 344 | 7,5 | 4 | 1 | 0,9 |
-| shadcn-ui | 81 | 15.306 | 127 | 438 | 0,1 | 0 | 0 | 0,1 |
-| radix-primitives | 160 | 25.594 | 24 | 532 | 3,1 | 0 | 28 | 0,6 |
-| zod | 134 | 39.008 | 123 | 341 | 20,4 | 16 | 0 | 0,5 |
-| zustand | 15 | 1765 | 65 | 402 | 17,5 | 0 | 0 | 0 |
-| react-router | 76 | 36.163 | 102 | 1057 | 3,5 | 4 | 24 | 0,5 |
-| payload | 1934 | 210.014 | 57 | 258 | 1,3 | 2 | 77 | 0,9 |
-| trpc | 196 | 35.868 | 114 | 357 | 7,2 | 5 | 9 | 0,3 |
+| nextjs | 1577 | 304,385 | 64 | 442 | 5.5 | 61 | 100 | 0.5 |
+| tanstack-query | 307 | 55,277 | 104 | 391 | 5.3 | 0 | 15 | 0.3 |
+| tanstack-router | 628 | 95,068 | 48 | 344 | 7.5 | 4 | 1 | 0.9 |
+| shadcn-ui | 81 | 15,306 | 127 | 438 | 0.1 | 0 | 0 | 0.1 |
+| radix-primitives | 160 | 25,594 | 24 | 532 | 3.1 | 0 | 28 | 0.6 |
+| zod | 134 | 39,008 | 123 | 341 | 20.4 | 16 | 0 | 0.5 |
+| zustand | 15 | 1765 | 65 | 402 | 17.5 | 0 | 0 | 0 |
+| react-router | 76 | 36,163 | 102 | 1057 | 3.5 | 4 | 24 | 0.5 |
+| payload | 1934 | 210,014 | 57 | 258 | 1.3 | 2 | 77 | 0.9 |
+| trpc | 196 | 35,868 | 114 | 357 | 7.2 | 5 | 9 | 0.3 |
 
-Cosa dice la tabella: la mediana di un file è tra 24 e 127 righe in tutti e 10. Il `!` (non null) è sotto 1 ogni 1000 righe in tutti e 10. `@ts-ignore` è al massimo 0,2 ogni 1000 righe in tutti e 10. `any` però c'è: da 0,1 a 20 ogni 1000 righe. Nelle librerie con tipi complessi (Zod, Zustand, TanStack) sta dentro i tipi e le firme. Nel codice applicativo (Payload, shadcn) è sotto 1,4. Non è vero che «i migliori non usano `any`»: lo isolano.
+What the table says: the median of a file is between 24 and 127 lines in all 10. The `!` (non-null) is under 1 per 1000 lines in all 10. `@ts-ignore` is at most 0.2 per 1000 lines in all 10. `any` however exists: from 0.1 to 20 per 1000 lines. In libraries with complex types (Zod, Zustand, TanStack) it sits inside types and signatures. In application code (Payload, shadcn) it is under 1.4. It is not true that "the best don't use `any`": they isolate it.
 
-## 4. I pattern
+## 4. The patterns
 
-Ogni pattern ha una regola in una frase, il conteggio, un esempio vero e il perché.
+Each pattern has a one-sentence rule, a count, a real example, and the rationale.
 
-### P1. La superficie pubblica è un elenco scritto a mano
+### P1. The public surface is a hand-written list
 
-**Regola.** Un pacchetto esporta solo ciò che elenchi in `index.ts`, con nome, e i tipi con `export type`. Il resto resta interno. Nel `package.json` stanno `exports`, `files` e `sideEffects: false`.
+**Rule.** A package exports only what you list in `index.ts`, by name, and types with `export type`. Everything else stays internal. `package.json` contains `exports`, `files`, and `sideEffects: false`.
 
-**Quanti.** Indice con elenco nominato (più righe `export {` che `export *`): 8/10, cioè nextjs, tanstack-query, tanstack-router, shadcn-ui, radix-primitives, zod, payload, trpc. `sideEffects: false` in almeno un pacchetto pubblico: 9/10 (tutti tranne Next.js). `exports` e `files` nei pacchetti pubblici: query, router, shadcn, zod, react-router, payload, trpc.
+**Count.** Named-list index (more `export {` lines than `export *`): 8/10 — nextjs, tanstack-query, tanstack-router, shadcn-ui, radix-primitives, zod, payload, trpc. `sideEffects: false` in at least one public package: 9/10 (all except Next.js). `exports` and `files` in public packages: query, router, shadcn, zod, react-router, payload, trpc.
 
-**Esempio**: `tanstack-query` `packages/query-core/src/index.ts:3-12` (MIT)
+**Example**: `tanstack-query` `packages/query-core/src/index.ts:3-12` (MIT)
 
 ```ts
 export { focusManager } from './focusManager'
@@ -77,7 +77,7 @@ export {
 } from './hydration'
 ```
 
-**Esempio**: `tanstack-query` `packages/query-core/package.json:52-57` (MIT)
+**Example**: `tanstack-query` `packages/query-core/package.json:52-57` (MIT)
 
 ```json
   "sideEffects": false,
@@ -88,15 +88,15 @@ export {
   ],
 ```
 
-**Perché.** Un nome in più nell'elenco è una scelta visibile in una revisione. Con `export *` un file interno diventa API senza che nessuno lo decida. `sideEffects: false` e `files` tengono piccolo il pacchetto di chi lo importa e fuori i test.
+**Why.** One extra name in the list is a visible choice in a review. With `export *` an internal file becomes API without anyone deciding it. `sideEffects: false` and `files` keep the package small for importers and keep tests out.
 
-### P2. Un nucleo senza framework e un adattatore sottile
+### P2. A framework-free core and a thin adapter
 
-**Regola.** La logica vive in un modulo che non importa React. L'hook o il componente React sono un adattatore di poche righe.
+**Rule.** Logic lives in a module that does not import React. The React hook or component is a few-lines adapter.
 
-**Quanti.** 6/10: tanstack-query (`query-core` più `react-query`), tanstack-router (`router-core`), zustand (`vanilla.ts` più `react.ts`), trpc (`server`, `client`, `react-query`), zod (`core`, `classic`, `mini`), payload (nucleo più `db-*` e `storage-*`).
+**Count.** 6/10: tanstack-query (`query-core` + `react-query`), tanstack-router (`router-core`), zustand (`vanilla.ts` + `react.ts`), trpc (`server`, `client`, `react-query`), zod (`core`, `classic`, `mini`), payload (core + `db-*` and `storage-*`).
 
-**Esempio**: `zustand` `src/react.ts:26-37` (MIT)
+**Example**: `zustand` `src/react.ts:26-37` (MIT)
 
 ```ts
 export function useStore<TState, StateSlice>(
@@ -113,15 +113,15 @@ export function useStore<TState, StateSlice>(
 }
 ```
 
-**Perché.** Il nucleo si prova senza renderizzare niente. Lo stesso nucleo serve a React, Vue e ai test. L'adattatore resta leggibile in un colpo d'occhio.
+**Why.** The core tests without rendering anything. The same core serves React, Vue, and tests. The adapter stays readable at a glance.
 
-### P3. `'use client'` sta in cima al file, file per file
+### P3. `'use client'` at the top of the file, file by file
 
-**Regola.** Dove un pacchetto gira anche nei server component, ogni file che usa hook o eventi ha `'use client'` come prima riga. Tutto il resto resta server o neutro.
+**Rule.** Where a package also runs in server components, every file that uses hooks or events has `'use client'` as the first line. Everything else stays server or neutral.
 
-**Quanti.** 5/10: tanstack-query (22 file), tanstack-router (40), radix-primitives (45, anche nell'`index.ts` del componente), payload (526 file in `packages/ui`), nextjs (35).
+**Count.** 5/10: tanstack-query (22 files), tanstack-router (40), radix-primitives (45, even in the component `index.ts`), payload (526 files in `packages/ui`), nextjs (35).
 
-**Esempio**: `tanstack-query` `packages/react-query/src/useQuery.ts:1-13` (MIT)
+**Example**: `tanstack-query` `packages/react-query/src/useQuery.ts:1-13` (MIT)
 
 ```ts
 'use client'
@@ -139,15 +139,15 @@ import type {
 } from './types'
 ```
 
-**Perché.** Un solo file client trascina nel browser tutto ciò che importa. Segnarlo in ogni foglia tiene piccola la parte che viaggia al cliente.
+**Why.** A single client file drags everything it imports into the browser. Marking it on every leaf keeps the client-bound part small.
 
-### P4. I tipi si importano a parte
+### P4. Types are imported separately
 
-**Regola.** `import type { X }` per i tipi, `import { x }` per i valori. Lo impone il compilatore o il lint, non la memoria.
+**Rule.** `import type { X }` for types, `import { x }` for values. Enforced by the compiler or lint, not by memory.
 
-**Quanti.** Usato in 10/10. Imposto in 5/10: zustand (`verbatimModuleSyntax`), react-router (`verbatimModuleSyntax` e regola lint), radix-primitives e trpc (`consistent-type-imports`), nextjs (`verbatimModuleSyntax` in `packages/next` e regola lint).
+**Count.** Used in 10/10. Enforced in 5/10: zustand (`verbatimModuleSyntax`), react-router (`verbatimModuleSyntax` and lint rule), radix-primitives and trpc (`consistent-type-imports`), nextjs (`verbatimModuleSyntax` in `packages/next` and lint rule).
 
-**Esempio**: `zustand` `src/react.ts:1-9` (MIT)
+**Example**: `zustand` `src/react.ts:1-9` (MIT)
 
 ```ts
 import React from 'react'
@@ -161,15 +161,15 @@ import type {
 } from './vanilla.ts'
 ```
 
-**Perché.** Il bundler cancella gli import di soli tipi senza indovinare. Con `isolatedModules` o un compilatore diverso da `tsc` non si perde nessun effetto per sbaglio.
+**Why.** The bundler drops type-only imports without guessing. With `isolatedModules` or a compiler other than `tsc` no effect is lost by accident.
 
-### P5. `tsconfig` severo, con le opzioni che prendono i buchi veri
+### P5. Strict `tsconfig`, with options that catch real bugs
 
-**Regola.** `strict: true` sempre. Poi, secondo il caso, `noUncheckedIndexedAccess`, `noImplicitReturns`, `noImplicitOverride`, `verbatimModuleSyntax`, `exactOptionalPropertyTypes`.
+**Rule.** `strict: true` always. Then, depending on the case, `noUncheckedIndexedAccess`, `noImplicitReturns`, `noImplicitOverride`, `verbatimModuleSyntax`, `exactOptionalPropertyTypes`.
 
-**Quanti.** `strict`: 10/10. `noUncheckedIndexedAccess`: 6/10 (query, router, radix, zustand, payload, trpc; zod lo tiene `false` nella base). `noImplicitReturns`: 4/10 (query, router, trpc, zod). `noImplicitOverride`: 4/10 (query, zod, payload, trpc). `verbatimModuleSyntax`: 3/10 (zustand, react-router, nextjs). `exactOptionalPropertyTypes`: 2/10 (zustand, zod).
+**Count.** `strict`: 10/10. `noUncheckedIndexedAccess`: 6/10 (query, router, radix, zustand, payload, trpc; zod keeps it `false` in base). `noImplicitReturns`: 4/10 (query, router, trpc, zod). `noImplicitOverride`: 4/10 (query, zod, payload, trpc). `verbatimModuleSyntax`: 3/10 (zustand, react-router, nextjs). `exactOptionalPropertyTypes`: 2/10 (zustand, zod).
 
-**Esempio**: `zustand` `tsconfig.json:2-16` (MIT)
+**Example**: `zustand` `tsconfig.json:2-16` (MIT)
 
 ```json
   "compilerOptions": {
@@ -189,15 +189,15 @@ import type {
     "types": ["@testing-library/jest-dom/vitest"],
 ```
 
-**Perché.** `array[i]` diventa `T | undefined` e il compilatore ti obbliga a pensare al caso vuoto. Le opzioni in più costano poco se le accendi al primo giorno e tanto se le accendi dopo.
+**Why.** `array[i]` becomes `T | undefined` and the compiler forces you to handle the empty case. Extra options cost little if enabled on day one and a lot if enabled later.
 
-### P6. `unknown` ai confini, `any` solo nei tipi, `!` quasi mai
+### P6. `unknown` at boundaries, `any` only in types, `!` almost never
 
-**Regola.** Un valore che arriva da fuori è `unknown` e si restringe con `typeof`, `instanceof` o uno schema. Si esce presto dai casi sbagliati. `any` resta dentro le firme dei tipi complessi. `!` e `as` sono rari e hanno un motivo scritto.
+**Rule.** A value coming from outside is `unknown` and gets narrowed with `typeof`, `instanceof`, or a schema. Exit early from invalid cases. `any` stays inside complex type signatures. `!` and `as` are rare and have a written reason.
 
-**Quanti.** `unknown` usato in 10/10 (da 22 a 1069 occorrenze). `!` sotto 1 ogni 1000 righe in 10/10. `@ts-ignore` al massimo 0,2 ogni 1000 righe in 10/10. `@ts-expect-error` più frequente di `@ts-ignore` in 6/10 (query, radix, react-router, payload, trpc, nextjs). `@ts-expect-error` seguito da un testo nel 66% dei casi (169 su 254).
+**Count.** `unknown` used in 10/10 (from 22 to 1069 occurrences). `!` under 1 per 1000 lines in 10/10. `@ts-ignore` at most 0.2 per 1000 lines in 10/10. `@ts-expect-error` more frequent than `@ts-ignore` in 6/10 (query, radix, react-router, payload, trpc, nextjs). `@ts-expect-error` followed by a message in 66% of cases (169 out of 254).
 
-**Esempio**: `trpc` `packages/server/src/unstable-core-do-not-import/error/TRPCError.ts:35-49` (MIT)
+**Example**: `trpc` `packages/server/src/unstable-core-do-not-import/error/TRPCError.ts:35-49` (MIT)
 
 ```ts
 export function getCauseFromUnknown(cause: unknown): Error | undefined {
@@ -217,15 +217,15 @@ export function getCauseFromUnknown(cause: unknown): Error | undefined {
   }
 ```
 
-**Perché.** Un valore `unknown` non si può usare senza averlo controllato. Con `any` il controllo sparisce e l'errore arriva in produzione.
+**Why.** An `unknown` value cannot be used without checking it. With `any` the check disappears and the error hits production.
 
-### P7. Unioni con un campo che le distingue, e `satisfies never` per chiudere
+### P7. Unions with a discriminant field, and `satisfies never` to seal them
 
-**Regola.** Esiti e stati sono unioni con un campo discriminante (`success`, `status`, `type`, `kind`). Uno `switch` sull'unione chiude con `default` e `x satisfies never`: se aggiungi un caso il compilatore ti ferma.
+**Rule.** Outcomes and states are unions with a discriminant field (`success`, `status`, `type`, `kind`). A `switch` on the union ends with `default` and `x satisfies never`: if you add a case the compiler stops you.
 
-**Quanti.** Unioni con campo discriminante: 9/10 (tutti tranne zustand: 24 o più occorrenze). `satisfies never` o equivalenti: 5/10 (zod 19, nextjs 165, tanstack-router 5, radix-primitives 5, trpc 5). Radix lo scrive nel suo `AGENTS.md` come regola.
+**Count.** Unions with discriminant field: 9/10 (all except zustand: 24+ occurrences). `satisfies never` or equivalents: 5/10 (zod 19, nextjs 165, tanstack-router 5, radix-primitives 5, trpc 5). Radix writes it in its `AGENTS.md` as a rule.
 
-**Esempio**: `zod` `packages/zod/src/v4/core/util.ts:243-249` (MIT)
+**Example**: `zod` `packages/zod/src/v4/core/util.ts:243-249` (MIT)
 
 ```ts
 export type SafeParseResult<T> = SafeParseSuccess<T> | SafeParseError<T>;
@@ -237,7 +237,7 @@ export type SafeParseError<T> = {
 };
 ```
 
-**Esempio**: `zod` `packages/zod/src/v4/core/visit.ts:184-188` (MIT)
+**Example**: `zod` `packages/zod/src/v4/core/visit.ts:184-188` (MIT)
 
 ```ts
       default: {
@@ -247,7 +247,7 @@ export type SafeParseError<T> = {
       }
 ```
 
-**Esempio**: `radix-primitives` `AGENTS.md:57-59` (MIT)
+**Example**: `radix-primitives` `AGENTS.md:57-59` (MIT)
 
 ```md
 - [ ] Prefer braces for control flow statements (if, for, while, etc.) over the `one-liner` syntax
@@ -255,15 +255,15 @@ export type SafeParseError<T> = {
 - [ ] Explicitly check `never` cases for more exhaustive type checking (eg. `value satisfies never`)
 ```
 
-**Perché.** Il tipo dice cosa può succedere. Chi usa il risultato non può dimenticare il caso di errore, perché `data` esiste solo se `success` è `true`.
+**Why.** The type states what can happen. The consumer cannot forget the error case, because `data` exists only if `success` is `true`.
 
-### P8. Errori come classi con i dati che servono, causa conservata
+### P8. Errors as classes with the data you need, cause preserved
 
-**Regola.** Un errore del dominio è una classe che estende `Error`, con campi tipizzati. Qualunque cosa venga lanciata si trasforma in un `Error` prima di usarla, e la causa originale resta nel campo `cause`.
+**Rule.** A domain error is a class extending `Error`, with typed fields. Anything thrown gets turned into an `Error` before use, and the original cause stays in the `cause` field.
 
-**Quanti.** Classi `extends ...Error`: 8/10 (query 21, router 3, shadcn 3, zod 7, react-router 2, payload 40, trpc 11, nextjs 62). Uso di `cause`: 7/10 con almeno 7 occorrenze (query, router, radix, react-router, payload, trpc, nextjs).
+**Count.** Classes `extends ...Error`: 8/10 (query 21, router 3, shadcn 3, zod 7, react-router 2, payload 40, trpc 11, nextjs 62). `cause` usage: 7/10 with at least 7 occurrences (query, router, radix, react-router, payload, trpc, nextjs).
 
-**Esempio**: `tanstack-query` `packages/query-core/src/retryer.ts:120-128` (MIT)
+**Example**: `tanstack-query` `packages/query-core/src/retryer.ts:120-128` (MIT)
 
 ```ts
 export class CancelledError extends Error {
@@ -277,15 +277,15 @@ export class CancelledError extends Error {
 }
 ```
 
-**Perché.** Chi intercetta l'errore fa `instanceof` e legge i campi, non analizza stringhe. La causa originale non si perde.
+**Why.** Whoever catches the error does `instanceof` and reads fields, they don't parse strings. The original cause is not lost.
 
-### P9. Uno schema ai confini, il tipo viene dallo schema
+### P9. One schema at the boundary, the type comes from the schema
 
-**Regola.** Tutto ciò che entra da fuori (opzioni, configurazione, corpo di una richiesta) passa da uno schema Zod con `safeParse` o `parse`. Il tipo si deduce con `z.infer`, non si riscrive a mano.
+**Rule.** Everything coming from outside (options, configuration, request body) goes through a Zod schema with `safeParse` or `parse`. The type is inferred with `z.infer`, not rewritten by hand.
 
-**Quanti.** 4/10 lo fanno nel proprio codice di produzione: shadcn-ui (48 usi), tanstack-router (32, adattatori di validazione), payload (26), nextjs (34, schema di `next.config`). Zod e tRPC sono il meccanismo stesso: tRPC accetta uno schema come parser dell'input di ogni procedura.
+**How many.** 4/10 do this in their production code: shadcn-ui (48 uses), tanstack-router (32, validation adapters), payload (26), nextjs (34, `next.config` schema). Zod and tRPC are the mechanism itself: tRPC accepts a schema as the input parser for every procedure.
 
-**Esempio**: `shadcn-ui` `packages/shadcn/src/commands/init.ts:81-95` (MIT)
+**Example**: `shadcn-ui` `packages/shadcn/src/commands/init.ts:81-95` (MIT)
 
 ```ts
 export const initOptionsSchema = z.object({
@@ -305,7 +305,7 @@ export const initOptionsSchema = z.object({
   base: z.enum(PRESET_BASES).optional(),
 ```
 
-**Esempio**: `nextjs` `packages/next/src/server/config.ts:2769-2777` (MIT)
+**Example**: `nextjs` `packages/next/src/server/config.ts:2769-2777` (MIT)
 
 ```ts
   // We only validate the config against schema in non minimal mode
@@ -318,15 +318,15 @@ export const initOptionsSchema = z.object({
     const hasFatalErrors = fatalErrors.length > 0
 ```
 
-**Perché.** Il tipo e il controllo a runtime non possono divergere, perché sono la stessa cosa. Il ramo `!state.success` obbliga a decidere cosa fare con un input sbagliato.
+**Why.** The type and the runtime check cannot diverge, because they are the same thing. The `!state.success` branch forces you to decide what to do with bad input.
 
-### P10. Componenti: tipo `<Nome>Props` esportato, `ref`, niente `default`
+### P10. Components: exported `<Name>Props` type, `ref`, no `default`
 
-**Regola.** Ogni componente ha un tipo `<Nome>Props`, costruito sulle props dell'elemento che avvolge, esportato dall'indice. Il `ref` si inoltra. Si usano export con nome.
+**Rule.** Every component has a `<Name>Props` type, built on the props of the element it wraps, exported from the index. The `ref` is forwarded. Named exports are used.
 
-**Quanti.** 6/10 (radix-primitives 520 tipi `Props`, payload 594, nextjs 120, tanstack-router 60, react-router 45, tanstack-query 20).
+**How many.** 6/10 (radix-primitives 520 `Props` types, payload 594, nextjs 120, tanstack-router 60, react-router 45, tanstack-query 20).
 
-**Esempio**: `radix-primitives` `packages/react/checkbox/src/checkbox.tsx:209-215` (MIT)
+**Example**: `radix-primitives` `packages/react/checkbox/src/checkbox.tsx:209-215` (MIT)
 
 ```ts
 type CheckboxElement = React.ComponentRef<typeof Primitive.button>;
@@ -338,15 +338,15 @@ interface CheckboxProps extends Omit<PrimitiveButtonProps, 'checked' | 'defaultC
   onCheckedChange?: { bivarianceHack(checked: CheckedState): void }['bivarianceHack'] | undefined;
 ```
 
-**Perché.** Chi usa il componente può passargli tutto ciò che accetta l'elemento sotto. Il nome del tipo si trova senza cercare.
+**Why.** Whoever uses the component can pass it everything the underlying element accepts. The type name is found without searching.
 
-### P11. File e funzioni piccoli, gli input in un oggetto
+### P11. Small files and functions, inputs in an object
 
-**Regola.** File sotto le 130 righe di mediana. Funzioni che finiscono presto con un ritorno anticipato. Quando gli input sono più di tre, un solo parametro oggetto con nomi.
+**Rule.** Files under 130 lines median. Functions that end early with an early return. When inputs are more than three, a single object parameter with names.
 
-**Quanti.** Mediana file tra 24 e 127 righe in 10/10 (tabella della sezione 3). Funzioni dichiarate alla radice del file con più di 200 righe: mediana di 3,4 ogni 100 file (da 0 a 18,4); con più di 400 righe: mediana di 1,1 ogni 100 file (da 0 a 3,9). Funzioni con 5 o più parametri posizionali: sotto il 7% in 10/10, 0% in quattro (query, radix, trpc, zustand). Nel `TRPCError` sopra e qui sotto: prima si escludono i casi sbagliati, poi viene il percorso normale.
+**How many.** Median file between 24 and 127 lines in 10/10 (table in section 3). Root-level declared functions over 200 lines: median of 3.4 per 100 files (from 0 to 18.4); over 400 lines: median of 1.1 per 100 files (from 0 to 3.9). Functions with 5 or more positional parameters: under 7% in 10/10, 0% in four (query, radix, trpc, zustand). In the `TRPCError` above and here below: wrong cases are excluded first, then comes the happy path.
 
-**Esempio**: `payload` `packages/payload/src/uploads/transformState/validateTransformState.ts:26-37` (MIT)
+**Example**: `payload` `packages/payload/src/uploads/transformState/validateTransformState.ts:26-37` (MIT)
 
 ```ts
 export function getTransformStateError({
@@ -363,15 +363,15 @@ export function getTransformStateError({
   }
 ```
 
-**Perché.** Una funzione che cabe in uno schermo si legge senza scorrere. Un oggetto con nomi si legge nella chiamata e non si sbaglia l'ordine.
+**Why.** A function that fits on a screen reads without scrolling. An object with names reads at the call site and you don't mistake the order.
 
-### P12. I test stanno vicino al codice e il nome è una frase sul comportamento
+### P12. Tests live next to the code and the name is a sentence about behavior
 
-**Regola.** Un file di test per unità, accanto al codice o in una cartella di test dello stesso pacchetto. `describe` nomina l'unità, `it` dice che cosa deve succedere, in inglese.
+**Rule.** One test file per unit, next to the code or in a test folder of the same package. `describe` names the unit, `it` says what must happen, in English.
 
-**Quanti.** Test presenti in 10/10. Vitest come corridore in 8/10 (query, router, shadcn, radix, zod, zustand, payload, trpc; nextjs e react-router usano Jest). Nomi che cominciano con «should» in 6/10 (query, router, shadcn, radix, payload, nextjs); gli altri usano un verbo al presente («creates a store hook», «derives ui aliases»). Radix organizza `describe('given a disabled Checkbox')` per situazione.
+**How many.** Tests present in 10/10. Vitest as runner in 8/10 (query, router, shadcn, radix, zod, zustand, payload, trpc; nextjs and react-router use Jest). Names starting with "should" in 6/10 (query, router, shadcn, radix, payload, nextjs); the others use a present tense verb ("creates a store hook", "derives ui aliases"). Radix organizes `describe('given a disabled Checkbox')` by situation.
 
-**Esempio**: `radix-primitives` `packages/react/checkbox/src/checkbox.test.tsx:38-52` (MIT)
+**Example**: `radix-primitives` `packages/react/checkbox/src/checkbox.test.tsx:38-52` (MIT)
 
 ```tsx
     it('should have no accessibility violations', async () => {
@@ -391,15 +391,15 @@ export function getTransformStateError({
     });
 ```
 
-**Perché.** Quando un test fallisce, il nome è già il messaggio. Un test chiamato come la funzione non dice che cosa si è rotto.
+**Why.** When a test fails, the name is already the message. A test named after the function does not tell what broke.
 
-### P13. I tipi si provano con test
+### P13. Types are proven with tests
 
-**Regola.** Una libreria che promette un tipo scrive un test del tipo con `expectTypeOf`, in un file `.test-d.ts` o nello stesso test. Un `@ts-expect-error` accanto a un caso che deve essere rifiutato.
+**Rule.** A library that promises a type writes a type test with `expectTypeOf`, in a `.test-d.ts` file or in the same test. An `@ts-expect-error` next to a case that must be rejected.
 
-**Quanti.** 5/10 con oltre 150 asserzioni (query 3496, router 2881, trpc 772, zod 724, zustand 158).
+**How many.** 5/10 with over 150 assertions (query 3496, router 2881, trpc 772, zod 724, zustand 158).
 
-**Esempio**: `zod` `packages/zod/src/v4/classic/tests/anyunknown.test.ts:13-19` (MIT)
+**Example**: `zod` `packages/zod/src/v4/classic/tests/anyunknown.test.ts:13-19` (MIT)
 
 ```ts
 test("check unknown inference", () => {
@@ -411,15 +411,15 @@ test("check unknown inference", () => {
 });
 ```
 
-**Perché.** Un tipo che si rompe non lo vede nessun test normale. Lo vede solo l'utente della libreria.
+**Why.** A broken type is not caught by any normal test. Only the library user sees it.
 
-### P14. TSDoc sulle API pubbliche: comportamento, parametri, esempio
+### P14. TSDoc on public APIs: behavior, parameters, example
 
-**Regola.** Ogni funzione, interfaccia e opzione esportata ha un commento `/** */` in inglese che dice che cosa fa, cosa ritorna e cosa può andare storto. Quando serve, `@param`, `@returns`, `@example`, `@deprecated` con il rimpiazzo.
+**Rule.** Every exported function, interface, and option has an `/** */` comment in English that says what it does, what it returns, and what can go wrong. When needed, `@param`, `@returns`, `@example`, `@deprecated` with the replacement.
 
-**Quanti.** 6/10 hanno almeno 40 `@example` nella produzione: query 351, payload 117, nextjs 79, react-router 59, trpc 47, router 41. Zod è l'eccezione dichiarata: il suo `AGENTS.md` chiede JSDoc minimi, una frase sola.
+**How many.** 6/10 have at least 40 `@example` in production: query 351, payload 117, nextjs 79, react-router 59, trpc 47, router 41. Zod is the declared exception: its `AGENTS.md` asks for minimal JSDoc, a single sentence.
 
-**Esempio**: `tanstack-query` `packages/query-core/src/retryer.ts:22-35` (MIT)
+**Example**: `tanstack-query` `packages/query-core/src/retryer.ts:22-35` (MIT)
 
 ```ts
 /**
@@ -438,15 +438,15 @@ export interface Retryer<TData = unknown> {
   cancel: (cancelOptions?: CancelOptions) => void
 ```
 
-**Perché.** La documentazione sta nel posto dove il programmatore la legge, nell'editor.
+**Why.** Documentation lives where the programmer reads it, in the editor.
 
-### P15. I commenti spiegano il perché e rimandano alla fonte
+### P15. Comments explain why and reference the source
 
-**Regola.** Un commento dice una cosa che il codice non dice: la ragione, il vincolo, il bug di un altro progetto, con il link. Non racconta i passi. Un `TODO` dice quando si toglie.
+**Rule.** A comment says one thing the code does not say: the reason, the constraint, another project's bug, with the link. It does not narrate steps. A `TODO` says when it will be removed.
 
-**Quanti.** Commenti con un link a issue, specifica o documentazione: 9/10 (tutti tranne shadcn-ui; da 5 a 614 occorrenze). Commenti che raccontano i passi («Step 1», «First,», «Then,»): sotto 0,6 ogni 1000 righe in 10/10 e zero in due (zod, zustand). Zod chiede nel suo `AGENTS.md` commenti brevi, un frammento in minuscolo, e ha uno script `check:comments` in CI.
+**How many.** Comments with a link to an issue, spec, or documentation: 9/10 (all except shadcn-ui; from 5 to 614 occurrences). Comments that narrate steps ("Step 1", "First,", "Then,"): under 0.6 per 1000 lines in 10/10 and zero in two (zod, zustand). Zod asks in its `AGENTS.md` for short comments, a lowercase fragment, and has a `check:comments` script in CI.
 
-**Esempio**: `zustand` `src/vanilla.ts:66-72` (MIT)
+**Example**: `zustand` `src/vanilla.ts:66-72` (MIT)
 
 ```ts
   const setState: StoreApi<TState>['setState'] = (partial, replace) => {
@@ -458,7 +458,7 @@ export interface Retryer<TData = unknown> {
         : partial
 ```
 
-**Esempio**: `trpc` `packages/server/src/unstable-core-do-not-import/error/TRPCError.ts:24-33` (MIT)
+**Example**: `trpc` `packages/server/src/unstable-core-do-not-import/error/TRPCError.ts:24-33` (MIT)
 
 ```ts
 /**
@@ -473,15 +473,15 @@ function isErrorLike(value: unknown): value is Error {
 }
 ```
 
-**Perché.** Il perché non si ricava dal codice. Il link fa vedere quando il commento non serve più.
+**Why.** The why cannot be derived from code. The link shows when the comment is no longer needed.
 
-### P16. Controlli separati e un solo comando che li lancia tutti
+### P16. Separate checks and one command that runs them all
 
-**Regola.** `typecheck`, `lint`, `format`, `test` sono script diversi. Un comando li raccoglie per la CI. Si aggiungono controlli sul pacchetto e sul codice morto.
+**Rule.** `typecheck`, `lint`, `format`, `test` are separate scripts. One command collects them for CI. Package and dead-code checks are added.
 
-**Quanti.** Script di tipi, lint e test separati: 10/10. Un formatter con un controllo `format:check` o equivalente: 10/10 (Prettier in router, shadcn, zustand, react-router, nextjs; oxfmt in query, radix, payload, trpc; Biome in zod). Regole degli hook (`rules-of-hooks`): 4/10 come errore (query, radix, trpc, nextjs). Controlli di codice morto o di cicli: 4/10 (query e router con `knip`, zod con `madge --circular`, trpc con `ts-prune`). Controllo del pacchetto pubblicato (`publint`, `attw`): 3/10 (query, router, zod).
+**How many.** Separate type, lint, and test scripts: 10/10. A formatter with a `format:check` or equivalent: 10/10 (Prettier in router, shadcn, zustand, react-router, nextjs; oxfmt in query, radix, payload, trpc; Biome in zod). Hook rules (`rules-of-hooks`): 4/10 as error (query, radix, trpc, nextjs). Dead-code or cycle checks: 4/10 (query and router with `knip`, zod with `madge --circular`, trpc with `ts-prune`). Published package check (`publint`, `attw`): 3/10 (query, router, zod).
 
-**Esempio**: `zustand` `package.json:79-83` (MIT)
+**Example**: `zustand` `package.json:79-83` (MIT)
 
 ```json
     "test": "pnpm run \"/^test:.*/\"",
@@ -491,7 +491,7 @@ function isErrorLike(value: unknown): value is Error {
     "test:spec": "vitest run",
 ```
 
-**Esempio**: `trpc` `.oxlintrc.json:112-116` (MIT)
+**Example**: `trpc` `.oxlintrc.json:112-116` (MIT)
 
 ```json
         // Not in typescript-eslint's presets, but we like them
@@ -501,22 +501,22 @@ function isErrorLike(value: unknown): value is Error {
         "max-params": ["error", 3],
 ```
 
-**Perché.** Quando un controllo cade, sai quale. Un controllo in meno nella CI è un tipo di errore in più in produzione.
+**Why.** When a check fails, you know which one. One fewer check in CI is one more class of bug in production.
 
-## 5. Anti-pattern: come non si scrive
+## 5. Anti-patterns: how not to write code
 
-Gli esempi qui sotto sono nostri e non vengono da un repo. Ognuno ha il pattern che lo corregge.
+The examples below are ours and do not come from a repo. Each has the pattern that corrects it.
 
-### A1. `any` per far tacere il compilatore (P6)
+### A1. `any` to silence the compiler (P6)
 
-Esempio nostro, non da un repo. Come non si scrive:
+Our example, not from a repo. How not to write it:
 
 ```ts
 const data: any = await res.json();
 return data.items.map((i: any) => i.name);
 ```
 
-Come si scrive:
+How to write it:
 
 ```ts
 const parsed = ItemsResponse.safeParse(await res.json());
@@ -524,39 +524,39 @@ if (!parsed.success) return { ok: false, error: parsed.error };
 return { ok: true, names: parsed.data.items.map((item) => item.name) };
 ```
 
-### A2. `as` su un dato che arriva da fuori (P6, P9)
+### A2. `as` on data coming from outside (P6, P9)
 
-Esempio nostro, non da un repo. Come non si scrive: `const user = (await res.json()) as User;`. Il tipo promette quello che il server non garantisce. Come si scrive: uno schema con `safeParse` e il tipo da `z.infer`.
+Our example, not from a repo. How not to write it: `const user = (await res.json()) as User;`. The type promises what the server does not guarantee. How to write it: a schema with `safeParse` and the type from `z.infer`.
 
-### A3. `@ts-ignore` senza motivo (P6)
+### A3. `@ts-ignore` without reason (P6)
 
-Esempio nostro, non da un repo. Come non si scrive:
+Our example, not from a repo. How not to write it:
 
 ```ts
 // @ts-ignore
 const el = ref.current.focus();
 ```
 
-Come si scrive:
+How to write it:
 
 ```ts
 // @ts-expect-error the DOM types of this React version lack `inert`; remove after the upgrade
 <div inert="" />
 ```
 
-`@ts-expect-error` si rompe da solo quando il problema sparisce. `@ts-ignore` resta per sempre.
+`@ts-expect-error` breaks on its own when the problem disappears. `@ts-ignore` stays forever.
 
-### A4. Un componente da 700 righe con dodici `useState` (P2, P10, P11)
+### A4. A 700-line component with twelve `useState` (P2, P10, P11)
 
-Esempio nostro, non da un repo. Come non si scrive: una `XView` che carica, valida, filtra, impagina e disegna tutto in una funzione. Come si scrive: uno hook (o un modulo senza React) per i dati e le regole, componenti piccoli per le parti, la vista che li compone. Zustand fa il nucleo in 100 righe e l'adattatore React in 64.
+Our example, not from a repo. How not to write it: an `XView` that loads, validates, filters, paginates, and renders everything in one function. How to write it: one hook (or a non-React module) for data and rules, small components for the parts, the view that composes them. Zustand does the core in 100 lines and the React adapter in 64.
 
-### A5. `export *` in ogni indice (P1)
+### A5. `export *` in every index (P1)
 
-Esempio nostro, non da un repo. Come non si scrive: `export * from "./internal";`. Come si scrive: un elenco con nome e `export type { ... }` a parte, come l'`index.ts` di `query-core`.
+Our example, not from a repo. How not to write it: `export * from "./internal";`. How to write it: a named list and `export type { ... }` separately, like the `index.ts` in `query-core`.
 
-### A6. `switch` su un'unione senza chiusura (P7)
+### A6. `switch` on a union without exhaustiveness (P7)
 
-Esempio nostro, non da un repo. Come non si scrive:
+Our example, not from a repo. How not to write it:
 
 ```ts
 switch (event.type) {
@@ -565,7 +565,7 @@ switch (event.type) {
 }
 ```
 
-Come si scrive:
+How to write it:
 
 ```ts
 switch (event.type) {
@@ -578,13 +578,13 @@ switch (event.type) {
 }
 ```
 
-### A7. `'use client'` su un layout o su un file che importa codice del server (P3)
+### A7. `'use client'` on a layout or a file that imports server code (P3)
 
-Esempio nostro, non da un repo. Come non si scrive: `'use client'` in cima a una pagina intera perché un bottone ha un `onClick`. Come si scrive: la pagina resta server, il bottone è un file a parte con `'use client'`.
+Our example, not from a repo. How not to write it: `'use client'` at the top of an entire page because a button has an `onClick`. How to write it: the page stays server, the button is a separate file with `'use client'`.
 
-### A8. Il commento che racconta il codice (P15)
+### A8. The comment that narrates the code (P15)
 
-Esempio nostro, non da un repo. Come non si scrive:
+Our example, not from a repo. How not to write it:
 
 ```ts
 // Step 1: get the user
@@ -593,77 +593,77 @@ const user = await getUser(id);
 if (!user) return null;
 ```
 
-Come si scrive: niente commento, il codice si legge. Il commento serve per il perché: `// getUser returns null after a soft delete; callers must not treat that as an error`.
+How to write it: no comment, the code reads itself. The comment serves the why: `// getUser returns null after a soft delete; callers must not treat that as an error`.
 
-### A9. Sei parametri uno dopo l'altro (P11)
+### A9. Six parameters one after another (P11)
 
-Esempio nostro, non da un repo. Come non si scrive: `createInvoice(client, amount, currency, due, note, draft)`. Come si scrive: `createInvoice({ client, amount, currency, due, note, draft })`, come `createClientUploadReceipt` di Payload.
+Our example, not from a repo. How not to write it: `createInvoice(client, amount, currency, due, note, draft)`. How to write it: `createInvoice({ client, amount, currency, due, note, draft })`, like `createClientUploadReceipt` in Payload.
 
-### A10. Il test che si chiama come la funzione (P12)
+### A10. The test named like the function (P12)
 
-Esempio nostro, non da un repo. Come non si scrive: `it("works", ...)` o `test("parseDate", ...)`. Come si scrive: `it("returns null for a date past the end of the month", ...)`. Dice cosa si rompe quando cade.
+Our example, not from a repo. How not to write it: `it("works", ...)` or `test("parseDate", ...)`. How to write it: `it("returns null for a date past the end of the month", ...)`. It says what breaks when it fails.
 
 ### A11. `catch (e) { console.log(e) }` (P8)
 
-Esempio nostro, non da un repo. Come non si scrive: l'errore viene stampato e ingoiato. Come si scrive: si restringe `unknown`, si avvolge in un `Error` con `cause` se serve, e si rilancia o si ritorna come esito. La libreria tRPC lo fa in `getTRPCErrorFromUnknown`.
+Our example, not from a repo. How not to write it: the error is logged and swallowed. How to write it: narrow `unknown`, wrap in an `Error` with `cause` if needed, and rethrow or return as an outcome. The tRPC library does this in `getTRPCErrorFromUnknown`.
 
-### A12. Un tipo scritto a mano accanto allo schema (P9)
+### A12. A hand-written type next to the schema (P9)
 
-Esempio nostro, non da un repo. Come non si scrive: `type Config = { port: number }` più `const ConfigSchema = z.object({ port: z.number() })`. I due divergono al primo cambio. Come si scrive: `type Config = z.infer<typeof ConfigSchema>`.
+Our example, not from a repo. How not to write it: `type Config = { port: number }` plus `const ConfigSchema = z.object({ port: z.number() })`. The two diverge at the first change. How to write it: `type Config = z.infer<typeof ConfigSchema>`.
 
-## 6. Controlli automatici proposti
+## 6. Proposed Automated Checks
 
-Ogni controllo ha un codice. «Disponibile» vuol dire che si fa con strumenti già installati (`tsc`, `eslint`, `bun test`, `rg`, uno script Python senza dipendenze). «Proposta, serve via libera» vuol dire che chiede una dipendenza nuova: non è installata, la decide Ciro. Per ogni controllo che trova violazioni vecchie si parte da un numero di base e si impedisce che salga (ratchet).
+Each check has a code. "Available" means it runs with already-installed tools (`tsc`, `eslint`, `bun test`, `rg`, a dependency-free Python script). "Proposed, needs approval" means it requires a new dependency: not installed, Ciro decides. For every check that finds existing violations, we start from a baseline number and prevent it from rising (ratchet).
 
-| Codice | Cosa misura | Strumento | Soglia | Dove gira | Stato |
+| Code | What it measures | Tool | Threshold | Where it runs | Status |
 |---|---|---|---|---|---|
-| TS-01 | `tsconfig` severo: `strict`, `noUncheckedIndexedAccess`, `noImplicitReturns`, `noImplicitOverride`, `verbatimModuleSyntax` | `tsc --noEmit -p tsconfig.scuola.json` (un file che estende quello attuale e accende le opzioni) | numero di errori di base, mai più alto; obiettivo 0 | gate della console | Disponibile |
-| TS-02 | `any`, `@ts-ignore`, `as unknown as`, `!` in produzione | `rg` con le espressioni della sezione 3 | `any` 0 nel codice applicativo, `@ts-ignore` 0, `!` 0, `@ts-expect-error` sempre con testo | gate della console | Disponibile |
-| TS-03 | Regole di lint che guardano i tipi: `no-floating-promises`, `switch-exhaustiveness-check`, `consistent-type-imports`, `no-non-null-assertion`, `no-explicit-any` | `eslint` con `typescript-eslint` (già presente tramite `eslint-config-next`) e `parserOptions.projectService` | 0 errori con `--max-warnings 0` | `bun run lint` | Disponibile (solo configurazione) |
-| TS-04 | `switch` su unioni senza `default` con `satisfies never` | `rg` più script che confronta `switch` e `satisfies never` | ogni nuovo `switch` su un'unione chiude con `satisfies never` | gate della console | Disponibile |
-| TS-05 | Funzioni lunghe alla radice del file | script Python senza dipendenze (come quello della sezione 7) | nessuna nuova funzione sopra 200 righe; il totale non sale | gate della console | Disponibile |
-| TS-06 | File lunghi | `wc -l` | nessun nuovo file sopra 1000 righe; il totale non sale | gate della console | Disponibile |
-| TS-07 | Esportazioni mai usate fuori dal proprio file | script Python (nome esportato cercato in tutti gli altri file); in alternativa `knip` | il totale non sale; obiettivo meno di 5% | gate della console | Disponibile con lo script; `knip` Proposta, serve via libera |
-| TS-08 | Cartelle con troppi file | `find` | nessuna nuova cartella sopra 60 file | gate della console | Disponibile |
-| TS-09 | Test dei tipi per schemi e tipi pubblici | `expectTypeOf` di `bun:test` (da verificare nella versione in uso) o un tipo `Equal<A, B>` locale, controllato da `tsc` | un test dei tipi per ogni tipo esportato da `lib/schemas.ts` che non sia `z.infer` | `bun test` e `tsc` | Disponibile (da provare) |
-| TS-10 | Formattazione | `prettier --check`, `oxfmt --check` o `biome check` | 0 differenze | gate della console | Proposta, serve via libera (nessun formatter installato) |
-| TS-11 | `'use client'` come prima riga, e nessun file `'use client'` che importa `server-only` o moduli di `lib/server` | `rg` | 0 violazioni | gate della console | Disponibile |
-| TS-12 | Commenti: inglese, niente banner, niente «Step N», link per i workaround | `rg` | banner e racconti dei passi non salgono | gate della console | Disponibile |
-| TS-13 | Nomi dei test: frase sul comportamento, in inglese | `rg` sui `it(`/`test(` | nessun nome di una parola o uguale a un nome di funzione | `bun test` | Disponibile |
-| TS-14 | Cicli di import | `madge --circular` | 0 | gate della console | Proposta, serve via libera |
-| TS-15 | Script `.mjs` fuori dal tipo-controllo | `rg -L '@ts-check' scripts/*.mjs` | 0 file senza `// @ts-check` | gate della console | Disponibile |
-| TS-16 | Test degli esempi della scuola | `python3 -I scripts/scuola/verifica-esempi.py` | esce 0 | CI di Kepler | Disponibile |
+| TS-01 | Strict `tsconfig`: `strict`, `noUncheckedIndexedAccess`, `noImplicitReturns`, `noImplicitOverride`, `verbatimModuleSyntax` | `tsc --noEmit -p tsconfig.scuola.json` (a file extending the current one enabling these options) | Baseline error count, never higher; target 0 | Console gate | Available |
+| TS-02 | `any`, `@ts-ignore`, `as unknown as`, `!` in production | `rg` with regexes from section 3 | `any` 0 in app code, `@ts-ignore` 0, `!` 0, `@ts-expect-error` always with message | Console gate | Available |
+| TS-03 | Type-aware lint rules: `no-floating-promises`, `switch-exhaustiveness-check`, `consistent-type-imports`, `no-non-null-assertion`, `no-explicit-any` | `eslint` with `typescript-eslint` (already present via `eslint-config-next`) and `parserOptions.projectService` | 0 errors with `--max-warnings 0` | `bun run lint` | Available (config only) |
+| TS-04 | `switch` on unions without `default` using `satisfies never` | `rg` plus script comparing `switch` and `satisfies never` | Every new `switch` on a union closes with `satisfies never` | Console gate | Available |
+| TS-05 | Long functions at file root | Dependency-free Python script (like section 7) | No new function above 200 lines; total never rises | Console gate | Available |
+| TS-06 | Long files | `wc -l` | No new file above 1000 lines; total never rises | Console gate | Available |
+| TS-07 | Exports never used outside their own file | Python script (exported name searched in all other files); alternatively `knip` | Total never rises; target < 5% | Console gate | Available with script; `knip` Proposed, needs approval |
+| TS-08 | Folders with too many files | `find` | No new folder above 60 files | Console gate | Available |
+| TS-09 | Type tests for schemas and public types | `expectTypeOf` from `bun:test` (verify in current version) or local `Equal<A, B>` type, checked by `tsc` | One type test per exported type from `lib/schemas.ts` that isn't `z.infer` | `bun test` and `tsc` | Available (to try) |
+| TS-10 | Formatting | `prettier --check`, `oxfmt --check` or `biome check` | 0 diffs | Console gate | Proposed, needs approval (no formatter installed) |
+| TS-11 | `'use client'` as first line, and no `'use client'` file importing `server-only` or `lib/server` modules | `rg` | 0 violations | Console gate | Available |
+| TS-12 | Comments: English, no banners, no "Step N", links for workarounds | `rg` | Banners and step narratives never rise | Console gate | Available |
+| TS-13 | Test names: behavior sentence, English | `rg` on `it(`/`test(` | No single-word names or names matching a function name | `bun test` | Available |
+| TS-14 | Import cycles | `madge --circular` | 0 | Console gate | Proposed, needs approval |
+| TS-15 | `.mjs` scripts outside type-checking | `rg -L '@ts-check' scripts/*.mjs` | 0 files without `// @ts-check` | Console gate | Available |
+| TS-16 | School example tests | `python3 -I scripts/scuola/verifica-esempi.py` | Exits 0 | Kepler CI | Available |
 
-## 7. Applicazione a er0s, in sola lettura
+## 7. Application to er0s, Read-Only
 
-Cartella letta: `~/Work/er0s_harness/ui` (commit `26d98271`). Nessuna scrittura, nessuna build, nessun `tsc`. Solo `rg`, `awk`, `wc` e script Python che leggono i file. Prima ho letto `AGENTS.md`, `ui/AGENTS.md` e `ui/design-system/rules/design-system.md`: sono regole su colori e token, non toccano TypeScript, quindi non le conto come differenza.
+Folder read: `~/Work/er0s_harness/ui` (commit `26d98271`). No writes, no builds, no `tsc`. Only `rg`, `awk`, `wc`, and Python scripts reading files. First read `AGENTS.md`, `ui/AGENTS.md`, and `ui/design-system/rules/design-system.md`: these are color and token rules, not touching TypeScript, so not counted as differences.
 
-Dimensione del codice: 532 file di produzione, 110.946 righe, mediana 119 righe per file, 90° percentile 492. Test: 173 file, 1514 `it`/`test`.
+Codebase size: 532 production files, 110,946 lines, median 119 lines/file, 90th percentile 492. Tests: 173 files, 1514 `it`/`test`.
 
-### Le 7 differenze più grandi
+### Top 7 Differences
 
-| # | Differenza | Numero misurato | Dove | Scuola | Controllo |
+| # | Difference | Measured Number | Where | School | Check |
 |---|---|---|---|---|---|
-| 1 | Funzioni lunghissime alla radice del file | 81 funzioni sopra 200 righe (15,2 ogni 100 file) e 25 sopra 400 (4,7 ogni 100 file) | `ui/src/components/views/DocumentsView.tsx:189` (1354 righe), `McpSkillsMarketView.tsx:123` (1126), `BrowserView.tsx:126` (1045), `BillingContrattiView.tsx:152` (935), `Dashboard.tsx:69` (760) | mediana 3,4 e 1,1 ogni 100 file; solo react-router è vicino (18,4 e 3,9) | TS-05 |
-| 2 | Esportazioni che nessun altro file usa | almeno 667 su 3602 (18,5%); 129 solo in `lib/schemas.ts` | `ui/src/lib/schemas.ts` (3203 righe), `ui/src/components/core-ui.tsx:31` (`useSectionChrome`), `core-ui.tsx:116` (`Kpi`), `core-ui.tsx:222` (`Seg`) | 4/10 controllano il codice morto in CI (`knip`, `madge`, `ts-prune`) | TS-07 |
-| 3 | `tsconfig` con una sola opzione severa | `strict` e basta; mancano `noUncheckedIndexedAccess` (6/10), `noImplicitReturns` (4/10), `noImplicitOverride` (4/10), `verbatimModuleSyntax` (3/10); `target` ES2017 contro ES2020 o più in query, zod e radix | `ui/tsconfig.json:3` (`target`), `:9` (`allowJs: true`), `:11` (`strict: true`) | P5 | TS-01 |
-| 4 | Lint che non guarda i tipi | 0 regole `no-floating-promises`, `switch-exhaustiveness-check`, `consistent-type-imports`, `no-non-null-assertion`; 72 `switch` in produzione, 26 `default:`, 0 `satisfies never` | `ui/eslint.config.mjs:2-3` (solo i preset di Next) | tRPC le ha tutte come errori; Next.js ha `switch-exhaustiveness-check` e `consistent-type-imports`; Radix ha `consistent-type-imports` | TS-03, TS-04 |
-| 5 | Nessun test dei tipi | 0 `expectTypeOf` in 173 file di test, con 288 schemi in `lib/schemas.ts` e 429 `z.infer` | `ui/src/lib/schemas.ts:1` | 5/10 provano i tipi (query 3496, router 2881) | TS-09 |
-| 6 | Nessun formatter né controllo di formato | nessun file di configurazione Prettier, oxfmt o Biome in `ui` né alla radice; nessuno script `format` | `ui/package.json:5-12` (gli script sono `dev`, `build`, `start`, `lint`, `typecheck`, `test`, `build:tokens`) | 10/10 hanno formatter e controllo | TS-10 |
-| 7 | Cartelle piatte molto grandi | 155 file di produzione in `ui/src/lib`, 150 in `ui/src/components/views` | `ui/src/lib/`, `ui/src/components/views/` | cartella più grande per repo: mediana 30 file; il record è 131 (`payload/packages/payload/src/utilities`, molti file piccoli) | TS-08 |
+| 1 | Very long functions at file root | 81 functions > 200 lines (15.2 per 100 files) and 25 > 400 (4.7 per 100 files) | `ui/src/components/views/DocumentsView.tsx:189` (1354 lines), `McpSkillsMarketView.tsx:123` (1126), `BrowserView.tsx:126` (1045), `BillingContrattiView.tsx:152` (935), `Dashboard.tsx:69` (760) | Median 3.4 and 1.1 per 100 files; only react-router close (18.4 and 3.9) | TS-05 |
+| 2 | Exports no other file uses | At least 667 of 3602 (18.5%); 129 in `lib/schemas.ts` alone | `ui/src/lib/schemas.ts` (3203 lines), `ui/src/components/core-ui.tsx:31` (`useSectionChrome`), `core-ui.tsx:116` (`Kpi`), `core-ui.tsx:222` (`Seg`) | 4/10 check dead code in CI (`knip`, `madge`, `ts-prune`) | TS-07 |
+| 3 | `tsconfig` with only one strict option | `strict` only; missing `noUncheckedIndexedAccess` (6/10), `noImplicitReturns` (4/10), `noImplicitOverride` (4/10), `verbatimModuleSyntax` (3/10); `target` ES2017 vs ES2020+ in query, zod, radix | `ui/tsconfig.json:3` (`target`), `:9` (`allowJs: true`), `:11` (`strict: true`) | P5 | TS-01 |
+| 4 | Lint not type-aware | 0 rules `no-floating-promises`, `switch-exhaustiveness-check`, `consistent-type-imports`, `no-non-null-assertion`; 72 `switch` in prod, 26 `default:`, 0 `satisfies never` | `ui/eslint.config.mjs:2-3` (only Next presets) | tRPC has all as errors; Next.js has `switch-exhaustiveness-check` and `consistent-type-imports`; Radix has `consistent-type-imports` | TS-03, TS-04 |
+| 5 | No type tests | 0 `expectTypeOf` in 173 test files, with 288 schemas in `lib/schemas.ts` and 429 `z.infer` | `ui/src/lib/schemas.ts:1` | 5/10 test types (query 3496, router 2881) | TS-09 |
+| 6 | No formatter or format check | No Prettier, oxfmt, or Biome config in `ui` or root; no `format` script | `ui/package.json:5-12` (scripts: `dev`, `build`, `start`, `lint`, `typecheck`, `test`, `build:tokens`) | 10/10 have formatter and check | TS-10 |
+| 7 | Very large flat folders | 155 prod files in `ui/src/lib`, 150 in `ui/src/components/views` | `ui/src/lib/`, `ui/src/components/views/` | Largest folder per repo: median 30 files; record 131 (`payload/packages/payload/src/utilities`, many small files) | TS-08 |
 
-Le differenze 1 e 2 pesano di più: costano ogni giorno a chi legge e a chi cambia. Le differenze 3 e 4 sono le più economiche da chiudere: una riga di configurazione, un numero di partenza, poi un tetto che non sale.
+Differences 1 and 2 weigh more: they cost daily to readers and changers. Differences 3 and 4 are cheapest to close: one config line, a baseline number, then a ceiling that never rises.
 
-### Cosa er0s fa già bene
+### What er0s Already Does Well
 
-- `any`: 1 in 110.946 righe (la scuola va da 0,1 a 20 ogni 1000). `@ts-ignore`: 0. `!`: 0.
-- `as X` su altri tipi: 4,2 ogni 1000 righe, contro 3,9 a 29,5 della scuola.
-- Schemi: 847 usi di Zod, 429 `z.infer`, 86 `safeParse` (P9). 0 casi di `await res.json() as T`.
-- `eslint-disable` con motivo scritto dopo `--`: 10 su 21. Nella scuola il 15%.
-- Divisione del codice: `components/lazy-views.tsx` carica ogni vista con `next/dynamic`.
-- Nomi dei test: frasi in inglese sul comportamento (1514).
-- I commenti sono quasi tutti in inglese: 6 righe in italiano in `ui/src` (`AccessView.tsx:384`, `:413`, `:420`, `:1111`, `app/page.tsx:6`, `app/portale/page.tsx:29`), contro la regola di `AGENTS.md`.
+- `any`: 1 in 110,946 lines (school ranges 0.1 to 20 per 1000). `@ts-ignore`: 0. `!`: 0.
+- `as X` on other types: 4.2 per 1000 lines, vs school 3.9 to 29.5.
+- Schemas: 847 Zod uses, 429 `z.infer`, 86 `safeParse` (P9). 0 cases of `await res.json() as T`.
+- `eslint-disable` with reason after `--`: 10 of 21. School 15%.
+- Code splitting: `components/lazy-views.tsx` loads every view with `next/dynamic`.
+- Test names: English behavior sentences (1514).
+- Comments almost all English: 6 Italian lines in `ui/src` (`AccessView.tsx:384`, `:413`, `:420`, `:1111`, `app/page.tsx:6`, `app/portale/page.tsx:29`), against `AGENTS.md` rule.
 
-### Come sono stati misurati i numeri
+### How Numbers Were Measured
 
-Gli script stanno nella cartella di lavoro della sessione e non sono nel repo. Per ripeterli in Kepler: TS-05, TS-07 e TS-08 hanno bisogno di uno script Python di una trentina di righe ciascuno. Le regole di conteggio sono quelle della sezione 3. Le funzioni si contano come quelle dichiarate alla radice del file (`function` o `const x = (...) => {`) fino alla `}` in prima colonna.
+Scripts live in the session working folder and are not in the repo. To rerun in Kepler: TS-05, TS-07, TS-08 need a ~30-line Python script each. Counting rules are those of section 3. Functions counted are those declared at file root (`function` or `const x = (...) => {`) up to the `}` in column 1.

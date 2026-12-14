@@ -49,7 +49,7 @@ owner asked for.
 The 00:13 screenshots are stale. They show "Blocked", "Reconnecting", the local path and "AAA body
 contrast"; #46 and #51 fixed them. They also show "Ask edits" as a mode and "Ready" on the CLI rows;
 the code has permissions as a separate axis and says "Installed · sign-in unverified". Rebuild with
-`scripts/installa-kepler-locale.sh` before any screenshot comparison.
+`scripts/install-desktop.sh` before any screenshot comparison.
 
 ## 3. Ablation of the interface
 

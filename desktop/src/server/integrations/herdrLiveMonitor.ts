@@ -498,8 +498,8 @@ export class HerdrLiveMonitor {
         this.store.addNotification({
           source: 'agent',
           severity: 'warning',
-          title: `Sveglia: ${session.title}`.slice(0, 160),
-          body: `${wake.note}. L'ora annunciata è arrivata: controlla lo stato del lavoro.`,
+          title: `Wake-up: ${session.title}`.slice(0, 160),
+          body: `${wake.note}. The announced time has come: check on the work.`,
           projectId: session.projectId,
           mentionedUserIds: [],
         });

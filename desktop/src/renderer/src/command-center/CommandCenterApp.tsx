@@ -475,7 +475,7 @@ export function CommandCenterApp(): ReactElement {
       setAuthStatus(status);
       setAuthError(null);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Unable to reach AutCir BFF (/api/v1/auth/status)');
+      setAuthError(err instanceof Error ? err.message : 'Unable to reach the Kepler server (/api/v1/auth/status)');
     }
   }, [desktop]);
 

@@ -4,7 +4,7 @@
 // It guards against the mistakes agents made (killing processes by name, deleting outside the worktree, switching
 // branches in a review pane). It also closes the bypasses found by the cold review of 6/12 (command names built at
 // run time, shells fed from a pipe, scripts written by the agent, redirects outside the worktree, git aliases and
-// config): see docs/esiti/k-revisione-sicurezza-2026-12-06.md. It is still not a sandbox: an interpreter such as
+// config). It is still not a sandbox: an interpreter such as
 // python3 or node runs whatever it is given, so the real boundary stays the worktree and a separate Unix user.
 // Usage as a hook: node commandGuard.mjs --worktree <dir> [--review] [--remote-heavy] [--customer-node] [--mcp-root <dir>] [--lessons <file>]
 // --lessons names a JSON file [{ "words": ["git", "pull"], "reason": "..." }] taken from the owner's rules (KS-5):

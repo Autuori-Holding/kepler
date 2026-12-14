@@ -447,7 +447,7 @@ export function createDefaultVerticals(timestamp = DEFAULT_TS): EngineeringVerti
       updatedAt: timestamp,
     },
   ];
-  // Specialist skills (docs/VERTICALI-SOTA-2026-12.md): a vertical with a list loads only those skills, so each list names the governance skill too.
+  // Specialist skills: a vertical with a list loads only those skills, so each list names the governance skill too.
   return verticals.map((vertical) => {
     const assignedSkillSlugs = skillSlugsForVertical(vertical.id);
     return assignedSkillSlugs.length > 0 ? { ...vertical, assignedSkillSlugs } : vertical;

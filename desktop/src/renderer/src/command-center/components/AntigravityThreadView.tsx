@@ -584,7 +584,7 @@ function PlanLaunch({
 
   if (tasks.length === 0) {
     return (
-      <button type="button" className="kp-ag-mini-btn accent kp-touch-btn" disabled={busy} onClick={() => void launch()}>
+      <button type="button" className="kp-ag-mini-btn accent kp-ag-launch kp-touch-btn" disabled={busy} onClick={() => void launch()}>
         <Play size={12} aria-hidden="true" />
         <span>{busy ? 'Launching…' : 'Launch workers'}</span>
       </button>
@@ -726,8 +726,8 @@ function ArtifactCard({
               <div className="kp-ag-artifact-step-row">
                 <span className="cc-mono kp-ag-step-num">{i + 1}</span>
                 <span className="kp-ag-artifact-step-title">{step.title}</span>
-                {/* Badge e comandi stanno insieme e vanno a capo come un blocco solo: separati, su una
-                    finestra stretta finivano sopra il titolo o fuori dalla scheda. */}
+                {/* Badge and actions wrap as one block: apart, on a narrow window they landed on the title
+                    or outside the card. */}
                 <div className="kp-ag-step-actions">
                   <StepStateBadge status={launched[i]?.status ?? (step.status || 'ready')} />
                   {step.verticalCode && <span className="cc-mono kp-ag-sec-pill">{step.verticalCode}</span>}

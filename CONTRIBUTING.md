@@ -26,6 +26,7 @@ The web client is on <http://localhost:3000>, the API on <http://127.0.0.1:8080>
 Run the full gate before opening a pull request:
 
 ```bash
+node scripts/check-repo.mjs
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
