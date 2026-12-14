@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -198,54 +198,78 @@ export function SideSheet({
   children,
   width = 'md',
 }: SideSheetProps): ReactElement | null {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const titleId = useId();
 
   useEffect(() => {
-    if (!open) return;
-    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    if (!open || !dialog || dialog.open) return;
+    dialog.showModal();
     closeBtnRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
+    // Unmounting a modal dialog (the parent switched a screen) must not leave the page inert.
     return () => {
-      window.removeEventListener('keydown', onKey);
-      prevFocus?.focus();
+      if (dialog.open) dialog.close();
     };
-  }, [open, onClose]);
+  }, [open]);
+
+  // Light dismiss is progressive enhancement: without `closedby` the backdrop stays inert.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+    const outside = (event: PointerEvent): boolean => {
+      const rect = dialog.getBoundingClientRect();
+      return (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      );
+    };
+    let pressedOutside = false;
+    const onDown = (event: PointerEvent): void => {
+      pressedOutside = outside(event);
+    };
+    const onUp = (event: PointerEvent): void => {
+      if (pressedOutside && outside(event)) dialog.close();
+    };
+    dialog.addEventListener('pointerdown', onDown);
+    dialog.addEventListener('pointerup', onUp);
+    return () => {
+      dialog.removeEventListener('pointerdown', onDown);
+      dialog.removeEventListener('pointerup', onUp);
+    };
+  }, [open]);
 
   if (!open) return null;
 
   return (
-    <div className="kp-sheet-backdrop" onClick={onClose} role="presentation">
-      <div
-        className={`kp-sheet kp-sheet--${width}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="kp-sheet-head">
-          <div className="kp-sheet-title-wrap">
-            <h2 className="kp-sheet-title">{title}</h2>
-            {subtitle && <p className="kp-sheet-sub">{subtitle}</p>}
-          </div>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            className="kp-sheet-close"
-            onClick={onClose}
-            aria-label={`Close ${title}`}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
+    <dialog
+      ref={dialogRef}
+      className={`kp-sheet kp-sheet--${width}`}
+      aria-labelledby={titleId}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onClose={onClose}
+    >
+      <div className="kp-sheet-head">
+        <div className="kp-sheet-title-wrap">
+          <h2 id={titleId} className="kp-sheet-title">
+            {title}
+          </h2>
+          {subtitle && <p className="kp-sheet-sub">{subtitle}</p>}
         </div>
-        <div className="kp-sheet-body">{children}</div>
+        <button
+          ref={closeBtnRef}
+          type="button"
+          className="kp-sheet-close"
+          onClick={() => dialogRef.current?.close()}
+          aria-label={`Close ${title}`}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
       </div>
-    </div>
+      <div className="kp-sheet-body">{children}</div>
+    </dialog>
   );
 }
 
