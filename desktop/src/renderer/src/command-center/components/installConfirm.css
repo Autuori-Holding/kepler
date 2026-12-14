@@ -1,0 +1,69 @@
+.kp-install {
+  /* The app reset removes margins; a modal dialog needs them to sit in the middle. */
+  margin: auto;
+  width: min(460px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 14px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: 13px;
+}
+
+.kp-install::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.kp-install h2 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.kp-install h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.kp-install dl {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.kp-install dt {
+  color: var(--cc-text-3);
+}
+
+.kp-install dd {
+  margin: 0;
+}
+
+.kp-install dd,
+.kp-install li {
+  overflow-wrap: anywhere;
+}
+
+.kp-install ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.kp-install-warning {
+  margin: 12px 0 0;
+  color: var(--cc-warn);
+}
+
+.kp-install footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.kp-install footer button {
+  min-height: 34px;
+  padding: 0 14px;
+}

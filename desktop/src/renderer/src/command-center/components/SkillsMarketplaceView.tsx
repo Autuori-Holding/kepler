@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { curatedMcpSummary, curatedPluginSummary, extensionSummary, registryMcpSummary, skillSummary, type InstallSummary } from '../installSummary';
+import { InstallConfirm } from './InstallConfirm';
 import {
   Activity,
   Check,
@@ -134,6 +136,9 @@ export function SkillsMarketplaceView({
   const [viewScope, setViewScope] = useState<'all' | 'marketplace' | 'installed'>('all');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
+  // Every install waits here until the person has read what it brings.
+  const [pendingInstall, setPendingInstall] = useState<{ summary: InstallSummary; run: () => void } | null>(null);
+  const askInstall = (summary: InstallSummary, run: () => void) => setPendingInstall({ summary, run });
   const [skillsLimit, setSkillsLimit] = useState(12);
   const [mcpLimit, setMcpLimit] = useState(12);
 
@@ -953,7 +958,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => void handleInstallBlueprint(bp)}
+                        onClick={() => askInstall(skillSummary(bp), () => void handleInstallBlueprint(bp))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1224,7 +1229,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => void handleInstallCuratedMcp(item.slug, item.name)}
+                        onClick={() => askInstall(curatedMcpSummary(item), () => void handleInstallCuratedMcp(item.slug, item.name))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1273,7 +1278,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className="cc-btn cc-btn-primary cc-btn-sm"
                         disabled={busy || !canGovern}
-                        onClick={() => void handleInstallRegistryMcp(entry)}
+                        onClick={() => askInstall(registryMcpSummary(entry), () => void handleInstallRegistryMcp(entry))}
                       >
                         <Download size={12} />
                         Install
@@ -1504,7 +1509,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => void handleInstallCuratedPlugin(item.slug, item.name)}
+                        onClick={() => askInstall(curatedPluginSummary(item), () => void handleInstallCuratedPlugin(item.slug, item.name))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1553,7 +1558,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className="cc-btn cc-btn-primary cc-btn-sm"
                         disabled={busy || !canGovern}
-                        onClick={() => void handleInstallVsxPlugin(ext)}
+                        onClick={() => askInstall(extensionSummary(ext), () => void handleInstallVsxPlugin(ext))}
                       >
                         <Download size={12} />
                         Install
@@ -1625,6 +1630,17 @@ export function SkillsMarketplaceView({
             </div>
           ))}
         </div>
+      )}
+
+      {pendingInstall && (
+        <InstallConfirm
+          summary={pendingInstall.summary}
+          onCancel={() => setPendingInstall(null)}
+          onConfirm={() => {
+            setPendingInstall(null);
+            pendingInstall.run();
+          }}
+        />
       )}
     </div>
   );

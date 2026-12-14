@@ -5656,7 +5656,8 @@ button.kp-list-row:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
+  flex-wrap: wrap;
   margin-top: auto;
   padding-top: 9px;
   border-top: 1px solid var(--cc-border);
