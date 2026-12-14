@@ -25,7 +25,11 @@
   cursor: pointer;
   transition: border-color var(--cc-dur-fast), transform var(--cc-dur-fast) var(--cc-ease-standard);
 }
-.kp-rt-recipes button:hover { border-color: var(--cc-accent); transform: translateY(-1px); }
+.kp-rt-recipes button:hover:not(:disabled) { border-color: var(--cc-accent); transform: translateY(-1px); }
+.kp-rt-recipes button:disabled { opacity: 0.5; cursor: default; }
+.kp-rt-recipes b { display: flex; align-items: center; gap: 6px; }
+.kp-rt-own { margin-top: 18px; }
+.kp-rt-own summary { min-height: 32px; font-weight: 600; cursor: pointer; }
 .kp-rt-recipes span { opacity: 0.7; }
 
 .kp-rt-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; align-items: end; margin-top: 14px; padding: 12px; border: 1px solid var(--cc-border); border-radius: 10px; }
