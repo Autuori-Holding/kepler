@@ -1,6 +1,7 @@
 pub mod api;
 pub mod lessons;
 pub mod models;
+pub mod prompt;
 pub mod scoped;
 pub mod scoped_api;
 pub mod store;

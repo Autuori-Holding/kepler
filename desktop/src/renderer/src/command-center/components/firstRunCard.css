@@ -1,0 +1,58 @@
+.kp-first-run {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--cc-border);
+  border-radius: 14px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.kp-first-run h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.kp-first-run p {
+  margin: 0;
+  color: var(--cc-text-3);
+}
+
+.kp-first-run label {
+  display: grid;
+  gap: 4px;
+}
+
+.kp-first-run input {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 8px;
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.kp-first-run input:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 1px;
+}
+
+.kp-first-run footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.kp-first-run footer button {
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+.kp-first-run .kp-first-run-error {
+  color: var(--cc-danger);
+}

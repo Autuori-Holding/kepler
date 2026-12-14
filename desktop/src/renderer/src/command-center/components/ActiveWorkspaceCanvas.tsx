@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
+import { FirstRunCard } from './FirstRunCard';
 import {
   ArrowRight,
   FolderGit2,
@@ -329,6 +330,7 @@ export function ActiveWorkspaceCanvas({
         <section className="kp-ag-composer-wrap" aria-label="Agent chat composer">
           {composerElement}
           {mcpOptionsElement}
+          {currentProject && <FirstRunCard projectId={currentProject.id} projectName={currentProject.name} />}
         </section>
 
         {/* Il contesto di lavoro, i prompt suggeriti e la personalizzazione stanno sotto il composer:

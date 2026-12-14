@@ -377,3 +377,9 @@ textarea.kp-brain-input {
   flex: 1;
   min-height: 0;
 }
+
+.kp-brain-reads {
+  margin: 2px 0 8px;
+  color: var(--cc-text-3);
+  font-size: 12px;
+}

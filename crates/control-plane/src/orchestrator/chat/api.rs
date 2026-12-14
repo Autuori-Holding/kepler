@@ -226,6 +226,16 @@ pub async fn send_message(
         },
         None => agent.system_prompt,
     };
+    // The approved Brain notes of the owner, the project, its team and the Orchestrator itself.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => {
+            match crate::brain::prompt::load(&state.db, project_id, Some(agent_id)).await {
+                Some(notes) => format!("{system_prompt}\n\n{notes}"),
+                None => system_prompt,
+            }
+        }
+        None => system_prompt,
+    };
 
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
     let background = BackgroundTurn {

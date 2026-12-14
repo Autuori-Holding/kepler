@@ -385,6 +385,7 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
               <span className={`kp-cascade-dot is-${selected.scope}`} aria-hidden="true" />
               {scopeLabel(selected)} · {selected.kind} · {selected.status} · version {selected.version}
             </p>
+            <p className="kp-brain-reads">{selected.status === 'active' ? 'Agents read this note.' : 'Agents do not read this note until it is approved.'}</p>
             <h2>{selected.title}</h2>
             <MarkdownView markdown={selected.content.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, title: string, alias?: string) => `**${alias ?? title}**`)} />
             <h3>Connected notes</h3>

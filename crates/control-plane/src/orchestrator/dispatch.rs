@@ -325,7 +325,22 @@ pub async fn dispatch_run(
             None => (None, String::new()),
         };
         hints.push(hint);
-        personas.push(persona);
+        // The worker also reads the approved Brain notes, its own included.
+        let agent_id = member_for_order(
+            &members,
+            &OrderRef {
+                agent_id: order.agent_id,
+                role: order.role.as_deref(),
+                vertical: order.vertical.as_deref(),
+            },
+        )
+        .map(|member| member.agent_id);
+        let notes = crate::brain::prompt::load(&state.db, run.project_id, agent_id).await;
+        personas.push(match notes {
+            Some(notes) if persona.trim().is_empty() => notes,
+            Some(notes) => format!("{persona}\n\n{notes}"),
+            None => persona,
+        });
     }
 
     let mut plan =
