@@ -93,6 +93,37 @@ impl AgentStore {
         Ok(agent)
     }
 
+    /// Gives a new registration its catalog slug and its job description.
+    pub async fn describe(
+        &self,
+        agent: AgentRegistration,
+        slug: Option<String>,
+        system_prompt: String,
+    ) -> anyhow::Result<AgentRegistration> {
+        sqlx::query("UPDATE agent_registrations SET slug = $2, system_prompt = $3 WHERE id = $1")
+            .bind(agent.id)
+            .bind(&slug)
+            .bind(&system_prompt)
+            .execute(&self.pool)
+            .await?;
+        Ok(AgentRegistration {
+            slug,
+            system_prompt,
+            ..agent
+        })
+    }
+
+    pub async fn set_instructions(&self, agent_id: Uuid, text: &str) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE agent_registrations SET system_prompt = $2, updated_at = now() WHERE id = $1",
+        )
+        .bind(agent_id)
+        .bind(text)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Lists organization-wide agents together with agents explicitly assigned to a project.
     /// Organization-wide registrations (project_id IS NULL) are the seeded vertical pool from
     /// which project teams are composed; excluding them makes the team builder appear empty.

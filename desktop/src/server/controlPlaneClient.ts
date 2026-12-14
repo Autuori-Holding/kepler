@@ -108,6 +108,15 @@ export const controlPlaneClient = {
     return request<T>(config, `/api/v1/brain/entries${path}`, init, REQUEST_TIMEOUT_MS);
   },
 
+  /** Registers an agent with its instructions; the same slug returns the same agent. */
+  async registerAgent(body: { name: string; slug: string; system_prompt: string }): Promise<string> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    const agent = await request<{ id?: unknown }>(config, '/api/v1/agents', json({ ...body, project_id: null, runtime: 'opencode', command: 'opencode' }), REQUEST_TIMEOUT_MS);
+    if (typeof agent.id !== 'string' || !UUID.test(agent.id)) throw new ControlPlaneClientError('the control plane returned an agent without an id');
+    return agent.id;
+  },
+
   /** Get the Orchestrator agent id. */
   async getOrchestratorId(): Promise<string> {
     const config = controlPlaneConfig();

@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 pub mod api;
 pub mod context;
+mod roster;
 pub mod model;
 pub mod store;
 

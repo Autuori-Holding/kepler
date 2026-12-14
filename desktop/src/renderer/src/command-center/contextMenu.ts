@@ -8,6 +8,7 @@ export type ContextTarget =
   | { kind: 'team'; projectId: string }
   | { kind: 'agent'; agentId: string }
   | { kind: 'new-agent' }
+  | { kind: 'agent-market'; projectId?: string }
   | { kind: 'new-project' }
   | { kind: 'market' };
 
@@ -116,6 +117,7 @@ export function teamMenu(projectId: string, teams: ContextTeams, actions: Contex
     ...rosterNodes(projectId, teams[projectId], undefined, actions),
     { id: 'team-brain', label: 'Team brain', section: 'Team', onSelect: () => actions.open({ kind: 'brain', scope: 'team', projectId }) },
     { id: 'team-board', label: 'Team tasks', section: 'Team', onSelect: () => actions.open({ kind: 'tasks', projectId }) },
+    { id: 'team-market', label: 'Choose agents from the market', section: 'Team', onSelect: () => actions.open({ kind: 'agent-market', projectId }) },
     { id: 'team-edit', label: 'Edit team', section: 'Team', onSelect: () => actions.open({ kind: 'team', projectId }) },
   ];
 }
@@ -128,6 +130,7 @@ export function agentMenu(
 ): MenuNode[] {
   return [
     ...rosterNodes(projectId, teams[projectId], selectedAgentId, actions),
+    { id: 'agent-market', label: 'Agent market', section: 'Add', onSelect: () => actions.open({ kind: 'agent-market' }) },
     { id: 'new-agent', label: 'New agent', section: 'Add', onSelect: () => actions.open({ kind: 'new-agent' }) },
     { id: 'market', label: 'Skills and plugins market', section: 'Add', onSelect: () => actions.open({ kind: 'market' }) },
   ];

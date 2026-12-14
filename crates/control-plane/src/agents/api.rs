@@ -80,6 +80,29 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+/// Characters of instructions one agent may carry: every order it receives repeats them.
+const INSTRUCTIONS_MAX: usize = 40_000;
+
+fn check_instructions(text: &str) -> Result<(), ApiError> {
+    if text.chars().count() > INSTRUCTIONS_MAX {
+        return Err(ApiError::validation(
+            "Agent instructions are longer than 40000 characters",
+        ));
+    }
+    Ok(())
+}
+
+/// Catalog slugs never collide with the built-in ones (`orchestrator`, `v01-…`).
+fn is_catalog_slug(slug: &str) -> bool {
+    slug.len() <= 120
+        && slug.strip_prefix("catalog-").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/agents",
@@ -142,6 +165,15 @@ pub async fn create_agent(
         return Err(ApiError::validation("Agent name cannot be empty"));
     }
 
+    check_instructions(&payload.system_prompt)?;
+    if let Some(slug) = payload.slug.as_deref() {
+        if !is_catalog_slug(slug) {
+            return Err(ApiError::validation(
+                "An agent slug must start with `catalog-` and use a-z, 0-9 or `-`",
+            ));
+        }
+    }
+
     let runtime =
         runtime_for(&payload.runtime).map_err(|error| ApiError::validation(error.to_string()))?;
 
@@ -150,8 +182,8 @@ pub async fn create_agent(
         organization_id: context.organization.id,
         project_id: payload.project_id,
         name: payload.name,
-        slug: None,
-        system_prompt: String::new(),
+        slug: payload.slug,
+        system_prompt: payload.system_prompt,
         runtime: payload.runtime,
         command: payload.command,
         args: payload.args,
@@ -168,6 +200,26 @@ pub async fn create_agent(
         .validate(&candidate)
         .map_err(|error| ApiError::validation(error.to_string()))?;
 
+    // A catalog entry already registered keeps its agent and takes the latest text.
+    if let Some(slug) = candidate.slug.as_deref() {
+        let existing = state
+            .agents
+            .get_by_slug(candidate.organization_id, slug)
+            .await
+            .map_err(ApiError::internal)?;
+        if let Some(existing) = existing {
+            state
+                .agents
+                .set_instructions(existing.id, &candidate.system_prompt)
+                .await
+                .map_err(ApiError::internal)?;
+            return Ok(Json(AgentRegistration {
+                system_prompt: candidate.system_prompt,
+                ..existing
+            }));
+        }
+    }
+
     let agent = state
         .agents
         .create(
@@ -183,6 +235,11 @@ pub async fn create_agent(
             candidate.model,
             candidate.enabled,
         )
+        .await
+        .map_err(ApiError::internal)?;
+    let agent = state
+        .agents
+        .describe(agent, candidate.slug, candidate.system_prompt)
         .await
         .map_err(ApiError::internal)?;
 
@@ -301,6 +358,15 @@ pub async fn update_agent(
         runtime
             .validate(&candidate)
             .map_err(|error| ApiError::validation(error.to_string()))?;
+    }
+
+    if let Some(instructions) = payload.system_prompt.as_deref() {
+        check_instructions(instructions)?;
+        state
+            .agents
+            .set_instructions(agent_id, instructions)
+            .await
+            .map_err(ApiError::internal)?;
     }
 
     let agent = state

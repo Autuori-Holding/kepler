@@ -19,6 +19,7 @@ describe('context menus', () => {
     expect(nodes.map((node) => [node.section, node.label])).toEqual([
       ['Coordinators', 'Architect'],
       ['Workers', 'Programmer'],
+      ['Add', 'Agent market'],
       ['Add', 'New agent'],
       ['Add', 'Skills and plugins market'],
     ]);

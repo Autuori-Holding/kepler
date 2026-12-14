@@ -1,3 +1,4 @@
+import type { CatalogAgent, CatalogEntry, TeamSuggestion } from '../../../shared/agentCatalog';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
@@ -313,6 +314,12 @@ export const api = {
     request<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   getAgents: () => request<{ agents: Agent[] }>('/agents'),
+  getAgentCatalog: () => request<{ agents: CatalogEntry[] }>('/agent-catalog'),
+  getCatalogAgent: (agentId: string) => request<{ agent: CatalogAgent }>(`/agent-catalog/${encodeURIComponent(agentId)}`),
+  getTeamSuggestion: (projectId: string) =>
+    request<{ workers: TeamSuggestion[]; reviewer: TeamSuggestion | null; filesRead: number }>(`/projects/${encodeURIComponent(projectId)}/team-suggestion`),
+  buildTeamFromCatalog: (projectId: string, body: { workers: string[]; reviewer?: string }) =>
+    request<unknown>(`/projects/${encodeURIComponent(projectId)}/team-from-catalog`, { method: 'POST', body: JSON.stringify(body) }),
   registerAgent: (body: Record<string, unknown>) =>
     request<{ agent: Agent }>('/agents', { method: 'POST', body: JSON.stringify(body) }),
   updateAgent: (id: string, body: Record<string, unknown>) =>

@@ -288,6 +288,7 @@ export function CommandCenterApp(): ReactElement {
         case 'agents': {
           const nextAgentsTab: AgentsHubTab =
             explicitTab === 'studio' ||
+            explicitTab === 'market' ||
             explicitTab === 'agents' ||
             explicitTab === 'teams' ||
             explicitTab === 'verticals' ||
@@ -629,6 +630,9 @@ export function CommandCenterApp(): ReactElement {
         return;
       case 'new-agent':
         navigateTo('agents', 'studio');
+        return;
+      case 'agent-market':
+        navigateTo('agents', 'market');
         return;
       case 'market':
         navigateTo('plugins');

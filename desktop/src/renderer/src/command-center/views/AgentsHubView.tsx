@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import { MandatePreview } from '../components/MandatePreview';
+import { AgentMarketView } from './AgentMarketView';
 import {
   Bot,
   Check,
@@ -41,7 +42,7 @@ import { AgentsRunsView } from './AgentsRunsView';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
 
-export type AgentsHubTab = 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
+export type AgentsHubTab = 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
 
 interface AgentsHubViewProps {
   /** The project open in the workspace: a new agent starts there. */
@@ -335,6 +336,15 @@ export function AgentsHubView({
       </header>
 
       <div className="kp-ag-segmented" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }} role="tablist" aria-label="Agents sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'market'}
+          className={`kp-ag-seg-btn ${activeTab === 'market' ? 'active' : ''}`}
+          onClick={() => onTabChange('market')}
+        >
+          Market
+        </button>
         <button
           type="button"
           role="tab"
@@ -859,6 +869,7 @@ export function AgentsHubView({
                 </label>
               </div>
 
+              <p className="cc-row-meta">This agent is used when you launch it in a terminal pane. To put agents in a project team, use the Market tab.</p>
               <MandatePreview
                 input={{
                   name: studioName,
@@ -913,6 +924,8 @@ export function AgentsHubView({
           onToast={onToast}
         />
       )}
+
+      {activeTab === 'market' && <AgentMarketView projects={projects} focusedProjectId={focusedProjectId} onToast={onToast} />}
 
       {activeTab === 'teams' && (
         <TeamsView projects={projects} agents={effectiveAgents} />

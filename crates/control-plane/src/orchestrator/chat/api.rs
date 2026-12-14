@@ -226,6 +226,14 @@ pub async fn send_message(
         },
         None => agent.system_prompt,
     };
+    // The plan can only name specialists that are in this project's team today.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => match super::roster::load(&state.db, project_id).await {
+            Some(team) => format!("{system_prompt}\n\n{team}"),
+            None => system_prompt,
+        },
+        None => system_prompt,
+    };
     // The approved Brain notes of the owner, the project, its team and the Orchestrator itself.
     let system_prompt = match payload.project_id {
         Some(project_id) => {
