@@ -17,6 +17,7 @@ import { chatKey } from '../shared/agents';
 import { canvasChatRef } from '../shared/canvasLink';
 import type { Model } from '../shared/model';
 import { isFirstRun, loadSettings, saveSettings, secretsInFile, settings } from './config';
+import { adoptRuntimeCredential } from './controlPlaneCredential';
 import { formatTag, resolveLanguage, setLanguage, t, type LanguagePref } from '../shared/i18n';
 
 /** Menus and notifications in the Language setting's language, or for System in the Mac's own. */
@@ -64,6 +65,10 @@ if (debugSwitches.length) {
 app.setPath('userData', join(app.getPath('appData'), 'KEPLER'));
 app.setName('Kepler');
 if (!app.requestSingleInstanceLock()) app.exit(0);
+
+// A loopback control plane mints its credential in the runtime directory at login; the copy in
+// control-plane.env would be the one from the day it was written, and every call would answer 403.
+adoptRuntimeCredential();
 
 const mac = process.platform === 'darwin', windows = process.platform === 'win32', linux = process.platform === 'linux';
 // Windows files notifications and the taskbar button under this id; the installer's Start menu shortcut carries the same one.

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Starts the Kepler desktop app and keeps keys out of this file: the model key is read from the
-# secret store at launch, the control plane credential from ~/.config/KEPLER/control-plane.env (600).
+# secret store at launch. This machine's control plane credential comes from the runtime directory
+# (`start-local.sh`); `~/.config/KEPLER/control-plane.env` (600) only carries the address, and the
+# credential for a control plane on another machine.
 set -euo pipefail
 
 APP_DIR="${KEPLER_HOME:-$HOME/.local/opt/kepler}"
@@ -28,11 +30,27 @@ conf="$HOME/.config/KEPLER/control-plane.env"
 if [[ -f "$conf" ]]; then
   # shellcheck disable=SC1090
   . "$conf"
-  if curl -fsS --max-time 2 "$KEPLER_CONTROL_PLANE_URL/health" >/dev/null 2>&1; then
-    export KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
-  else
+  KEPLER_CONTROL_PLANE_URL="${KEPLER_CONTROL_PLANE_URL:-}"
+  KEPLER_DESKTOP_CREDENTIAL="${KEPLER_DESKTOP_CREDENTIAL:-}"
+  # On this machine the control plane mints its credential in the runtime directory at login
+  # (start-local.sh) and never writes it to disk, so the copy in this file can only be a remote one.
+  # Without this, the first login after the file was written leaves every call at 403 and the window
+  # quietly drops to the local store: no models, no agents, no CLIs.
+  case "${KEPLER_CONTROL_PLANE_URL#*://}" in
+    127.0.0.1[:/]* | localhost[:/]* | \[::1\][:/]*)
+      live="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/kepler/credential"
+      [[ -s "$live" ]] && KEPLER_DESKTOP_CREDENTIAL="$(<"$live")"
+      ;;
+  esac
+  if ! curl -fsS --max-time 2 "$KEPLER_CONTROL_PLANE_URL/health" >/dev/null 2>&1; then
     unset KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
     echo "Control plane is down: Kepler starts on the local path. For the Orchestrator run scripts/start-orchestrator.sh" >&2
+  elif ! printf 'x-kepler-desktop-credential: %s\n' "$KEPLER_DESKTOP_CREDENTIAL" \
+    | curl -fsS --max-time 2 -o /dev/null -X POST -H @- "$KEPLER_CONTROL_PLANE_URL/api/v1/desktop/session" 2>/dev/null; then
+    unset KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
+    echo "The control plane refuses the desktop credential: restart it (systemctl --user restart kepler-api) or fix KEPLER_DESKTOP_CREDENTIAL in $conf. Kepler starts on the local path." >&2
+  else
+    export KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
   fi
 fi
 

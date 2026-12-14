@@ -3,8 +3,9 @@
 #
 # The control plane keeps the Orchestrator thread in Postgres and talks to an OpenAI-compatible
 # endpoint. This is a local shortcut, not the final shape (decision 0006: the desktop starts the
-# sidecar with a credential per launch). The credential lives in ~/.config/KEPLER/control-plane.env
-# with mode 600: it never enters the repository and is never printed.
+# sidecar with a credential per launch). The credential is the one `start-local.sh` creates in the
+# runtime directory at login: it is never written to disk, and the desktop launcher reads the same
+# file, so the two cannot drift apart. `control-plane.env` carries only the address.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,15 +19,29 @@ model_base="${KEPLER_MODEL_BASE_URL:-http://127.0.0.1:1919/v1}"
 
 mkdir -p "$conf_dir"
 if [[ ! -f "$conf" ]]; then
-  credential="$(openssl rand -hex 24)"
   umask 077
-  printf 'KEPLER_DESKTOP_CREDENTIAL=%s\nKEPLER_CONTROL_PLANE_URL=http://127.0.0.1:%s\n' "$credential" "$api_port" > "$conf"
+  printf 'KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:%s\n' "$api_port" > "$conf"
   chmod 600 "$conf"
-  unset credential
-  echo "Local credential created in $conf (600)"
+  echo "Address written in $conf (600)"
+fi
+
+# The same credential the API and the desktop launcher read: one file, created once per login.
+runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/kepler"
+mkdir -p "$runtime"
+chmod 700 "$runtime"
+credential_file="$runtime/credential"
+if [[ ! -s "$credential_file" ]]; then
+  fresh="$(umask 077 && mktemp "$runtime/new.XXXXXX")"
+  head -c 32 /dev/urandom | base64 >"$fresh"
+  # `ln` is atomic: if the other service got there first, its credential wins.
+  ln "$fresh" "$credential_file" 2>/dev/null || true
+  rm -f "$fresh"
 fi
 # shellcheck disable=SC1090
 . "$conf"
+KEPLER_CONTROL_PLANE_URL="http://127.0.0.1:$api_port"
+KEPLER_DESKTOP_CREDENTIAL="$(<"$credential_file")"
+export KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
 
 if ! docker ps --format '{{.Names}}' | grep -qx "$container"; then
   if docker ps -a --format '{{.Names}}' | grep -qx "$container"; then
