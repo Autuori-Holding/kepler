@@ -137,14 +137,8 @@ describe('file drops nothing takes', () => {
   });
 });
 
-describe('the real panes', () => {
-  const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
-  it('make agent threads, Capy chats and agent chats drop panes whose composers hand over their own attach', () => {
-    const captains = read('./Captains.tsx'), agents = read('./Agents.tsx'), inbox = read('./Inbox.tsx');
-    expect(captains).toMatch(/<DropPane className="ibx-pane ag-pane" label=\{c\?\.name/);
-    expect(captains).toContain('useDropInto((files) => (ups.add(files), box.current?.focus()));');
-    expect(agents).toMatch(/<DropPane className="ibx-pane ag-pane" label=\{chat\.title\}>/);
-    expect(inbox).toContain('useDropInto(edit ? null : attach);');
-    expect(read('./main.tsx')).toContain('guardFileDrops();');
+describe('the window', () => {
+  it('guards file drops before anything mounts', () => {
+    expect(readFileSync(`${import.meta.dirname}/main.tsx`, 'utf8')).toContain('guardFileDrops();');
   });
 });

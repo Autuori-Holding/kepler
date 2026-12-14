@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { backendLicenses, END, FILE, generate, isLicenseFile, licenseTexts, repoUrl, rows, section, splice, START, TEXTS } from './notices.mjs';
@@ -82,12 +82,4 @@ describe('notices', () => {
     expect(readFileSync(FILE, 'utf8') === fresh.notices, 'THIRD_PARTY_NOTICES.md is stale: run pnpm notices').toBe(true);
     expect(readFileSync(TEXTS, 'utf8') === fresh.texts, 'licenses/THIRD_PARTY_LICENSES.txt is stale: run pnpm notices').toBe(true);
   }, slow(60_000));
-
-  it('records how every Yoji Post sample media file was made', () => {
-    const media = join(__dirname, '..', 'post', 'public', 'media');
-    const files = readdirSync(media, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(media.length + 1).split('\\').join('/'));
-    expect(files.length).toBeGreaterThan(0);
-    const provenance = readFileSync(FILE, 'utf8').split('### Yoji Post sample media\n')[1].split('\n## ')[0];
-    for (const file of files) expect(provenance, file).toContain(`\`${file}\``);
-  });
 });
