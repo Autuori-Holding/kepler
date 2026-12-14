@@ -1,11 +1,13 @@
-// The control plane's credential, resolved at every launch.
+// The control plane's credential, filled in for a launch that did not carry one.
 //
 // `scripts/start-local.sh` creates the local credential in `$XDG_RUNTIME_DIR/kepler/credential` at
 // login and never writes it to disk. `~/.config/KEPLER/control-plane.env` can only hold the one a
 // person typed for a remote control plane, so its copy goes stale at the next login: the API then
 // answers every call with 403 and the window quietly falls back to the local store, where the model
-// menu says "The engine offers no model" and the agent list is empty. For a loopback control plane
-// the live runtime file wins; a remote one keeps the configured credential.
+// menu says "The engine offers no model" and the agent list is empty. `scripts/kepler-desktop` is
+// where that copy is replaced with the live one; this module only spares a direct launch (the binary
+// run without the launcher, or `pnpm dev`) from starting with no credential at all. A credential
+// already in the environment wins, so a developer can point the app at a second local control plane.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -36,14 +38,15 @@ const readText = (path: string): string | null => {
 };
 
 /**
- * Replaces the credential with the runtime one when the control plane is local. Returns the value
- * it adopted, or `null` when nothing changed. The value is never logged.
+ * Sets the runtime credential when the control plane is local and the launch carried none. Returns
+ * the value it adopted, or `null` when nothing changed. The value is never logged.
  */
 export function adoptRuntimeCredential(
   env: NodeJS.ProcessEnv = process.env,
   read: (path: string) => string | null = readText,
 ): string | null {
   if (!isLoopbackControlPlane(env.KEPLER_CONTROL_PLANE_URL)) return null;
+  if (env.KEPLER_DESKTOP_CREDENTIAL?.trim()) return null;
   const live = read(runtimeCredentialPath(env))?.trim();
   if (!live) return null;
   env.KEPLER_DESKTOP_CREDENTIAL = live;

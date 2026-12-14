@@ -28,10 +28,16 @@ describe('runtimeCredentialPath', () => {
 });
 
 describe('adoptRuntimeCredential', () => {
-  it('takes the credential created at login instead of the stale copy in the env file', () => {
-    const target = env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:18080', KEPLER_DESKTOP_CREDENTIAL: 'stale' });
+  it('fills the credential created at login when the launch carried none', () => {
+    const target = env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:18080' });
     expect(adoptRuntimeCredential(target, reader('live\n'))).toBe('live');
     expect(target.KEPLER_DESKTOP_CREDENTIAL).toBe('live');
+  });
+
+  it('keeps a credential the launch already has, so a second local control plane still works', () => {
+    const target = env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:8080', KEPLER_DESKTOP_CREDENTIAL: 'chosen' });
+    expect(adoptRuntimeCredential(target, reader('live'))).toBeNull();
+    expect(target.KEPLER_DESKTOP_CREDENTIAL).toBe('chosen');
   });
 
   it('keeps the configured credential when the control plane is remote', () => {
@@ -40,17 +46,17 @@ describe('adoptRuntimeCredential', () => {
     expect(target.KEPLER_DESKTOP_CREDENTIAL).toBe('remote');
   });
 
-  it('does nothing without a runtime file, an empty one, or a control plane', () => {
-    const noFile = env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:18080', KEPLER_DESKTOP_CREDENTIAL: 'stale' });
+  it('does nothing without a runtime file, with an empty one, or without a control plane', () => {
+    const noFile = env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:18080' });
     expect(adoptRuntimeCredential(noFile, reader(null))).toBeNull();
-    expect(noFile.KEPLER_DESKTOP_CREDENTIAL).toBe('stale');
+    expect(noFile.KEPLER_DESKTOP_CREDENTIAL).toBeUndefined();
 
-    const empty = env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:18080', KEPLER_DESKTOP_CREDENTIAL: 'stale' });
+    const empty = env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:18080', KEPLER_DESKTOP_CREDENTIAL: '  ' });
     expect(adoptRuntimeCredential(empty, reader('  \n'))).toBeNull();
-    expect(empty.KEPLER_DESKTOP_CREDENTIAL).toBe('stale');
+    expect(empty.KEPLER_DESKTOP_CREDENTIAL).toBe('  ');
 
-    const local = env({ KEPLER_DESKTOP_CREDENTIAL: 'only-credential' });
+    const local = env({ KEPLER_DESKTOP_CREDENTIAL: '' });
     expect(adoptRuntimeCredential(local, reader('live'))).toBeNull();
-    expect(local.KEPLER_DESKTOP_CREDENTIAL).toBe('only-credential');
+    expect(local.KEPLER_DESKTOP_CREDENTIAL).toBe('');
   });
 });
