@@ -1,3 +1,0 @@
-/* Yoji Post only: no caret or scrollbars in a still, so frames match from run to run. */
-.yoji-post *{caret-color:transparent}
-.yoji-post ::-webkit-scrollbar{display:none}

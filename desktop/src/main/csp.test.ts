@@ -110,8 +110,7 @@ describe('what the page connects to', () => {
     expect(found.map((f) => relative(ROOT, f).split(sep).join('/')).sort()).toEqual(Object.keys(REQUESTS).sort());
   });
 
-  it('never hands pdf.js a link, which would fetch it from the page: a Captain PDF’s bytes come from main', () => {
+  it('never hands pdf.js a link, which would fetch it from the page', () => {
     expect(readFileSync(join(ROOT, 'src/renderer/src/attachFiles.tsx'), 'utf8')).toMatch(/getDocument\(\{ data: /);
-    expect(readFileSync(join(ROOT, 'src/renderer/src/Captains.tsx'), 'utf8')).toMatch(/bridge\.readPdf\(u\)/);
   });
 });

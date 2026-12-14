@@ -45,7 +45,7 @@ yoji's own marks, the app icon, the menu bar glyph and the blossom, were made fo
 | --- | --- |
 | App icon (the blossom on the pink squircle) | `resources/icon.png`, `resources/icon.icns`, `resources/icon.ico`, `resources/icons/`, `src/renderer/src/assets/app-icon.png`, `src/renderer/src/assets/logo.png`, `mobile/assets/images/icon.png` |
 | Menu bar glyph | `resources/trayGlyph.png`, `resources/trayGlyph@2x.png`, `docs/trayGlyph.svg` |
-| yoji Agent's blossom mark | `src/shared/agentMark.ts`, `src/renderer/src/AgentMark.tsx`, `src/renderer/src/PetalLoader.tsx`, `convex/flower.ts`, `mobile/assets/agent-mark*.png` |
+| yoji Agent's blossom mark | `src/shared/agentMark.ts`, `src/renderer/src/PetalLoader.tsx`, `convex/flower.ts`, `mobile/assets/agent-mark*.png` |
 
 Everything else yoji draws was made for yoji and is part of yoji under the Apache License 2.0:
 
@@ -54,18 +54,6 @@ Everything else yoji draws was made for yoji and is part of yoji under the Apach
 | The Agents grid | `GridIcon` in `src/renderer/src/agentsUi.tsx` |
 | The neutral agent glyph | `src/renderer/src/assets/agent-glyph.svg` |
 | The line icons drawn inline in the app (status, priority, toolbar, Inbox, Documents, Captains, Settings and others) | `src/renderer/src/icons.tsx` and the components that draw them |
-| Yoji Post sample media: the made-up people's avatars, the Orbit art, the app-icon contact sheet, the clip and the score | `post/public/media/`, generated for a fictional studio (provenance below) |
-
-### Yoji Post sample media
-
-Every file in `post/public/media/` was added on 2026-10-31 in commit `e5c3385c`, which introduced Yoji Post, and none has changed since. They were drawn with code by a one-off script that wasn't committed: none comes from a photo, a stock library or an image, video or music model.
-
-| Files | Made with |
-| --- | --- |
-| `faces/dev.png`, `faces/ines.png`, `faces/lena.png`, `faces/mara.png`, `faces/sol.png`, `faces/theo.png` | SVG (an initial on a gradient, 256 x 256) rasterised in headless Chromium through Playwright. The PNGs carry no metadata. |
-| `app-icons.png`, `orbit-keyart.png`, `orbit-moodboard.png`, `orbit-storyboard.png` | SVG (gradients, circles and rings, 1600 x 1000) rasterised in headless Chromium through Playwright. The PNGs carry no metadata. |
-| `orbit-launch.mp4` | FFmpeg 6.1: a 6 s slow zoom on `orbit-keyart.png` under an animated gradient, encoded with libx264 (the file's encoder tags read Lavf60.16.100 and libx264). |
-| `orbit-score-v1.m4a` | FFmpeg 6.1: 24 s of sine tones synthesised with `aevalsrc` (an A major chord pulsing at 92 BPM), encoded as AAC (encoder tag Lavf60.16.100). |
 
 ## PDF.js: pdfjs-dist
 

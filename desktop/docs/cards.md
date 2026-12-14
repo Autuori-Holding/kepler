@@ -2,7 +2,7 @@
 
 An agent can ask you for a decision by putting a card marker in its message. yoji draws a card with buttons for each marker, and a button sends a fixed reply back into the agent's chat as your message. The agent reads that reply like any other message and acts on it.
 
-This page is the spec for agents and for people who write agent prompts. The code that reads markers is `src/shared/ship.ts` and `src/shared/ask.ts`; the card states are in `src/shared/cards.ts`.
+This page is the spec for agents and for people who write agent prompts. The code that reads markers is `src/shared/ship.ts` and `src/shared/ask.ts`.
 
 **Where cards work.** yoji reads markers in messages from Capy Captains (see [agents.md](agents.md)).
 

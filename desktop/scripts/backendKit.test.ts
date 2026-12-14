@@ -35,6 +35,8 @@ describe('the backend first run deploys (out/backend)', () => {
       const paths = JSON.parse(readFileSync(join(out, tsconfig), 'utf8')).compilerOptions.paths['@private/*'];
       expect(paths).toHaveLength(1);
       expect(paths[0]).toMatch(/src\/shared\/noOverlay\.ts$/);
+      // The alias only helps if the file it names ships: a deploy fails on a missing one.
+      expect(all).toContain('src/shared/noOverlay.ts');
     }
     expect(JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')).dependencies).toHaveProperty('convex');
   });

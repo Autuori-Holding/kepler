@@ -40,7 +40,6 @@ export const PUBLISHED = [
   '.github/workflows/*.yml',
   'docs/README.md',
   'docs/agent-cards.md',
-  'docs/agent-tabs.md',
   'docs/agents.md',
   'docs/asana.md',
   'docs/cards.md',

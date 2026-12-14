@@ -19,10 +19,4 @@ describe('the files row under a chat message', () => {
     expect(rule).toContain('justify-content:flex-end');
     expect(rule).not.toMatch(/background|border/);
   });
-
-  it('keeps the Settings yoji Agent page on its own class names, off the chat ones', () => {
-    const settings = readFileSync(resolve(root, 'layers/SettingsAgent.css'), 'utf8');
-    expect(settings.match(/\.ag-[\w-]+/g)).toBeNull();
-    expect(styling('ag-acts')).toEqual(['Agents.css']);
-  });
 });

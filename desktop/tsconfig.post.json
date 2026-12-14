@@ -1,6 +1,0 @@
-{
-  "extends": "./tsconfig.web.json",
-  "compilerOptions": { "composite": false, "types": ["vite/client", "node"], "paths": { "@/theme": ["./post/phone/rnTheme.ts"], "@shared/*": ["./src/shared/*"], "@private/*": ["./private/*", "./src/shared/noOverlay.ts"] } },
-  "include": ["post/**/*", "src/renderer/src/**/*", "src/preload/*.d.ts", "src/shared/**/*", "convex/**/*.ts", "vite.post.config.ts"],
-  "exclude": ["**/*.test.ts"]
-}
