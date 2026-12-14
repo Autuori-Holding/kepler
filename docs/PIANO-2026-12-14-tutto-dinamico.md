@@ -28,6 +28,10 @@ con un tetto di memoria. Ogni voce si chiude con una prova nel browser su un'ist
 5. **Grafica.** Movimento e stati vivi con le librerie presenti (`border-beam`, `thinking-orbs`, `bot-avatars`,
    `affectui`, React Flow), telefono, tastiera, «riduci movimento».
 
+## Idee prese da StarNet (androoAGI/starnet, MIT), chieste il 14/12
+Codice nostro. Vista viva «stazione» per progetto e squadra (dopo l'onda 1). Modelli di automazione pronti (onda 2).
+Riepilogo di quando non c'eri con tetto di spesa (onda 2). Domanda con opzioni quando il compito è ambiguo (onda 1).
+
 ## Fuori, finché non c'è un sì
 Le librerie horizonx, libraries.dev, bencho, boardui, beui, transitions.dev, uiarc, kobra ed evilcharts non sono
 installate. Sono dipendenze nuove.
