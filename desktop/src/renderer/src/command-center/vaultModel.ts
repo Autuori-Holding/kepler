@@ -50,43 +50,14 @@ export function folderTree(notes: BrainNoteRecord[]): Folder {
   return sort(root);
 }
 
-/** Paragraphs, lists and fenced code, each editable on its own. */
-export function splitBlocks(content: string): string[] {
-  const blocks: string[] = [];
-  let current: string[] = [];
+/** The headings of a note, for its outline. Lines inside fenced code are not headings. */
+export function headings(content: string): Array<{ level: number; text: string; line: number }> {
   let fenced = false;
-  const close = (): void => {
-    if (current.length) blocks.push(current.join('\n'));
-    current = [];
-  };
-  for (const line of content.split('\n')) {
+  return content.split('\n').flatMap((line, index) => {
     if (line.trimStart().startsWith('```')) fenced = !fenced;
-    if (!fenced && !line.trim()) close();
-    else current.push(line);
-  }
-  close();
-  return blocks;
-}
-
-export const joinBlocks = (blocks: string[]): string => blocks.filter((block) => block.trim()).join('\n\n');
-
-export function headings(content: string): Array<{ level: number; text: string; block: number }> {
-  return splitBlocks(content).flatMap((block, index) => {
-    const match = /^(#{1,6})\s+(.+)/.exec(block);
-    return match ? [{ level: match[1]!.length, text: match[2]!.trim(), block: index }] : [];
+    const match = fenced ? null : /^(#{1,6})\s+(.+)/.exec(line);
+    return match ? [{ level: match[1]!.length, text: match[2]!.trim(), line: index + 1 }] : [];
   });
-}
-
-/** `[[Note|shown]]` as a markdown link the reader can follow. Code is left as written. */
-export function linkify(markdown: string): string {
-  return markdown
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : part.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (_, target: string, alias?: string) => `[${alias ?? target}](#wiki=${encodeURIComponent(target.trim()).replace(/\(/g, '%28').replace(/\)/g, '%29')})`),
-    )
-    .join('');
 }
 
 /** The note `[[title]]` means when written in a vault: the same vault wins, then any. */

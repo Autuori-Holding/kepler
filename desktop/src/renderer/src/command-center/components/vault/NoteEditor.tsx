@@ -1,205 +1,114 @@
-// A note that is read and written in the same place: each block shows formatted until it is
-// clicked, then shows its source. Typing [[ offers the notes to link.
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
-import { MarkdownView } from '../../MarkdownView';
-import { joinBlocks, linkify, splitBlocks } from '../../vaultModel';
+// A note that is read and written in the same place, as in Obsidian: CodeMirror shows the formatting
+// while you type and gives back the marks where the cursor is. Typing [[ offers the notes to link.
+import { useEffect, useRef, type ReactElement } from 'react';
+import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { Compartment, EditorState } from '@codemirror/state';
+import { placeholder } from '@codemirror/view';
+import { EditorView, minimalSetup } from 'codemirror';
+import { livePreview, notesChanged, wikiFacet, type Wiki } from './livePreview';
 
-interface FieldProps {
-  value: string;
-  names: string[];
-  label: string;
-  onChange: (value: string) => void;
-  onBlur: () => void;
-  onKey: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
-}
-
-function Field({ value, names, label, onChange, onBlur, onKey }: FieldProps): ReactElement {
-  const area = useRef<HTMLTextAreaElement>(null);
-  const [asked, setAsked] = useState<{ from: number; text: string } | null>(null);
-  const [at, setAt] = useState(0);
-  const offered = asked ? names.filter((name) => name.toLowerCase().includes(asked.text.toLowerCase())).slice(0, 8) : [];
-
-  useLayoutEffect(() => {
-    const el = area.current!;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-
-  const look = (text: string, caret: number): void => {
-    const open = /\[\[([^\]\n]*)$/.exec(text.slice(0, caret));
-    setAsked(open ? { from: caret - open[1]!.length, text: open[1]! } : null);
-    setAt(0);
-  };
-  const take = (name: string): void => {
-    const el = area.current!;
-    const rest = value.slice(el.selectionStart).replace(/^\]\]/, '');
-    onChange(`${value.slice(0, asked!.from)}${name}]]${rest}`);
-    const caret = asked!.from + name.length + 2;
-    requestAnimationFrame(() => el.setSelectionRange(caret, caret));
-    setAsked(null);
-  };
-
-  return (
-    <div className="kp-note-field">
-      <textarea
-        ref={area}
-        autoFocus
-        rows={1}
-        aria-label={label}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          look(e.target.value, e.target.selectionStart);
-        }}
-        onBlur={onBlur}
-        onKeyDown={(e) => {
-          if (offered.length) {
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault();
-              setAt((at + (e.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length);
-              return;
-            }
-            if (e.key === 'Enter' || e.key === 'Tab') {
-              e.preventDefault();
-              take(offered[at]!);
-              return;
-            }
-            if (e.key === 'Escape') return setAsked(null);
-          }
-          onKey(e);
-        }}
-      />
-      {offered.length > 0 && (
-        <ul className="kp-note-offers" role="listbox" aria-label="Notes to link">
-          {offered.map((name, i) => (
-            <li key={name} role="option" aria-selected={i === at}>
-              <button
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  take(name);
-                }}
-              >
-                {name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+const SAVE_AFTER_MS = 900;
 
 interface Props {
   content: string;
   /** Note names offered after [[. */
   names: string[];
+  wiki: Wiki;
+  /** Plain source instead of the formatted page. */
   source: boolean;
+  /** A line to bring into view; `at` tells a repeated request from the last one. */
+  jump?: { line: number; at: number } | null;
   onSave: (content: string) => void;
 }
 
-export function NoteEditor({ content, names, source, onSave }: Props): ReactElement {
-  const [blocks, setBlocks] = useState(() => splitBlocks(content));
-  const [whole, setWhole] = useState<string | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+export function NoteEditor({ content, names, wiki, source, jump, onSave }: Props): ReactElement {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const mode = useRef(new Compartment());
+  // The editor is built once; what changes later is read through these.
+  const latest = useRef({ names, wiki, onSave });
+  latest.current = { names, wiki, onSave };
   const kept = useRef(content);
-  const latest = useRef(blocks);
-  latest.current = blocks;
 
-  // What arrives from outside replaces the page, unless a block is being written.
-  useLayoutEffect(() => {
-    if (content === kept.current) return;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = (): void => {
+      clearTimeout(timer);
+      const text = view.current?.state.doc.toString();
+      if (text === undefined || text === kept.current) return;
+      kept.current = text;
+      latest.current.onSave(text);
+    };
+
+    const notes = (context: CompletionContext): CompletionResult | null => {
+      const open = context.matchBefore(/\[\[[^\]\n]*/);
+      if (!open) return null;
+      return {
+        from: open.from + 2,
+        validFor: /^[^\]\n]*$/,
+        options: latest.current.names.map((name) => ({
+          label: name,
+          apply: (editor: EditorView, _: unknown, from: number, to: number) => {
+            const closed = editor.state.sliceDoc(to, to + 2) === ']]';
+            editor.dispatch({ changes: { from, to: closed ? to + 2 : to, insert: `${name}]]` }, selection: { anchor: from + name.length + 2 } });
+          },
+        })),
+      };
+    };
+
+    const editor = new EditorView({
+      parent: host.current!,
+      doc: kept.current,
+      extensions: [
+        minimalSetup,
+        markdown({ base: markdownLanguage }),
+        EditorView.lineWrapping,
+        EditorState.tabSize.of(4),
+        placeholder('Write here'),
+        autocompletion({ override: [notes], icons: false }),
+        wikiFacet.of(() => latest.current.wiki),
+        mode.current.of(source ? [] : livePreview),
+        EditorView.contentAttributes.of({ 'aria-label': 'Note text', spellcheck: 'true' }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            clearTimeout(timer);
+            timer = setTimeout(save, SAVE_AFTER_MS);
+          }
+          if (update.focusChanged && !update.view.hasFocus) save();
+        }),
+      ],
+    });
+    view.current = editor;
+    return () => {
+      save();
+      editor.destroy();
+      view.current = null;
+    };
+    // `source` is reconfigured below, keeping the text and its undo history.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: mode.current.reconfigure(source ? [] : livePreview) });
+  }, [source]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: notesChanged.of(null) });
+  }, [names, wiki]);
+
+  // A change from outside, such as a renamed link, replaces the page unless it is being written.
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor || content === kept.current || editor.hasFocus) return;
     kept.current = content;
-    if (open === null && whole === null) setBlocks(splitBlocks(content));
-  }, [content, open, whole]);
+    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: content } });
+  }, [content]);
 
-  const save = (next: string): void => {
-    if (next === kept.current) return;
-    kept.current = next;
-    onSave(next);
-  };
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor || !jump || jump.line > editor.state.doc.lines) return;
+    editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.doc.line(jump.line).from, { y: 'start', yMargin: 12 }) });
+  }, [jump]);
 
-  if (source) {
-    return (
-      <Field
-        label="Note source"
-        names={names}
-        value={whole ?? joinBlocks(blocks)}
-        onChange={setWhole}
-        onKey={() => {}}
-        onBlur={() => {
-          if (whole === null) return;
-          setBlocks(splitBlocks(whole));
-          save(whole);
-          setWhole(null);
-        }}
-      />
-    );
-  }
-
-  const close = (): void => {
-    const next = latest.current.filter((block) => block.trim());
-    setBlocks(next);
-    setOpen(null);
-    save(joinBlocks(next));
-  };
-  const write = (index: number, text: string): void => {
-    // A blank line at the end of a block starts the next one.
-    if (text.endsWith('\n\n') && (text.match(/```/g)?.length ?? 0) % 2 === 0) {
-      const next = [...blocks.slice(0, index), text.trimEnd(), '', ...blocks.slice(index + 1)];
-      setBlocks(next);
-      setOpen(index + 1);
-      save(joinBlocks(next));
-      return;
-    }
-    setBlocks(blocks.map((block, i) => (i === index ? text : block)));
-  };
-  const keys = (index: number) => (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    if (e.key === 'Escape') return close();
-    if (e.key === 'ArrowUp' && el.selectionStart === 0 && index > 0) {
-      e.preventDefault();
-      setOpen(index - 1);
-    } else if (e.key === 'ArrowDown' && el.selectionStart === el.value.length && index < blocks.length - 1) {
-      e.preventDefault();
-      setOpen(index + 1);
-    } else if (e.key === 'Backspace' && !el.value && blocks.length > 1) {
-      e.preventDefault();
-      setBlocks(blocks.filter((_, i) => i !== index));
-      setOpen(Math.max(0, index - 1));
-    }
-  };
-  const add = (): void => {
-    setBlocks([...blocks, '']);
-    setOpen(blocks.length);
-  };
-
-  return (
-    <div className="kp-note-blocks">
-      {blocks.map((block, i) =>
-        open === i ? (
-          <Field key={i} label="Block" names={names} value={block} onChange={(text) => write(i, text)} onKey={keys(i)} onBlur={close} />
-        ) : (
-          <div
-            key={i}
-            className="kp-note-block"
-            data-block={i}
-            tabIndex={0}
-            onClick={(e) => !(e.target as HTMLElement).closest('a, button') && !window.getSelection()?.toString() && setOpen(i)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && e.target === e.currentTarget) {
-                e.preventDefault();
-                setOpen(i);
-              }
-            }}
-          >
-            <MarkdownView markdown={linkify(block)} />
-          </div>
-        ),
-      )}
-      <button type="button" className="kp-note-more" onClick={add}>
-        {blocks.length ? 'Write more' : 'Write here'}
-      </button>
-    </div>
-  );
+  return <div ref={host} className={`kp-md${source ? ' is-source' : ''}`} />;
 }
