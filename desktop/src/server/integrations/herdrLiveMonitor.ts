@@ -148,6 +148,11 @@ export async function reconcileHerdrSessions(
   const adoptedSessionIds: string[] = [];
   const stoppedSessionIds: string[] = [];
 
+  // Panes adopted before that rule, from folders no project owns, leave the workspace.
+  state.herdrSessions = state.herdrSessions.filter(
+    (s) => !s.title.startsWith('Adopted') || s.projectId || projectOfFolder(state.repositories, s.workingDirectory),
+  );
+
   for (const session of state.herdrSessions) {
     if (machineLabel && session.machineLabel !== machineLabel) continue;
     if (!machineLabel && session.machineLabel) continue;
@@ -183,11 +188,6 @@ export async function reconcileHerdrSessions(
       stoppedSessionIds.push(session.id);
     }
   }
-
-  // Panes adopted before that rule, from folders no project owns, leave the workspace.
-  state.herdrSessions = state.herdrSessions.filter(
-    (s) => !s.title.startsWith('Adopted') || s.projectId || projectOfFolder(state.repositories, s.workingDirectory),
-  );
 
   const knownPaneIds = new Set(
     state.herdrSessions

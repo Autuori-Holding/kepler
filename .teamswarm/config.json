@@ -1,8 +1,0 @@
-{
-  "descrizione": "Kepler desktop (Electron and React, TypeScript), a project, team and agent manager",
-  "giri": "docs/squadra",
-  "cancello": [
-    { "nome": "desktop", "quando": "^desktop/src/.*\\.ts$", "comando": ["bash", ".teamswarm/cancello.sh", "{repo}", "{files}", "{repo}/desktop/node_modules"], "secondi": 240 }
-  ],
-  "sandbox": { "lettura": ["/home/autcir/Projects/kepler/desktop/node_modules"] }
-}
