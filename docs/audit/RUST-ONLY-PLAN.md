@@ -2,9 +2,10 @@
 
 The decision is [0022](../decisions/0022-rust-only.md). This file says where the work is.
 
-## State on 2026-12-14
+## State on 2026-12-15
 
-- Base: `main` at `f728d72`. Working branch: `lavoro/pulizia`.
+- Base: `main` at `8990391` (`lavoro/pulizia` is merged). Working branch: `lavoro/ablativo`.
+  Program state and the local baseline live in [LOOP_STATE.md](LOOP_STATE.md).
 - Next action: L2, then R1.
 
 ## Backlog
