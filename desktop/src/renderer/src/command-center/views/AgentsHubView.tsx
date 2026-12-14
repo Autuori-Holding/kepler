@@ -1,6 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import { MandatePreview } from '../components/MandatePreview';
-import { AgentMarketView } from './AgentMarketView';
 import {
   Bot,
   Check,
@@ -39,7 +38,6 @@ import { AGENT_PROMPT_PRESETS, AGENT_TOOL_PRESETS } from '../components/AgentVer
 import { EmptyStateCard, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { AgentsRunsView } from './AgentsRunsView';
-import { MarketTabs } from '../components/MarketTabs';
 import { AgentsWorkspace } from './AgentsWorkspace';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
@@ -53,7 +51,6 @@ interface AgentsHubViewProps {
   onAddProject?: () => void;
   heading?: string;
   onOpenPlugins?: () => void;
-  onOpenSkills?: () => void;
   subtitle?: string;
   activeTab: AgentsHubTab;
   onTabChange: (tab: AgentsHubTab) => void;
@@ -75,9 +72,8 @@ export function AgentsHubView({
   focusedProjectId,
   onAsk = () => undefined,
   onAddProject = () => undefined,
-  heading = 'Market',
+  heading = 'Agents',
   onOpenPlugins,
-  onOpenSkills,
   subtitle = 'Install what your project teams can use.',
   activeTab,
   onTabChange,
@@ -311,11 +307,11 @@ export function AgentsHubView({
 
   const nav = (
       <div className="kp-agents-nav">
-        <MarketTabs active={activeTab} onOpen={(tab) => (tab === 'plugins' ? onOpenPlugins?.() : tab === 'skills' ? onOpenSkills?.() : onTabChange(tab))} />
+        <button type="button" className="kp-ag-back-link" onClick={() => onOpenPlugins?.()}>Market</button>
         <select
           className="kp-agents-more"
           aria-label="More agent sections"
-          value={activeTab === 'market' ? '' : activeTab}
+          value={activeTab}
           onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
         >
           <option value="">More</option>
@@ -341,7 +337,7 @@ export function AgentsHubView({
         nav={nav}
         onAsk={onAsk}
         onChanged={() => void onRefresh()}
-        onAddAgents={() => onTabChange('market')}
+        onAddAgents={() => onOpenPlugins?.()}
       />
     );
   }
@@ -353,7 +349,7 @@ export function AgentsHubView({
           <h1 className="kp-ag-cust-title">{heading}</h1>
           <p className="kp-ag-cust-subtitle">{subtitle}</p>
         </div>
-        {activeTab !== 'market' && <div className="kp-view-actions">
+        <div className="kp-view-actions">
           <button
             type="button"
             className="kp-ag-cust-add-btn"
@@ -379,7 +375,7 @@ export function AgentsHubView({
               <span>Spawn Squad</span>
             </button>
           )}
-        </div>}
+        </div>
       </header>
 
       {nav}
@@ -899,7 +895,9 @@ export function AgentsHubView({
         />
       )}
 
-      {activeTab === 'market' && <AgentMarketView focusedProjectId={focusedProjectId} onToast={onToast} />}
+      {activeTab === 'market' && (
+        <button type="button" className="kp-gold-cta" onClick={() => onOpenPlugins?.()}>Open the Market</button>
+      )}
 
       {activeTab === 'teams' && (
         <TeamsView projects={projects} agents={effectiveAgents} />

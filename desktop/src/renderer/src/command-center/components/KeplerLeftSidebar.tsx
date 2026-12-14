@@ -469,8 +469,8 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
-            className={`kp-nav-item ${isNavActive('agents') || isNavActive('plugins') ? 'active' : ''}`}
-            onClick={() => onNavigateView('agents', 'market')}
+            className={`kp-nav-item ${isNavActive('plugins') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('plugins')}
             aria-label="Market"
             title="Market"
           >
@@ -638,8 +638,8 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
-            className={`kp-ag-nav-row ${isNavActive('agents') || isNavActive('plugins') ? 'active' : ''}`}
-            onClick={() => onNavigateView('agents', 'market')}
+            className={`kp-ag-nav-row ${isNavActive('plugins') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('plugins')}
             title="Market: agents, plugins, runs and teams"
           >
             <span className="kp-ag-nav-row-left">

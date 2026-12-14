@@ -698,3 +698,27 @@
 .kp-team-loadouts fieldset { display: grid; gap: 4px; align-content: start; max-height: 180px; margin: 0; overflow-y: auto; border: 1px solid var(--cc-border); border-radius: 8px; }
 .kp-team-loadouts label { display: flex; gap: 8px; align-items: center; min-height: 26px; }
 .kp-team-loadouts input[type='checkbox'] { width: auto; min-height: 0; margin: 0; }
+
+/* The Market: groups that open in place, as in Antigravity. */
+.kp-market-sections { display: grid; gap: 14px; }
+.kp-market-section { display: grid; gap: 10px; }
+.kp-market-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kp-market-section-head .kp-ag-cust-drill-row { width: auto; }
+.kp-market-section-head [aria-expanded='true'] .kp-ag-cust-drill-arrow { transform: rotate(90deg); }
+.kp-market-section-head .kp-ag-cust-menu-wrap { position: relative; }
+.kp-market-create-btn { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--cc-text-2); cursor: pointer; }
+.kp-market-create-btn:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); color: var(--cc-text); }
+.kp-market-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kp-market-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.kp-market-rows button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--cc-text); text-align: left; cursor: pointer; }
+.kp-market-rows button:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); }
+.kp-market-rows em { flex: none; padding: 1px 8px; border-radius: 9px; background: var(--cc-surface); color: var(--cc-text-3); font-size: 12px; font-style: normal; }
+.kp-market-rows span { overflow: hidden; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
+.kp-market-rows strong { flex: none; font-weight: 500; }
+.kp-market-rows pre, .kp-market-text { max-height: 50vh; overflow: auto; padding: 10px; border-radius: 8px; background: var(--cc-surface); white-space: pre-wrap; }
+.kp-market-form, .kp-market-form label { display: grid; gap: 8px; }
+.kp-ag-cust-popover [role='menuitemradio'] { justify-content: space-between; }
+/* The name wins over its badge, and narrow windows get one column. */
+.kp-market-sections .kp-ag-cust-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.kp-market-sections .kp-ag-cust-name { flex: 0 1 auto; min-width: 0; }
+.kp-market-sections .kp-ag-cust-tag { flex: 0 0 auto; }

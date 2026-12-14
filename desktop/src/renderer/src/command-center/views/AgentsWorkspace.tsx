@@ -137,7 +137,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
   return (
     <div className="kp-ws">
       <header className="kp-ws-top">
-        <h1>Market</h1>
+        <h1>Teams</h1>
         {nav}
       </header>
 

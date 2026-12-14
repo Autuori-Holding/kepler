@@ -2901,10 +2901,9 @@ export function MissionControlView({
                       setCenterMode('agent_thread');
                     }}
                     onAddProject={() => setOnboardingOpen(true)}
-                    heading="Market"
-                    subtitle="Install what your project teams can use."
+                    heading="Agents"
+                    subtitle="Teams, runs and terminals of your projects."
                     onOpenPlugins={() => onNavigate('plugins', 'main')}
-                    onOpenSkills={() => onNavigate('plugins', 'skills_rules')}
                     activeTab={hubTabs.agents}
                     onTabChange={(tab) => onChangeHubTab('agents', tab)}
                     agents={agents.length > 0 ? agents : herdrAgents}
