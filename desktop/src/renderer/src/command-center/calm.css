@@ -666,3 +666,7 @@
 .kp-team-error { margin: 0; color: var(--cc-danger); font-size: 13.5px; }
 .kp-team-dialog footer { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; }
 .kp-team-dialog footer > span { margin-left: auto; align-self: center; color: var(--cc-text-3); font-size: 13px; }
+
+.kp-past-chats { margin: 2px 0 8px; }
+.kp-past-chats summary { padding: 6px 9px; color: var(--cc-text-3); font-size: 12px; cursor: pointer; }
+.kp-past-chats summary:hover { color: var(--cc-text); }

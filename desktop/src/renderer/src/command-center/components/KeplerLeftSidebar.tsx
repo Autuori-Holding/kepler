@@ -172,17 +172,12 @@ export function KeplerLeftSidebar({
   filteredVerticals,
 }: KeplerLeftSidebarProps): ReactElement {
   const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({});
-  const [showAllConversations, setShowAllConversations] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
 
-  const activeSessions = useMemo(
-    () => herdrSessions.filter((s) => s.state !== 'stopped'),
-    [herdrSessions],
-  );
 
   // Deduplicated pinned conversations
   const pinnedItems = useMemo(() => {
@@ -216,9 +211,6 @@ export function KeplerLeftSidebar({
     return list.sort((a, b) => Date.parse(b.timestamp || '0') - Date.parse(a.timestamp || '0'));
   }, [workspaceGroups, pinnedSessionIds]);
 
-  const visibleConversations = showAllConversations
-    ? flatConversations
-    : flatConversations.slice(0, 10);
 
   const isNavActive = (id: string): boolean => {
     if (id === 'brain') return activeView === 'brain';
@@ -799,6 +791,13 @@ export function KeplerLeftSidebar({
           onOpenAgents={() => onNavigateView('agents', 'team')}
           onOpenBoard={() => onNavigateView('tasks')}
         />
+
+        {flatConversations.length > 0 && (
+          <details className="kp-past-chats">
+            <summary>Past chats ({flatConversations.length})</summary>
+            <div className="kp-ag-tree">{flatConversations.slice(0, 30).map((item) => renderConversationRow(item, 'list'))}</div>
+          </details>
+        )}
 
         {/* Secondary: scheduling and configuration, not the centre of the product. */}
         <section className="kp-ag-section" aria-label="System">
