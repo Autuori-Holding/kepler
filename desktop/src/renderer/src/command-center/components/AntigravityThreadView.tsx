@@ -50,6 +50,8 @@ import {
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useCommandCenterMode } from '../../affectui';
+import { splitChoices } from '../choices';
+import './choices.css';
 
 export interface AntigravityThreadViewProps {
   loading?: boolean;
@@ -1562,7 +1564,16 @@ export function AntigravityThreadView({
                 </div>
 
                 <ThinkingAndToolsAccordion thinking={turn.thinking} tools={turn.toolCalls} />
-                <SafeMarkdownBlocks text={turn.content} onOpenFile={onOpenFile} />
+                <SafeMarkdownBlocks text={splitChoices(turn.content).body} onOpenFile={onOpenFile} />
+                {onRepromptTurn && splitChoices(turn.content).choices.length > 0 && (
+                  <div className="kp-ag-choices" role="group" aria-label="Choose an answer">
+                    {splitChoices(turn.content).choices.map((choice) => (
+                      <button key={choice} type="button" disabled={streaming || turn.id !== turns[turns.length - 1]?.id} onClick={() => onRepromptTurn(choice, {})}>
+                        {choice}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {turn.artifacts.map((art) => (
                   <ArtifactCard

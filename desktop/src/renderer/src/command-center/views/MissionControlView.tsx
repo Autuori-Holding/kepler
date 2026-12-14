@@ -129,6 +129,7 @@ import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal
 import { AgentManagerInspector, type InspectorTab } from './AgentManagerInspector';
 import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
 import { SwarmBoardView } from './SwarmBoardView';
+import { HyperBoard } from './HyperBoard';
 import { AntigravityComposer, type ComposerMode, type ComposerPermissionMode } from './AntigravityComposer';
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
@@ -234,6 +235,7 @@ type CenterMode =
   | 'module'
   | 'editor'
   | 'agent_thread'
+  | 'board'
   | 'settings';
 
 export function MissionControlView({
@@ -720,6 +722,8 @@ export function MissionControlView({
         evt.type === 'workspace:updated' ||
         evt.type === 'agent:updated' ||
         evt.type === 'brain:updated' ||
+        evt.type === 'task:updated' ||
+        evt.type === 'approval:updated' ||
         evt.type === 'herdr:updated' ||
         evt.type === 'herdr:pty'
       ) {
@@ -2178,6 +2182,7 @@ export function MissionControlView({
       : centerMode === 'automations' || centerMode === 'workflows' ? 'Automations'
       : centerMode === 'plugins' ? 'Customizations'
       : centerMode === 'swarm' ? 'Swarm'
+      : centerMode === 'board' ? 'Board'
       : centerMode === 'editor' ? 'Editor'
       : centerMode === 'settings' ? 'Settings'
       : activeWorkflow
@@ -2464,6 +2469,9 @@ export function MissionControlView({
   );
 
   const effectiveFocusedProjectId = focusedProjectId ?? layoutPrefs.focusedProjectId ?? null;
+  // The node library and properties belong to the workflow canvas only; board and routines take the width.
+  const workflowCanvasUp = centerMode === 'workflows' || (centerMode === 'automations' && hubTabs.automations === 'workflows');
+  const wideView = centerMode === 'board' || (centerMode === 'automations' && hubTabs.automations === 'routines');
   const adaptiveContext = deriveRightContext({
     focusedProjectId: effectiveFocusedProjectId,
     activeView: centerMode === 'workflows' || centerMode === 'automations' ? 'workflows' : activeView,
@@ -2569,7 +2577,7 @@ export function MissionControlView({
           role="presentation"
         />
       )}
-      {rightOpen && (
+      {rightOpen && !wideView && (
         <div
           className="kp-right-backdrop"
           onClick={() => {
@@ -2621,7 +2629,7 @@ export function MissionControlView({
         busy={busy}
         canGovern={canGovern}
         canManage={canManage}
-        workflowsOpened={workflowsOpened}
+        workflowsOpened={workflowsOpened && workflowCanvasUp}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         onGoBack={onGoBack}
@@ -2635,6 +2643,8 @@ export function MissionControlView({
         onSidebarFilterChange={setSidebarFilter}
         onNavigateView={(view, tab) => {
           onNavigate(view, tab);
+          // The chat keeps the same view while the board is up: bring it back explicitly.
+          if (view === 'orchestrator' || view === 'mission_control') setCenterMode('agent_thread');
           if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
         }}
         onSetCenterMode={(mode) => {
@@ -2643,7 +2653,9 @@ export function MissionControlView({
           } else if (mode === 'workflows' || mode === 'automations') {
             setWorkflowsOpened(true);
             setRightTab('inspector');
-            onNavigate('automations', 'workflows');
+            onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
+          } else if (mode === 'board') {
+            setCenterMode('board');
           } else if (mode === 'plugins') {
             onNavigate('plugins', 'main');
           } else {
@@ -2806,7 +2818,7 @@ export function MissionControlView({
             } else if (mode === 'workflows' || mode === 'automations') {
               setWorkflowsOpened(true);
               setRightTab('inspector');
-              onNavigate('automations', 'workflows');
+              onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
             } else if (mode === 'plugins') {
               onNavigate('plugins', 'main');
             } else {
@@ -2872,6 +2884,26 @@ export function MissionControlView({
                     onToast={onToast}
                   />
                 </div>
+              </div>
+            )}
+            {centerMode === 'board' && (
+              <div className="vdo-center-view">
+                <HyperBoard
+                  tasks={tasks}
+                  projects={projects}
+                  agents={agents}
+                  projectId={effectiveFocusedProjectId ?? projects[0]?.id}
+                  onMove={async (taskId, status) => {
+                    await api.updateTask(taskId, { status });
+                    await loadData();
+                    await onRefresh();
+                  }}
+                  onCreate={async (projectId, title) => {
+                    await api.createTask({ projectId, title, status: 'todo' });
+                    await loadData();
+                    await onRefresh();
+                  }}
+                />
               </div>
             )}
             {centerMode === 'swarm' && (
@@ -3775,7 +3807,7 @@ export function MissionControlView({
           </main>
 
           {/* RIGHT SIDEBAR RESIZER (8px keyboard step per ART-02) */}
-          {rightOpen && (
+          {rightOpen && !wideView && (
             <div
               className="kp-resizer kp-resizer-v ag-resizer-v"
               role="separator"
@@ -3800,12 +3832,12 @@ export function MissionControlView({
 
           {/* RIGHT SIDEBAR — Antigravity Launcher, Browser & Context */}
           <KeplerRightSidebar
-            open={rightOpen}
+            open={rightOpen && !wideView}
             width={inspectorWidth}
             activeTab={rightTab}
             centerMode={centerMode}
             browserOpen={browserOpen}
-            workflowsOpened={workflowsOpened}
+            workflowsOpened={workflowsOpened && workflowCanvasUp}
             busy={busy}
             canApprove={canApprove}
             canGovern={canGovern}

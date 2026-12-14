@@ -44,7 +44,7 @@ interface ControlFrame {
 }
 
 /** Splits an SSE byte stream into frames, keeping the last partial line between chunks. */
-function frameReader() {
+export function frameReader() {
   let buffer = '';
   return (chunk: string): ControlFrame[] => {
     buffer += chunk;

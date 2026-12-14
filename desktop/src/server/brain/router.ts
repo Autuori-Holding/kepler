@@ -29,6 +29,8 @@ import { dispatchPlanSteps, selectEligibleSteps } from './planDispatch';
 import { controlPlaneConfig } from '../controlPlane';
 import { controlPlaneClient } from '../controlPlaneClient';
 import { ensureControlPlaneRun } from './runPlan';
+import { onCardsMoved } from '../routines/router';
+import { pendingLaunched, recordLaunched, syncLaunched } from './launchedTasks';
 import { annotateStepRoutes } from './routeTable';
 import { readBenchBoard } from './benchBoard';
 import { activeMorningBench } from './morningBench';
@@ -855,6 +857,14 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
         outcome: 'success',
         details: `Launched ${orders.length} order(s) on ${project.key}`,
       });
+      recordLaunched(store, {
+        projectId: project.id,
+        projectKey: project.key,
+        runId,
+        actor: user,
+        tasks: dispatched.tasks.map((t) => ({ taskId: t.task_id, title: t.title, agent: t.agent })),
+      });
+      realtimeBus.publish('task:updated', 'launch');
       res.status(202).json({
         runId,
         tasks: dispatched.tasks.map((t) => ({ taskId: t.task_id, title: t.title, agent: t.agent })),
@@ -1517,6 +1527,21 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
     });
     res.json(resolution);
   });
+
+  // Launched cards follow their workers even when no window is open. `unref` lets the process exit.
+  let syncing = false;
+  setInterval(() => {
+    if (syncing || !controlPlaneConfig() || pendingLaunched(store.getState().tasks).length === 0) return;
+    syncing = true;
+    syncLaunched(store, (id) => controlPlaneClient.getTaskStatus(id), (cards) => onCardsMoved(store, cards))
+      .then((moved) => {
+        if (moved > 0) realtimeBus.publish('task:updated', 'workers');
+      })
+      .catch((error: unknown) => console.error('[board] could not follow launched work:', error))
+      .finally(() => {
+        syncing = false;
+      });
+  }, 4000).unref();
 
   return router;
 }

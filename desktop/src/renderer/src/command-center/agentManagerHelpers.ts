@@ -476,26 +476,41 @@ export function groupMissionsByWorkspace(
 
   const matchesQuery = (text: string): boolean => !q || text.toLowerCase().includes(q);
 
-  const groups: WorkspaceGroup[] = repositories.map((repo) => ({
-    id: `repo:${repo.id}`,
-    name: repo.fullName,
-    repositoryId: repo.id,
-    projectId: repo.projectId,
-    provider: repo.provider,
-    missions: [],
-  }));
-
   const projectGroups = new Map<string, WorkspaceGroup>(projects.map((project) => [project.id, {
     id: `project:${project.id}`, name: project.name, projectId: project.id, missions: [],
   }]));
+
+  // A project is one group: its folders live inside it. Only a folder without a known project
+  // gets a row of its own.
+  const groups: WorkspaceGroup[] = [];
+  const repoById = new Map<string, WorkspaceGroup>();
+  const repoByFullName = new Map<string, WorkspaceGroup>();
+  const folderNames = new Map<WorkspaceGroup, string[]>();
+  for (const repo of repositories) {
+    let group = repo.projectId ? projectGroups.get(repo.projectId) : undefined;
+    if (group) {
+      group.repositoryId ??= repo.id;
+      group.provider ??= repo.provider;
+    } else {
+      group = {
+        id: `repo:${repo.id}`,
+        name: repo.fullName,
+        repositoryId: repo.id,
+        projectId: repo.projectId,
+        provider: repo.provider,
+        missions: [],
+      };
+      groups.push(group);
+    }
+    repoById.set(repo.id, group);
+    repoByFullName.set(repo.fullName.toLowerCase(), group);
+    folderNames.set(group, [...(folderNames.get(group) ?? []), repo.fullName]);
+  }
   const generalGroup: WorkspaceGroup = {
     id: 'workspace:kepler',
     name: 'Kepler Workspace',
     missions: [],
   };
-
-  const repoById = new Map(groups.map((g) => [g.repositoryId!, g]));
-  const repoByFullName = new Map(groups.map((g) => [g.name.toLowerCase(), g]));
 
   for (const wf of workflows) {
     const searchable = `${wf.title} ${wf.repositoryFullName} ${wf.currentStage}`;
@@ -562,7 +577,9 @@ export function groupMissionsByWorkspace(
     g.missions.sort((a, b) => Date.parse(b.timestamp || '0') - Date.parse(a.timestamp || '0'));
   }
 
-  const visibleRepos = groups.filter((g) => !q || matchesQuery(g.name) || g.missions.length > 0);
+  const visibleRepos = groups.filter(
+    (g) => !q || matchesQuery(g.name) || (folderNames.get(g) ?? []).some(matchesQuery) || g.missions.length > 0,
+  );
   if (generalGroup.missions.length > 0 || visibleRepos.length === 0) {
     return [...visibleRepos, generalGroup];
   }

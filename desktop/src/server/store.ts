@@ -1,4 +1,5 @@
 import type { N8nDraft, WorkflowDefinition, WorkflowRun } from '../shared/workflows';
+import type { Routine } from '../shared/routines';
 import { randomUUID } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -95,6 +96,7 @@ export interface PersistedState {
   workflows: WorkflowDefinition[];
   n8nDrafts: N8nDraft[];
   workflowRuns: WorkflowRun[];
+  routines: Routine[];
   organization: Organization;
   teams: Team[];
   users: StoredUser[];
@@ -311,6 +313,7 @@ function createEmptyState(): PersistedState {
     workflows: [],
     n8nDrafts: [],
     workflowRuns: [],
+    routines: [],
     organization: {
       id: orgId,
       name: 'Kepler Workspace',
@@ -603,6 +606,7 @@ export class CommandCenterStore {
           portfolioSignals: Array.isArray(parsed.portfolioSignals) ? parsed.portfolioSignals : [],
           workflows: Array.isArray(parsed.workflows) ? parsed.workflows : [],
           n8nDrafts: Array.isArray(parsed.n8nDrafts) ? parsed.n8nDrafts : [],
+          routines: Array.isArray(parsed.routines) ? parsed.routines : [],
           workflowRuns: Array.isArray(parsed.workflowRuns) ? parsed.workflowRuns.map((run) =>
             run.status === 'running' ? { ...run, status: 'interrupted' } : run) : [],
           closedLoopWorkflows: Array.isArray(parsed.closedLoopWorkflows) ? parsed.closedLoopWorkflows : [],

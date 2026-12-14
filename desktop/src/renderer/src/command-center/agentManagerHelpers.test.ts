@@ -145,3 +145,25 @@ test('groupMissionsByWorkspace assigns workflows and plans into matching reposit
   assert.equal(groups[0].name, 'autcir/platform');
   assert.equal(groups[1].name, 'Kepler Workspace');
 });
+
+test('a project with an attached folder is one group, and its folder items land in it', () => {
+  const projects = [{ id: 'p1', name: 'salernos' }] as never;
+  const repos = [
+    { id: 'r1', fullName: 'local/salernos', projectId: 'p1', provider: 'local' },
+    { id: 'r2', fullName: 'local/loose', projectId: 'gone', provider: 'local' },
+  ] as never;
+  const workflows = [
+    { id: 'w1', title: 'fix', repositoryId: 'r1', repositoryFullName: 'local/salernos', currentStage: 'plan', stageHistory: [], createdAt: '2026-12-14T00:00:00Z' },
+  ] as never;
+
+  const groups = groupMissionsByWorkspace(repos, workflows, [], '', projects);
+
+  assert.deepEqual(groups.map((g) => g.name), ['salernos', 'local/loose']);
+  assert.equal(groups[0]!.repositoryId, 'r1');
+  assert.deepEqual(groups[0]!.missions.map((m) => m.id), ['w1']);
+  // The folder name still finds its project in the filter.
+  assert.deepEqual(
+    groupMissionsByWorkspace(repos, [], [], 'local/salernos', projects).map((g) => g.name),
+    ['salernos'],
+  );
+});

@@ -132,7 +132,7 @@ export function CommandCenterApp(): ReactElement {
   const [org, setOrg] = useState<Organization | null>(null);
 
   const [activeView, updateActiveView] = useState<NavView>('mission_control');
-  const [automationsTab, setAutomationsTab] = useState<AutomationsTab>('workflows');
+  const [automationsTab, setAutomationsTab] = useState<AutomationsTab>('routines');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
   const [projectsTab, setProjectsTab] = useState<ProjectsHubTab>('projects');
@@ -147,7 +147,7 @@ export function CommandCenterApp(): ReactElement {
 
   const initialEntry: NavHistoryEntry = {
     view: 'mission_control',
-    automationsTab: 'workflows',
+    automationsTab: 'routines',
     customSubView: 'main',
     agentsTab: 'agents',
     projectsTab: 'projects',
@@ -248,9 +248,9 @@ export function CommandCenterApp(): ReactElement {
         case 'automations':
         case 'workflows': {
           const nextAutoTab: AutomationsTab =
-            explicitTab === 'mandates' || explicitTab === 'approvals' || explicitTab === 'workflows'
+            explicitTab === 'routines' || explicitTab === 'mandates' || explicitTab === 'approvals' || explicitTab === 'workflows'
               ? explicitTab
-              : 'workflows';
+              : target === 'workflows' ? 'workflows' : 'routines';
           applyNavEntry({ ...cur, view: 'automations', automationsTab: nextAutoTab }, true);
           return;
         }
