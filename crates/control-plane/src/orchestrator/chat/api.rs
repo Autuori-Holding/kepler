@@ -34,7 +34,8 @@ use crate::state::AppState;
 /// The desktop turns these lines into buttons, so an unclear request costs one click, not a guess.
 const ASK_WHEN_AMBIGUOUS: &str = "If the request can reasonably mean two different pieces of work, \
 do not write orders. Ask one short question, then list two to four answers, one per line, each line \
-starting with `CHOICE: `. When the request is clear, never ask.";
+starting with `CHOICE: `. When the request is clear, never ask. \
+Write your own words and the choices in the language of the request; orders stay in English.";
 
 /// How many earlier turns the model sees. Enough for a working thread, small enough that the
 /// request stays predictable.

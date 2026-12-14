@@ -6,7 +6,7 @@ export function splitChoices(text: string): { body: string; choices: string[] } 
   for (const line of text.split('\n')) {
     if (line.trimStart().startsWith('```')) fenced = !fenced;
     const match = fenced ? null : /^\s*(?:[-*]\s+)?CHOICE:\s*(.+?)\s*$/.exec(line);
-    if (match) choices.push(match[1]!);
+    if (match) choices.push(match[1]!.replace(/`|\*\*/g, ''));
     else body.push(line);
   }
   return { body: body.join('\n').trimEnd(), choices: choices.slice(0, 4) };
