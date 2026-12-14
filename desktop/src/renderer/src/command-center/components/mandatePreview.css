@@ -1,0 +1,39 @@
+.kp-mandate {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 12px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: 13px;
+}
+
+.kp-mandate h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.kp-mandate dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.kp-mandate dl > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.kp-mandate dt {
+  color: var(--cc-text-3);
+}
+
+.kp-mandate dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kp-mandate .is-empty dd {
+  color: var(--cc-text-3);
+}

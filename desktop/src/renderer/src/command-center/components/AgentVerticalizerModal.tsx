@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react';
+import { MandatePreview } from './MandatePreview';
 import {
   Bot,
   Check,
@@ -941,6 +942,22 @@ export function AgentVerticalizerModal({
                 </button>
               </div>
             </div>
+
+            <MandatePreview
+              input={{
+                name: agentName,
+                project: projects.find((project) => project.id === agentProjectId)?.name,
+                vertical: verticals.find((vertical) => vertical.id === agentVerticalId),
+                model: agentModel,
+                tools: agentTools.split(','),
+                skills: agentSkills.map((slug) => skills.find((skill) => skill.slug === slug)?.name ?? slug),
+                mcps: agentMcps.map((id) => mcpServers.find((server) => server.id === id)?.name ?? id),
+                plugins: agentPlugins.map((id) => plugins.find((plugin) => plugin.id === id)?.name ?? id),
+                maxRuns: agentMaxConcurrentRuns,
+                maxCostUsd: agentMaxCostPerRunUsd,
+                instructions: agentSystemPrompt,
+              }}
+            />
 
             {!editingAgentId && (
               <label className="kp-check-line">

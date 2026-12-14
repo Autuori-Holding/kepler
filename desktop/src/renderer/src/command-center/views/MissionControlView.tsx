@@ -2853,6 +2853,7 @@ export function MissionControlView({
               <div className="vdo-center-view">
                 <div className="kp-ag-cust-page">
                   <AgentsHubView
+                    focusedProjectId={focusedProjectId}
                     heading="Agents"
                     subtitle="The organisation's agents, project teams, verticals, runs and CLIs."
                     activeTab={hubTabs.agents}
