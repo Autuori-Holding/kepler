@@ -24,8 +24,8 @@ test('theme registry includes Kepler, Antigravity, Design.md, and Omarchy IDE pa
 test('resolveThemeId resolves explicit IDE themes and falls back to the base palette', () => {
   assert.equal(resolveThemeId('catppuccin-mocha'), 'catppuccin-mocha');
   assert.equal(resolveThemeId('tokyo-night'), 'tokyo-night');
-  assert.equal(resolveThemeId('unknown-theme'), 'catppuccin-mocha');
-  assert.equal(resolveThemeId(null), 'catppuccin-mocha');
+  assert.equal(resolveThemeId('unknown-theme'), 'kepler-night');
+  assert.equal(resolveThemeId(null), 'kepler-night');
   assert.equal(getThemeById('claude-parchment').palette.accent, '#c96442');
 });
 

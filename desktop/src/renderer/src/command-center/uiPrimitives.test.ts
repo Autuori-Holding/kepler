@@ -79,6 +79,7 @@ test('all 12 themes in commandCenter.css satisfy WCAG AAA body (7:1) and AA seco
     'antigravity-dark',
     'antigravity-light',
     'claude-parchment',
+    'kepler-night',
     'catppuccin-mocha',
     'catppuccin-latte',
     'tokyo-night',
