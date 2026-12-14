@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { MandatePreview } from '../components/MandatePreview';
+import { AgentMarketView } from './AgentMarketView';
 import {
   Bot,
   Check,
@@ -40,9 +42,11 @@ import { AgentsRunsView } from './AgentsRunsView';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
 
-export type AgentsHubTab = 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
+export type AgentsHubTab = 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
 
 interface AgentsHubViewProps {
+  /** The project open in the workspace: a new agent starts there. */
+  focusedProjectId?: string;
   heading?: string;
   subtitle?: string;
   activeTab: AgentsHubTab;
@@ -62,6 +66,7 @@ interface AgentsHubViewProps {
 }
 
 export function AgentsHubView({
+  focusedProjectId,
   heading = 'Custom Agents',
   subtitle = 'Configure custom agents, specialist verticals, Herdr CLI runners, and parallel subagents.',
   activeTab,
@@ -94,7 +99,7 @@ export function AgentsHubView({
   const [studioModel, setStudioModel] = useState('auto');
   const [studioCustomModel, setStudioCustomModel] = useState(false);
   const [studioVerticalId, setStudioVerticalId] = useState(verticals[0]?.id || '');
-  const [studioProjectId, setStudioProjectId] = useState(projects[0]?.id || '');
+  const [studioProjectId, setStudioProjectId] = useState(focusedProjectId || projects[0]?.id || '');
   const [studioCliId, setStudioCliId] = useState(runtime.herdrCatalog[0]?.id || 'claude-code');
   const [studioPrompt, setStudioPrompt] = useState('');
   const [studioSkills, setStudioSkills] = useState<string[]>([]);
@@ -331,6 +336,15 @@ export function AgentsHubView({
       </header>
 
       <div className="kp-ag-segmented" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }} role="tablist" aria-label="Agents sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'market'}
+          className={`kp-ag-seg-btn ${activeTab === 'market' ? 'active' : ''}`}
+          onClick={() => onTabChange('market')}
+        >
+          Market
+        </button>
         <button
           type="button"
           role="tab"
@@ -855,6 +869,23 @@ export function AgentsHubView({
                 </label>
               </div>
 
+              <p className="cc-row-meta">This agent is used when you launch it in a terminal pane. To put agents in a project team, use the Market tab.</p>
+              <MandatePreview
+                input={{
+                  name: studioName,
+                  project: projects.find((project) => project.id === studioProjectId)?.name,
+                  vertical: verticals.find((vertical) => vertical.id === studioVerticalId),
+                  model: studioModel,
+                  tools: studioTools,
+                  skills: studioSkills.map((slug) => runtime.governorSkills.find((skill) => skill.slug === slug)?.name ?? slug),
+                  mcps: studioMcps.map((id) => runtime.storeMcpServers.find((server) => server.id === id)?.name ?? id),
+                  plugins: studioPlugins.map((id) => runtime.storePlugins.find((plugin) => plugin.id === id)?.name ?? id),
+                  maxRuns: studioMaxRuns,
+                  maxCostUsd: studioMaxCost,
+                  instructions: studioPrompt,
+                }}
+              />
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', paddingTop: 6 }}>
                 <button
                   type="submit"
@@ -893,6 +924,8 @@ export function AgentsHubView({
           onToast={onToast}
         />
       )}
+
+      {activeTab === 'market' && <AgentMarketView projects={projects} focusedProjectId={focusedProjectId} onToast={onToast} />}
 
       {activeTab === 'teams' && (
         <TeamsView projects={projects} agents={effectiveAgents} />

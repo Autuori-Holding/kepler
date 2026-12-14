@@ -1,3 +1,5 @@
+import type { CatalogAgent, CatalogEntry, TeamSuggestion } from '../../../shared/agentCatalog';
+import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
@@ -264,6 +266,14 @@ export const api = {
   getOverview: () => request<OverviewSummary>('/overview'),
 
   getProjects: () => request<{ projects: Project[] }>('/projects'),
+  getBrainNotes: (projectId: string) =>
+    request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes`),
+  createBrainNote: (projectId: string, body: { scope: BrainNoteScope; agentId?: string; kind: string; title: string; content: string }) =>
+    request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes`, { method: 'POST', body: JSON.stringify(body) }),
+  updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string }) =>
+    request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  promoteBrainNote: (projectId: string, noteId: string, body: { targetScope: BrainNoteScope; agentId?: string }) =>
+    request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}/promote`, { method: 'POST', body: JSON.stringify(body) }),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),
   updateProjectTeam: (projectId: string, body: { members: TeamView['members']; note: string }) =>
@@ -304,6 +314,12 @@ export const api = {
     request<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   getAgents: () => request<{ agents: Agent[] }>('/agents'),
+  getAgentCatalog: () => request<{ agents: CatalogEntry[] }>('/agent-catalog'),
+  getCatalogAgent: (agentId: string) => request<{ agent: CatalogAgent }>(`/agent-catalog/${encodeURIComponent(agentId)}`),
+  getTeamSuggestion: (projectId: string) =>
+    request<{ workers: TeamSuggestion[]; reviewer: TeamSuggestion | null; filesRead: number }>(`/projects/${encodeURIComponent(projectId)}/team-suggestion`),
+  buildTeamFromCatalog: (projectId: string, body: { workers: string[]; reviewer?: string }) =>
+    request<unknown>(`/projects/${encodeURIComponent(projectId)}/team-from-catalog`, { method: 'POST', body: JSON.stringify(body) }),
   registerAgent: (body: Record<string, unknown>) =>
     request<{ agent: Agent }>('/agents', { method: 'POST', body: JSON.stringify(body) }),
   updateAgent: (id: string, body: Record<string, unknown>) =>
@@ -416,8 +432,13 @@ export const api = {
       projectId ? `/brain/context?projectId=${encodeURIComponent(projectId)}` : '/brain/context',
     ),
   /** The project brain from the Rust control plane, not the local JSON store. */
+  launchPlan: (body: { projectId: string; goal: string; orders: string[] }) =>
+    request<{ runId: string; tasks: Array<{ taskId: string; title: string; agent: string }> }>('/brain/launch', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   planTasks: (ids: string[]) =>
-    request<{ tasks: Array<{ taskId: string; status: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
+    request<{ tasks: Array<{ taskId: string; status: string; summary?: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
   getProjectBrain: (projectId: string, query = '') =>
     request<ProjectBrainSearchResult>(
       `/brain/project/${encodeURIComponent(projectId)}${query ? `?q=${encodeURIComponent(query)}` : ''}`,

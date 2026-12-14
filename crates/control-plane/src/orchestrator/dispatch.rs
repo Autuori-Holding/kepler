@@ -107,6 +107,16 @@ pub fn launch_for_registration(registration: &AgentRegistration) -> AgentLaunch 
     }
 }
 
+/// The seeded roster names a runtime and no model. Such an agent runs the model Kepler already
+/// resolved for the same runtime, instead of whatever the CLI happens to default to.
+fn inherit_model(mut launch: AgentLaunch, fallback: Option<&AgentLaunch>) -> AgentLaunch {
+    let unset = launch.model.as_deref().is_none_or(|m| m.trim().is_empty());
+    if let Some(fallback) = fallback.filter(|f| unset && f.runtime == launch.runtime) {
+        launch.model = fallback.model.clone();
+    }
+    launch
+}
+
 /// The readable name of a launch, recorded on the attempt and on the review row.
 pub fn launch_label(launch: &AgentLaunch) -> String {
     match launch.model.as_deref().map(str::trim) {
@@ -247,10 +257,11 @@ async fn resolve_worker(
     state: &AppState,
     members: &[TeamMember],
     order: &Order,
-) -> Option<(Uuid, AgentLaunch)> {
+) -> Option<(Uuid, AgentLaunch, String)> {
     let order_ref = OrderRef {
         agent_id: order.agent_id,
         role: order.role.as_deref(),
+        vertical: order.vertical.as_deref(),
     };
     let member = member_for_order(members, &order_ref)?;
     let registration = state.agents.get(member.agent_id).await.ok().flatten()?;
@@ -258,7 +269,11 @@ async fn resolve_worker(
         tracing::warn!(agent = %registration.id, "the roster names a disabled agent");
         return None;
     }
-    Some((member.id, launch_for_registration(&registration)))
+    let launch = inherit_model(
+        launch_for_registration(&registration),
+        launch_for_order(order).ok().as_ref(),
+    );
+    Some((member.id, launch, registration.system_prompt))
 }
 
 /// The reviewer of the pinned version. `None` keeps today's behaviour: `KEPLER_REVIEW_MODEL`, or
@@ -270,7 +285,10 @@ async fn resolve_reviewer(state: &AppState, members: &[TeamMember]) -> Option<(U
         tracing::warn!(agent = %registration.id, "the roster names a disabled reviewer");
         return None;
     }
-    Some((member.id, launch_for_registration(&registration)))
+    let configured = std::env::var("KEPLER_REVIEW_MODEL").ok();
+    let fallback = launch_for_model(configured.as_deref().unwrap_or("auto")).ok();
+    let launch = inherit_model(launch_for_registration(&registration), fallback.as_ref());
+    Some((member.id, launch))
 }
 
 /// Creates one task per order, starts the workers in the background and returns immediately.
@@ -300,16 +318,40 @@ pub async fn dispatch_run(
     };
 
     let mut hints: Vec<Option<AgentLaunch>> = Vec::with_capacity(orders.len());
+    let mut personas: Vec<String> = Vec::with_capacity(orders.len());
     for order in &orders {
-        hints.push(
-            resolve_worker(state, &members, order)
-                .await
-                .map(|(_, launch)| launch),
-        );
+        let (hint, persona) = match resolve_worker(state, &members, order).await {
+            Some((_, launch, persona)) => (Some(launch), persona),
+            None => (None, String::new()),
+        };
+        hints.push(hint);
+        // The worker also reads the approved Brain notes, its own included.
+        let agent_id = member_for_order(
+            &members,
+            &OrderRef {
+                agent_id: order.agent_id,
+                role: order.role.as_deref(),
+                vertical: order.vertical.as_deref(),
+            },
+        )
+        .map(|member| member.agent_id);
+        let notes = crate::brain::prompt::load(&state.db, run.project_id, agent_id).await;
+        personas.push(match notes {
+            Some(notes) if persona.trim().is_empty() => notes,
+            Some(notes) => format!("{persona}\n\n{notes}"),
+            None => persona,
+        });
     }
 
-    let plan =
+    let mut plan =
         plan_for_orders_with_launches(&run.goal, &orders, &hints).map_err(ApiError::validation)?;
+
+    // The specialist's job description goes in front of the shared rules and the order.
+    for (task, persona) in plan.tasks.iter_mut().zip(&personas) {
+        if !persona.trim().is_empty() {
+            task.prompt = format!("{persona}\n\n{}", task.prompt);
+        }
+    }
 
     let plan_ids: Vec<String> = plan.tasks.iter().map(|task| task.id.clone()).collect();
     let mut spawned = Vec::with_capacity(orders.len());
@@ -892,6 +934,31 @@ async fn finish_run(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_roster_agent_without_a_model_keeps_the_one_the_order_resolved() {
+        let registered = launch_for_model("opencode/x/y").expect("launch");
+        let unset = AgentLaunch {
+            model: None,
+            ..registered.clone()
+        };
+        let from_order = launch_for_model("opencode/openvidia/kimi").expect("launch");
+        assert_eq!(
+            inherit_model(unset.clone(), Some(&from_order))
+                .model
+                .as_deref(),
+            Some("openvidia/kimi")
+        );
+        // A model set on the registration wins, and a model of another runtime is never borrowed.
+        assert_eq!(
+            inherit_model(registered, Some(&from_order))
+                .model
+                .as_deref(),
+            Some("x/y")
+        );
+        let claude = launch_for_model("claude/sonnet").expect("launch");
+        assert_eq!(inherit_model(unset, Some(&claude)).model, None);
+    }
+
+    #[test]
     fn auto_resolves_to_the_model_of_the_setting() {
         assert_eq!(
             default_worker(Some(" opencode/x/y ")).as_deref(),
@@ -918,6 +985,7 @@ mod tests {
             verify: Some("true".to_string()),
             agent_id: None,
             role: None,
+            vertical: None,
         }
     }
 

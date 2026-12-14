@@ -26,6 +26,9 @@ import { materializeMissionContext } from '../integrations/missionContextMateria
 import { createMissionWorktree } from '../integrations/missionWorktree';
 import { emitOtelSpan } from '../integrations/telemetryAndAlerts';
 import { dispatchPlanSteps, selectEligibleSteps } from './planDispatch';
+import { controlPlaneConfig } from '../controlPlane';
+import { controlPlaneClient } from '../controlPlaneClient';
+import { ensureControlPlaneRun } from './runPlan';
 import { annotateStepRoutes } from './routeTable';
 import { readBenchBoard } from './benchBoard';
 import { activeMorningBench } from './morningBench';
@@ -800,6 +803,65 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
     plan.reviewComments = [...comments, comment];
     store.save();
     res.status(201).json({ comment });
+  });
+
+  // The owner launches the orders of a plan card. This click is the approval: chat alone starts nothing.
+  router.post('/brain/launch', requirePerm('runs:manage', 'orchestration_plan'), async (req: AuthedBrainRequest, res) => {
+    const user = req.autcirUser!;
+    const projectId = str(req.body?.projectId, 64);
+    const raw: unknown = req.body?.orders;
+    const orders = Array.isArray(raw)
+      ? raw.filter((o): o is string => typeof o === 'string' && o.trim().length > 0 && o.length <= 8000)
+      : [];
+    if (!Array.isArray(raw) || orders.length === 0 || orders.length > 20 || orders.length !== raw.length) {
+      res.status(400).json({ error: 'orders must be 1 to 20 non-empty texts' });
+      return;
+    }
+    const state = store.getState();
+    const project = state.projects.find((p) => p.id === projectId);
+    if (!project) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
+    if (!canAccessProjectId(user, project.id)) {
+      denyProjectAccess(user, res, 'orchestration_plan', 'launch', project.id);
+      return;
+    }
+    if (!checkBudgetAllowance(state.budgets, project.id).allowed) {
+      res.status(403).json({ error: 'Launch blocked: the monthly budget is exceeded.' });
+      return;
+    }
+    const config = controlPlaneConfig();
+    if (!config) {
+      res.status(501).json({ error: 'control plane not configured' });
+      return;
+    }
+    const rootPath = state.repositories.find((r) => r.projectId === project.id && r.localPath)?.localPath;
+    if (!rootPath) {
+      res.status(409).json({ error: 'Attach a local folder to this project before launching workers.' });
+      return;
+    }
+    try {
+      const goal = str(req.body?.goal, 500) || `Launch ${orders.length} order(s)`;
+      const runId = await ensureControlPlaneRun(config, project.name, rootPath, goal);
+      const dispatched = await controlPlaneClient.dispatchOrders(runId, orders);
+      store.appendAudit({
+        actorUserId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'brain:plan_launch',
+        resourceType: 'orchestration_plan',
+        resourceId: runId,
+        outcome: 'success',
+        details: `Launched ${orders.length} order(s) on ${project.key}`,
+      });
+      res.status(202).json({
+        runId,
+        tasks: dispatched.tasks.map((t) => ({ taskId: t.task_id, title: t.title, agent: t.agent })),
+      });
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : 'control plane request failed' });
+    }
   });
 
   // Execute an authorized orchestration plan (strictly enforces System 3 human approval + budget limits + real OpenHands dispatch)

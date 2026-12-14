@@ -6639,6 +6639,17 @@
           },
           "runtime": {
             "type": "string"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set by the agent catalog, so that adding the same entry twice keeps one agent."
+          },
+          "system_prompt": {
+            "type": "string",
+            "description": "The agent's job description, put in front of every order it receives."
           }
         }
       },
@@ -9808,6 +9819,12 @@
             }
           },
           "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "system_prompt": {
             "type": [
               "string",
               "null"

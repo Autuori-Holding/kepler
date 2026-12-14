@@ -27,6 +27,7 @@ import type {
   Task,
   TaskPriority,
   TaskStatus,
+  TeamView,
 } from '../shared/commandCenter';
 import { checkErosHealth } from './integrations/eros';
 import { checkGitHubHealth, syncGitHubRepository } from './integrations/github';
@@ -67,6 +68,10 @@ import { createWebParityRouter } from './execution/webParityRouter';
 import { createStoreCatalogRouter } from './storeCatalogRouter';
 import { createSwarmBoardRouter } from './swarmBoardRouter';
 import { getProjectTeamFromControlPlane, updateProjectTeamInControlPlane } from './teamsProxy';
+import { mountBrainNotes } from './brainNotes';
+import { brainNotesGateway } from './brainNotesGateway';
+import { catalogSources, scanCatalog } from './agentCatalog';
+import { mountAgentMarket } from './agentMarket';
 import { type AuthedRequest as BaseAuthedRequest, nowIso, paramStr, str } from './routerHelpers';
 import { CommandCenterStore, WorkspaceWriteConflict, type StoredUser } from './store';
 
@@ -3039,6 +3044,61 @@ export function createApiRouter(
     canAccessProjectId,
     denyProjectAccess,
   };
+  mountBrainNotes(router, {
+    gateway: brainNotesGateway,
+    read: requirePerm('read', 'project'),
+    write: requirePerm('projects:write', 'project'),
+    userOf: (req) => (req as AuthedRequest).autcirUser!,
+    project: (req, res) => {
+      const user = (req as AuthedRequest).autcirUser!;
+      const project = store.getState().projects.find((item) => item.id === paramStr(req.params.projectId));
+      if (!project) {
+        res.status(404).json({ error: 'Project not found' });
+        return null;
+      }
+      if (!canAccessProject(user, project)) {
+        denyProjectAccess(user, res, 'project', project.id, project.id);
+        return null;
+      }
+      return project;
+    },
+  });
+
+  mountAgentMarket(router, {
+    catalog: () => scanCatalog(catalogSources()),
+    read: requirePerm('read', 'project'),
+    write: requirePerm('projects:write', 'project'),
+    register: (agent) => controlPlaneClient.registerAgent({ name: agent.name, slug: agent.id, system_prompt: agent.instructions }),
+    saveTeam: async (cpProjectId, members, note) =>
+      (await updateProjectTeamInControlPlane(cpProjectId, { members, note })) ?? { status: 501, body: { error: 'control plane not configured' } },
+    project: async (req, res) => {
+      const user = (req as AuthedRequest).autcirUser!;
+      const project = store.getState().projects.find((item) => item.id === paramStr(req.params.projectId));
+      if (!project) {
+        res.status(404).json({ error: 'Project not found' });
+        return null;
+      }
+      if (!canAccessProject(user, project)) {
+        denyProjectAccess(user, res, 'project', project.id, project.id);
+        return null;
+      }
+      const cpProjectId = await brainNotesGateway.projectId(project.name);
+      if (!cpProjectId) {
+        res.status(404).json({ error: 'This project is not on the control plane yet. Open its team once to create it.' });
+        return null;
+      }
+      const team = await getProjectTeamFromControlPlane(cpProjectId);
+      if (!team || team.status !== 200) {
+        res.status(502).json({ error: 'could not read the project team' });
+        return null;
+      }
+      return {
+        cpProjectId,
+        folders: store.getState().repositories.filter((item) => item.projectId === project.id && item.localPath).map((item) => item.localPath!),
+        members: (team.body as TeamView).members,
+      };
+    },
+  });
   router.use(createBrainRouter(store, brainHelpers));
   router.use(createWorkflowRouter(store, brainHelpers));
 

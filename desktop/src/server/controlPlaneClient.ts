@@ -25,6 +25,8 @@ interface DispatchResponse {
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 60_000;
+// The first index of a large repository; later ones answer at once when the commit is unchanged.
+const INDEX_TIMEOUT_MS = 240_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface StreamOptions {
@@ -98,6 +100,23 @@ function json(body: unknown): RequestInit {
 }
 
 export const controlPlaneClient = {
+  /** Scoped Brain entries. The caller has already decided which scopes the desktop user may reach. */
+  async brain<T>(path: string, method: 'GET' | 'POST' | 'PATCH' = 'GET', body?: unknown): Promise<T> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    const init = body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    return request<T>(config, `/api/v1/brain/entries${path}`, init, REQUEST_TIMEOUT_MS);
+  },
+
+  /** Registers an agent with its instructions; the same slug returns the same agent. */
+  async registerAgent(body: { name: string; slug: string; system_prompt: string }): Promise<string> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    const agent = await request<{ id?: unknown }>(config, '/api/v1/agents', json({ ...body, project_id: null, runtime: 'opencode', command: 'opencode' }), REQUEST_TIMEOUT_MS);
+    if (typeof agent.id !== 'string' || !UUID.test(agent.id)) throw new ControlPlaneClientError('the control plane returned an agent without an id');
+    return agent.id;
+  },
+
   /** Get the Orchestrator agent id. */
   async getOrchestratorId(): Promise<string> {
     const config = controlPlaneConfig();
@@ -128,7 +147,7 @@ export const controlPlaneClient = {
   async indexKnowledge(projectId: string, name: string, rootPath: string): Promise<void> {
     const config = controlPlaneConfig();
     if (!config) throw new ControlPlaneClientError('control plane not configured');
-    await request(config, '/api/v1/knowledge/index', json({ project_id: projectId, name, root_path: rootPath }), REQUEST_TIMEOUT_MS);
+    await request(config, '/api/v1/knowledge/index', json({ project_id: projectId, name, root_path: rootPath }), INDEX_TIMEOUT_MS);
   },
 
   /** Create a run. */
@@ -170,11 +189,11 @@ export const controlPlaneClient = {
   },
 
   /** Get task status. */
-  async getTaskStatus(taskId: string): Promise<{ status: string }> {
+  async getTaskStatus(taskId: string): Promise<{ status: string; result_summary?: string | null }> {
     const config = controlPlaneConfig();
     if (!config) throw new ControlPlaneClientError('control plane not configured');
     if (!UUID.test(taskId)) throw new ControlPlaneClientError('invalid task id');
-    return request<{ status: string }>(config, `/api/v1/tasks/${taskId}`, { method: 'GET' }, REQUEST_TIMEOUT_MS);
+    return request<{ status: string; result_summary?: string | null }>(config, `/api/v1/tasks/${taskId}`, { method: 'GET' }, REQUEST_TIMEOUT_MS);
   },
 
   /** Validate orders for a run. */

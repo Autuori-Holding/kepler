@@ -1,0 +1,171 @@
+//! What the Orchestrator may know about a project: its tracked paths and its own guide.
+//!
+//! Without this the model sees only the owner's sentence and invents file names. The text is bounded:
+//! a large repository is summarised by folder, plus the paths that match the words of the request.
+
+use std::{collections::BTreeMap, path::Path, process::Command};
+
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// Characters of paths listed in full. Above it the tree is summarised.
+const PATHS_BUDGET: usize = 18_000;
+/// Characters of the project's own guide.
+const GUIDE_BUDGET: usize = 6_000;
+/// Paths listed because they match the request, when the tree is summarised.
+const MATCHES: usize = 150;
+/// The guides a repository may carry, in the order they are preferred.
+const GUIDES: [&str; 3] = ["AGENTS.md", "CLAUDE.md", "README.md"];
+
+fn head(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
+}
+
+/// Folders two levels deep, with the number of tracked files under each.
+fn folders(files: &[String]) -> Vec<String> {
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    for file in files {
+        let parts: Vec<&str> = file.split('/').collect();
+        let depth = parts.len().saturating_sub(1).min(2);
+        let folder = if depth == 0 {
+            file.clone()
+        } else {
+            format!("{}/", parts[..depth].join("/"))
+        };
+        *count.entry(folder).or_default() += 1;
+    }
+    count
+        .into_iter()
+        .map(|(folder, n)| {
+            if folder.ends_with('/') {
+                format!("{folder} ({n} files)")
+            } else {
+                folder
+            }
+        })
+        .collect()
+}
+
+/// The context block appended to the Orchestrator's instructions.
+pub fn compose(project: &str, files: &[String], guide: &str, request: &str) -> String {
+    let mut out = format!(
+        "# Project `{project}`\nUse only paths that appear below. If the file you need is not listed, \
+         ask one short question.\n"
+    );
+    let full: usize = files.iter().map(|f| f.len() + 1).sum();
+    if full <= PATHS_BUDGET {
+        out.push_str("\n## Tracked files\n");
+        out.push_str(&files.join("\n"));
+    } else {
+        out.push_str("\n## Folders\n");
+        out.push_str(&head(&folders(files).join("\n"), PATHS_BUDGET / 2));
+        let words: Vec<String> = request
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|w| w.len() >= 4)
+            .map(str::to_lowercase)
+            .collect();
+        // Paths that share more words with the request come first.
+        let mut matches: Vec<(usize, &String)> = files
+            .iter()
+            .filter_map(|file| {
+                let lower = file.to_lowercase();
+                let hits = words.iter().filter(|w| lower.contains(w.as_str())).count();
+                (hits > 0).then_some((hits, file))
+            })
+            .collect();
+        matches.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.len().cmp(&b.1.len())));
+        if !matches.is_empty() {
+            out.push_str("\n\n## Files that match the request\n");
+            let listed: Vec<&str> = matches
+                .iter()
+                .take(MATCHES)
+                .map(|(_, f)| f.as_str())
+                .collect();
+            out.push_str(&listed.join("\n"));
+        }
+    }
+    if !guide.trim().is_empty() {
+        out.push_str("\n\n## The project's guide\n");
+        out.push_str(&head(guide, GUIDE_BUDGET));
+    }
+    out
+}
+
+/// Tracked files and guide of the folder. A guide that links outside the folder is not read.
+fn read_folder(root: &Path) -> Option<(Vec<String>, String)> {
+    let listed = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "-z"])
+        .output()
+        .ok()?;
+    if !listed.status.success() {
+        return None;
+    }
+    let files = String::from_utf8_lossy(&listed.stdout)
+        .split('\0')
+        .filter(|f| !f.is_empty())
+        .map(str::to_string)
+        .collect();
+    let real_root = root.canonicalize().ok()?;
+    let guide = GUIDES
+        .iter()
+        .filter_map(|name| root.join(name).canonicalize().ok())
+        .find(|path| path.starts_with(&real_root))
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .unwrap_or_default();
+    Some((files, guide))
+}
+
+/// The context of one project, or `None` when it has no indexed folder to read.
+pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
+    let (name, root): (String, String) = sqlx::query_as(
+        "SELECT p.name, r.root_path FROM knowledge_repositories r \
+         JOIN projects p ON p.id = r.project_id \
+         WHERE r.project_id = $1 ORDER BY r.indexed_at DESC LIMIT 1",
+    )
+    .bind(project_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| tracing::warn!(%error, "failed to find the project's folder"))
+    .ok()??;
+    let (files, guide) = tokio::task::spawn_blocking(move || read_folder(Path::new(&root)))
+        .await
+        .ok()??;
+    Some(compose(&name, &files, &guide, request))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_project_is_listed_file_by_file_with_its_guide() {
+        let files = vec!["calc.py".to_string(), "README.md".to_string()];
+        let text = compose(
+            "demo",
+            &files,
+            "Run the tests with pytest.",
+            "add a function",
+        );
+        assert!(text.contains("calc.py") && text.contains("pytest"));
+    }
+
+    #[test]
+    fn a_large_project_is_summarised_and_keeps_the_matching_paths() {
+        let mut files: Vec<String> = (0..3000)
+            .map(|i| format!("crates/bulk/src/module_{i}.rs"))
+            .collect();
+        files.push("scripts/serve.sh".to_string());
+        let guide = "g".repeat(20_000);
+        let text = compose("big", &files, &guide, "where does serve start?");
+        assert!(text.contains("crates/bulk/ (3000 files)"));
+        assert!(text.contains("scripts/serve.sh"));
+        assert!(!text.contains("module_2999.rs"));
+        assert!(
+            text.len() < PATHS_BUDGET + GUIDE_BUDGET + 1_000,
+            "{}",
+            text.len()
+        );
+    }
+}

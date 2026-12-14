@@ -24,7 +24,7 @@ vi.mock('../controlPlaneClient', () => {
 });
 
 import { controlPlaneClient, resetOrchestratorCache } from '../controlPlaneClient';
-import { ensureControlPlaneRun, findControlPlaneProjectId } from './runPlan';
+import { ensureControlPlaneProject, ensureControlPlaneRun, findControlPlaneProjectId } from './runPlan';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const RUN = '22222222-2222-4222-8222-222222222222';
@@ -98,5 +98,16 @@ describe('ensureControlPlaneRun', () => {
       PROJECT,
       RUN
     );
+  });
+});
+
+describe('ensureControlPlaneProject', () => {
+  it('gives a plan turn its project id without creating a run', async () => {
+    controlPlaneClient.listProjects.mockResolvedValue({ items: [] });
+    controlPlaneClient.createProject.mockResolvedValue({ id: PROJECT });
+
+    await expect(ensureControlPlaneProject(config, 'Test Project')).resolves.toBe(PROJECT);
+    expect(controlPlaneClient.createRun).not.toHaveBeenCalled();
+    expect(controlPlaneClient.indexKnowledge).not.toHaveBeenCalled();
   });
 });

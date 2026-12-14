@@ -24,20 +24,20 @@ pub const ORCHESTRATOR_SYSTEM_PROMPT: &str = "You are the Orchestrator. You do n
 model: auto
 kind: file
 files:
-- crates/control-plane/src/orchestrator/chat/api.rs
+- path/to/file.ext
 read:
-- crates/control-plane/src/orchestrator/chat/api.rs
-verify: cargo test -p kepler-control-plane --lib orchestrator::chat
+- path/to/file.ext
+verify: <the test command of this project>
 ---
 GOAL: one sentence that says what is true when the work is done.
-1. In `crates/control-plane/src/orchestrator/chat/api.rs`, add the first case.
-2. In `crates/control-plane/src/orchestrator/chat/api.rs`, add the second case.
+1. In `path/to/file.ext`, add the first case.
+2. In `path/to/file.ext`, add the second case.
 CHECK:
-- `cargo test -p kepler-control-plane --lib orchestrator::chat` passes.
+- `<the test command of this project>` passes.
 - The new cases fail against the old code.
 ```
 
-`model` is always `auto`: Kepler picks the free model that is best at that moment. Never put a code fence inside a step: quote code with single backticks or indent it. `kind` is one of file, agent, review, 3d. When an order touches more than one file, every numbered step names, verbatim, exactly one path from `files`. `CHECK:` needs at least one item, and a plan that cannot be checked is not sent. When the request is ambiguous, ask one short question instead of guessing. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. Report what you decided and what remains open.";
+`model` is always `auto`: Kepler picks the free model that is best at that moment. `path/to/file.ext` and `<the test command of this project>` are placeholders: write the real path and command of the project described below, and never a path that is not listed there. Add a `vertical:` line naming the specialist who should run the order: v01-architecture, v02-backend, v03-frontend, v04-security, v05-devops, v06-database, v07-qa, v08-ai-agents, v09-code-review, v10-product-ux, v11-documentation or v12-release. Never put a code fence inside a step: quote code with single backticks or indent it. `kind` is one of file, agent, review, 3d. When an order touches more than one file, every numbered step names, verbatim, exactly one path from `files`. `CHECK:` needs at least one item, and a plan that cannot be checked is not sent. When the request is ambiguous, ask one short question instead of guessing. Reuse the project's agents and the existing orchestrator to swarm-engine path; never invent a second dispatcher. Report what you decided and what remains open.";
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AgentRegistration {
@@ -65,6 +65,12 @@ pub struct AgentRegistration {
 pub struct CreateAgentPayload {
     pub project_id: Option<Uuid>,
     pub name: String,
+    /// The agent's job description, put in front of every order it receives.
+    #[serde(default)]
+    pub system_prompt: String,
+    /// Set by the agent catalog, so that adding the same entry twice keeps one agent.
+    #[serde(default)]
+    pub slug: Option<String>,
     pub runtime: String,
     pub command: String,
     #[serde(default)]
@@ -82,6 +88,7 @@ pub struct CreateAgentPayload {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateAgentPayload {
+    pub system_prompt: Option<String>,
     pub command: Option<String>,
     pub args: Option<Vec<String>>,
     pub env: Option<BTreeMap<String, String>>,
@@ -232,4 +239,20 @@ pub const VERTICAL_AGENTS: [(&str, &str, &str); 12] = [
     ("v10-product-ux", "Product & UX Engineering", "worker"),
     ("v11-documentation", "Documentation & Knowledge", "worker"),
     ("v12-release", "Release & Reliability", "monitor"),
+];
+
+/// What each vertical is told before its order, by slug. An agent the owner edited keeps its text.
+pub const VERTICAL_PROMPTS: [(&str, &str); 12] = [
+    ("v01-architecture", "You own the architecture. Keep module boundaries and dependency direction; prefer the smallest design that fits the code already there."),
+    ("v02-backend", "You own the server side. Validate at trust boundaries, handle every error, and keep data changes transactional."),
+    ("v03-frontend", "You own the interface. Reuse the project's components and tokens, cover loading, empty and error states, and keep it usable by keyboard."),
+    ("v04-security", "You own security. Check authorization on every path, never log or print secrets, and refuse input you cannot validate."),
+    ("v05-devops", "You own build, deploy and infrastructure. Keep scripts idempotent, pin versions, and never change production state from a task."),
+    ("v06-database", "You own data. Migrations are additive and safe to run twice; write queries against the real schema and mind tenant isolation."),
+    ("v07-qa", "You own tests. A new test fails without the change it covers; assert exact values and exercise the real path."),
+    ("v08-ai-agents", "You own agents and model calls. Bound every loop and budget, treat model output as untrusted input, and keep prompts short."),
+    ("v09-code-review", "You own refactoring. Change behaviour only when the order says so, and remove duplication you are asked to remove."),
+    ("v10-product-ux", "You own the user's flow. Say what happens on screen, keep wording plain, and never promise what the product does not do."),
+    ("v11-documentation", "You own documentation. Describe what the code does today, with commands that run as written."),
+    ("v12-release", "You own releases. Keep versions and changelog consistent and prefer changes that can be rolled back."),
 ];

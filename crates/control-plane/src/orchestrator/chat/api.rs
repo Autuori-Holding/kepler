@@ -218,6 +218,33 @@ pub async fn send_message(
         })
         .collect();
 
+    // The model is told what is in the project, or it invents the paths of its orders.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => match super::context::load(&state.db, project_id, content).await {
+            Some(context) => format!("{}\n\n{context}", agent.system_prompt),
+            None => agent.system_prompt,
+        },
+        None => agent.system_prompt,
+    };
+    // The plan can only name specialists that are in this project's team today.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => match super::roster::load(&state.db, project_id).await {
+            Some(team) => format!("{system_prompt}\n\n{team}"),
+            None => system_prompt,
+        },
+        None => system_prompt,
+    };
+    // The approved Brain notes of the owner, the project, its team and the Orchestrator itself.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => {
+            match crate::brain::prompt::load(&state.db, project_id, Some(agent_id)).await {
+                Some(notes) => format!("{system_prompt}\n\n{notes}"),
+                None => system_prompt,
+            }
+        }
+        None => system_prompt,
+    };
+
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
     let background = BackgroundTurn {
         state: state.clone(),
@@ -225,7 +252,7 @@ pub async fn send_message(
         project_id: payload.project_id,
         run_id: payload.run_id,
         agent_id,
-        system_prompt: agent.system_prompt,
+        system_prompt,
         history,
         config,
         user_turn_id: user_turn.id,

@@ -1,0 +1,206 @@
+.kp-cascade-panel {
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
+  width: 248px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 12px;
+  box-shadow: 0 14px 38px rgb(0 0 0 / 0.38);
+  color: var(--cc-text);
+  font-size: 13px;
+  animation: kp-cascade-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes kp-cascade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.kp-cascade-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin-bottom: 4px;
+  padding: 0 9px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  color: var(--cc-text-3);
+}
+
+.kp-cascade-search:focus-within {
+  border-color: var(--cc-accent);
+}
+
+.kp-cascade-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.kp-cascade-group + .kp-cascade-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.kp-cascade-section {
+  padding: 6px 9px 3px;
+  color: var(--cc-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.kp-cascade-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kp-cascade-item:hover,
+.kp-cascade-item.is-open {
+  background: var(--cc-surface-hover);
+}
+
+.kp-cascade-item:focus-visible {
+  background: var(--cc-surface-hover);
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+
+.kp-cascade-item.is-danger {
+  color: var(--cc-danger);
+}
+
+.kp-cascade-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kp-cascade-hint {
+  display: block;
+  color: var(--cc-text-3);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.kp-cascade-item kbd {
+  padding: 0 5px;
+  border: 1px solid var(--cc-border);
+  border-radius: 5px;
+  color: var(--cc-text-3);
+  font-size: 11px;
+}
+
+.kp-cascade-empty {
+  margin: 0;
+  padding: 10px 9px;
+  color: var(--cc-text-3);
+}
+
+.kp-cascade-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+}
+
+/* One hue per scope, shared by the menus, the Brain graph and the task tree. */
+.kp-cascade-dot.is-owner {
+  background: var(--cc-accent);
+}
+
+.kp-cascade-dot.is-project {
+  background: #5b8def;
+}
+
+.kp-cascade-dot.is-team {
+  background: var(--cc-ok);
+}
+
+.kp-cascade-dot.is-agent {
+  background: var(--cc-warn);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-cascade-panel {
+    animation: none;
+  }
+}
+
+.kp-context {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+
+.kp-context-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--cc-text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.kp-context-crumb:hover,
+.kp-context-crumb[aria-expanded='true'] {
+  background: var(--cc-surface-2);
+  color: var(--cc-text);
+}
+
+.kp-context-crumb:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+
+.kp-context-kind {
+  color: var(--cc-text-3);
+}
+
+.kp-context-value {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+@media (max-width: 900px) {
+  .kp-context-kind {
+    display: none;
+  }
+
+  .kp-context-value {
+    max-width: 10ch;
+  }
+}

@@ -25,6 +25,15 @@ pub enum WorktreeError {
     MergeConflict { branch: String },
 }
 
+/// Untracked caches that never count as work. A tracked file of the same name still does.
+const CACHE_EXCLUDES: [&str; 5] = [
+    "--exclude=__pycache__/",
+    "--exclude=*.pyc",
+    "--exclude=.pytest_cache/",
+    "--exclude=.mypy_cache/",
+    "--exclude=.ruff_cache/",
+];
+
 #[derive(Debug, Clone)]
 pub struct Worktree {
     pub branch: String,
@@ -153,11 +162,11 @@ impl WorktreeManager {
         worktree: &Worktree,
     ) -> Result<Vec<String>, WorktreeError> {
         let tracked = git(&worktree.path, &["diff", "--name-only"]).await?;
-        let untracked = git(
-            &worktree.path,
-            &["ls-files", "--others", "--exclude-standard"],
-        )
-        .await?;
+        // An interpreter or a test runner writes these on its own: a repository that does not
+        // ignore them would otherwise see every Python check as a write outside the perimeter.
+        let mut args = vec!["ls-files", "--others", "--exclude-standard"];
+        args.extend(CACHE_EXCLUDES);
+        let untracked = git(&worktree.path, &args).await?;
         let mut files: Vec<String> = tracked
             .lines()
             .chain(untracked.lines())
@@ -270,6 +279,31 @@ mod tests {
         assert_eq!(slugify("task-a_1"), "task-a_1");
         assert_eq!(slugify("../etc/passwd"), "---etc-passwd");
         assert_eq!(slugify(""), "task");
+    }
+
+    #[tokio::test]
+    async fn interpreter_caches_are_not_the_workers_changes() {
+        let repo = init_repo();
+        let root = unique_dir("worktrees");
+        let manager = WorktreeManager::new(&repo, &root);
+        let tree = manager
+            .create(Uuid::new_v4(), "task-cache", "HEAD")
+            .await
+            .expect("create");
+
+        std::fs::create_dir_all(tree.path.join("pkg/__pycache__")).expect("cache dir");
+        std::fs::write(tree.path.join("pkg/__pycache__/calc.cpython-314.pyc"), "x").expect("pyc");
+        std::fs::create_dir_all(tree.path.join(".pytest_cache")).expect("pytest dir");
+        std::fs::write(tree.path.join(".pytest_cache/README.md"), "x").expect("pytest");
+        std::fs::write(tree.path.join("pkg/calc.py"), "x = 1\n").expect("source");
+
+        assert_eq!(
+            manager.worktree_changes(&tree).await.expect("changes"),
+            vec!["pkg/calc.py".to_string()]
+        );
+
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[tokio::test]

@@ -143,6 +143,7 @@ test('reconcileHerdrSessions re-attaches live panes, adopts external panes, and 
       },
     );
 
+    store.getState().repositories.push({ id: 'repo-1', projectId: 'prj-1', localPath: dir } as never);
     setHerdrExecutorForTesting(async (_binary, args) => {
       if (args.includes('pane') && args.includes('list')) {
         return {
@@ -153,6 +154,7 @@ test('reconcileHerdrSessions re-attaches live panes, adopts external panes, and 
               panes: [
                 { pane_id: 'w1:p1', cwd: dir, title: 'Existing Live Pane' },
                 { pane_id: 'w3:p4', cwd: dir, title: 'External Refactor' },
+                { pane_id: 'w9:p9', cwd: `${dir}-elsewhere`, title: 'Someone else' },
               ],
             },
           }),
@@ -177,7 +179,24 @@ test('reconcileHerdrSessions re-attaches live panes, adopts external panes, and 
       return { ok: true, stdout: '', stderr: '' };
     });
 
+    store.getState().herdrSessions.push({
+      id: 'hs-foreign',
+      paneId: 'w9:p9',
+      cliId: 'opencode',
+      cliName: 'OpenCode',
+      supportTier: 'full_managed',
+      executionMode: 'live_herdr_cli',
+      workingDirectory: `${dir}-elsewhere`,
+      title: 'Adopted: someone else',
+      state: 'completed',
+      terminalBuffer: [],
+      createdBy: 'test@kepler.local',
+      createdAt: now,
+      updatedAt: now,
+    });
+
     const result = await reconcileHerdrSessions(store, 'admin@kepler.local');
+    assert.equal(store.getState().herdrSessions.some((s) => s.id === 'hs-foreign'), false);
     assert.equal(result.reattachedCount, 1);
     assert.equal(result.adoptedCount, 1);
     assert.equal(result.stoppedOrphanCount, 1);
@@ -190,6 +209,8 @@ test('reconcileHerdrSessions re-attaches live panes, adopts external panes, and 
     assert.equal(orphan?.state, 'stopped');
     assert.ok(adopted);
     assert.equal(adopted?.state, 'running');
+    assert.equal(adopted?.projectId, 'prj-1');
+    assert.equal(sessions.some((s) => s.paneId === 'w9:p9'), false);
   } finally {
     setHerdrExecutorForTesting(null);
     rmSync(dir, { recursive: true, force: true });

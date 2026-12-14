@@ -9,15 +9,19 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use kepler_knowledge_engine::{
-    index_repository, ConfidenceKind, EdgeRelation, KnowledgeEdge, KnowledgeGraph,
+    detect_git_head, index_repository, ConfidenceKind, EdgeRelation, KnowledgeEdge, KnowledgeGraph,
     KnowledgeGraphSnapshot, KnowledgeNode, NodeKind,
 };
 use serde::{Deserialize, Serialize};
+use sqlx::QueryBuilder;
 use sqlx::{PgPool, Row};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::{api::guards, error::ApiError, state::AppState};
+
+/// Rows per insert: twelve columns each, well under the 65,535 parameters of one statement.
+const INSERT_BLOCK: usize = 1000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct KnowledgeRepositoryRecord {
@@ -128,6 +132,48 @@ impl KnowledgeStore {
         Self { pool }
     }
 
+    /// The repository already indexed at this commit for this project, with its node and edge counts.
+    pub async fn unchanged(
+        &self,
+        organization_id: Uuid,
+        project_id: Option<Uuid>,
+        root_path: &str,
+        commit_sha: &str,
+    ) -> anyhow::Result<Option<(KnowledgeRepositoryRecord, i64, i64)>> {
+        let found: Option<(Uuid, String, i32, chrono::DateTime<Utc>, i64, i64)> = sqlx::query_as(
+            "SELECT r.id, r.name, r.files_indexed, r.indexed_at, \
+             (SELECT count(*) FROM knowledge_nodes n WHERE n.repository_id = r.id), \
+             (SELECT count(*) FROM knowledge_edges e WHERE e.repository_id = r.id) \
+             FROM knowledge_repositories r WHERE r.organization_id = $1 AND r.root_path = $2 \
+             AND r.last_commit_sha = $3 AND r.project_id IS NOT DISTINCT FROM $4",
+        )
+        .bind(organization_id)
+        .bind(root_path)
+        .bind(commit_sha)
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(
+            found.map(|(id, name, files_indexed, indexed_at, nodes, edges)| {
+                (
+                    KnowledgeRepositoryRecord {
+                        id,
+                        organization_id,
+                        project_id,
+                        name,
+                        root_path: root_path.to_string(),
+                        last_commit_sha: Some(commit_sha.to_string()),
+                        files_indexed,
+                        status: "indexed".into(),
+                        indexed_at,
+                    },
+                    nodes,
+                    edges,
+                )
+            }),
+        )
+    }
+
     pub async fn persist_snapshot(
         &self,
         organization_id: Uuid,
@@ -186,43 +232,47 @@ impl KnowledgeStore {
             .await?;
         }
 
-        for node in &snapshot.nodes {
-            sqlx::query(
-                "INSERT INTO knowledge_nodes (id, repository_id, organization_id, node_key, kind, name, file_path, start_line, end_line, language, commit_sha, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-            )
-            .bind(node.id)
-            .bind(repo_id)
-            .bind(organization_id)
-            .bind(&node.key)
-            .bind(node_kind_str(node.kind))
-            .bind(&node.name)
-            .bind(&node.file_path)
-            .bind(i32::try_from(node.start_line).unwrap_or(1))
-            .bind(i32::try_from(node.end_line).unwrap_or(1))
-            .bind(&node.language)
-            .bind(&node.commit_sha)
-            .bind(now)
-            .execute(&mut *tx)
-            .await?;
+        // In blocks: one statement per row took over a minute on a large repository, longer than
+        // the caller waits, so such a project was never indexed at all.
+        for block in snapshot.nodes.chunks(INSERT_BLOCK) {
+            let mut insert = QueryBuilder::new(
+                "INSERT INTO knowledge_nodes (id, repository_id, organization_id, node_key, kind, name, file_path, start_line, end_line, language, commit_sha, updated_at) ",
+            );
+            insert.push_values(block, |mut row, node| {
+                row.push_bind(node.id)
+                    .push_bind(repo_id)
+                    .push_bind(organization_id)
+                    .push_bind(&node.key)
+                    .push_bind(node_kind_str(node.kind))
+                    .push_bind(&node.name)
+                    .push_bind(&node.file_path)
+                    .push_bind(i32::try_from(node.start_line).unwrap_or(1))
+                    .push_bind(i32::try_from(node.end_line).unwrap_or(1))
+                    .push_bind(&node.language)
+                    .push_bind(&node.commit_sha)
+                    .push_bind(now);
+            });
+            insert.build().execute(&mut *tx).await?;
         }
 
-        for edge in &snapshot.edges {
-            sqlx::query(
-                "INSERT INTO knowledge_edges (id, repository_id, organization_id, source_key, target_key, relation, confidence_kind, confidence_score, evidence_file, evidence_line, computed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-            )
-            .bind(edge.id)
-            .bind(repo_id)
-            .bind(organization_id)
-            .bind(&edge.source_key)
-            .bind(&edge.target_key)
-            .bind(edge_relation_str(edge.relation))
-            .bind(confidence_str(edge.confidence_kind))
-            .bind(edge.confidence_score)
-            .bind(&edge.evidence_file)
-            .bind(i32::try_from(edge.evidence_line).unwrap_or(1))
-            .bind(edge.computed_at)
-            .execute(&mut *tx)
-            .await?;
+        for block in snapshot.edges.chunks(INSERT_BLOCK) {
+            let mut insert = QueryBuilder::new(
+                "INSERT INTO knowledge_edges (id, repository_id, organization_id, source_key, target_key, relation, confidence_kind, confidence_score, evidence_file, evidence_line, computed_at) ",
+            );
+            insert.push_values(block, |mut row, edge| {
+                row.push_bind(edge.id)
+                    .push_bind(repo_id)
+                    .push_bind(organization_id)
+                    .push_bind(&edge.source_key)
+                    .push_bind(&edge.target_key)
+                    .push_bind(edge_relation_str(edge.relation))
+                    .push_bind(confidence_str(edge.confidence_kind))
+                    .push_bind(edge.confidence_score)
+                    .push_bind(&edge.evidence_file)
+                    .push_bind(i32::try_from(edge.evidence_line).unwrap_or(1))
+                    .push_bind(edge.computed_at);
+            });
+            insert.build().execute(&mut *tx).await?;
         }
 
         tx.commit().await?;
@@ -473,6 +523,30 @@ pub async fn index_repo(
     }
 
     let root = PathBuf::from(&payload.root_path);
+
+    // The same commit was already indexed: a large repository takes half a minute, and callers
+    // index before every message. Uncommitted edits wait for the next commit.
+    if let Some(commit) = detect_git_head(&root) {
+        let known = state
+            .knowledge
+            .unchanged(
+                context.organization.id,
+                payload.project_id,
+                &root.display().to_string(),
+                &commit,
+            )
+            .await
+            .map_err(ApiError::internal)?;
+        if let Some((repository, nodes, edges)) = known {
+            return Ok(Json(IndexRepositoryResponse {
+                repository,
+                nodes_count: usize::try_from(nodes).unwrap_or_default(),
+                edges_count: usize::try_from(edges).unwrap_or_default(),
+                cycles: Vec::new(),
+            }));
+        }
+    }
+
     let kg = tokio::task::spawn_blocking(move || index_repository(&root))
         .await
         .map_err(ApiError::internal)?

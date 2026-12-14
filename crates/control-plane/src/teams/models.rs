@@ -166,10 +166,19 @@ pub fn member_for_order<'a>(
     members: &'a [TeamMember],
     order: &OrderRef<'_>,
 ) -> Option<&'a TeamMember> {
-    match order.agent_id {
-        Some(agent_id) => pick_member(members, agent_id),
-        None => pick_role(members, order.role.unwrap_or(DEFAULT_WORKER_ROLE)),
+    if let Some(agent_id) = order.agent_id {
+        return pick_member(members, agent_id);
     }
+    // The reviewer and the monitor never write: a vertical only picks among the workers.
+    let role = order.role.unwrap_or(DEFAULT_WORKER_ROLE);
+    order
+        .vertical
+        .and_then(|vertical| {
+            members
+                .iter()
+                .find(|m| m.role == role && m.vertical.as_deref() == Some(vertical))
+        })
+        .or_else(|| pick_role(members, role))
 }
 
 /// The parts of an order the team cares about, so the lookups above stay pure and testable.
@@ -177,6 +186,7 @@ pub fn member_for_order<'a>(
 pub struct OrderRef<'a> {
     pub agent_id: Option<Uuid>,
     pub role: Option<&'a str>,
+    pub vertical: Option<&'a str>,
 }
 
 #[cfg(test)]
@@ -318,6 +328,7 @@ mod tests {
         let named = OrderRef {
             agent_id: Some(coordinator),
             role: None,
+            vertical: None,
         };
         assert_eq!(
             member_for_order(&members, &named).unwrap().agent_id,
@@ -328,6 +339,7 @@ mod tests {
         let by_role = OrderRef {
             agent_id: None,
             role: Some("worker"),
+            vertical: None,
         };
         assert_eq!(
             member_for_order(&members, &by_role).unwrap().agent_id,
@@ -337,6 +349,7 @@ mod tests {
         let default_role = OrderRef {
             agent_id: None,
             role: None,
+            vertical: None,
         };
         assert_eq!(
             member_for_order(&members, &default_role).unwrap().agent_id,
@@ -362,5 +375,26 @@ mod tests {
             member(Uuid::new_v4(), "reviewer", None),
         ];
         assert_eq!(reviewer_member(&with_reviewer).unwrap().role, "reviewer");
+    }
+
+    #[test]
+    fn an_order_goes_to_the_worker_of_its_vertical() {
+        let generalist = member(Uuid::new_v4(), "worker", None);
+        let mut frontend = member(Uuid::new_v4(), "worker", None);
+        frontend.vertical = Some("v03-frontend".to_string());
+        let members = vec![generalist.clone(), frontend.clone()];
+        let pick = |vertical| {
+            member_for_order(
+                &members,
+                &OrderRef {
+                    vertical,
+                    ..OrderRef::default()
+                },
+            )
+            .map(|m| m.agent_id)
+        };
+        assert_eq!(pick(Some("v03-frontend")), Some(frontend.agent_id));
+        assert_eq!(pick(Some("v06-database")), Some(generalist.agent_id));
+        assert_eq!(pick(None), Some(generalist.agent_id));
     }
 }

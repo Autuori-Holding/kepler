@@ -45,6 +45,9 @@ pub struct Order {
     /// The role to resolve on the pinned roster when no `agent_id` is given.
     #[serde(default)]
     pub role: Option<String>,
+    /// The specialist the order asks for, such as `v02-backend`. Ignored when `agent_id` is given.
+    #[serde(default)]
+    pub vertical: Option<String>,
 }
 
 /// The short rules every worker loads before its order. One file, for every runtime.
@@ -120,6 +123,7 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
     let mut files: Vec<String> = Vec::new();
     let mut read: Vec<String> = Vec::new();
     let mut verify: Option<String> = None;
+    let mut vertical: Option<String> = None;
     let mut current_key = "";
 
     for line in &lines[start + 1..end] {
@@ -145,6 +149,7 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
             "model" => model = value,
             "kind" => kind = value,
             "verify" => verify = (!value.is_empty()).then_some(value),
+            "vertical" => vertical = (!value.is_empty()).then_some(value),
             "files" | "read" if !value.is_empty() => {
                 let list = if key == "files" {
                     &mut files
@@ -217,6 +222,7 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
         verify,
         agent_id: None,
         role: None,
+        vertical,
     })
 }
 

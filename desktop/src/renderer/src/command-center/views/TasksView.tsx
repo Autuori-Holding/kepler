@@ -1,4 +1,6 @@
-import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { TaskTreeBoard } from './TaskTreeBoard';
+import type { TaskFilter } from '../taskTree';
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import { ArrowUpRight, Plus, Search, Trash2 } from 'lucide-react';
 import type { Agent, Project, Repository, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
@@ -15,9 +17,10 @@ interface TasksViewProps {
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
   hideHeader?: boolean;
+  treeFilter?: TaskFilter;
 }
 
-type ViewTab = 'list' | 'board' | 'timeline' | 'my_work' | 'team_work' | 'blocked' | 'completed';
+type ViewTab = 'tree' | 'list' | 'board' | 'timeline' | 'my_work' | 'team_work' | 'blocked' | 'completed';
 
 const STATUSES: TaskStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done'];
 const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -39,8 +42,12 @@ export function TasksView({
   onRefresh,
   onToast,
   hideHeader = false,
+  treeFilter,
 }: TasksViewProps): ReactElement {
-  const [viewTab, setViewTab] = useState<ViewTab>('list');
+  const [viewTab, setViewTab] = useState<ViewTab>(treeFilter ? 'tree' : 'list');
+  useEffect(() => {
+    if (treeFilter) setViewTab('tree');
+  }, [treeFilter]);
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -237,6 +244,7 @@ export function TasksView({
           activeId={viewTab}
           onChange={(id) => setViewTab(id as ViewTab)}
           chips={[
+            { id: 'tree', label: 'Tree board', count: projectScoped.length },
             { id: 'list', label: 'List', count: projectScoped.length },
             { id: 'board', label: 'Board', count: projectScoped.length },
             { id: 'timeline', label: 'Timeline', count: projectScoped.length },
@@ -349,7 +357,25 @@ export function TasksView({
         </form>
       </SideSheet>
 
-      {viewTab === 'board' ? (
+      {viewTab === 'tree' ? (
+        <TaskTreeBoard
+          tasks={filtered}
+          projects={projects}
+          agents={agents}
+          initialFilter={treeFilter}
+          onMove={handleStatusChange}
+          onAssign={async (taskId, agentId) => {
+            try {
+              await api.updateTask(taskId, { assigneeAgentId: agentId });
+              await onRefresh();
+              onToast('Task assigned');
+            } catch (err) {
+              onToast(err instanceof Error ? err.message : 'Failed to assign task');
+            }
+          }}
+          onOpen={(taskId) => setSelectedTaskId(taskId)}
+        />
+      ) : viewTab === 'board' ? (
         <div className="cc-board">
           {STATUSES.map((col) => {
             const colTasks = filtered.filter((t) => t.status === col);
