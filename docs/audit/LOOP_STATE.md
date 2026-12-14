@@ -9,8 +9,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: forensic baseline done. Next action: finish the L2 consumer trace (Node routes and client
-  methods with no screen caller), then remove them in one slice with tests.
+- Phase: L2 client methods removed. Next action: L2 node routes, group A first (routes whose
+  client method was removed), then group B minus the external-by-design four.
 - Blockers: none. Items marked "needs owner" in RUST-ONLY-PLAN (L3, L4, U1) stay untouched.
 
 ## Baseline on 8990391 (all run locally, exact revision above)
@@ -62,8 +62,8 @@ Verified directly against the source at the base revision unless marked reported
 |---|---|---|---|
 | F1 | Existence oracle: a foreign organization's project returns 403 "belongs to another organization" while a missing one returns a validation error, contradicting `ARCHITECTURE.md` ("both reported as unavailable") | `api/guards.rs:60-65`, `135-145` | P2 |
 | F2 | `spawn_agent_session` passes body `run_id`/`task_id` to the store unchecked (project and agent are ensured, run/task pairing is not), and spawns the process before the session row exists | `agents/api.rs` spawn handler, `create_session` call | P1, decide intended boundary |
-| F3 | Chat send ensures `project_id` and `run_id` separately, never that the run belongs to the project (reported, spot-check pending) | `orchestrator/chat/api.rs` | P3 |
-| F4 | Org-brain list/search accept an unensured query `project_id`; a foreign id silently widens to org-wide entries (reported, spot-check pending) | `brain/api.rs`, `brain/store.rs` | P3 |
+| F3 | Chat send ensures `project_id` and `run_id` separately, never that the run belongs to the project | `orchestrator/chat/api.rs` send handler | P3 |
+| F4 | Org-brain list/search accept an unensured query `project_id`; the store still scopes by organization, so a foreign id silently widens to org-wide entries instead of erroring | `brain/api.rs` list/search handlers | P3 |
 | F5 | Idempotency keys are a global namespace: another organization's key yields "already in use", an existence oracle and collision denial | `workflow/store.rs` `get_by_idempotency_key`, migration 0002 unique index | P2 |
 | F6 | Six handlers stringify any store error into a validation response, so a database failure can leak driver text to the client; the safe pattern (downcast sqlx to internal) exists in `workflow/api.rs` and `api/auth.rs` | `brain/api.rs:194,296,405,550`, `swarm/api.rs:268,559` vs `error.rs` `internal` | P2 |
 | F7 | Viewer exclusion rests on one middleware list; most mutating handlers do not re-check role (reported) | `api/mod.rs` `viewers_read_only` | P3 hardening |
@@ -77,6 +77,17 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
 - 2026-12-15: baseline above run green on `8990391`. RUST-ONLY-PLAN header was stale (base
   `f728d72`, branch `lavoro/pulizia`); that branch is fully merged into `main`, so the next items
   are L2 then R1 as the plan says. No open pull requests at baseline time.
+- 2026-12-15: L2 consumer trace complete. Client side confirmed: 17 desktop methods never used
+  (plus 2 web methods, `spawnAgentSession` and `interruptAgentSession`); 3 desktop methods are
+  internal-only (`writeWebPtyInput`, `resizeWebPtySession`, `connectWebPtyStream`) and stay.
+  Node side corrects the plan: 292 distinct routes, 251 with a screen caller, 41 without
+  (20 whose client method existed unused, 21 with no client method at all), not 22. Four are
+  external by design and stay regardless: `GET /health`, `POST /webhooks/github`,
+  `POST /webhooks/eros`, `POST /workflows/:id/inbound`. Ten of the 41 are covered only by
+  server tests, which must be removed or rewritten with their routes.
+- 2026-12-15: L2a done. Removed the 19 never-used client methods (17 desktop, 2 web) and their
+  now-orphaned imports; server routes untouched. Web and desktop typecheck, builds, budgets and
+  the full desktop suite (354 files) pass.
 
 ## Decisions
 

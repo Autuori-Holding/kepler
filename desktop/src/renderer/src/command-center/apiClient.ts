@@ -1,4 +1,4 @@
-import type { CatalogAgent, CatalogEntry, TeamSuggestion } from '../../../shared/agentCatalog';
+import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import type { AwayReport, Routine } from '../../../shared/routines';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
@@ -72,16 +72,12 @@ import type {
   ModelRole,
   ModelRoute,
   ModelRouteResolution,
-  OidcProviderPublic,
   OrchestrationMode,
   OrchestrationPlan,
   Organization,
-  OverviewSummary,
-  PolicyEvaluationResult,
   PortfolioReadinessReport,
   PortfolioSignal,
   Project,
-  ProjectBrainSearchResult,
   ProjectContextBundle,
   ProjectIntelligenceIndex,
   Repository,
@@ -253,7 +249,6 @@ export const api = {
     }),
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   getMe: () => request<{ user: UserPublic; organization: Organization; teams: Team[] }>('/auth/me'),
-  getOidcProviders: () => request<{ providers: OidcProviderPublic[] }>('/auth/oidc/providers'),
   startOidcLogin: (provider: 'github' | 'google' | 'okta') =>
     request<{ ok: boolean; provider: string; authorizeUrl: string; state: string }>(`/auth/oidc/start/${provider}`),
   listTeamInvites: () => request<{ invites: TeamInvite[] }>('/auth/invites'),
@@ -274,8 +269,6 @@ export const api = {
       '/governance/backup',
       { method: 'POST' },
     ),
-
-  getOverview: () => request<OverviewSummary>('/overview'),
 
   getProjects: () => request<{ projects: Project[] }>('/projects'),
   getBrainNotes: (projectId: string) =>
@@ -352,10 +345,6 @@ export const api = {
   getAgents: () => request<{ agents: Agent[] }>('/agents'),
   getAgentCatalog: () => request<{ agents: CatalogEntry[] }>('/agent-catalog'),
   getCatalogAgent: (agentId: string) => request<{ agent: CatalogAgent }>(`/agent-catalog/${encodeURIComponent(agentId)}`),
-  getTeamSuggestion: (projectId: string) =>
-    request<{ workers: TeamSuggestion[]; reviewer: TeamSuggestion | null; filesRead: number }>(`/projects/${encodeURIComponent(projectId)}/team-suggestion`),
-  buildTeamFromCatalog: (projectId: string, body: { workers: string[]; reviewer?: string }) =>
-    request<unknown>(`/projects/${encodeURIComponent(projectId)}/team-from-catalog`, { method: 'POST', body: JSON.stringify(body) }),
   registerAgent: (body: Record<string, unknown>) =>
     request<{ agent: Agent }>('/agents', { method: 'POST', body: JSON.stringify(body) }),
   updateAgent: (id: string, body: Record<string, unknown>) =>
@@ -428,8 +417,6 @@ export const api = {
     }),
 
   getPolicies: () => request<{ policies: GovernancePolicy[] }>('/policies'),
-  createPolicy: (body: Record<string, unknown>) =>
-    request<{ policy: GovernancePolicy }>('/policies', { method: 'POST', body: JSON.stringify(body) }),
   deletePolicy: (id: string) =>
     request<{ ok: boolean }>(`/policies/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
@@ -444,14 +431,6 @@ export const api = {
 
   // Phase 8 — Engineering Verticals
   getVerticals: () => request<{ verticals: EngineeringVertical[] }>('/verticals'),
-  getVertical: (id: string) =>
-    request<{
-      vertical: EngineeringVertical;
-      linkedAgents: Agent[];
-      linkedTasks: Task[];
-      linkedPlans: OrchestrationPlan[];
-      linkedMemories: MemoryEntry[];
-    }>(`/verticals/${encodeURIComponent(id)}`),
   createVertical: (body: Record<string, unknown>) =>
     request<{ vertical: EngineeringVertical }>('/verticals', { method: 'POST', body: JSON.stringify(body) }),
   updateVertical: (id: string, body: Record<string, unknown>) =>
@@ -475,10 +454,6 @@ export const api = {
     }),
   planTasks: (ids: string[]) =>
     request<{ tasks: Array<{ taskId: string; status: string; summary?: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
-  getProjectBrain: (projectId: string, query = '') =>
-    request<ProjectBrainSearchResult>(
-      `/brain/project/${encodeURIComponent(projectId)}${query ? `?q=${encodeURIComponent(query)}` : ''}`,
-    ),
   getBrainSessions: () => request<{ sessions: BrainSession[] }>('/brain/sessions'),
   createBrainSession: (body: { title?: string; projectId?: string }) =>
     request<{ session: BrainSession }>('/brain/sessions', { method: 'POST', body: JSON.stringify(body) }),
@@ -503,11 +478,6 @@ export const api = {
     request<{ comment: ArtifactComment }>(`/brain/plans/${encodeURIComponent(planId)}/review-comments`, {
       method: 'POST', body: JSON.stringify(body),
     }),
-  executeBrainPlan: (planId: string, stepId?: string) =>
-    request<{ plan: OrchestrationPlan; dispatchedRuns: AgentRun[]; runtimeNotice: string }>(
-      `/brain/plans/${encodeURIComponent(planId)}/execute`,
-      { method: 'POST', body: JSON.stringify({ stepId }) },
-    ),
   attachPlanEvidence: (
     planId: string,
     body: { kind: EvidenceKind; title: string; summary: string; url?: string; stepId?: string },
@@ -616,8 +586,6 @@ export const api = {
   // Phase 9 — Multi-Agent Parallel Execution, Workspaces, Collaboration, Review & Delivery
   getSchedulerStatus: () =>
     request<{ config: SchedulerConfig; activeConcurrentSteps: number; availableCapacity: number }>('/brain/scheduler'),
-  updateSchedulerConfig: (body: Partial<SchedulerConfig>) =>
-    request<{ config: SchedulerConfig }>('/brain/scheduler', { method: 'PATCH', body: JSON.stringify(body) }),
   scheduleBrainPlan: (planId: string) =>
     request<{
       plan: OrchestrationPlan;
@@ -694,21 +662,6 @@ export const api = {
         totalTraces: number;
       };
     }>('/governor/summary'),
-  evaluatePolicyProposal: (body: {
-    actorType: 'human' | 'brain' | 'model' | 'agent' | 'continuous_engineering';
-    responsibility: BrainResponsibility;
-    riskLevel: RiskLevel;
-    actionType: string;
-    destructive: boolean;
-    budgetLimitUsd: number;
-    requestedTools: string[];
-    requestedSkillSlugs?: string[];
-    projectId?: string;
-  }) =>
-    request<{ evaluation: PolicyEvaluationResult }>('/governor/policy/evaluate', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
   createGovernorDecision: (body: {
     title: string;
     objective: string;
@@ -861,8 +814,6 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
-  deleteAutonomousMandate: (id: string) =>
-    request<{ ok: boolean }>(`/autonomous/mandates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   runMandateCycleNow: (id: string) =>
     request<{ mandate: AutonomousMandate; newSignals: PortfolioSignal[]; workflows: ClosedLoopWorkflow[]; resumedCount: number; summary: string }>(
       `/autonomous/mandates/${encodeURIComponent(id)}/run`,
@@ -915,19 +866,6 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body ?? {}),
     }),
-  getHerdrMachines: () => request<{ machines: HerdrMachine[] }>('/autonomous/herdr/machines'),
-  addHerdrMachine: (body: { label: string; sshHost: string; sshUser?: string; port?: number; registerWithCli?: boolean }) =>
-    request<{ machine: HerdrMachine; cliRegistration?: { ok: boolean; detail: string } }>('/autonomous/herdr/machines', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  probeHerdrMachine: (id: string) =>
-    request<{ machine: HerdrMachine; ok: boolean; detail: string; activePanes: number }>(
-      `/autonomous/herdr/machines/${encodeURIComponent(id)}/probe`,
-      { method: 'POST' },
-    ),
-  deleteHerdrMachine: (id: string) =>
-    request<{ ok: boolean }>(`/autonomous/herdr/machines/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   bindVerticalToHerdrCli: (verticalId: string, cliId: string) =>
     request<{ verticalId: string; cliId: string; verticalCliBindings: Record<string, string> }>(
       '/autonomous/herdr/vertical-binding',
@@ -1043,10 +981,6 @@ export const api = {
       mcpStdioPool?: { activeConnections: number; maxConnections: number; entries: Array<{ serverId: string; command: string; toolCount: number; lastUsedAt: string }> };
       hostWorkspaceEnabled: boolean;
     }>('/storage/stats'),
-  getMcpStdioPoolStats: () =>
-    request<{ activeConnections: number; maxConnections: number; entries: Array<{ serverId: string; command: string; toolCount: number; lastUsedAt: string }> }>(
-      '/store/mcp/pool',
-    ),
   queryWorkspaceCodeIntel: (body: {
     filePath?: string;
     line?: number;
@@ -1185,11 +1119,6 @@ export const api = {
 
   listStreamSessions: () =>
     request<{ sessions: ClientBrainSessionSummary[] }>('/brain/stream/sessions'),
-
-  searchStreamSessions: (q: string) =>
-    request<{ query: string; sessions: ClientBrainSessionSummary[] }>(
-      `/brain/stream/search?q=${encodeURIComponent(q)}`,
-    ),
 
   updateStreamSessionMeta: (sessionId: string, body: { title?: string; pinned?: boolean; archived?: boolean }) =>
     request<{ ok: boolean; sessionId: string }>(`/brain/stream/sessions/${encodeURIComponent(sessionId)}`, {

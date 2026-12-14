@@ -224,22 +224,8 @@ export const api = {
     return request<AgentSessionRecord[]>('/api/v1/agents/sessions');
   },
 
-  spawnAgentSession(payload: {
-    runtime: string;
-    command: string;
-    prompt: string;
-    working_directory?: string;
-    use_pty?: boolean;
-  }): Promise<AgentSessionRecord> {
-    return request<AgentSessionRecord>('/api/v1/agents/sessions', json(payload));
-  },
-
   getAgentSession(sessionId: string): Promise<AgentSessionDetail> {
     return request<AgentSessionDetail>(`/api/v1/agents/sessions/${sessionId}`);
-  },
-
-  interruptAgentSession(sessionId: string): Promise<void> {
-    return request<void>(`/api/v1/agents/sessions/${sessionId}/interrupt`, { method: 'POST' });
   },
 
   terminateAgentSession(sessionId: string): Promise<void> {
