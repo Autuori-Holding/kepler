@@ -4,7 +4,9 @@ use thiserror::Error;
 use tokio::process::Command;
 use uuid::Uuid;
 
-const GIT_CONFIG: [&str; 8] = [
+/// Git runs on the host inside folders a worker has written to, so nothing from those folders may
+/// run with it: no hooks and no filesystem monitor.
+const GIT_CONFIG: [&str; 12] = [
     "-c",
     "user.name=kepler-swarm",
     "-c",
@@ -13,6 +15,10 @@ const GIT_CONFIG: [&str; 8] = [
     "commit.gpgsign=false",
     "-c",
     "core.quotePath=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
 ];
 
 #[derive(Debug, Error)]
