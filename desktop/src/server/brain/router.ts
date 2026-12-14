@@ -25,7 +25,6 @@ import { buildHerdrPlanRouting, getHerdrCliDefinition, spawnHerdrPane } from '..
 import { materializeMissionContext } from '../integrations/missionContextMaterializer';
 import { createMissionWorktree } from '../integrations/missionWorktree';
 import { emitOtelSpan } from '../integrations/telemetryAndAlerts';
-import { dispatchPlanSteps, selectEligibleSteps } from './planDispatch';
 import { controlPlaneConfig } from '../controlPlane';
 import { controlPlaneClient } from '../controlPlaneClient';
 import { ensureControlPlaneRun } from './runPlan';
@@ -142,35 +141,6 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
     res.json({ verticals: store.getState().verticals });
   });
 
-  router.get('/verticals/:id', requirePerm('read', 'vertical'), (req: AuthedBrainRequest, res) => {
-    const id = paramStr(req.params.id);
-    const state = store.getState();
-    const vertical = state.verticals.find((v) => v.id === id);
-    if (!vertical) {
-      res.status(404).json({ error: 'Engineering vertical not found' });
-      return;
-    }
-    const user = req.autcirUser!;
-    const linkedAgents = state.agents.filter(
-      (a) => a.assignedVerticalIds.includes(vertical.id) && canAccessProjectId(user, a.assignedProjectId),
-    );
-    const linkedTasks = state.tasks.filter(
-      (t) => t.verticalId === vertical.id && canAccessProjectId(user, t.projectId),
-    );
-    const linkedPlans = state.orchestrationPlans.filter(
-      (p) => p.involvedVerticalIds.includes(vertical.id) && canAccessProjectId(user, p.projectId),
-    );
-    const linkedMemories = state.memoryEntries.filter(
-      (m) => m.verticalId === vertical.id && m.status !== 'invalidated' && canAccessProjectId(user, m.projectId),
-    );
-    res.json({
-      vertical,
-      linkedAgents,
-      linkedTasks,
-      linkedPlans,
-      linkedMemories,
-    });
-  });
 
   router.post('/verticals', requirePerm('governance:write', 'vertical'), (req: AuthedBrainRequest, res) => {
     const user = req.autcirUser!;
@@ -874,110 +844,6 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
     }
   });
 
-  // Execute an authorized orchestration plan (strictly enforces System 3 human approval + budget limits + real OpenHands dispatch)
-  router.post('/brain/plans/:id/execute', requirePerm('runs:manage', 'orchestration_plan'), async (req: AuthedBrainRequest, res) => {
-    const user = req.autcirUser!;
-    const id = paramStr(req.params.id);
-    const state = store.getState();
-    const plan = state.orchestrationPlans.find((p) => p.id === id);
-    if (!plan) {
-      res.status(404).json({ error: 'Orchestration plan not found' });
-      return;
-    }
-    if (!canAccessProjectId(user, plan.projectId)) {
-      denyProjectAccess(user, res, 'orchestration_plan', plan.id, plan.projectId);
-      return;
-    }
-
-    // 1. Enforce Security Vertical V04 / System 3 human approval gate
-    if (plan.securityPolicyGate.required) {
-      const approval = state.approvals.find((a) => a.id === plan.securityPolicyGate.approvalId);
-      if (!approval || approval.status !== 'approved') {
-        store.appendAudit({
-          actorUserId: user.id,
-          actorEmail: user.email,
-          actorRole: user.role,
-          action: 'brain:plan_execute',
-          resourceType: 'orchestration_plan',
-          resourceId: plan.id,
-          outcome: 'denied',
-          details: `Blocked execution of System 3 plan ${plan.id}: approval status is "${approval?.status ?? 'missing'}"`,
-        });
-        res.status(403).json({
-          error: `Execution blocked by Security Vertical V04: human approval is ${approval?.status ?? 'missing'}.`,
-        });
-        return;
-      }
-      plan.securityPolicyGate.blocked = false;
-    }
-
-    // 2. Enforce monthly budget limits
-    const budgetCheck = checkBudgetAllowance(state.budgets, plan.projectId);
-    if (!budgetCheck.allowed) {
-      store.appendAudit({
-        actorUserId: user.id,
-        actorEmail: user.email,
-        actorRole: user.role,
-        action: 'brain:plan_execute',
-        resourceType: 'orchestration_plan',
-        resourceId: plan.id,
-        outcome: 'denied',
-        details: `Blocked execution of plan ${plan.id}: budget "${budgetCheck.exceededBudget?.scopeName}" exceeded`,
-      });
-      res.status(403).json({
-        error: `Execution blocked: monthly budget "${budgetCheck.exceededBudget?.scopeName}" ($${budgetCheck.exceededBudget?.monthlyLimitUsd}) has been exceeded.`,
-      });
-      return;
-    }
-
-    const ts = nowIso();
-    plan.stage = 'execution';
-    plan.updatedAt = ts;
-
-    // Select eligible DAG steps whose dependencies are satisfied (or explicit stepId)
-    const targetStepId = str(req.body?.stepId, 64);
-    const machineLabel = str(req.body?.machineLabel, 48) || undefined;
-    const stepsToDispatch = selectEligibleSteps(plan, targetStepId);
-    const primaryStep = stepsToDispatch[0];
-
-    const dispatched = await dispatchPlanSteps(store, plan, stepsToDispatch, { email: user.email }, machineLabel);
-    const { dispatchedRuns, dispatchedHerdrSessions, runtimeNotice } = dispatched;
-
-    // Track model route usage count if a configured route was selected
-    if (plan.modelRouteUsed) {
-      const route = state.modelRoutes.find((r) => r.id === plan.modelRouteUsed?.routeId);
-      if (route) {
-        route.totalRequests += 1;
-        route.updatedAt = ts;
-      }
-    }
-
-    const execEvent: BrainEvent = {
-      id: `bev-${randomUUID().slice(0, 6)}`,
-      timestamp: ts,
-      stepNumber: 8,
-      stage: 'execution',
-      status: dispatchedRuns.some((r) => r.status === 'failed') ? 'error' : 'active',
-      title: '8. Authorized execution triggered',
-      detail: runtimeNotice,
-      verticalId: primaryStep?.verticalId,
-      agentId: primaryStep?.assignedAgentId,
-    };
-    emitBrainEvent(plan.sessionId, execEvent);
-
-    store.appendAudit({
-      actorUserId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'brain:plan_execute',
-      resourceType: 'orchestration_plan',
-      resourceId: plan.id,
-      outcome: 'success',
-      details: `Triggered execution for plan ${plan.id} (herdr=${dispatchedHerdrSessions.length}, openhands=${dispatchedRuns.length}): ${runtimeNotice}`,
-    });
-
-    res.json({ plan, dispatchedRuns, dispatchedHerdrSessions, runtimeNotice });
-  });
 
   // Attach verifiable evidence to a plan or step
   router.post('/brain/plans/:id/evidence', requirePerm('tasks:write', 'orchestration_plan'), (req: AuthedBrainRequest, res) => {

@@ -488,34 +488,6 @@ export function createAutonomousRouter(
     res.json({ mandate });
   });
 
-  router.delete('/autonomous/mandates/:id', requirePerm('tasks:write', 'autonomous_mandate'), (req: AuthedAutonomousRequest, res) => {
-    const user = req.autcirUser!;
-    const id = paramStr(req.params.id);
-    const state = store.getState();
-    const idx = state.autonomousMandates.findIndex((m) => m.id === id);
-    if (idx === -1) {
-      res.status(404).json({ error: 'Mandate not found' });
-      return;
-    }
-    const mandate = state.autonomousMandates[idx];
-    if (!canAccessProjectId(user, mandate.projectId)) {
-      denyProjectAccess(user, res, 'autonomous_mandate', mandate.id, mandate.projectId);
-      return;
-    }
-    state.autonomousMandates.splice(idx, 1);
-    store.appendAudit({
-      actorUserId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'autonomous:mandate_delete',
-      resourceType: 'autonomous_mandate',
-      resourceId: mandate.id,
-      outcome: 'success',
-      details: `Deleted mandate "${mandate.title}" (${mandate.repositoryFullName})`,
-    });
-    store.save();
-    res.json({ ok: true });
-  });
 
   // Trigger an immediate cycle on a specific mandate
   router.post('/autonomous/mandates/:id/run', requirePerm('tasks:write', 'autonomous_mandate'), async (req: AuthedAutonomousRequest, res) => {

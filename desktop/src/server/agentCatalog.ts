@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import type { CatalogAgent, TeamSuggestion } from '../shared/agentCatalog';
+import type { CatalogAgent } from '../shared/agentCatalog';
 
 /** The control plane refuses longer instructions. */
 const MAX_CHARS = 40_000;
@@ -118,37 +118,3 @@ export function scanCatalog(sources: CatalogSource[]): CatalogAgent[] {
   return [...byId.values()];
 }
 
-/** What a project needs, read from the names of its files, and the agent words that cover it. */
-const NEEDS: Array<{ reason: string; when: RegExp; agents: string[] }> = [
-  { reason: 'it has interface files', when: /\.(tsx|jsx|vue|svelte)$/, agents: ['frontend', 'ui-engineer'] },
-  { reason: 'it is written in TypeScript', when: /(^|\/)tsconfig.*\.json$/, agents: ['ts-expert', 'frontend'] },
-  { reason: 'it has Rust crates', when: /(^|\/)Cargo\.toml$/, agents: ['rust-expert', 'backend'] },
-  { reason: 'it has a server side', when: /(^|\/)(go\.mod|requirements\.txt|pyproject\.toml|pom\.xml|composer\.json)$/, agents: ['backend'] },
-  { reason: 'it has database migrations', when: /(^|\/)migrations\/.*\.sql$/, agents: ['database'] },
-  { reason: 'it is built in containers', when: /(^|\/)(Dockerfile|docker-compose[^/]*\.ya?ml)$/, agents: ['docker-expert', 'devops'] },
-  { reason: 'it has automated tests', when: /(\.(test|spec)\.[a-z]+$|(^|\/)tests\/)/, agents: ['test-automation', 'api-tester', 'testing'] },
-  { reason: 'it is a game', when: /(\.godot$|\.unity$|\.uproject$|(^|\/)game\/)/, agents: ['gameplay', 'game-designer', 'qa-playtester'] },
-];
-
-export function suggestTeam(paths: string[], catalog: CatalogAgent[]): { workers: TeamSuggestion[]; reviewer: TeamSuggestion | null } {
-  // The person's own agents come first: they are short and written for their work.
-  const ordered = [...catalog].sort((a, b) => Number(b.source === 'Yours') - Number(a.source === 'Yours') || a.id.localeCompare(b.id));
-  const taken = new Set<string>();
-  const find = (words: string[], reviewing: boolean): CatalogAgent | undefined => {
-    for (const word of words) {
-      const found = ordered.find((agent) => !taken.has(agent.id) && agent.id.includes(word) && /review|research/.test(agent.id) === reviewing);
-      if (found) return found;
-    }
-    return undefined;
-  };
-  const workers: TeamSuggestion[] = [];
-  for (const need of NEEDS) {
-    if (!paths.some((path) => need.when.test(path))) continue;
-    const agent = find(need.agents, false);
-    if (!agent) continue;
-    taken.add(agent.id);
-    workers.push({ id: agent.id, reason: need.reason });
-  }
-  const check = find(['sec-reviewer', 'code-review', 'reviewer'], true);
-  return { workers, reviewer: check ? { id: check.id, reason: 'a second pair of eyes on every change' } : null };
-}

@@ -392,33 +392,6 @@ export function createPhase9Router(store: CommandCenterStore, helpers: BrainRout
     });
   });
 
-  router.patch('/brain/scheduler', requirePerm('governance:write', 'brain'), (req: AuthedBrainRequest, res) => {
-    const user = req.autcirUser!;
-    const cfg = store.getState().schedulerConfig;
-    if (req.body?.maxConcurrentAgents !== undefined) {
-      cfg.maxConcurrentAgents = Math.min(12, Math.max(1, Number(req.body.maxConcurrentAgents) || 3));
-    }
-    if (req.body?.defaultTimeoutMs !== undefined) {
-      cfg.defaultTimeoutMs = Math.min(600_000, Math.max(5_000, Number(req.body.defaultTimeoutMs) || 120_000));
-    }
-    if (req.body?.maxRetries !== undefined) {
-      cfg.maxRetries = Math.min(5, Math.max(0, Number(req.body.maxRetries) || 2));
-    }
-    if (req.body?.backoffBaseMs !== undefined) {
-      cfg.backoffBaseMs = Math.min(30_000, Math.max(500, Number(req.body.backoffBaseMs) || 2_000));
-    }
-    store.appendAudit({
-      actorUserId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'scheduler:update',
-      resourceType: 'scheduler',
-      resourceId: 'global',
-      outcome: 'success',
-      details: `Updated scheduler config: maxConcurrentAgents=${cfg.maxConcurrentAgents}, maxRetries=${cfg.maxRetries}`,
-    });
-    res.json({ config: cfg });
-  });
 
   // Schedule all ready DAG steps in parallel up to maxConcurrentAgents + provision isolated workspaces + ContextPackages
   router.post('/brain/plans/:id/schedule', requirePerm('runs:manage', 'orchestration_plan'), async (req: AuthedBrainRequest, res) => {

@@ -300,10 +300,6 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
     res.json({ sessions: store.sqlite.listBrainSessionIds(60) });
   });
 
-  router.get('/brain/stream/search', requireRead, (req: AuthedReq, res: Response) => {
-    const q = str(req.query.q, 200);
-    res.json({ query: q, sessions: store.sqlite.searchBrainConversations(q, 30) });
-  });
 
   router.get('/brain/stream/sessions/:sessionId/turns', requireRead, (req: AuthedReq, res: Response) => {
     const sessionId = str(req.params.sessionId, 80);

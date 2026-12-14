@@ -19,7 +19,7 @@ async function jsonReq(baseUrl: string, path: string, options: { method?: string
   return { status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> };
 }
 
-describe('POST /brain/plans/:id/execute', () => {
+describe('plan step routing in chat answers', () => {
   let server: Server;
   let tmpDir: string;
   let store: CommandCenterStore;
@@ -57,17 +57,6 @@ describe('POST /brain/plans/:id/execute', () => {
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  async function createPlan() {
-    const ses = await jsonReq(baseUrl, '/brain/sessions', { method: 'POST', token, body: { projectId } });
-    const sessionId = (ses.data.session as { id: string }).id;
-    const msg = await jsonReq(baseUrl, `/brain/sessions/${sessionId}/messages`, {
-      method: 'POST',
-      token,
-      body: { content: 'Update README documentation guide', createTasks: true },
-    });
-    expect(msg.status).toBe(201);
-    return (msg.data.plan as { id: string }).id;
-  }
 
   it('shows the chosen model of every step in the plan and in the chat answer (KS-2)', async () => {
     const tablePath = join(tmpDir, 'instradamento.json');
@@ -102,42 +91,5 @@ describe('POST /brain/plans/:id/execute', () => {
     }
   });
 
-  it('does not relaunch the first step when every step is already completed', async () => {
-    const planId = await createPlan();
-    const plan = store.getState().orchestrationPlans.find((p) => p.id === planId);
-    expect(plan?.steps.length).toBeGreaterThan(0);
-    for (const s of plan?.steps ?? []) {
-      s.status = 'completed';
-      s.completedAt = '2026-12-04T10:00:00.000Z';
-    }
 
-    const res = await jsonReq(baseUrl, `/brain/plans/${planId}/execute`, { method: 'POST', token });
-
-    expect(res.status).toBe(200);
-    expect(res.data.dispatchedHerdrSessions).toEqual([]);
-    expect(res.data.dispatchedRuns).toEqual([]);
-    expect((plan?.steps ?? []).map((s) => s.status)).toEqual((plan?.steps ?? []).map(() => 'completed'));
-  });
-
-  it('starts only the steps whose dependencies are completed', async () => {
-    const planId = await createPlan();
-    const plan = store.getState().orchestrationPlans.find((p) => p.id === planId);
-    const steps = plan?.steps ?? [];
-    for (const s of steps) {
-      s.status = 'pending';
-      s.dependsOnStepIds = [];
-    }
-    if (steps.length < 2) return;
-    steps[0].status = 'completed';
-    steps[1].dependsOnStepIds = [steps[0].id];
-    steps[1].status = 'ready';
-    for (const s of steps.slice(2)) s.dependsOnStepIds = [steps[1].id];
-
-    const res = await jsonReq(baseUrl, `/brain/plans/${planId}/execute`, { method: 'POST', token });
-
-    expect(res.status).toBe(200);
-    expect(steps[0].status).toBe('completed');
-    expect(steps[1].status).not.toBe('ready');
-    for (const s of steps.slice(2)) expect(s.status).toBe('pending');
-  });
 });

@@ -192,9 +192,6 @@ test('SQLite conversation Pin/Rename/Fork/Search/Delete & Time-Travel Checkpoint
     assert.equal(listed[0].pinned, true);
     assert.equal(listed[0].title, 'Payment Retries Thread');
 
-    const searchHits = sqlite.searchBrainConversations('ingress');
-    assert.equal(searchHits.length, 1);
-    assert.equal(searchHits[0].sessionId, 'sess-beta');
 
     const copied = sqlite.forkConversation('sess-alpha', 'sess-alpha-fork', 'Forked Payment Thread');
     assert.equal(copied, 2);

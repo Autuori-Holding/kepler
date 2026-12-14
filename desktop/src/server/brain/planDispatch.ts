@@ -29,23 +29,10 @@ export interface PlanDispatchResult {
   runtimeNotice: string;
 }
 
-/**
- * Steps that can start now: not finished, not already running, every dependency completed.
- * An explicit step id wins, except that a completed or running step is never launched twice.
- * With nothing eligible the result is empty: relaunching the first step would redo finished work.
- */
-export function selectEligibleSteps(plan: OrchestrationPlan, targetStepId?: string): OrchestrationStep[] {
-  const completedIds = new Set(plan.steps.filter((s) => s.status === 'completed').map((s) => s.id));
-  const startable = (s: OrchestrationStep) => s.status !== 'completed' && s.status !== 'running';
-  if (targetStepId) return plan.steps.filter((s) => s.id === targetStepId && startable(s));
-  return plan.steps
-    .filter((s) => startable(s) && s.dependsOnStepIds.every((depId) => completedIds.has(depId)))
-    .slice(0, 4);
-}
 
 /**
  * Launches the given DAG steps of a plan (Herdr pane, OpenHands run, or a recorded review_required stop).
- * Shared by the manual execute route and by the monitor that starts a step once its dependencies finish.
+ * Used by the monitor that starts a step once its dependencies finish.
  */
 export async function dispatchPlanSteps(
   store: CommandCenterStore,

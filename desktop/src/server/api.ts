@@ -11,14 +11,12 @@ import type {
   BudgetLimit,
   DocumentCategory,
   DocumentSourceOfTruth,
-  GovernancePolicy,
   Incident,
   IncidentSeverity,
   IncidentStatus,
   IntegrationId,
   KnowledgeDocument,
   OidcProviderPublic,
-  OverviewSummary,
   Permission,
   Project,
   Repository,
@@ -27,7 +25,6 @@ import type {
   Task,
   TaskPriority,
   TaskStatus,
-  TeamView,
 } from '../shared/commandCenter';
 import { checkErosHealth } from './integrations/eros';
 import { checkGitHubHealth, syncGitHubRepository } from './integrations/github';
@@ -58,7 +55,7 @@ import { AutonomousGovernorDaemon } from './autonomous/daemon';
 import { createHerdrFabricRouter } from './autonomous/herdrRouter';
 import { ingestWebhookPortfolioSignal } from './autonomous/portfolioMonitor';
 import { createBrainRouter } from './brain/router';
-import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
+import { controlPlaneConfig } from './controlPlane';
 import { findControlPlaneProjectId, taskStatuses, resolveControlPlaneProjectOnce } from './brain/runPlan';
 import { controlPlaneClient, ControlPlaneClientError, UUID } from './controlPlaneClient';
 import { createRoutineRouter } from './routines/router';
@@ -347,9 +344,6 @@ export function createApiRouter(
     res.json(payload);
   });
 
-  router.get('/auth/oidc/providers', (_req, res) => {
-    res.json({ providers: getConfiguredOidcProviders() });
-  });
 
   router.get('/auth/oidc/start/:provider', (req, res) => {
     const providerId = paramStr(req.params.provider) as 'github' | 'google' | 'okta';
@@ -956,67 +950,6 @@ export function createApiRouter(
   // Overview Aggregation (Scoped to Accessible Projects)
   // ---------------------------------------------------------------------------
 
-  router.get('/overview', requirePerm('read', 'overview'), (req: AuthedRequest, res) => {
-    const user = req.autcirUser!;
-    const state = store.getState();
-    const visibleProjects = state.projects.filter((p) => canAccessProject(user, p));
-    const visibleRepos = state.repositories.filter((r) => canAccessProjectId(user, r.projectId));
-    const visibleTasks = state.tasks.filter((t) => canAccessProjectId(user, t.projectId));
-    const visibleRuns = state.runs.filter((r) => canAccessProjectId(user, r.projectId));
-    const visibleApprovals = state.approvals.filter((a) => canAccessProjectId(user, a.projectId));
-    const visibleIncidents = state.incidents.filter((i) => canAccessProjectId(user, i.projectId));
-    const visibleNotifications = state.notifications.filter((n) => canAccessProjectId(user, n.projectId));
-
-    const openPullRequests: OverviewSummary['openPullRequests'] = [];
-    const recentDeployments: OverviewSummary['recentDeployments'] = [];
-    let failedWorkflows = 0;
-
-    for (const repo of visibleRepos) {
-      if (!repo.snapshot) continue;
-      for (const pr of repo.snapshot.pullRequests) {
-        if (pr.state === 'open') {
-          openPullRequests.push({ ...pr, repoFullName: repo.fullName, repositoryId: repo.id });
-        }
-      }
-      for (const wf of repo.snapshot.workflowRuns) {
-        recentDeployments.push({ ...wf, repoFullName: repo.fullName, repositoryId: repo.id });
-        if (wf.conclusion === 'failure' || wf.conclusion === 'timed_out') failedWorkflows += 1;
-      }
-    }
-
-    openPullRequests.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    recentDeployments.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-
-    const pendingApprovals = visibleApprovals.filter((a) => a.status === 'pending');
-    const activeIncidents = visibleIncidents.filter((i) => i.status !== 'resolved');
-    const blockedTasks = visibleTasks.filter((t) => t.status === 'blocked');
-
-    const summary: OverviewSummary = {
-      counts: {
-        activeProjects: visibleProjects.filter((p) => p.status === 'active').length,
-        connectedRepositories: visibleRepos.length,
-        openTasks: visibleTasks.filter((t) => t.status !== 'done').length,
-        blockedTasks: blockedTasks.length,
-        activeRuns: visibleRuns.filter((r) => r.status === 'running' || r.status === 'queued' || r.status === 'awaiting_approval').length,
-        failedRuns: visibleRuns.filter((r) => r.status === 'failed').length,
-        pendingApprovals: pendingApprovals.length,
-        openPullRequests: openPullRequests.length,
-        failedWorkflows,
-        activeIncidents: activeIncidents.length,
-        unreadNotifications: visibleNotifications.filter((n) => !n.read && !n.archived).length,
-      },
-      integrations: store.getPublicIntegrations(),
-      pendingApprovals: pendingApprovals.slice(0, 8),
-      activeIncidents: activeIncidents.slice(0, 6),
-      recentRuns: visibleRuns.slice(0, 8),
-      blockedTasks: blockedTasks.slice(0, 8),
-      openPullRequests: openPullRequests.slice(0, 10),
-      recentDeployments: recentDeployments.slice(0, 10),
-      recentAudit: hasPermission(user.role, 'audit:read') ? state.auditLogs.slice(0, 10) : [],
-    };
-
-    res.json(summary);
-  });
 
   // ---------------------------------------------------------------------------
   // Projects (with Resource-Level Membership Enforcement)
@@ -2973,40 +2906,6 @@ export function createApiRouter(
     res.json({ policies: store.getState().policies });
   });
 
-  router.post('/policies', requirePerm('governance:write', 'policy'), (req: AuthedRequest, res) => {
-    const name = str(req.body?.name, 140);
-    if (name.length < 3) {
-      res.status(400).json({ error: 'Policy name is required' });
-      return;
-    }
-    const policy: GovernancePolicy = {
-      id: `pol-${randomUUID().slice(0, 8)}`,
-      name,
-      category: str(req.body?.category, 60) || 'operations',
-      enforcement:
-        req.body?.enforcement === 'enforce' || req.body?.enforcement === 'audit' || req.body?.enforcement === 'disabled'
-          ? req.body.enforcement
-          : 'enforce',
-      description: str(req.body?.description, 1000),
-      requireApprovalFor: Array.isArray(req.body?.requireApprovalFor)
-        ? req.body.requireApprovalFor.filter((x: unknown): x is ApprovalType => VALID_APPROVAL_TYPES.includes(x as ApprovalType))
-        : [],
-      updatedBy: req.autcirUser!.email,
-      updatedAt: nowIso(),
-    };
-    store.getState().policies.unshift(policy);
-    store.appendAudit({
-      actorUserId: req.autcirUser!.id,
-      actorEmail: req.autcirUser!.email,
-      actorRole: req.autcirUser!.role,
-      action: 'policy:create',
-      resourceType: 'policy',
-      resourceId: policy.id,
-      outcome: 'success',
-      details: `Created policy "${policy.name}" (${policy.enforcement})`,
-    });
-    res.status(201).json({ policy });
-  });
 
   router.delete('/policies/:id', requirePerm('governance:write', 'policy'), (req: AuthedRequest, res) => {
     const id = paramStr(req.params.id);
@@ -3100,29 +2999,6 @@ export function createApiRouter(
     res.json(store.verifyAuditChain());
   });
 
-  // Phase 8 — Project brain, read from the Rust control plane (the local JSON brain is not this path).
-  // Without KEPLER_CONTROL_PLANE_URL and KEPLER_DESKTOP_CREDENTIAL the route answers 501: the desktop
-  // keeps its local routes unchanged, but this one has no local fallback.
-  router.get('/brain/project/:projectId', requirePerm('read', 'brain'), async (req: AuthedRequest, res) => {
-    if (!controlPlaneConfig()) {
-      res.status(501).json({ error: 'control plane not configured' });
-      return;
-    }
-    const projectId = paramStr(req.params.projectId);
-    if (!projectId) {
-      res.status(400).json({ error: 'projectId is required' });
-      return;
-    }
-    try {
-      const result = await searchProjectBrain(projectId, str(req.query.q));
-      res.json(result);
-    } catch (error) {
-      // searchProjectBrain never puts the credential or the token in a message.
-      res.status(502).json({
-        error: error instanceof Error ? error.message : 'control plane request failed',
-      });
-    }
-  });
 
   router.get('/plan/tasks', requirePerm('read', 'agent'), async (req: AuthedRequest, res) => {
     const config = controlPlaneConfig();
@@ -3212,37 +3088,6 @@ export function createApiRouter(
   mountAgentMarket(router, {
     catalog: () => scanCatalog(catalogSources()),
     read: requirePerm('read', 'project'),
-    write: requirePerm('projects:write', 'project'),
-    register: (agent) => controlPlaneClient.registerAgent({ name: agent.name, slug: agent.id, system_prompt: agent.instructions }),
-    saveTeam: async (cpProjectId, members, note) =>
-      (await updateProjectTeamInControlPlane(cpProjectId, { members, note })) ?? { status: 501, body: { error: 'control plane not configured' } },
-    project: async (req, res) => {
-      const user = (req as AuthedRequest).autcirUser!;
-      const project = store.getState().projects.find((item) => item.id === paramStr(req.params.projectId));
-      if (!project) {
-        res.status(404).json({ error: 'Project not found' });
-        return null;
-      }
-      if (!canAccessProject(user, project)) {
-        denyProjectAccess(user, res, 'project', project.id, project.id);
-        return null;
-      }
-      const cpProjectId = await brainNotesGateway.projectId(project.name);
-      if (!cpProjectId) {
-        res.status(404).json({ error: 'This project is not on the control plane yet. Open its team once to create it.' });
-        return null;
-      }
-      const team = await getProjectTeamFromControlPlane(cpProjectId);
-      if (!team || team.status !== 200) {
-        res.status(502).json({ error: 'could not read the project team' });
-        return null;
-      }
-      return {
-        cpProjectId,
-        folders: store.getState().repositories.filter((item) => item.projectId === project.id && item.localPath).map((item) => item.localPath!),
-        members: (team.body as TeamView).members,
-      };
-    },
   });
   router.use(createBrainRouter(store, brainHelpers));
   router.use(createRoutineRouter(store, brainHelpers));

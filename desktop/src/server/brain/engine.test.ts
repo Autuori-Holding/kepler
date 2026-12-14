@@ -308,7 +308,7 @@ describe('Phase 8 — Central Brain, Verticals, Memory & Model Router HTTP APIs'
     expect(deleted.status).toBe(200);
   });
 
-  it('enforces System 3 Security Gate, blocks unapproved execution, prevents developer self-approval, and requires evidence before completion', async () => {
+  it('enforces System 3 Security Gate, prevents developer self-approval, and requires evidence before completion', async () => {
     const sesRes = await jsonReq(baseUrl, '/brain/sessions', {
       method: 'POST',
       token: devToken,
@@ -330,12 +330,6 @@ describe('Phase 8 — Central Brain, Verticals, Memory & Model Router HTTP APIs'
     expect(plan.securityPolicyGate.required).toBe(true);
     expect(approval.status).toBe('pending');
 
-    // Attempt to execute BEFORE approval -> 403 blocked by Security Vertical V04
-    const blockedExec = await jsonReq(baseUrl, `/brain/plans/${plan.id}/execute`, {
-      method: 'POST',
-      token: ownerToken,
-    });
-    expect(blockedExec.status).toBe(403);
 
     // Developer CANNOT approve their own high-risk plan (lacks approvals:decide)
     const devApprove = await jsonReq(baseUrl, `/approvals/${approval.id}/decide`, {
@@ -353,12 +347,6 @@ describe('Phase 8 — Central Brain, Verticals, Memory & Model Router HTTP APIs'
     });
     expect(ownerApprove.status).toBe(200);
 
-    // Now execution is authorized
-    const execOk = await jsonReq(baseUrl, `/brain/plans/${plan.id}/execute`, {
-      method: 'POST',
-      token: ownerToken,
-    });
-    expect(execOk.status).toBe(200);
 
     // Completion WITHOUT verifiable evidence -> 400 blocked!
     const completeWithoutEvidence = await jsonReq(baseUrl, `/brain/plans/${plan.id}/complete`, {

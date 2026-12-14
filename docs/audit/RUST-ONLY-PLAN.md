@@ -15,7 +15,7 @@ Status: done, ready, needs owner, blocked.
 | ID | Work | Size | Done when | Status |
 |---|---|---|---|---|
 | L1 | Remove screens no entry point reaches, their tests, `post/` | 32,000 lines | typecheck, tests, web and Electron builds, screens opened | done |
-| L2 | Remove client methods never used (19), then Node routes no screen calls (41, traced 2026-12-15; see LOOP_STATE.md) | small | consumers checked one by one, tests | ready |
+| L2 | Remove client methods never used (19, done), then Node routes no screen calls (41 traced; group A 17 done, group B next; see LOOP_STATE.md) | small | consumers checked one by one, tests | ready |
 | L3 | Remove the Electron shell, tray and quick window, `convex/`, release and open-source export scripts | about 65,000 lines | CI without the desktop job, web unchanged | needs owner |
 | L4 | Choose one web client: `web/` or the Command Center | 3,400 lines | one client left | needs owner |
 | R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | ready |

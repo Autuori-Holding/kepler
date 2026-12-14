@@ -9,8 +9,9 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 client methods removed. Next action: L2 node routes, group A first (routes whose
-  client method was removed), then group B minus the external-by-design four.
+- Phase: L2 group A routes removed. Next action: L2 group B routes (21 with no client method),
+  minus the external-by-design four and the two documented Rust-contract paths, which wait for R1.
+  The three PTY routes stay: the WebSocket fallback reaches them from inside the client.
 - Blockers: none. Items marked "needs owner" in RUST-ONLY-PLAN (L3, L4, U1) stay untouched.
 
 ## Baseline on 8990391 (all run locally, exact revision above)
@@ -88,6 +89,15 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
 - 2026-12-15: L2a done. Removed the 19 never-used client methods (17 desktop, 2 web) and their
   now-orphaned imports; server routes untouched. Web and desktop typecheck, builds, budgets and
   the full desktop suite (354 files) pass.
+- 2026-12-15: L2b done. Removed the 17 group A node routes and everything only they reached:
+  the two agent-market project routes (with `suggestTeam` and its helpers), the herdr machine
+  registry routes (with `probeHerdrMachine` and `registerHerdrMachineCli`; the persisted
+  machine state stays), `POST /brain/plans/:id/execute` (with `selectEligibleSteps`), the
+  `GET /brain/project/:id` proxy (with `searchProjectBrain`), `searchBrainConversations`, and
+  the shared types only those paths used (`OverviewSummary`, `ProjectBrain*`, `TeamSuggestion`).
+  Tests that only exercised those routes were removed; the rest of each file stays. Desktop
+  suite: 353 files, 3,413 passed, 4 skipped; web and Electron builds pass. Found debt, left for
+  a later slice: nine imports in `brain/router.ts` that no code in the file uses.
 
 ## Decisions
 

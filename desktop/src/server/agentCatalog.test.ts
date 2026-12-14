@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { parseHeader, scanCatalog, suggestTeam } from './agentCatalog';
+import { parseHeader, scanCatalog } from './agentCatalog';
 
 const root = mkdtempSync(join(tmpdir(), 'kepler-catalog-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -16,7 +16,7 @@ describe('agent catalog', () => {
     expect(parseHeader('---\ndescription: Reviews Rust\n---\nYou review.')?.name).toBe('');
   });
 
-  it('scans divisions, skips symlinks and proposes a team from the file names', () => {
+  it('scans divisions and skips symlinks', () => {
     mkdirSync(join(root, 'mine'), { recursive: true });
     mkdirSync(join(root, 'set', 'engineering'), { recursive: true });
     writeFileSync(join(root, 'mine', 'rust-expert.md'), agent('Rust'));
@@ -32,9 +32,5 @@ describe('agent catalog', () => {
     expect(catalog.map((item) => item.id).sort()).toEqual(['catalog-agency-engineering-frontend-developer', 'catalog-yours-rust-expert', 'catalog-yours-sec-reviewer']);
     expect(catalog.find((item) => item.source === 'Agency')?.division).toBe('engineering');
 
-    const team = suggestTeam(['Cargo.toml', 'web/App.tsx'], catalog);
-    expect(team.workers.map((item) => item.id)).toEqual(['catalog-agency-engineering-frontend-developer', 'catalog-yours-rust-expert']);
-    expect(team.reviewer?.id).toBe('catalog-yours-sec-reviewer');
-    expect(suggestTeam([], []).workers).toEqual([]);
   });
 });
