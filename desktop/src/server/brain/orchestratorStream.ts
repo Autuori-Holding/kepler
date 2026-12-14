@@ -294,6 +294,9 @@ export async function streamOrchestratorTurn(
           const started = artifacts.find((artifact) => artifact.kind === 'plan' && artifact.orders?.length);
           if (started) {
             started.tasks = tasks.map((task: Record<string, unknown>) => ({ taskId: String(task.task_id ?? task.id), title: String(task.title ?? '') }));
+            // The run id is what the thread follows once the turn is over.
+            const dispatchedRun = typeof payload.run_id === 'string' ? payload.run_id : runId;
+            if (dispatchedRun) started.runId = dispatchedRun;
             sendSse(res, 'artifact', started);
           }
           // Emit a structured dispatch event instead of a delta line

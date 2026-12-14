@@ -646,6 +646,8 @@ async fn finalize_task(
     } else {
         vec![verify_command]
     };
+    let evidence_commands = commands.clone();
+    let evidence_exit_codes: Vec<i32> = exit_code.into_iter().collect();
     if let Err(error) = state
         .swarm
         .create_evidence(
@@ -653,7 +655,7 @@ async fn finalize_task(
             run_id,
             result.commit_sha.clone().unwrap_or_default(),
             commands,
-            exit_code.into_iter().collect(),
+            evidence_exit_codes.clone(),
             result.worker_output.clone(),
             None,
             evidence_passed,
@@ -662,6 +664,23 @@ async fn finalize_task(
     {
         tracing::warn!(%error, task = %dispatched.task_id, "failed to record the evidence");
     }
+
+    // The thread follows the run: what the worker changed, which check ran, and what it said.
+    let _ = state
+        .swarm
+        .append_event(
+            run_id,
+            dispatched.agent.clone(),
+            "evidence".to_string(),
+            serde_json::json!({
+                "task_id": dispatched.task_id,
+                "passed": evidence_passed,
+                "commit_sha": result.commit_sha,
+                "commands": evidence_commands,
+                "exit_codes": evidence_exit_codes,
+            }),
+        )
+        .await;
 
     let review = run_review(
         state,
@@ -697,6 +716,24 @@ async fn finalize_task(
             None
         }
     };
+
+    // The verdict belongs in the thread as well as in the reviews table: the owner reads the run
+    // where it started, not in a separate screen.
+    let _ = state
+        .swarm
+        .append_event(
+            run_id,
+            review.reviewer.clone(),
+            "review".to_string(),
+            serde_json::json!({
+                "task_id": dispatched.task_id,
+                "reviewer": review.reviewer,
+                "passed": review.verdict.ok,
+                "verdict": verdict_text,
+                "notes": review.verdict.notes,
+            }),
+        )
+        .await;
 
     // A failed review writes a draft lesson, never a rule: a person verifies it and gives it a
     // regression test before the Brain search can return it. The notes are untrusted text. The

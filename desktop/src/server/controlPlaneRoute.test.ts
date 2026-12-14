@@ -82,6 +82,90 @@ describe('GET /api/v1/brain/project/:projectId', () => {
   });
 });
 
+describe('GET /api/v1/runs/:runId/events', () => {
+  let tmpDir: string;
+  let store: CommandCenterStore;
+  let server: Server;
+  let baseUrl: string;
+  const runId = '9f3c2a70-7c1e-4a55-9c3e-222222222222';
+
+  beforeEach(async () => {
+    resetControlPlaneTokenCache();
+    tmpDir = mkdtempSync(join(tmpdir(), 'kepler-run-events-'));
+    store = new CommandCenterStore(join(tmpDir, 'state.json'));
+    const app = express();
+    app.use('/api/v1', createApiRouter(store));
+    server = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('bind failed');
+    baseUrl = `http://127.0.0.1:${addr.port}/api/v1`;
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    resetControlPlaneTokenCache();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  async function login(): Promise<string> {
+    const response = await fetch(`${baseUrl}/auth/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'probe-run@kepler.invalid', name: 'Probe', password: 'Local-Probe-2026!' }),
+    });
+    const body = (await response.json()) as { token: string };
+    return body.token;
+  }
+
+  it('forwards the control plane stream frame by frame', async () => {
+    vi.stubEnv('KEPLER_CONTROL_PLANE_URL', 'http://127.0.0.1:7718');
+    vi.stubEnv('KEPLER_DESKTOP_CREDENTIAL', 'probe-credential');
+    const requested: string[] = [];
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.startsWith('http://127.0.0.1:7718')) return realFetch(input, init);
+      requested.push(url);
+      if (url.endsWith('/api/v1/desktop/session')) {
+        return Promise.resolve(new Response(JSON.stringify({ token: 'probe-token' }), { status: 200 }));
+      }
+      const frames = [
+        'id: 1\nevent: task_dispatched\ndata: {"id":1,"run_id":"9f3c2a70-7c1e-4a55-9c3e-222222222222","agent":"worker","kind":"task_dispatched","payload":{"task_id":"task-1","status":"done","summary":"changed one file"}}\n\n',
+        'id: 2\nevent: run_finished\ndata: {"id":2,"run_id":"9f3c2a70-7c1e-4a55-9c3e-222222222222","agent":"orchestrator","kind":"run_finished","payload":{"status":"done","cost_usd":0.25}}\n\n',
+      ];
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const frame of frames) controller.enqueue(new TextEncoder().encode(frame));
+          controller.close();
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    });
+
+    const token = await login();
+    const response = await fetch(`${baseUrl}/runs/${runId}/events`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    const text = await response.text();
+    expect(text).toContain('event: task_dispatched');
+    expect(text).toContain('changed one file');
+    expect(text).toContain('event: run_finished');
+    expect(requested).toContain(`http://127.0.0.1:7718/api/v1/runs/${runId}/events`);
+  });
+
+  it('refuses an id that is not a run and answers 501 without a control plane', async () => {
+    const token = await login();
+    const unknown = await fetch(`${baseUrl}/runs/not-a-run/events`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(unknown.status).toBe(400);
+
+    const unconfigured = await fetch(`${baseUrl}/runs/${runId}/events`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(unconfigured.status).toBe(501);
+  });
+});
+
 describe('what the chat composer sends to the control plane', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

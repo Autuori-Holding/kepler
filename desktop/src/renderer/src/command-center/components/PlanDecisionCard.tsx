@@ -3,6 +3,7 @@ import { CheckCircle2, ChevronRight, FileText } from 'lucide-react';
 import type { EngineeringVertical } from '../../../../shared/commandCenter';
 import { readOrder } from '../planOrders';
 import { AgentFace } from './AgentFace';
+import { RunActivityPanel } from './RunActivityPanel';
 
 export interface PlanProgress {
   status: string;
@@ -16,6 +17,8 @@ interface PlanDecisionCardProps {
   /** The launch button, absent once the plan has been launched. */
   action: ReactNode;
   onAskChange?: (note: string) => void;
+  /** The run this plan started, when it did: its workers, evidence and review follow in the card. */
+  runId?: string;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -36,7 +39,7 @@ function specialistName(id: string, verticals: EngineeringVertical[]): string {
 }
 
 /** A plan as a decision: what will change, who does it, how it is checked, and one button. */
-export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange }: PlanDecisionCardProps): ReactElement {
+export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange, runId }: PlanDecisionCardProps): ReactElement {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState('');
   const launched = progress.length > 0;
@@ -80,6 +83,8 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
           );
         })}
       </ul>
+
+      {runId && <RunActivityPanel runId={runId} />}
 
       {!launched && (
         <footer className="kp-decision-foot">

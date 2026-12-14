@@ -220,6 +220,37 @@ export const controlPlaneClient = {
     return response;
   },
 
+  /** The run's own event stream: what each worker did, its evidence and its review. */
+  async openRunEvents(runId: string, since = 0): Promise<Response> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    if (!UUID.test(runId)) throw new ControlPlaneClientError('invalid run id');
+
+    const attempt = async (token: string): Promise<Response> =>
+      fetchWithTimeout(`${config.url}/api/v1/runs/${runId}/events`, {
+        method: 'GET',
+        headers: {
+          Accept: 'text/event-stream',
+          Authorization: `Bearer ${token}`,
+          ...(since > 0 ? { 'Last-Event-ID': String(since) } : {}),
+        },
+      });
+
+    let token = await getDesktopToken();
+    if (!token) throw new ControlPlaneClientError('control plane not configured');
+
+    let response = await attempt(token);
+    if (response.status === 401) {
+      await response.body?.cancel().catch(() => undefined);
+      resetControlPlaneTokenCache();
+      token = await getDesktopToken();
+      if (!token) throw new ControlPlaneClientError('control plane not configured');
+      response = await attempt(token);
+    }
+
+    return response;
+  },
+
   /** What the chat menus may offer. */
   async chatOptions(): Promise<ChatOptions> {
     const config = controlPlaneConfig();

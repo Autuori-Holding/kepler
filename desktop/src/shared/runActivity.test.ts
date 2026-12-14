@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { runActivityLine, runActivityLines, type RunStreamEvent } from './runActivity';
+
+const TASK = '4f21c8a0-1111-4a55-9c3e-333333333333';
+
+describe('runActivityLine', () => {
+  it('says what the check found, with the command and the exit code', () => {
+    const line = runActivityLine({
+      id: 7,
+      kind: 'evidence',
+      agent: 'worker-a',
+      payload: { task_id: TASK, passed: true, commit_sha: 'abc1234def', commands: ['pnpm test'], exit_codes: [0] },
+    });
+    expect(line).toEqual({
+      key: '7',
+      tone: 'ok',
+      title: 'Evidence passed',
+      detail: 'pnpm test · exit 0 · commit abc1234d',
+    });
+  });
+
+  it('names the reviewer and its notes when the review rejects the change', () => {
+    const line = runActivityLine({
+      id: '9',
+      kind: 'review',
+      payload: { task_id: TASK, reviewer: 'codex', passed: false, verdict: 'fail', notes: ['the test was not run', 'no lockfile change'] },
+    });
+    expect(line?.tone).toBe('fail');
+    expect(line?.title).toBe('Review rejected by codex');
+    expect(line?.detail).toBe('the test was not run · no lockfile change');
+  });
+
+  it('reads the engine events it understands and drops the ones that repeat', () => {
+    const started = runActivityLine({
+      id: 3,
+      kind: 'swarm_event',
+      agent: 'worker-a',
+      payload: { type: 'task_started', task_id: TASK, attempt: 1 },
+    });
+    expect(started?.title).toBe('Worker started');
+    expect(started?.detail).toBe('4f21c8a0 · worker-a');
+
+    for (const type of ['wave_started', 'finished', 'task_finished']) {
+      expect(runActivityLine({ id: 4, kind: 'swarm_event', payload: { type } })).toBeNull();
+    }
+    expect(runActivityLine({ id: 5, kind: 'something_new', payload: {} })).toBeNull();
+  });
+
+  it('closes the run with its cost', () => {
+    const line = runActivityLine({
+      id: 12,
+      kind: 'run_finished',
+      payload: { status: 'done', conflicts: [], cost_usd: 0.125 },
+    });
+    expect(line).toEqual({ key: '12', tone: 'ok', title: 'Run finished', detail: '$0.1250' });
+  });
+
+  it('survives a row without an id, a payload or a known kind', () => {
+    expect(runActivityLine({ kind: 'task_dispatched', payload: { status: 'failed', changed_files: ['a.ts'], models: ['openvidia/x/y'] } })).toEqual({
+      key: 'task_dispatched',
+      tone: 'fail',
+      title: 'Worker failed',
+      detail: 'a.ts · y',
+    });
+    expect(runActivityLine({})).toBeNull();
+    expect(runActivityLine({ kind: 'evidence', payload: 'not an object' })?.tone).toBe('fail');
+  });
+
+  it('prints one line per fact when a reconnect replays the stream', () => {
+    const events: RunStreamEvent[] = [
+      { id: 1, kind: 'swarm_event', payload: { type: 'task_started', task_id: TASK } },
+      { id: 1, kind: 'swarm_event', payload: { type: 'task_started', task_id: TASK } },
+      { id: 2, kind: 'evidence', payload: { passed: false, commands: ['pnpm test'], exit_codes: [1] } },
+    ];
+    const lines = runActivityLines(events);
+    expect(lines.map((line) => line.title)).toEqual(['Worker started', 'Evidence failed']);
+  });
+});
