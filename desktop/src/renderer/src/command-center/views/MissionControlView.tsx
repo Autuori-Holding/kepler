@@ -2934,9 +2934,17 @@ export function MissionControlView({
                     await loadData();
                     await onRefresh();
                   }}
-                  onCreate={async (projectId, title) => {
-                    await api.createTask({ projectId, title, status: 'todo' });
-                    await loadData();
+                  onCreate={async (projectId, title, parentId) => {
+                    const { task } = await api.createTask({ projectId, title, parentId, status: 'todo' });
+                    await onRefresh();
+                    return task.id;
+                  }}
+                  onUpdate={async (taskId, patch) => {
+                    await api.updateTask(taskId, patch);
+                    await onRefresh();
+                  }}
+                  onDelete={async (taskId) => {
+                    await api.deleteTask(taskId);
                     await onRefresh();
                   }}
                 />

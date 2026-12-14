@@ -1648,7 +1648,18 @@ export function createApiRouter(
       createdAt: ts,
       updatedAt: ts,
     };
+    // A sub-card is linked in the same request that creates it, so a second one cannot drop the first.
+    const parentId = str(req.body?.parentId, 64);
+    const parent = state.tasks.find((t) => t.id === parentId && t.projectId === project.id);
+    if (parentId && !parent) {
+      res.status(400).json({ error: 'parentId is not a card of this project' });
+      return;
+    }
     state.tasks.unshift(task);
+    if (parent) {
+      parent.dependencyTaskIds = [...parent.dependencyTaskIds, task.id].slice(-20);
+      parent.updatedAt = ts;
+    }
     store.appendAudit({
       actorUserId: user.id,
       actorEmail: user.email,
@@ -1719,6 +1730,12 @@ export function createApiRouter(
     }
     if ('linkedPrUrl' in (req.body ?? {})) {
       task.linkedPrUrl = sanitizeHttpUrl(str(req.body.linkedPrUrl, 300));
+    }
+    if (Array.isArray(req.body?.dependencyTaskIds)) {
+      // Only other cards of the same project.
+      const mine = new Set(store.getState().tasks.filter((t) => t.projectId === task.projectId && t.id !== task.id).map((t) => t.id));
+      task.dependencyTaskIds = req.body.dependencyTaskIds.filter((x: unknown): x is string => typeof x === 'string' && mine.has(x)).slice(0, 20);
+      changes.push('sub-cards');
     }
     if (typeof req.body?.addEvidence === 'string' && req.body.addEvidence.trim()) {
       task.evidence.push(str(req.body.addEvidence, 500));
