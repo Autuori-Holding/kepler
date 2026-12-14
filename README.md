@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="" width="128" height="128">
+</p>
+
 <h1 align="center">Kepler</h1>
 
 <p align="center">
@@ -16,7 +20,11 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-![The Kepler board with cards of a demo project grouped by state](docs/assets/board.png)
+![The Kepler board with the cards of a demo project grouped by state](docs/assets/board.webp)
+
+## A change, from request to review
+
+![A request typed in the chat becomes an order, a worker takes it, and the Live view shows it](docs/assets/tour.gif)
 
 ## How it works
 
