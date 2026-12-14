@@ -77,8 +77,38 @@ fn sandboxed() -> bool {
     true
 }
 
+/// Where the tools a check may call are installed inside the home, which the sandbox hides: the
+/// binary directories `mise` reports, Bun, and the Node versions of `nvm` found on `PATH`.
+fn tool_paths(home: &str, mise_bin_paths: &str, host_path: &str) -> Vec<String> {
+    let installs = format!("{home}/.local/share/mise/installs/");
+    let nvm = format!("{home}/.nvm/versions/");
+    mise_bin_paths
+        .lines()
+        .filter(|line| line.starts_with(&installs))
+        .map(str::to_string)
+        .chain(
+            host_path
+                .split(':')
+                .filter(|entry| entry.starts_with(&nvm))
+                .map(str::to_string),
+        )
+        .chain([format!("{home}/.bun/bin")])
+        .collect()
+}
+
+/// [`tool_paths`] of this machine. `mise` is asked from the home, so a repository cannot steer it.
+fn host_tool_paths(home: &str) -> Vec<String> {
+    let mise = std::process::Command::new("mise")
+        .arg("bin-paths")
+        .current_dir(home)
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default();
+    tool_paths(home, &mise, &std::env::var("PATH").unwrap_or_default())
+}
+
 /// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
-fn sandbox_args(worktree: &Path, home: &str) -> Vec<String> {
+fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
         "--unshare-all",
         "--die-with-parent",
@@ -102,7 +132,15 @@ fn sandbox_args(worktree: &Path, home: &str) -> Vec<String> {
     .map(|arg| arg.to_string())
     .collect();
     let mut push = |values: &[&str]| args.extend(values.iter().map(|value| value.to_string()));
-    for tool in [".rustup", ".cargo/bin", ".cargo/config.toml", ".bun/bin"] {
+    // Only the installed tools: no shell profile, configuration or credential comes with them.
+    for tool in [
+        ".rustup",
+        ".cargo/bin",
+        ".cargo/config.toml",
+        ".bun/bin",
+        ".local/share/mise/installs",
+        ".nvm/versions",
+    ] {
         let path = format!("{home}/{tool}");
         push(&["--ro-bind-try", &path, &path]);
     }
@@ -114,7 +152,10 @@ fn sandbox_args(worktree: &Path, home: &str) -> Vec<String> {
     let worktree = worktree.to_string_lossy();
     push(&["--bind", &worktree, &worktree]);
     push(&["--clearenv"]);
-    let path = format!("{home}/.cargo/bin:/usr/local/bin:/usr/bin:/bin");
+    let mut entries = vec![format!("{home}/.cargo/bin")];
+    entries.extend_from_slice(tool_paths);
+    entries.extend(["/usr/local/bin", "/usr/bin", "/bin"].map(str::to_string));
+    let path = entries.join(":");
     for (name, value) in [
         ("PATH", path.as_str()),
         ("HOME", home),
@@ -648,6 +689,7 @@ impl SwarmEngine {
             .map(|secs| tokio::time::Instant::now() + Duration::from_secs(secs));
 
         let mut feedback: Option<String> = None;
+        let mut rejection: Option<String> = None;
         for attempt in 1..=self.config.max_retries + 1 {
             if self.is_cancelled() {
                 report.outcome = TaskOutcome::Cancelled;
@@ -667,6 +709,7 @@ impl SwarmEngine {
             });
 
             let model = chain.get(chain_index).cloned().flatten();
+            let attempt_start = self.worktrees.head(&worktree).await?;
             match self
                 .attempt(
                     task,
@@ -684,12 +727,15 @@ impl SwarmEngine {
                 }
                 Err(AttemptFailure::Rejected(reason)) => {
                     report.outcome = TaskOutcome::Failed(reason.clone());
+                    rejection = Some(reason.clone());
                     feedback = Some(reason);
                 }
                 Err(AttemptFailure::Silenced) => {
                     // Fencing: the silent worker may have written a partial file before dying.
                     // Throw its work away before another worker touches the same worktree.
-                    self.worktrees.reset_clean(&worktree, &before).await?;
+                    self.worktrees
+                        .reset_clean(&worktree, &attempt_start)
+                        .await?;
                     report.changed_files.clear();
                     if chain_index + 1 < chain.len() {
                         chain_index += 1;
@@ -699,9 +745,13 @@ impl SwarmEngine {
                         );
                         report.outcome = TaskOutcome::Failed("silent worker".to_string());
                     } else {
-                        report.outcome = TaskOutcome::Failed(
-                            "the worker was silent and the model chain is exhausted".to_string(),
-                        );
+                        let mut reason =
+                            "the worker was silent and the model chain is exhausted".to_string();
+                        if let Some(rejection) = &rejection {
+                            reason.push_str("; the attempt before was rejected: ");
+                            reason.push_str(rejection);
+                        }
+                        report.outcome = TaskOutcome::Failed(reason);
                         return Ok(());
                     }
                 }
@@ -846,7 +896,7 @@ impl SwarmEngine {
     fn verify_launch(&self, worktree: &Path) -> AgentLaunch {
         let (command, base_args) = if self.config.verify_sandbox {
             let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-            let mut args = sandbox_args(worktree, &home);
+            let mut args = sandbox_args(worktree, &home, &host_tool_paths(&home));
             args.extend(["sh".to_string(), "-c".to_string()]);
             ("bwrap".to_string(), args)
         } else {
@@ -1084,13 +1134,100 @@ mod tests {
             base.join("secret").display()
         );
         let status = std::process::Command::new("bwrap")
-            .args(sandbox_args(&worktree, &home))
+            .args(sandbox_args(&worktree, &home, &[]))
             .args(["sh", "-c", &script])
             .status()
             .expect("bwrap");
         assert!(status.success(), "the command saw the host");
         assert!(worktree.join("made").exists(), "the worktree is writable");
         std::fs::remove_dir_all(base).expect("clean");
+    }
+
+    #[test]
+    fn a_check_finds_the_tools_installed_in_the_home() {
+        assert_eq!(
+            tool_paths(
+                "/home/a",
+                "/home/a/.local/share/mise/installs/node/26/bin\n/opt/other/bin\n",
+                "/home/a/.local/bin:/home/a/.nvm/versions/node/v22/bin:/usr/bin",
+            ),
+            [
+                "/home/a/.local/share/mise/installs/node/26/bin",
+                "/home/a/.nvm/versions/node/v22/bin",
+                "/home/a/.bun/bin",
+            ]
+        );
+
+        if std::process::Command::new("bwrap")
+            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .status()
+            .map_or(true, |status| !status.success())
+        {
+            return;
+        }
+        let base = unique_dir("sandbox-tools");
+        let (home, worktree) = (base.join("home"), base.join("worktree"));
+        let bin = home.join(".local/share/mise/installs/hello/1/bin");
+        for dir in [&bin, &worktree, &home.join(".ssh")] {
+            std::fs::create_dir_all(dir).expect("dir");
+        }
+        std::fs::write(home.join(".ssh/key"), "x").expect("key");
+        std::fs::write(bin.join("hello-tool"), "#!/bin/sh\necho ok > made\n").expect("tool");
+        let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(bin.join("hello-tool"), executable).expect("chmod");
+        let home = home.to_string_lossy().into_owned();
+        let paths = [bin.to_string_lossy().into_owned()];
+        let status = std::process::Command::new("bwrap")
+            .args(sandbox_args(&worktree, &home, &paths))
+            .args([
+                "sh",
+                "-c",
+                &format!("test ! -e {home}/.ssh/key && hello-tool"),
+            ])
+            .status()
+            .expect("bwrap");
+        assert!(status.success(), "the installed tool did not run");
+        assert!(worktree.join("made").exists());
+        std::fs::remove_dir_all(base).expect("clean");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_silent_retry_keeps_the_rejected_work_and_says_why_it_was_rejected() {
+        let marker = unique_dir("retry-marker");
+        let marker_file = marker.join("first-attempt-ran");
+        let script = format!(
+            "if [ -f {marker} ]; then sleep 5; else echo first > a.txt; touch {marker}; fi",
+            marker = marker_file.display()
+        );
+        let mut config = config(Some("echo tool-not-found; false"), 1);
+        config.silence_secs = Some(1);
+        config.task_timeout_secs = Some(30);
+        let (engine, repo, root) = setup(config);
+
+        let report = engine
+            .run(SwarmPlan {
+                goal: "retry".to_string(),
+                tasks: vec![task("a", &script, &[], &["a.txt"])],
+            })
+            .await
+            .expect("swarm runs");
+
+        let report = &report.tasks[0];
+        let TaskOutcome::Failed(reason) = &report.outcome else {
+            panic!("report: {report:?}");
+        };
+        assert!(
+            reason.contains("exhausted") && reason.contains("tool-not-found"),
+            "{reason}"
+        );
+        let worktree = report.worktree_path.as_ref().expect("worktree");
+        assert_eq!(
+            std::fs::read_to_string(worktree.join("a.txt")).expect("kept"),
+            "first\n"
+        );
+
+        teardown(&repo, &root);
+        let _ = std::fs::remove_dir_all(&marker);
     }
 
     fn task(id: &str, script: &str, deps: &[&str], owned: &[&str]) -> PlannedTask {
