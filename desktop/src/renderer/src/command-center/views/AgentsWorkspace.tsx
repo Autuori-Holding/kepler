@@ -46,7 +46,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<{ projectId: string; agentId: string } | null>(null);
   const [draft, setDraft] = useState('');
-  const sessions = useLiveSessions();
+  const sessions = useLiveSessions().filter((s) => projects.some((p) => p.id === s.projectId));
   // The team being created or changed: a project, 'new', or nothing.
   const [editing, setEditing] = useState<Project | 'new' | null>(null);
   const [revision, setRevision] = useState(0);

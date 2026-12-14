@@ -132,6 +132,7 @@ import { SwarmBoardView } from './SwarmBoardView';
 import { HyperBoard } from './HyperBoard';
 import { AntigravityComposer, type ComposerMode, type ComposerPermissionMode } from './AntigravityComposer';
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
+import { TeamDialog } from '../components/TeamDialog';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
 import type { ProjectsHubTab } from './ProjectsHubView';
@@ -337,6 +338,7 @@ export function MissionControlView({
 
   // Phase 12 & SOTA — Streaming Central Brain, Checkpoints, Conversation Meta, Onboarding, Settings Dialog, Live Web Shell
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [settingsDialogTab, setSettingsDialogTab] = useState<SettingsHubTab>('appearance');
@@ -2723,7 +2725,7 @@ export function MissionControlView({
           if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
         }}
         onOpenWorkspaceOnboarding={() => {
-          setOnboardingOpen(true);
+          setNewProjectOpen(true);
           if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
         }}
         pinnedSessionIds={pinnedSessionIds}
@@ -4146,6 +4148,19 @@ export function MissionControlView({
           onToast={onToast}
         />
       </SettingsDialog>
+
+      {newProjectOpen && (
+        <TeamDialog
+          project={null}
+          verticals={verticals}
+          onClose={() => setNewProjectOpen(false)}
+          onSaved={(projectId) => {
+            setNewProjectOpen(false);
+            handleSelectProjectContext(projectId);
+            void Promise.all([loadData(), onRefresh()]);
+          }}
+        />
+      )}
 
       {/* 1-CLICK OPEN-SOURCE WORKSPACE ONBOARDING & CLI READINESS MODAL */}
       <WorkspaceOnboardingModal
