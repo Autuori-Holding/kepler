@@ -488,7 +488,7 @@ export function KeplerLeftSidebar({
           <button
             type="button"
             className={`kp-nav-item ${isNavActive('agents') ? 'active' : ''}`}
-            onClick={() => onNavigateView('agents', 'agents')}
+            onClick={() => onNavigateView('agents', 'team')}
             aria-label="Agents"
             title="Agents: roster, project teams, runs, CLIs"
           >
@@ -639,7 +639,7 @@ export function KeplerLeftSidebar({
           <button
             type="button"
             className={`kp-ag-nav-row ${isNavActive('agents') ? 'active' : ''}`}
-            onClick={() => onNavigateView('agents', 'agents')}
+            onClick={() => onNavigateView('agents', 'team')}
             title="Agents: roster, project teams, runs, CLIs"
           >
             <span className="kp-ag-nav-row-left">

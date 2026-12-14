@@ -2867,7 +2867,7 @@ export function MissionControlView({
                   <AgentsHubView
                     focusedProjectId={focusedProjectId}
                     heading="Agents"
-                    subtitle="The organisation's agents, project teams, verticals, runs and CLIs."
+                    subtitle="Who works on each project, and what they did."
                     activeTab={hubTabs.agents}
                     onTabChange={(tab) => onChangeHubTab('agents', tab)}
                     agents={agents.length > 0 ? agents : herdrAgents}
