@@ -690,7 +690,10 @@ impl SwarmEngine {
 
         let mut feedback: Option<String> = None;
         let mut rejection: Option<String> = None;
-        for attempt in 1..=self.config.max_retries + 1 {
+        let mut attempt = 0u32;
+        // Moving on to the next model after a silence does not spend one of the retries.
+        while attempt < self.config.max_retries + 1 + chain_index as u32 {
+            attempt += 1;
             if self.is_cancelled() {
                 report.outcome = TaskOutcome::Cancelled;
                 return Ok(());

@@ -35,13 +35,36 @@ const ATTEMPT_LEASE_SECS: i64 = 3600;
 /// to `opencode run -m` unchanged.
 pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
     let raw = raw.trim();
-    let chosen;
-    let raw = if is_worker_alias(raw) {
-        chosen = default_worker(std::env::var("KEPLER_WORKER_MODEL").ok().as_deref())?;
-        chosen.as_str()
-    } else {
-        raw
-    };
+    if is_worker_alias(raw) {
+        return worker_chain(&default_worker(
+            std::env::var("KEPLER_WORKER_MODEL").ok().as_deref(),
+        )?);
+    }
+    single_launch(raw)
+}
+
+/// `KEPLER_WORKER_MODEL` may list several models of one runtime, comma separated: when one stays
+/// silent, the next one takes the task over.
+fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
+    let mut entries = configured
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty());
+    let mut launch = single_launch(entries.next().unwrap_or_default())?;
+    for entry in entries {
+        let next = single_launch(entry)?;
+        if next.runtime != launch.runtime {
+            return Err(format!(
+                "KEPLER_WORKER_MODEL mixes runtimes: \"{entry}\" is not {}.",
+                launch.runtime
+            ));
+        }
+        launch.fallbacks.extend(next.model);
+    }
+    Ok(launch)
+}
+
+fn single_launch(raw: &str) -> Result<AgentLaunch, String> {
     let (alias, model) = raw.split_once('/').unwrap_or((raw, ""));
     let model = model.trim();
     if model.is_empty() {
@@ -113,6 +136,7 @@ fn inherit_model(mut launch: AgentLaunch, fallback: Option<&AgentLaunch>) -> Age
     let unset = launch.model.as_deref().is_none_or(|m| m.trim().is_empty());
     if let Some(fallback) = fallback.filter(|f| unset && f.runtime == launch.runtime) {
         launch.model = fallback.model.clone();
+        launch.fallbacks = fallback.fallbacks.clone();
     }
     launch
 }
@@ -966,6 +990,11 @@ mod tests {
         );
         assert!(default_worker(Some(" ")).is_err());
         assert!(default_worker(None).is_err());
+
+        let chain = worker_chain("opencode/a/one, opencode/b/two,").expect("chain");
+        assert_eq!(chain.model.as_deref(), Some("a/one"));
+        assert_eq!(chain.fallbacks, vec!["b/two".to_string()]);
+        assert!(worker_chain("opencode/a/one,claude/sonnet").is_err());
     }
 
     use super::*;
