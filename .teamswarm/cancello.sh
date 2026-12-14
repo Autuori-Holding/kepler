@@ -16,5 +16,5 @@ for file in "$@"; do
 done
 ./node_modules/.bin/tsc --noEmit -p tsconfig.web.json
 if [ ${#tests[@]} -gt 0 ]; then
-  ./node_modules/.bin/vitest run "${tests[@]}" --configLoader runner --maxWorkers=1 --pool=threads
+  ./node_modules/.bin/vitest run "${tests[@]}" --maxWorkers=1 --pool=threads
 fi
