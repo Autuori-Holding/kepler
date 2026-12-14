@@ -78,7 +78,9 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
       // Reading the team once is what creates the project on the control plane.
       await api.getProjectTeam(saved.id);
       await api.updateProjectTeam(saved.id, { members: teamMembers(choice, agents, verticals), note: 'Chosen in Kepler' });
-      if (folder.trim()) await api.attachLocalRepository({ projectId: saved.id, localPath: folder.trim() });
+      const source = folder.trim();
+      if (/^(https:\/\/|git@)/.test(source)) await api.cloneGitHubWorkspace(source, saved.id);
+      else if (source) await api.attachLocalRepository({ projectId: saved.id, localPath: source });
       onSaved(saved.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the team');
@@ -104,7 +106,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
               <input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="storefront" />
             </label>
             <label>
-              Folder on this computer (optional)
+              Folder or GitHub address (optional)
               <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="/home/you/Projects/storefront" />
             </label>
           </div>

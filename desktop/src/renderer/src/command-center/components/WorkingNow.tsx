@@ -14,10 +14,11 @@ interface WorkingNowProps {
 
 /** The sidebar list of who is at work right now, across every project. */
 export function WorkingNow({ projects, tasks, verticals, onOpenAgents, onOpenBoard }: WorkingNowProps): ReactElement {
-  const sessions = useLiveSessions();
   const project = (id?: string): string => projects.find((p) => p.id === id)?.name ?? '';
+  // Work always belongs to a project: a terminal nobody assigned to one is not listed.
+  const sessions = useLiveSessions().filter((s) => project(s.projectId));
   const name = (verticalId: string | undefined, fallback: string): string => verticals.find((v) => v.id === verticalId)?.name ?? fallback;
-  const running = tasks.filter((t) => t.status === 'in_progress');
+  const running = tasks.filter((t) => t.status === 'in_progress' && project(t.projectId));
 
   return (
     <section className="kp-ag-section kp-working" aria-label="Working now">
