@@ -60,7 +60,7 @@ import { ingestWebhookPortfolioSignal } from './autonomous/portfolioMonitor';
 import { createBrainRouter } from './brain/router';
 import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
 import { findControlPlaneProjectId, taskStatuses, resolveControlPlaneProjectOnce } from './brain/runPlan';
-import { controlPlaneClient } from './controlPlaneClient';
+import { controlPlaneClient, ControlPlaneClientError } from './controlPlaneClient';
 import { createRoutineRouter } from './routines/router';
 import { createWorkflowRouter } from './workflows/router';
 import { createGovernorRouter } from './governor/router';
@@ -132,6 +132,8 @@ export function createApiRouter(
   const apiLimiter = new RateLimiter();
   const authLimiter = new RateLimiter();
 
+  // A drawing carries its own pictures; everything else stays at 1 MB.
+  router.use('/projects/:projectId/board', express.json({ limit: '8mb' }));
   router.use(
     express.json({
       limit: '1mb',
@@ -1075,6 +1077,33 @@ export function createApiRouter(
       res.status(502).json({ error: 'control plane unreachable' });
     }
   });
+
+  // The whiteboard lives on the control plane, under the project of the same name.
+  const board = async (req: AuthedRequest, res: Response): Promise<void> => {
+    const project = store.getState().projects.find((item) => item.id === req.params.projectId);
+    if (!project) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
+    if (!canAccessProject(req.autcirUser!, project)) {
+      denyProjectAccess(req.autcirUser!, res, 'project', project.id, project.id);
+      return;
+    }
+    const config = controlPlaneConfig();
+    if (!config) {
+      res.status(501).json({ error: 'control plane not configured' });
+      return;
+    }
+    try {
+      const id = await resolveControlPlaneProjectOnce(config, project.name);
+      res.json(await controlPlaneClient.board(id, Number(req.query.since) || 0, req.method === 'PUT' ? req.body : undefined));
+    } catch (error) {
+      const status = error instanceof ControlPlaneClientError ? error.status : undefined;
+      res.status(status ?? 502).json({ error: error instanceof Error ? error.message : 'control plane unreachable' });
+    }
+  };
+  router.get('/projects/:projectId/board', requirePerm('read', 'project'), board);
+  router.put('/projects/:projectId/board', requirePerm('projects:write', 'project'), board);
 
   router.get('/team-agents', requirePerm('read', 'agent'), async (_req: AuthedRequest, res) => {
     const result = await getAgentsFromControlPlane();

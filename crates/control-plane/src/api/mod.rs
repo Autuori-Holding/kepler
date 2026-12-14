@@ -70,6 +70,7 @@ pub fn router() -> Router<AppState> {
         .merge(creative::router())
         .merge(automations::router())
         .merge(orchestrator::api::router())
+        .merge(crate::boards::router())
         .merge(agents::api::router())
         .merge(teams::api::router())
         .merge(auth::router())

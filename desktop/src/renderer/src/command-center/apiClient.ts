@@ -276,6 +276,11 @@ export const api = {
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   promoteBrainNote: (projectId: string, noteId: string, body: { targetScope: BrainNoteScope; agentId?: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/${encodeURIComponent(noteId)}/promote`, { method: 'POST', body: JSON.stringify(body) }),
+  /** `since` is the version already held: the content then comes back as null. */
+  getBoard: (projectId: string, since?: number) =>
+    request<{ content: unknown; version: number }>(`/projects/${encodeURIComponent(projectId)}/board${since ? `?since=${since}` : ''}`),
+  saveBoard: (projectId: string, board: { content: unknown; version: number }) =>
+    request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/team-agents'),
   installAgent: (body: { name: string; slug: string; instructions: string }) =>
     request<{ id: string }>('/team-agents', { method: 'POST', body: JSON.stringify(body) }),

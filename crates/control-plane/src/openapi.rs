@@ -86,6 +86,8 @@ use crate::{
         brain::scoped_api::archive_entry,
         brain::scoped_api::list_entry_versions,
         brain::scoped_api::promote_entry,
+        crate::boards::read_board,
+        crate::boards::save_board,
         orchestrator::api::orchestrate,
         orchestrator::api::validate_orders,
         orchestrator::api::dispatch_run,
@@ -119,6 +121,7 @@ use crate::{
         automations::scan_local_agents,
     ),
     components(schemas(
+        crate::boards::Board,
         domain::Project,
         domain::CreateProjectRequest,
         auth::User,

@@ -1,11 +1,13 @@
 import { BorderBeam } from 'border-beam';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { Agent, Project, Task, TaskStatus } from '../../../../shared/commandCenter';
 import { AgentFace } from '../components/AgentFace';
 import { BOARD_COLUMNS, buildLanes, filterBoard, nextStatus, type LaneBy } from '../hyperBoard';
 import './hyperBoard.css';
+
+const Whiteboard = lazy(() => import('./Whiteboard').then((m) => ({ default: m.Whiteboard })));
 
 interface HyperBoardProps {
   tasks: Task[];
@@ -44,7 +46,7 @@ function useNow(running: boolean): number {
 }
 
 export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreate }: HyperBoardProps): ReactElement {
-  const [view, setView] = useState<'board' | 'live'>('board');
+  const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
   const [laneBy, setLaneBy] = useState<LaneBy>(projectId ? 'agent' : 'project');
   const [project, setProject] = useState(projectId ?? '');
   const [query, setQuery] = useState('');
@@ -144,9 +146,10 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
           <button type="button" aria-pressed={view === 'live'} onClick={() => setView('live')}>
             Live{running.length > 0 ? ` · ${running.length}` : ''}
           </button>
+          <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => { setView('whiteboard'); setProject(project || projects[0]?.id || ''); }}>Whiteboard</button>
         </div>
         <select className="cc-input" aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
-          <option value="">All projects</option>
+          {view !== 'whiteboard' && <option value="">All projects</option>}
           {projects.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
@@ -158,18 +161,30 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
             ))}
           </div>
         )}
-        <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder="Search key or title" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <form className="kp-hb-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
-          <input className="cc-input" aria-label="New task title" placeholder={project ? `New task in ${projectName(project)}` : 'Pick a project to add a task'} value={draft} disabled={!project} onChange={(e) => setDraft(e.target.value)} />
-          <button type="submit" className="kp-hb-btn" disabled={!project || !draft.trim()}>
-            <Plus size={14} aria-hidden="true" /> Add
-          </button>
-        </form>
+        {view !== 'whiteboard' && (
+          <>
+            <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder="Search key or title" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <form className="kp-hb-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
+              <input className="cc-input" aria-label="New task title" placeholder={project ? `New task in ${projectName(project)}` : 'Pick a project to add a task'} value={draft} disabled={!project} onChange={(e) => setDraft(e.target.value)} />
+              <button type="submit" className="kp-hb-btn" disabled={!project || !draft.trim()}>
+                <Plus size={14} aria-hidden="true" /> Add
+              </button>
+            </form>
+          </>
+        )}
       </header>
 
       {error && <p className="kp-hb-error" role="alert">{error}</p>}
 
-      {view === 'live' ? (
+      {view === 'whiteboard' ? (
+        project ? (
+          <Suspense fallback={<p className="kp-hb-empty">Opening the whiteboard…</p>}>
+            <Whiteboard projectId={project} />
+          </Suspense>
+        ) : (
+          <p className="kp-hb-empty">Add a project to draw on its whiteboard.</p>
+        )
+      ) : view === 'live' ? (
         <div className="kp-hb-station">
           {running.length === 0 && (
             <p className="kp-hb-empty">Nobody is working right now. Launch a plan from the Orchestrator or run a routine, and each worker takes a desk here.</p>

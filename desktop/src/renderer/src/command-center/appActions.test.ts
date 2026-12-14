@@ -25,3 +25,10 @@ test('an incomplete action is not offered and a bad schedule is dropped', () => 
   const routine = readAction('{"do":"add_automation","project":"shop","name":"Sweep","prompt":"look","daily":"25:00","every_minutes":1}');
   expect(describeAction(routine!)).toContain('when you press Run');
 });
+
+test('a drawing keeps the shapes it knows and says what will be drawn', () => {
+    const action = readAction(JSON.stringify({ do: 'draw', project: 'shop', shapes: [{ kind: 'box', text: 'API', x: 0 }, { kind: 'script', text: 'no' }, { kind: 'arrow', from: 'a', to: 'b' }] }));
+    expect(action).toMatchObject({ do: 'draw', project: 'shop', shapes: [{ kind: 'box', text: 'API', x: 0 }, { kind: 'arrow', from: 'a', to: 'b' }] });
+    expect(describeAction(action!)).toBe('Draw on the whiteboard of shop, 2 shapes: API');
+    expect(readAction(JSON.stringify({ do: 'draw', project: 'shop', shapes: [] }))).toBeNull();
+});

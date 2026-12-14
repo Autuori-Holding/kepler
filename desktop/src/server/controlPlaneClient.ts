@@ -108,6 +108,14 @@ export const controlPlaneClient = {
     return request<T>(config, `/api/v1/brain/entries${path}`, init, REQUEST_TIMEOUT_MS);
   },
 
+  /** The whiteboard of a project: `board` saves, without it the drawing is read. */
+  async board(projectId: string, since: number, board?: unknown): Promise<{ content: unknown; version: number }> {
+    const config = controlPlaneConfig();
+    if (!config) throw new ControlPlaneClientError('control plane not configured');
+    const init = board === undefined ? { method: 'GET' } : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) };
+    return request(config, `/api/v1/projects/${encodeURIComponent(projectId)}/board${since > 0 ? `?since=${since}` : ''}`, init, REQUEST_TIMEOUT_MS);
+  },
+
   /** Registers an agent with its instructions; the same slug returns the same agent. */
   async registerAgent(body: { name: string; slug: string; system_prompt: string }): Promise<string> {
     const config = controlPlaneConfig();

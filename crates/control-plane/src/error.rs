@@ -41,6 +41,13 @@ impl ApiError {
         }
     }
 
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self {
+            code: "conflict".to_string(),
+            message: message.into(),
+        }
+    }
+
     pub fn internal(message: impl std::fmt::Display) -> Self {
         Self {
             code: "internal_error".to_string(),
@@ -65,6 +72,7 @@ impl IntoResponse for ApiError {
             "forbidden" => StatusCode::FORBIDDEN,
             "validation_error" => StatusCode::UNPROCESSABLE_ENTITY,
             "not_found" => StatusCode::NOT_FOUND,
+            "conflict" => StatusCode::CONFLICT,
             "not_configured" => StatusCode::NOT_IMPLEMENTED,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
