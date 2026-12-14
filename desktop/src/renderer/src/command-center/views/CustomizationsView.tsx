@@ -237,6 +237,7 @@ export function CustomizationsView({
   const [hookNote, setHookNote] = useState('');
   const [creatingHook, setCreatingHook] = useState(false);
 
+  const [panel, setPanel] = useState<'' | 'rules' | 'mcp'>('');
   // Configure integration SideSheet
   const [configIntegration, setConfigIntegration] = useState<IntegrationPublic | null>(null);
   const [endpointDraft, setEndpointDraft] = useState('');
@@ -308,7 +309,7 @@ export function CustomizationsView({
 
   // Load JSON Hooks when Skills & Rules is opened
   useEffect(() => {
-    if (subView !== 'skills_rules') return;
+    if (subView !== 'skills_rules' && panel !== 'rules') return;
     let cancelled = false;
     setHooksLoading(true);
     void api
@@ -323,7 +324,7 @@ export function CustomizationsView({
     return () => {
       cancelled = true;
     };
-  }, [subView]);
+  }, [subView, panel]);
 
   const installedPluginSlugs = useMemo(
     () => new Set(runtime.storePlugins.map((p) => p.slug.toLowerCase())),
@@ -690,17 +691,8 @@ export function CustomizationsView({
   }
 
   // DRILL-DOWN 1: Skills & Rules (+ JSON Hooks)
-  if (subView === 'skills_rules') {
-    return (
-      <div className="kp-ag-cust-page">
-        <header className="kp-ag-cust-header">
-          <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Market</span>
-          </button>
-          <h1 className="kp-ag-cust-title">Rules, policies and hooks</h1>
-        </header>
-
+  const renderRules = (): ReactElement => (
+    <>
         <header className="kp-ag-cust-header">
           <div>
             <h1 className="kp-ag-cust-title">Skills &amp; Rules</h1>
@@ -918,6 +910,20 @@ export function CustomizationsView({
             )}
           </section>
         )}
+    </>
+  );
+
+  if (subView === 'skills_rules') {
+    return (
+      <div className="kp-ag-cust-page">
+        <header className="kp-ag-cust-header">
+          <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Market</span>
+          </button>
+        </header>
+
+        {renderRules()}
       </div>
     );
   }
@@ -974,6 +980,24 @@ export function CustomizationsView({
   }
 
   // DRILL-DOWN 3: MCP Servers
+  const renderMcp = (): ReactElement => (
+        <SkillsMarketplaceView
+          skills={runtime.governorSkills}
+          capabilities={runtime.governorCapabilities}
+          mcpServers={runtime.storeMcpServers}
+          plugins={runtime.storePlugins}
+          activeThemeId={activeThemeId}
+          allowedTabs={['mcp']}
+          initialTab="mcp"
+          hideHeader
+          canGovern={runtime.canGovern}
+          onSelectTheme={onSelectTheme}
+          onRefreshGovernor={runtime.onRefreshMission}
+          onRefreshStore={runtime.onRefreshStore}
+          onToast={onToast}
+        />
+  );
+
   if (subView === 'mcp_servers') {
     return (
       <div className="kp-ag-cust-page">
@@ -993,21 +1017,7 @@ export function CustomizationsView({
           </div>
         </header>
 
-        <SkillsMarketplaceView
-          skills={runtime.governorSkills}
-          capabilities={runtime.governorCapabilities}
-          mcpServers={runtime.storeMcpServers}
-          plugins={runtime.storePlugins}
-          activeThemeId={activeThemeId}
-          allowedTabs={['mcp']}
-          initialTab="mcp"
-          hideHeader
-          canGovern={runtime.canGovern}
-          onSelectTheme={onSelectTheme}
-          onRefreshGovernor={runtime.onRefreshMission}
-          onRefreshStore={runtime.onRefreshStore}
-          onToast={onToast}
-        />
+        {renderMcp()}
       </div>
     );
   }
@@ -1291,7 +1301,16 @@ export function CustomizationsView({
         onAddPlugin={() => setShowAddPlugin(true)}
         onToast={onToast}
         canGovern={runtime.canGovern}
+        onManageRules={() => setPanel('rules')}
+        onManageMcp={() => setPanel('mcp')}
       />
+
+      <SideSheet open={panel === 'rules'} title="Rules, policies and hooks" width="lg" onClose={() => setPanel('')}>
+        {panel === 'rules' && renderRules()}
+      </SideSheet>
+      <SideSheet open={panel === 'mcp'} title="MCP servers" width="lg" onClose={() => setPanel('')}>
+        {panel === 'mcp' && renderMcp()}
+      </SideSheet>
 
       {/* Configure Plugin SideSheet (AES-256-GCM Vault) */}
       <SideSheet

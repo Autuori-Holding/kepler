@@ -27,6 +27,8 @@ interface Props<C extends Card> {
   onAddPlugin: () => void;
   onToast: (message: string) => void;
   canGovern: boolean;
+  onManageRules: () => void;
+  onManageMcp: () => void;
 }
 
 const PAGE = 24;
@@ -62,7 +64,7 @@ function Item({ icon, name, description, onClick, action }: { icon: ReactNode; n
   );
 }
 
-export function MarketSections<C extends Card>({ scope, query, cards, renderCard, loading, skills, mcpServers, onRefreshStore, onAddPlugin, onToast, canGovern }: Props<C>): ReactElement {
+export function MarketSections<C extends Card>({ scope, query, cards, renderCard, loading, skills, mcpServers, onRefreshStore, onAddPlugin, onToast, canGovern, onManageRules, onManageMcp }: Props<C>): ReactElement {
   const agents = useAgentStore(onToast);
   const [opened, setOpened] = useState<Record<string, boolean>>({ plugins: true });
   const [menu, setMenu] = useState('');
@@ -167,6 +169,8 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         onToggle={toggle('skills')}
         action={
           installed && (
+            <div className="kp-market-actions">
+            <button type="button" className="kp-market-create-btn" onClick={onManageRules}>Rules and hooks</button>
             <Menu label="Filter skills" className="kp-market-create-btn" trigger={<>{skillFilter === 'all' ? 'All' : skillFilter === 'builtin' ? 'Built in' : 'Added'} <ChevronDown size={14} aria-hidden="true" /></>} open={menu === 'skill-filter'} onOpen={(o) => setMenu(o ? 'skill-filter' : '')}>
               {([['all', 'All'], ['builtin', 'Built in'], ['added', 'Added']] as const).map(([id, label]) => (
                 <button key={id} type="button" role="menuitemradio" aria-checked={skillFilter === id} onClick={() => setSkillFilter(id)}>
@@ -175,6 +179,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
                 </button>
               ))}
             </Menu>
+            </div>
           )
         }
       >
@@ -197,7 +202,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         )}
       </MarketSection>
 
-      <MarketSection title="MCP Servers" count={installed ? mcpRows.length : marketMcp.length} open={open('mcp')} onToggle={toggle('mcp')}>
+      <MarketSection title="MCP Servers" count={installed ? mcpRows.length : marketMcp.length} open={open('mcp')} onToggle={toggle('mcp')} action={installed && create('Add or configure', onManageMcp)}>
         {installed
           ? grid(
               'MCP Servers',
