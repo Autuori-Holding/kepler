@@ -347,8 +347,7 @@ export function AgentsHubView({
         verticals={verticals}
         nav={nav}
         onAsk={onAsk}
-        onAddProject={onAddProject}
-        onEditTeam={() => onTabChange('teams')}
+        onChanged={() => void onRefresh()}
         onAddAgents={() => onTabChange('market')}
       />
     );
