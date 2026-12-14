@@ -52,6 +52,7 @@ import type { LeftNavGroupKey } from '../workspaceLayout';
 import type { AgentStudioMode } from './AgentVerticalizerModal';
 import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, type MenuAnchor } from '../menuAnchor';
+import { WorkingNow } from './WorkingNow';
 
 export interface KeplerLeftSidebarProps {
   open: boolean;
@@ -166,6 +167,9 @@ export function KeplerLeftSidebar({
   onPinConversation,
   onForkConversation,
   onDeleteConversation,
+  projects,
+  tasks,
+  filteredVerticals,
 }: KeplerLeftSidebarProps): ReactElement {
   const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({});
   const [showAllConversations, setShowAllConversations] = useState(false);
@@ -788,67 +792,13 @@ export function KeplerLeftSidebar({
           )}
         </section>
 
-        {/* Collapsible Conversations List */}
-        <section className="kp-ag-section" aria-label="Conversations">
-          <div className="kp-ag-section-head">
-            <button
-              type="button"
-              className="kp-ag-section-toggle"
-              aria-expanded={!collapsedGroups.conversations}
-              onClick={() => onToggleGroup('conversations')}
-            >
-              <span>Conversations</span>
-              {collapsedGroups.conversations ? (
-                <ChevronRight size={12} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={12} aria-hidden="true" />
-              )}
-            </button>
-            <button
-              type="button"
-              className="kp-ag-head-icon"
-              title="New conversation"
-              aria-label="New conversation"
-              onClick={() => onStartNewMission(focusedProjectId ?? undefined)}
-            >
-              <Plus size={14} aria-hidden="true" />
-            </button>
-          </div>
-
-          {!collapsedGroups.conversations && (
-            <div className="kp-ag-tree">
-              {activeSessions.map((session) => (
-                <button
-                  key={`pane-${session.id}`}
-                  type="button"
-                  className={`kp-ag-conv-row kp-conv-item ${selectedSessionId === session.id ? 'active' : ''}`}
-                  onClick={() => onFocusSession(session)}
-                  title={`${session.title} (${session.cliName})`}
-                >
-                  <Terminal size={12} aria-hidden="true" style={{ color: 'var(--cc-accent)', flexShrink: 0 }} />
-                  <span className="kp-ag-truncate">{session.title}</span>
-                  <span className="kp-ag-conv-meta cc-mono">{session.cliName.split(' ')[0]}</span>
-                </button>
-              ))}
-
-              {visibleConversations.map((item) => renderConversationRow(item, 'list'))}
-
-              {flatConversations.length > 10 && (
-                <button
-                  type="button"
-                  className="kp-ag-see-all"
-                  onClick={() => setShowAllConversations((v) => !v)}
-                >
-                  {showAllConversations ? 'Show less' : `Show more (${flatConversations.length - 10})`}
-                </button>
-              )}
-
-              {activeSessions.length === 0 && flatConversations.length === 0 && (
-                <div className="kp-ag-ws-empty">No conversations yet</div>
-              )}
-            </div>
-          )}
-        </section>
+        <WorkingNow
+          projects={projects}
+          tasks={tasks}
+          verticals={filteredVerticals}
+          onOpenAgents={() => onNavigateView('agents', 'team')}
+          onOpenBoard={() => onNavigateView('tasks')}
+        />
 
         {/* Secondary: scheduling and configuration, not the centre of the product. */}
         <section className="kp-ag-section" aria-label="System">

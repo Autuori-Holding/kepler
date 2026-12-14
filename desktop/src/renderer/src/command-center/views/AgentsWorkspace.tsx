@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
-import { ArrowUp, ChevronRight, FolderPlus, Search, Square } from 'lucide-react';
+import { ArrowUp, ChevronRight, FolderPlus, Plus, Search, Square } from 'lucide-react';
 import type { EngineeringVertical, HerdrControlKey, HerdrSession, Project, Task, TeamView } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { AgentFace } from '../components/AgentFace';
-import { liveSessions, sessionLabel, sessionText } from '../liveSessions';
+import { TeamDialog } from '../components/TeamDialog';
+import { sessionLabel, sessionText } from '../liveSessions';
 import { organisationGroups, rosterGroups, type RosterGroup, type RosterMember } from '../teamRoster';
+import { forgetSession, useLiveSessions, useOpenSessionRequest } from '../useLiveSessions';
 
 interface AgentsWorkspaceProps {
   projects: Project[];
@@ -14,8 +16,7 @@ interface AgentsWorkspaceProps {
   /** The section switcher shown beside the title. */
   nav: ReactNode;
   onAsk: (projectId: string, verticalId: string, text: string) => void;
-  onAddProject: () => void;
-  onEditTeam: () => void;
+  onChanged: () => void;
   onAddAgents: () => void;
 }
 
@@ -36,10 +37,8 @@ const TASK_LABEL: Record<string, string> = {
   done: 'Done',
 };
 
-const SESSION_POLL_MS = 3000;
-
 /** Each project is a team: the list on the left, a conversation with one of its agents on the right. */
-export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, nav, onAsk, onAddProject, onEditTeam, onAddAgents }: AgentsWorkspaceProps): ReactElement {
+export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, nav, onAsk, onChanged, onAddAgents }: AgentsWorkspaceProps): ReactElement {
   const [teams, setTeams] = useState<Record<string, TeamView | null>>({});
   const [organisation, setOrganisation] = useState<RosterGroup[]>([]);
   const [error, setError] = useState('');
@@ -47,9 +46,13 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<{ projectId: string; agentId: string } | null>(null);
   const [draft, setDraft] = useState('');
-  const [sessions, setSessions] = useState<HerdrSession[]>([]);
+  const sessions = useLiveSessions();
+  // The team being created or changed: a project, 'new', or nothing.
+  const [editing, setEditing] = useState<Project | 'new' | null>(null);
+  const [revision, setRevision] = useState(0);
   // What the person picked: a running session, or an agent of a team. Until they pick, the busiest one.
   const [picked, setPicked] = useState<string | null>(null);
+  useOpenSessionRequest(setPicked);
   const output = useRef<HTMLPreElement>(null);
   const projectIds = projects.map((p) => p.id).join(',');
 
@@ -73,24 +76,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
     return () => {
       current = false;
     };
-  }, [projectIds, verticals]);
-
-  useEffect(() => {
-    let current = true;
-    const read = (): void => {
-      if (document.hidden) return;
-      api
-        .getHerdrStatus()
-        .then((next) => current && setSessions(liveSessions(next.sessions)))
-        .catch(() => undefined);
-    };
-    read();
-    const timer = window.setInterval(read, SESSION_POLL_MS);
-    return () => {
-      current = false;
-      window.clearInterval(timer);
-    };
-  }, []);
+  }, [projectIds, verticals, revision]);
 
   const sections: Section[] = projects.length
     ? [...projects]
@@ -106,7 +92,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
     ? tasks.filter((t) => t.projectId === project.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6)
     : [];
   const needle = query.trim().toLowerCase();
-  const isOpen = (id: string, index: number): boolean => Boolean(needle) || (open[id] ?? (index === 0 || sections.length <= 2));
+  const isOpen = (id: string, index: number): boolean => Boolean(needle) || (open[id] ?? (selected ? id === selected.projectId : index === 0 || sections.length <= 2));
 
   const session = sessions.find((s) => s.id === picked) ?? (selected ? undefined : sessions[0]);
   const sessionName = (s: HerdrSession): string => verticals.find((v) => v.id === s.verticalId)?.name ?? s.title;
@@ -139,7 +125,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
 
   function stop(): void {
     if (session && window.confirm(`Stop ${sessionName(session)}? Its terminal closes.`))
-      api.stopHerdrSession(session.id).then(() => setSessions((all) => all.filter((s) => s.id !== session.id)), fail);
+      api.stopHerdrSession(session.id).then(() => forgetSession(session.id), fail);
   }
 
   return (
@@ -150,6 +136,11 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
       </header>
 
       <aside className="kp-ws-list" aria-label="Teams by project">
+        <button type="button" className="kp-ws-new" onClick={() => setEditing('new')}>
+          <Plus size={15} aria-hidden="true" />
+          New team
+        </button>
+
         <label className="kp-ws-search">
           <Search size={15} aria-hidden="true" />
           <input type="search" aria-label="Search agents" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -249,7 +240,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
                 <h2>{agent.name}</h2>
                 <em>{agent.roleLabel}</em>
                 <span>{project ? project.name : 'No project'} · {agent.runtime}{agent.model ? ` · ${agent.model}` : ''}</span>
-                {project && <button type="button" onClick={onEditTeam}>Edit team</button>}
+                {project && <button type="button" onClick={() => setEditing(project)}>Edit team</button>}
                 {project && <button type="button" onClick={onAddAgents}>Add agents</button>}
               </header>
             )}
@@ -271,10 +262,10 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
               ))}
               {!projects.length && (
                 <div className="kp-ws-empty">
-                  <p>Your agents are ready. Give them a project: pick a folder or a repository and they become its team.</p>
-                  <button type="button" className="kp-ws-primary" onClick={onAddProject}>
+                  <p>Your agents are ready. Create a project and tick who works on it.</p>
+                  <button type="button" className="kp-ws-primary" onClick={() => setEditing('new')}>
                     <FolderPlus size={16} aria-hidden="true" />
-                    Add a project
+                    Create the first team
                   </button>
                 </div>
               )}
@@ -291,6 +282,22 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
           </>
         )}
       </section>
+
+      {editing && (
+        <TeamDialog
+          project={editing === 'new' ? null : editing}
+          verticals={verticals}
+          onClose={() => setEditing(null)}
+          onSaved={(projectId) => {
+            setEditing(null);
+            setRevision((n) => n + 1);
+            setSelected({ projectId, agentId: '' });
+            setPicked(null);
+            setOpen((prev) => ({ ...prev, [projectId]: true }));
+            onChanged();
+          }}
+        />
+      )}
     </div>
   );
 }

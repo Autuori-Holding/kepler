@@ -1,8 +1,8 @@
-import { Pause, Play, Rocket, Trash2 } from 'lucide-react';
+import { Check, Pause, Play, Plus, Rocket, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { Project } from '../../../../shared/commandCenter';
-import { ROUTINE_RECIPES, type Routine, type RoutineTrigger } from '../../../../shared/routines';
+import { ROUTINE_RECIPES, type Routine, type RoutineRecipe, type RoutineTrigger } from '../../../../shared/routines';
 import { api } from '../apiClient';
 import { describeTrigger, sinceLabel } from '../routineText';
 import './routines.css';
@@ -23,7 +23,7 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [away, setAway] = useState<Away | null>(null);
   const [since] = useState(() => localStorage.getItem(SEEN_KEY) ?? '');
-  const [projectId, setProjectId] = useState(focusedProjectId ?? projects[0]?.id ?? '');
+  const projectId = focusedProjectId ?? projects[0]?.id ?? '';
   const [name, setName] = useState('');
   const [prompt, setPrompt] = useState('');
   const [kind, setKind] = useState<Kind>('manual');
@@ -34,12 +34,6 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
   const [error, setError] = useState<string | null>(null);
   /** Routine id to the moment Run was pressed. */
   const [waiting, setWaiting] = useState<Record<string, number>>({});
-
-  const firstProject = projects[0]?.id;
-  useEffect(() => {
-    const next = focusedProjectId ?? firstProject;
-    if (next) setProjectId(next);
-  }, [focusedProjectId, firstProject]);
 
   const load = useCallback(async (): Promise<void> => {
     const [list, report] = await Promise.all([api.getRoutines(), api.getAway(since)]);
@@ -96,106 +90,23 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
     );
   };
 
-  const useRecipe = (id: string): void => {
-    const recipe = ROUTINE_RECIPES.find((r) => r.id === id);
-    if (!recipe) return;
-    setName(recipe.name);
-    setPrompt(recipe.prompt);
-    setKind(recipe.trigger.kind);
-    if (recipe.trigger.kind === 'daily') setTime(`${String(recipe.trigger.hour).padStart(2, '0')}:${String(recipe.trigger.minute).padStart(2, '0')}`);
-  };
+  const add = (recipe: RoutineRecipe): void =>
+    attempt(api.createRoutine({ projectId, name: recipe.name, prompt: recipe.prompt, trigger: recipe.trigger, autoLaunch: false, maxLaunchesPerDay: 3 }));
 
-  const shown = routines.filter((r) => !projectId || r.projectId === projectId);
-  const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? id;
+  const shown = routines.filter((r) => r.projectId === projectId);
+  const projectName = projects.find((p) => p.id === projectId)?.name ?? '';
+  const awayCards = away?.cards.filter((card) => card.projectId === projectId) ?? [];
+  const awayRuns = away?.runs.filter((item) => item.projectId === projectId) ?? [];
+
+  if (!projectId) return <div className="kp-rt"><p className="kp-rt-muted">Create a project to give it automations.</p></div>;
 
   return (
     <div className="kp-rt">
-      {away && away.runs.length + away.cards.length > 0 && (
-        <section className="kp-rt-away" aria-label="While you were away">
-          <h2>While you were away</h2>
-          <ul>
-            {away.cards.slice(0, 6).map((card) => (
-              <li key={card.key}>
-                <b>{card.key}</b> {card.summary} <small>{sinceLabel(card.at)}</small>
-              </li>
-            ))}
-            {away.runs.slice(0, 6).map(({ run, routineName }) => (
-              <li key={run.id}>
-                <b>{routineName}</b> {run.detail} <small>{sinceLabel(run.at)}</small>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {error && <p className="kp-rt-error" role="alert">{error}</p>}
 
-      <section aria-label="Ready routines">
-        <h2>Start from a ready routine</h2>
-        <div className="kp-rt-recipes">
-          {ROUTINE_RECIPES.map((recipe) => (
-            <button key={recipe.id} type="button" onClick={() => useRecipe(recipe.id)}>
-              <b>{recipe.name}</b>
-              <span>{recipe.about}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <form className="kp-rt-form" onSubmit={create} aria-label="New routine">
-        <label>
-          Project
-          <select className="cc-input" value={projectId} onChange={(e) => setProjectId(e.target.value)} required>
-            <option value="">Choose a project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Name
-          <input className="cc-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
-        </label>
-        <label className="kp-rt-wide">
-          What should it do
-          <textarea className="cc-input" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={4000} required />
-        </label>
-        <label>
-          Starts
-          <select className="cc-input" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-            {KINDS.map((k) => (
-              <option key={k.id} value={k.id}>{k.label}</option>
-            ))}
-          </select>
-        </label>
-        {kind === 'every' && (
-          <label>
-            Minutes
-            <input className="cc-input" type="number" min={15} max={10080} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
-          </label>
-        )}
-        {kind === 'daily' && (
-          <label>
-            At
-            <input className="cc-input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-          </label>
-        )}
-        <label className="kp-rt-check">
-          <input type="checkbox" checked={autoLaunch} onChange={(e) => setAutoLaunch(e.target.checked)} />
-          Launch workers without asking me
-        </label>
-        {autoLaunch && (
-          <label>
-            At most per day
-            <input className="cc-input" type="number" min={1} max={20} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
-          </label>
-        )}
-        <button type="submit" className="kp-rt-btn is-primary" disabled={!projectId || !name.trim() || !prompt.trim()}>Create routine</button>
-      </form>
-
       <section aria-label="Your routines">
-        <h2>{projectId ? `Routines of ${projectName(projectId)}` : 'All routines'}</h2>
-        {shown.length === 0 && <p className="kp-rt-muted">No routine yet. Pick a ready one above, or write your own.</p>}
+        <h2>Automations of {projectName}</h2>
+        {shown.length === 0 && <p className="kp-rt-muted">Nothing runs on its own yet. Add one below with a click.</p>}
         <ul className="kp-rt-list">
           {shown.map((routine) => (
             <li key={routine.id} className={routine.paused ? 'is-paused' : ''}>
@@ -203,7 +114,7 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
                 <div>
                   <b>{routine.name}</b>
                   <small>
-                    {projectName(routine.projectId)} · {describeTrigger(routine.trigger)} ·{' '}
+                    {describeTrigger(routine.trigger)} ·{' '}
                     {routine.autoLaunch ? `launches up to ${routine.maxLaunchesPerDay} a day` : 'waits for you before launching'}
                   </small>
                 </div>
@@ -258,6 +169,87 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
           ))}
         </ul>
       </section>
+      <section aria-label="Ready routines">
+        <h2>Add with one click</h2>
+        <div className="kp-rt-recipes">
+          {ROUTINE_RECIPES.map((recipe) => {
+            const added = shown.some((routine) => routine.name === recipe.name);
+            return (
+              <button key={recipe.id} type="button" disabled={added} onClick={() => add(recipe)}>
+                <b>
+                  {added ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                  {recipe.name}
+                </b>
+                <span>{recipe.about}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <details className="kp-rt-own">
+        <summary>Write your own</summary>
+      <form className="kp-rt-form" onSubmit={create} aria-label="New routine">
+        <label>
+          Name
+          <input className="cc-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
+        </label>
+        <label className="kp-rt-wide">
+          What should it do
+          <textarea className="cc-input" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={4000} required />
+        </label>
+        <label>
+          Starts
+          <select className="cc-input" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+            {KINDS.map((k) => (
+              <option key={k.id} value={k.id}>{k.label}</option>
+            ))}
+          </select>
+        </label>
+        {kind === 'every' && (
+          <label>
+            Minutes
+            <input className="cc-input" type="number" min={15} max={10080} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
+          </label>
+        )}
+        {kind === 'daily' && (
+          <label>
+            At
+            <input className="cc-input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </label>
+        )}
+        <label className="kp-rt-check">
+          <input type="checkbox" checked={autoLaunch} onChange={(e) => setAutoLaunch(e.target.checked)} />
+          Launch workers without asking me
+        </label>
+        {autoLaunch && (
+          <label>
+            At most per day
+            <input className="cc-input" type="number" min={1} max={20} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
+          </label>
+        )}
+        <button type="submit" className="kp-rt-btn is-primary" disabled={!name.trim() || !prompt.trim()}>Create routine</button>
+      </form>
+      </details>
+
+      {awayRuns.length + awayCards.length > 0 && (
+        <section className="kp-rt-away" aria-label="While you were away">
+          <h2>While you were away</h2>
+          <ul>
+            {awayCards.slice(0, 6).map((card) => (
+              <li key={card.key}>
+                <b>{card.key}</b> {card.summary} <small>{sinceLabel(card.at)}</small>
+              </li>
+            ))}
+            {awayRuns.slice(0, 6).map(({ run, routineName }) => (
+              <li key={run.id}>
+                <b>{routineName}</b> {run.detail} <small>{sinceLabel(run.at)}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
     </div>
   );
 }

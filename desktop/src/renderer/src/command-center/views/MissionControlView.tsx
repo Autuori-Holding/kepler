@@ -583,6 +583,17 @@ export function MissionControlView({
   const [composerMode, setComposerMode] = useState<ComposerMode>('planning');
   const [dockProjectId, setDockProjectId] = useState(() => focusedProjectId ?? layoutPrefs.focusedProjectId ?? '');
   const [dockRepoId, setDockRepoId] = useState<string>('');
+  // Every screen shows the same project: the one chosen last time, or the first.
+  const savedProject = useRef(layoutPrefs.focusedProjectId);
+  const projectSeeded = useRef(false);
+  useEffect(() => {
+    if (projectSeeded.current || projects.length === 0) return;
+    projectSeeded.current = true;
+    if (focusedProjectId) return;
+    const saved = projects.find((item) => item.id === savedProject.current) ?? projects[0]!;
+    onSelectProject(saved.id);
+  }, [projects, focusedProjectId, onSelectProject]);
+
   useEffect(() => {
     if (!focusedProjectId) return;
     setDockProjectId(focusedProjectId);

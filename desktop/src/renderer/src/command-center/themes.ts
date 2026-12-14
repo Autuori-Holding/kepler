@@ -35,7 +35,7 @@ export interface AutCirThemeDefinition {
   palette: ThemePalettePreview;
 }
 
-export const DEFAULT_WORKSPACE_THEME: AutCirThemeId = 'kepler-night';
+export const DEFAULT_WORKSPACE_THEME: AutCirThemeId = 'catppuccin-mocha';
 
 export const THEME_STORAGE_KEY = 'autcir_theme_id';
 
