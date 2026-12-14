@@ -654,7 +654,7 @@ export function CommandCenterApp(): ReactElement {
             ))}
           </div>
           {brainTab === 'notes' ? (
-            <BrainGraphView projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onSelectProject={setFocusedProjectId} onToast={showToast} />
+            <BrainGraphView projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
           ) : (
         <BrainView
           sessions={brainSessions}
