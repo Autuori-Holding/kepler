@@ -6,6 +6,8 @@ import { rendererCspPlugin } from './scripts/rendererCsp';
 
 export default defineConfig({
   root: resolve(__dirname, 'src/renderer'),
+  // A second instance with linked node_modules must not rewrite the dependencies under the first.
+  cacheDir: process.env.KEPLER_VITE_CACHE_DIR || undefined,
   envDir: resolve(__dirname),
   plugins: [privateOverlay(__dirname), rendererCspPlugin(), react()],
   server: {

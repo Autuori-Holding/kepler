@@ -236,7 +236,7 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
           <details key={scope} open>
             <summary>
               <span className={`kp-cascade-dot is-${dot}`} aria-hidden="true" />
-              {label} Brain
+              {scope === 'owner' ? 'Your' : label} Brain
               <span className="kp-brain-count">{notes.filter((note) => note.scope === scope).length}</span>
             </summary>
             {data.unavailable.includes(scope) && <p className="kp-brain-warn">Could not be read.</p>}
@@ -386,7 +386,7 @@ export function BrainGraphView({ projects, activeProjectId, focus, onSelectProje
               {scopeLabel(selected)} · {selected.kind} · {selected.status} · version {selected.version}
             </p>
             <h2>{selected.title}</h2>
-            <MarkdownView markdown={selected.content} />
+            <MarkdownView markdown={selected.content.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, title: string, alias?: string) => `**${alias ?? title}**`)} />
             <h3>Connected notes</h3>
             {links.filter((link) => link.from === selected.id || link.to === selected.id).length === 0 && (
               <p className="kp-brain-meta">None yet. Type [[a title]] in this note.</p>

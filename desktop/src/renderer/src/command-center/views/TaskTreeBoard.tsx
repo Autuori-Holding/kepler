@@ -80,13 +80,16 @@ export function TaskTreeBoard({ tasks, projects, agents, initialFilter, onMove, 
   const shown = filterTasks(treeTasks, filter, teams);
   const agentName = (id?: string): string => (id ? (everyone.find((agent) => agent.id === id)?.name ?? id) : 'Unassigned');
 
+  // A team has a dozen agents: the tree lists only the ones that hold a task, plus the selected one.
+  const relevant = (nodes: TreeBranch[]): TreeBranch[] => nodes.filter((node) => node.count > 0 || same(node.filter, filter));
+
   const branch = (node: TreeBranch, depth: number): ReactElement => (
     <li key={node.key} role="treeitem" aria-selected={same(node.filter, filter)}>
       <button type="button" style={{ paddingLeft: 8 + depth * 14 }} className={same(node.filter, filter) ? 'is-selected' : ''} onClick={() => setFilter(node.filter)}>
         <span>{node.filter.agentId === '' ? 'Unassigned or outside the team' : node.label}</span>
-        <em>{node.open}/{node.count}</em>
+        <em title={`${node.open} open of ${node.count}`}>{node.open}/{node.count}</em>
       </button>
-      {node.children.length > 0 && <ul role="group">{node.children.map((child) => branch(child, depth + 1))}</ul>}
+      {relevant(node.children).length > 0 && <ul role="group">{relevant(node.children).map((child) => branch(child, depth + 1))}</ul>}
     </li>
   );
 

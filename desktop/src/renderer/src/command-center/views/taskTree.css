@@ -1,6 +1,20 @@
+/* Six columns need the whole panel, not the reading width of the other pages. */
+.kp-ag-cust-page:has(.kp-tree-board),
+.kp-view-page:has(.kp-tree-board) {
+  width: 100%;
+  max-width: none;
+  padding-right: 20px;
+  padding-left: 20px;
+}
+
+.kp-ag-cust-page .kp-view-page:has(.kp-tree-board) {
+  padding-right: 0;
+  padding-left: 0;
+}
+
 .kp-tree-board {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 200px minmax(0, 1fr);
   gap: 12px;
   height: 100%;
   min-height: 420px;
@@ -50,8 +64,7 @@
 }
 
 .kp-columns {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(196px, 1fr));
+  display: flex;
   gap: 10px;
   align-items: start;
   overflow: auto;
@@ -59,6 +72,8 @@
 }
 
 .kp-column {
+  flex: 1 1 0;
+  min-width: 138px;
   min-height: 200px;
   padding: 8px;
   border-radius: 12px;

@@ -63,13 +63,15 @@ function rosterNodes(
   if (!team?.length) {
     return [{ id: `${projectId}:setup`, label: 'Set up a team', onSelect: () => actions.open({ kind: 'team', projectId }) }];
   }
+  // The runtime is worth a line only when the team does not all use the same one.
+  const mixed = new Set(team.map((member) => member.runtime)).size > 1;
   return ROLES.flatMap(([role, heading]) =>
     team
       .filter((member) => member.role === role)
       .map((member) => ({
         id: `${projectId}:${member.agentId}`,
         label: member.name,
-        hint: member.runtime,
+        hint: mixed ? member.runtime : undefined,
         section: heading,
         dot: 'agent' as const,
         checked: member.agentId === selectedAgentId,
