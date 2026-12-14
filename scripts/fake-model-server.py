@@ -46,7 +46,7 @@ def answer_for(messages):
             last = message.get("content", "")
             break
     order = BROKEN_ORDER if "no-check" in last else VALID_ORDER
-    return f"Ecco il piano.\n\n```\n{order}\n```\n\nUn punto resta aperto: il nome del reviewer."
+    return f"Here is the plan.\n\n```\n{order}\n```\n\nOne point remains open: the name of the reviewer."
 
 
 class Handler(BaseHTTPRequestHandler):

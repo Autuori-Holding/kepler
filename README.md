@@ -64,8 +64,8 @@ Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an
 `node scripts/bench.mjs` reproduces them. The gap between the two rows is why the Node server is going
 away.
 
-The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 1,069
-KiB of JavaScript over all chunks and 68 KiB of CSS today.
+The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 1,439
+KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS today.
 
 ## Run it
 

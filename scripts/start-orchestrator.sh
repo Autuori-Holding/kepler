@@ -50,8 +50,8 @@ if ! curl -fsS "http://127.0.0.1:$api_port/health" >/dev/null 2>&1; then
   fi
   # A transient unit, so the service does not live in a terminal tab.
   systemctl --user reset-failed kepler-orchestrator-local.service >/dev/null 2>&1 || true
-  # The worker model used when an order says `model: auto`. Override with KEPLER_WORKER_MODEL.
-  worker="${KEPLER_WORKER_MODEL:-opencode/openvidia/moonshotai/kimi-k3.1-pro}"
+  # The worker models used when an order says `model: auto`, tried in order when one stays silent. Override with KEPLER_WORKER_MODEL.
+  worker="${KEPLER_WORKER_MODEL:-opencode/openvidia/moonshotai/kimi-k3.1-pro,opencode/openvidia/nvidia/nemotron-3-ultra-550b-a55b,opencode/openvidia/minimaxai/minimax-m3.1-flash}"
   systemd-run --user --unit kepler-orchestrator-local --collect \
     --setenv=KEPLER_WORKER_MODEL="$worker" \
     --setenv="PATH=$PATH" \

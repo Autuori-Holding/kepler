@@ -11,12 +11,18 @@ const budgets = JSON.parse(readFileSync(join(root, 'bench/budgets.json'), 'utf8'
 const size = (file) => gzipSync(readFileSync(join(assets, file)), { level: 9 }).length / 1024;
 
 const files = readdirSync(assets);
-const total = (extension) => files.filter((file) => file.endsWith(extension)).reduce((sum, file) => sum + size(file), 0);
+const scripts = files.filter((file) => /\.m?js$/.test(file));
+const styles = files.filter((file) => file.endsWith('.css'));
+if (!scripts.length || !styles.length) {
+  console.error('The web build has no scripts or no styles: run `pnpm build` first.');
+  process.exit(1);
+}
+const total = (list) => list.reduce((sum, file) => sum + size(file), 0);
 
 const measured = {
-  all_js_kib: total('.js'),
-  all_css_kib: total('.css'),
-  largest_js_kib: Math.max(...files.filter((file) => file.endsWith('.js')).map(size)),
+  all_js_kib: total(scripts),
+  all_css_kib: total(styles),
+  largest_js_kib: Math.max(...scripts.map(size)),
 };
 
 let failed = false;

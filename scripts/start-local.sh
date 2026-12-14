@@ -38,7 +38,7 @@ case "${1:-}" in
     export KEPLER_HOST=127.0.0.1 KEPLER_PORT=18080
     export KEPLER_MODEL_BASE_URL="${KEPLER_MODEL_BASE_URL:-http://127.0.0.1:1919/v1}"
     export KEPLER_MODEL="${KEPLER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b}"
-    export KEPLER_WORKER_MODEL="${KEPLER_WORKER_MODEL:-opencode/openvidia/moonshotai/kimi-k3.1-pro}"
+    export KEPLER_WORKER_MODEL="${KEPLER_WORKER_MODEL:-opencode/openvidia/moonshotai/kimi-k3.1-pro,opencode/openvidia/nvidia/nemotron-3-ultra-550b-a55b,opencode/openvidia/minimaxai/minimax-m3.1-flash}"
     # The reviewer must not be the model that wrote the change.
     export KEPLER_REVIEW_MODEL="${KEPLER_REVIEW_MODEL:-opencode/openvidia/nvidia/nemotron-3-ultra-550b-a55b}"
     cd "$HOME"
