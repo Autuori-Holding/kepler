@@ -251,7 +251,8 @@ pub async fn send_message(
         None => system_prompt,
     };
 
-    let system_prompt = format!("{system_prompt}\n\n{ASK_WHEN_AMBIGUOUS}");
+    let app = super::app::load(&state, context.organization.id).await;
+    let system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
 
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
     let background = BackgroundTurn {
