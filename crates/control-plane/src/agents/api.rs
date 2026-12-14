@@ -123,6 +123,15 @@ pub async fn list_agents(
 
     if let Some(project_id) = params.project_id {
         guards::ensure_project_access(&state, &headers, project_id).await?;
+    } else {
+        // A fresh organization is created while the server is running, after the boot-time
+        // backfill: its roster would stay empty and no team could be formed. The call is
+        // idempotent, and the roster is what the team dialog reads.
+        state
+            .agents
+            .ensure_vertical_agents(context.organization.id)
+            .await
+            .map_err(ApiError::internal)?;
     }
 
     let agents = state

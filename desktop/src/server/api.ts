@@ -60,7 +60,7 @@ import { ingestWebhookPortfolioSignal } from './autonomous/portfolioMonitor';
 import { createBrainRouter } from './brain/router';
 import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
 import { findControlPlaneProjectId, taskStatuses, resolveControlPlaneProjectOnce } from './brain/runPlan';
-import { controlPlaneClient, ControlPlaneClientError } from './controlPlaneClient';
+import { controlPlaneClient, ControlPlaneClientError, UUID } from './controlPlaneClient';
 import { createRoutineRouter } from './routines/router';
 import { createWorkflowRouter } from './workflows/router';
 import { createGovernorRouter } from './governor/router';
@@ -3134,6 +3134,51 @@ export function createApiRouter(
       res.json({ tasks: await taskStatuses(config, str(req.query.ids, 800).split(',')) });
     } catch (error) {
       res.status(502).json({ error: error instanceof Error ? error.message : 'control plane request failed' });
+    }
+  });
+
+  // The run's own stream, forwarded unchanged: a plan card follows what its workers did without
+  // the renderer holding a control plane token.
+  router.get('/runs/:runId/events', requirePerm('read', 'agent'), async (req: AuthedRequest, res) => {
+    const runId = paramStr(req.params.runId);
+    if (!UUID.test(runId)) {
+      res.status(400).json({ error: 'invalid run id' });
+      return;
+    }
+    if (!controlPlaneConfig()) {
+      res.status(501).json({ error: 'control plane not configured' });
+      return;
+    }
+    const since = Number(req.query.since) || 0;
+    try {
+      const upstream = await controlPlaneClient.openRunEvents(runId, since);
+      if (!upstream.ok || !upstream.body) {
+        const detail = await upstream.text().catch(() => '');
+        res.status(upstream.status === 200 ? 502 : upstream.status).json({
+          error: detail || `the control plane answered HTTP ${upstream.status}`,
+        });
+        return;
+      }
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+      // A closed tab cancels the upstream body, so no reader outlives its page.
+      res.on('close', () => {
+        void upstream.body?.cancel().catch(() => undefined);
+      });
+      const reader = (upstream.body as unknown as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
+      for (;;) {
+        const { done, value } = await reader.next();
+        if (done) break;
+        if (value) res.write(Buffer.from(value));
+      }
+      res.end();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'control plane request failed';
+      if (!res.headersSent) res.status(502).json({ error: message });
+      else res.end();
     }
   });
 

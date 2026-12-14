@@ -712,3 +712,17 @@
 .kp-market-sections .kp-ag-cust-name { flex: 0 1 auto; min-width: 0; }
 .kp-market-sections .kp-ag-cust-tag { flex: 0 0 auto; }
 .kp-market-actions { display: flex; align-items: center; gap: 4px; }
+
+/* What the run did after the plan left the chat: one line per fact, the last one still arriving. */
+.kp-run-activity { padding: 4px 20px 16px; }
+.kp-run-activity-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 13px; color: var(--cc-text-2); }
+.kp-run-activity-empty { margin: 0; font-size: 12.5px; color: var(--cc-text-3); }
+.kp-run-activity-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.kp-run-activity-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--cc-text-2); }
+.kp-run-activity-line > svg { position: relative; top: 2px; flex: none; }
+.kp-run-activity-line[data-tone='work'] > svg { color: var(--cc-accent); }
+.kp-run-activity-line[data-tone='ok'] > svg { color: var(--cc-ok); }
+.kp-run-activity-line[data-tone='fail'] > svg { color: var(--cc-danger); }
+.kp-run-activity-line[data-tone='info'] > svg { color: var(--cc-text-3); }
+.kp-run-activity-title { flex: none; color: var(--cc-text); }
+.kp-run-activity-detail { min-width: 0; overflow: hidden; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }

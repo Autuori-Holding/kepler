@@ -5,6 +5,7 @@ import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
 import type { SwarmBoardSummary, SwarmBoardView } from '../../../shared/swarmBoard';
+import type { RunStreamEvent } from '../../../shared/runActivity';
 import type {
   ChromeDevToolsMcpStatus,
   CuratedMcpCatalogItem,
@@ -1488,6 +1489,8 @@ export interface ClientBrainArtifact {
   orders?: string[];
   /** The tasks the engine already started for this plan, when it did not wait for a click. */
   tasks?: Array<{ taskId: string; title: string }>;
+  /** The run those tasks belong to: the thread follows its events after the turn ends. */
+  runId?: string;
   steps?: Array<{
     id: string;
     title: string;
@@ -1640,6 +1643,18 @@ async function readSseStream(
   }
 }
 
+/** The message behind a failed stream: the server's `error` field when it sent one. */
+function describeFailure(status: number, text: string): string {
+  let msg = text || `Stream failed (HTTP ${status})`;
+  try {
+    const parsed = JSON.parse(text) as { error?: string };
+    if (parsed.error) msg = parsed.error;
+  } catch {
+    // Keep raw text
+  }
+  return msg;
+}
+
 export async function streamBrainTurn(
   body: {
     sessionId: string;
@@ -1704,16 +1719,6 @@ export async function streamBrainTurn(
       // Ignore malformed SSE frame
     }
   };
-  const describeFailure = (status: number, text: string): string => {
-    let msg = text || `Stream failed (HTTP ${status})`;
-    try {
-      const parsed = JSON.parse(text) as { error?: string };
-      if (parsed.error) msg = parsed.error;
-    } catch {
-      // Keep raw text
-    }
-    return msg;
-  };
 
   // In the desktop app a relative fetch goes to app://yoji, which serves no API: the stream has to take the
   // same authenticated bridge as every other call, and the main process forwards its chunks as they arrive.
@@ -1761,6 +1766,94 @@ export async function streamBrainTurn(
   }
 
   await readSseStream(response, handleFrame);
+}
+
+/**
+ * Follows one run's own events. The Orchestrator turn ends when the plan is dispatched; the workers
+ * keep going, and this is how the thread learns what each of them did.
+ */
+export async function streamRunEvents(
+  runId: string,
+  handlers: {
+    onEvent?: (event: RunStreamEvent) => void;
+    onError?: (message: string) => void;
+    onEnd?: () => void;
+  },
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!runId) return;
+  const authorization = memoryToken ? `Bearer ${memoryToken}` : null;
+  let since = 0;
+  let failure: string | null = null;
+
+  const handle = (_event: string, data: string): void => {
+    try {
+      const parsed = JSON.parse(data) as RunStreamEvent;
+      if (typeof parsed.id === 'number' && parsed.id > since) since = parsed.id;
+      handlers.onEvent?.(parsed);
+    } catch {
+      // A malformed row is skipped: the next one still reaches the thread.
+    }
+  };
+
+  const desktopStream = window.yoji?.streamCommandCenter;
+  if (desktopStream) {
+    if (signal?.aborted) return;
+    const id = `run-${runId}-${Date.now().toString(36)}`;
+    const feed = makeSseParser(handle);
+    // The card closes when the run ends or the page changes: stop the bridge, not only the waiting.
+    const cancel = (): void => window.yoji?.cancelCommandCenterStream?.(id);
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      await desktopStream(
+        { id, path: `/runs/${runId}/events`, method: 'GET', authorization },
+        (event) => {
+          if (event.chunk) feed(event.chunk);
+          else if (event.error) failure = event.error;
+          else if (typeof event.status === 'number' && typeof event.text === 'string') {
+            failure = describeFailure(event.status, event.text);
+          }
+        },
+      );
+    } catch (error) {
+      if (!signal?.aborted) failure ??= error instanceof Error ? error.message : String(error);
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+    if (signal?.aborted) return;
+    if (failure) handlers.onError?.(failure);
+    else handlers.onEnd?.();
+    return;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}/events?since=${since}`, {
+      method: 'GET',
+      headers: { Accept: 'text/event-stream', ...(authorization ? { Authorization: authorization } : {}) },
+      credentials: 'same-origin',
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) return;
+    handlers.onError?.(error instanceof Error ? error.message : String(error));
+    return;
+  }
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => response.statusText);
+    handlers.onError?.(describeFailure(response.status, text));
+    return;
+  }
+
+  try {
+    await readSseStream(response, handle);
+    handlers.onEnd?.();
+  } catch (error) {
+    // Closing the card aborts the stream: that is the caller's intent, not a failure to report.
+    if (signal?.aborted) return;
+    handlers.onError?.(error instanceof Error ? error.message : String(error));
+  }
 }
 
 export function connectRealtimeStream(

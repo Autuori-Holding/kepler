@@ -498,6 +498,8 @@ export interface LaunchedTask {
   title: string;
   status: string;
   summary?: string;
+  /** The run these tasks belong to, so the card can follow what happens after the launch. */
+  runId?: string;
 }
 
 /** Where the work is, or why it failed: the two things the owner needs from a finished task. */
@@ -583,7 +585,7 @@ function PlanLaunch({
     setBusy(true);
     try {
       const res = await api.launchPlan({ projectId, goal, orders });
-      onLaunched(res.tasks.map((t) => ({ taskId: t.taskId, title: t.title, status: 'running' })));
+      onLaunched(res.tasks.map((t) => ({ taskId: t.taskId, title: t.title, status: 'running', runId: res.runId })));
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to launch workers');
     } finally {
@@ -645,6 +647,7 @@ function ArtifactCard({
     (artifact.tasks ?? []).map((task) => ({ ...task, status: 'running' })),
   );
   const [diffLineDraft, setDiffLineDraft] = useState('');
+  const runId = artifact.runId ?? launched.find((task) => task.runId)?.runId;
 
   async function handleAcceptHunk(hunk: ClientBrainDiffHunk): Promise<void> {
     setApplyingHunkId(hunk.id);
@@ -699,6 +702,7 @@ function ArtifactCard({
         orders={artifact.orders}
         verticals={verticals}
         progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t) }))}
+        runId={runId}
         onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
         action={
           <PlanLaunch
