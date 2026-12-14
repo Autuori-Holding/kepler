@@ -62,16 +62,6 @@
 }
 
 /* The composer is the one raised thing on an empty screen. */
-.cc-root .kp-ag-composer-frame {
-  border-radius: 18px;
-  border-color: var(--cc-border);
-  background: var(--cc-surface-2);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
-}
-
-.cc-root .kp-ag-composer-frame:focus-within {
-  border-color: color-mix(in srgb, var(--cc-accent) 44%, transparent);
-}
 
 .cc-root ::selection {
   background: color-mix(in srgb, var(--cc-accent) 32%, transparent);
@@ -450,7 +440,6 @@
   overflow-y: auto;
   padding: 24px 28px;
 }
-
 
 .kp-ws-card {
   display: grid;

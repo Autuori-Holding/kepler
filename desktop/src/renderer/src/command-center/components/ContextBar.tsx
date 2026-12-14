@@ -12,11 +12,13 @@ export interface ContextBarProps {
   activeProjectId: string | null;
   onSelectProject: (projectId: string) => void;
   onOpenTarget: (target: ContextTarget) => void;
+  /** False where the screen picks the agent itself, as the chat composer does. */
+  agentPicker?: boolean;
 }
 
 type Crumb = 'project' | 'team' | 'agent';
 
-export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenTarget }: ContextBarProps): ReactElement | null {
+export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenTarget, agentPicker = true }: ContextBarProps): ReactElement | null {
   const [teams, setTeams] = useState<ContextTeams>({});
   const [selectedAgents, setSelectedAgents] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<{ crumb: Crumb; anchor: HTMLElement } | null>(null);
@@ -78,7 +80,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
 
   return (
     <nav className="kp-context" aria-label="Project, team and agent">
-      {crumbs.map((crumb) => (
+      {crumbs.filter((crumb) => agentPicker || crumb.id !== 'agent').map((crumb) => (
         <button
           key={crumb.id}
           type="button"

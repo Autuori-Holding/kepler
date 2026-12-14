@@ -97,6 +97,7 @@ import type {
   TeamView,
   TelemetrySpan,
   UserPublic,
+  ChatOptions,
 } from '../../../shared/commandCenter';
 
 // Session Bearer token is held strictly in memory (never written to localStorage/sessionStorage).
@@ -289,6 +290,8 @@ export const api = {
     request<{ content: unknown; version: number }>(`/projects/${encodeURIComponent(projectId)}/board${since ? `?since=${since}` : ''}`),
   saveBoard: (projectId: string, board: { content: unknown; version: number }) =>
     request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
+  /** What the chat menus may offer: models, agents and subscription use. */
+  chatOptions: () => request<ChatOptions>('/orchestrator/options'),
   boardPresence: (projectId: string, peer: { id: string; page: string; x: number | null; y: number | null }) =>
     request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/team-agents'),
@@ -1483,6 +1486,8 @@ export interface ClientBrainArtifact {
   title: string;
   summary: string;
   orders?: string[];
+  /** The tasks the engine already started for this plan, when it did not wait for a click. */
+  tasks?: Array<{ taskId: string; title: string }>;
   steps?: Array<{
     id: string;
     title: string;
@@ -1645,6 +1650,7 @@ export async function streamBrainTurn(
     agentId?: string;
     cliId?: string;
     modelId?: string;
+    effort?: string;
     routeId?: string;
     activeSkillSlugs?: string[];
     activeMcpIds?: string[];

@@ -30,6 +30,8 @@ export interface WorkspaceLayoutPrefs {
   /** The model picked in the composer, kept across launches. "auto" is the built-in brain. */
   modelId?: string;
   routeId?: string;
+  /** How hard a Claude model thinks, kept across launches. */
+  effort?: string;
   /** The CLI that runs the next mission, kept across launches. */
   cliId?: string;
 }
@@ -124,6 +126,7 @@ export function parseLayoutPrefs(raw: string | null | undefined): WorkspaceLayou
           : null,
       modelId: typeof parsed.modelId === 'string' && parsed.modelId.trim().length > 0 ? parsed.modelId : undefined,
       routeId: typeof parsed.routeId === 'string' && parsed.routeId.trim().length > 0 ? parsed.routeId : undefined,
+      effort: typeof parsed.effort === 'string' && parsed.effort.length < 10 ? parsed.effort : undefined,
       cliId: typeof parsed.cliId === 'string' && parsed.cliId.trim().length > 0 ? parsed.cliId : undefined,
     };
   } catch {
@@ -144,6 +147,7 @@ export function serializeLayoutPrefs(prefs: WorkspaceLayoutPrefs): string {
     focusedProjectId: prefs.focusedProjectId,
     modelId: prefs.modelId,
     routeId: prefs.routeId,
+    effort: prefs.effort,
     cliId: prefs.cliId,
   });
 }

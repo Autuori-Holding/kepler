@@ -98,6 +98,26 @@ function planArtifact(payload: Record<string, unknown>): BrainArtifact {
   };
 }
 
+/** The control plane refuses a longer message. */
+const MAX_MESSAGE_CHARS = 32_000;
+const TEXT_TYPES = /^(text\/|application\/(json|javascript|typescript|xml|x-yaml|toml))/;
+const TEXT_NAMES = /\.(c|cpp|css|csv|go|h|html|java|js|json|jsx|md|py|rb|rs|sh|sql|svg|toml|ts|tsx|txt|xml|yaml|yml)$/i;
+
+/** The message the model reads: what was typed, then the attached files it can read. */
+export function withAttachedFiles(prompt: string, attachments: BrainStreamRequestInput['attachments'] = []): string {
+  let message = prompt;
+  for (const file of attachments) {
+    const readable = TEXT_TYPES.test(file.mimeType) || TEXT_NAMES.test(file.name);
+    const block = readable
+      ? `\n\nAttached file ${file.name}:\n~~~~\n${Buffer.from(file.dataBase64, 'base64').toString('utf8')}\n~~~~`
+      : `\n\nAttached file ${file.name}: not text, so you cannot read it. Say so if it matters.`;
+    const room = MAX_MESSAGE_CHARS - message.length;
+    if (room <= 0) break;
+    message += block.length > room ? `${block.slice(0, Math.max(0, room - 20))}\n[cut here]` : block;
+  }
+  return message;
+}
+
 /**
  * Streams one Orchestrator turn. Returns `false` when no control plane is configured, so the
  * caller falls back to the local BFF; returns `true` once it has taken over the response.
@@ -226,7 +246,13 @@ export async function streamOrchestratorTurn(
     const agentId = await controlPlaneClient.getOrchestratorId();
 
     // Send message and get SSE stream
-    const response = await controlPlaneClient.sendMessageStream(agentId, input.prompt, controlPlaneProjectId, runId);
+    const response = await controlPlaneClient.sendMessageStream(
+      agentId,
+      withAttachedFiles(input.prompt, input.attachments),
+      controlPlaneProjectId,
+      runId,
+      { conversationId: input.sessionId, model: input.modelId, effort: input.effort, asAgent: input.agentId },
+    );
 
     if (!response.ok || !response.body) {
       const detail = await response.text().catch(() => '');
@@ -264,6 +290,12 @@ export async function streamOrchestratorTurn(
 
         } else if (frame.event === 'dispatch') {
           const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+          // The plan's card must say it started, or its button would start the same work twice.
+          const started = artifacts.find((artifact) => artifact.kind === 'plan' && artifact.orders?.length);
+          if (started) {
+            started.tasks = tasks.map((task: Record<string, unknown>) => ({ taskId: String(task.task_id ?? task.id), title: String(task.title ?? '') }));
+            sendSse(res, 'artifact', started);
+          }
           // Emit a structured dispatch event instead of a delta line
           sendSse(res, 'dispatch', {
             turn_id: assistantTurnId,

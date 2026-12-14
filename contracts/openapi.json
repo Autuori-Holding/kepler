@@ -2687,6 +2687,46 @@
         }
       }
     },
+    "/api/v1/orchestrator/options": {
+      "get": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "chat_options",
+        "responses": {
+          "200": {
+            "description": "What a chat message may choose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organization-brain/{entry_id}": {
       "get": {
         "tags": [
@@ -6330,6 +6370,22 @@
           }
         }
       },
+      "AgentOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "AgentRegistration": {
         "type": "object",
         "required": [
@@ -6764,6 +6820,49 @@
           }
         }
       },
+      "ChatOptions": {
+        "type": "object",
+        "required": [
+          "models",
+          "efforts",
+          "agents",
+          "usage"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentOption"
+            }
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model that answers when a message names none."
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The reasoning efforts a Claude model accepts."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelOption"
+            }
+          },
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageWindow"
+            }
+          }
+        }
+      },
       "ClaimWorkflowPayload": {
         "type": "object",
         "required": [
@@ -7115,9 +7214,38 @@
           "content"
         ],
         "properties": {
+          "as_agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Another agent to answer as, with its instructions and Brain notes."
+          },
           "content": {
             "type": "string",
             "description": "What the owner wrote."
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which conversation this message belongs to. The model sees only that conversation; without it\nthe message joins the project's single thread."
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How hard a Claude model should think. Ignored by the other models."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A model from `GET /api/v1/orchestrator/options`. Absent or `auto` uses the configured one."
           },
           "project_id": {
             "type": [
@@ -8580,6 +8708,31 @@
             "type": "integer",
             "format": "int32",
             "description": "Starts at 1 and grows by one at every governance change."
+          }
+        }
+      },
+      "ModelOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "source",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "description": "What to send back as `model`."
+          },
+          "label": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "`claude` for the subscription, `endpoint` for the configured model server."
           }
         }
       },
@@ -10274,6 +10427,31 @@
           },
           "note": {
             "type": "string"
+          }
+        }
+      },
+      "UsageWindow": {
+        "type": "object",
+        "description": "How much of one window of the subscription is used, as the CLI last reported it.",
+        "required": [
+          "window",
+          "used",
+          "resets_at"
+        ],
+        "properties": {
+          "resets_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the window starts again, in seconds since the Unix epoch."
+          },
+          "used": {
+            "type": "number",
+            "format": "double",
+            "description": "The used fraction, from 0 to 1."
+          },
+          "window": {
+            "type": "string",
+            "description": "The window's name in the CLI, such as `five_hour` or `seven_day`."
           }
         }
       },
