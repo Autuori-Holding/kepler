@@ -10,7 +10,7 @@ import {
 import { controlPlaneClient } from '../controlPlaneClient';
 import type { CommandCenterStore } from '../store';
 import type { BrainStreamRequestInput } from './llmStream';
-import { ensureControlPlaneRun, type PlanRunInput } from './runPlan';
+import { ensureControlPlaneProject, type PlanRunInput } from './runPlan';
 
 /**
  * The Orchestrator turn, owned by the Rust control plane.
@@ -87,7 +87,7 @@ function planArtifact(payload: Record<string, unknown>): BrainArtifact {
     ...(valid ? { orders: orders.map((order) => order.text ?? '').filter(Boolean) } : {}),
     title: orders.length === 1 ? 'Plan · 1 order' : `Plan · ${orders.length} orders`,
     summary: valid
-      ? `Every order respects the dispatcher rules.${payload.dispatched ? ' Dispatch started.' : ' Press "Launch workers" to run it.'}`
+      ? `Every order respects the dispatcher rules.${payload.dispatched ? ' Dispatch started.' : ' Nothing runs until you launch it.'}`
       : `Rejected: ${refused.slice(0, 4).join('; ') || 'an order is not valid'}`,
     steps: orders.map((order, index) => ({
       id: `step-${index + 1}`,
@@ -126,15 +126,21 @@ export async function streamOrchestratorTurn(
   // Resolve rootPath from repositories linked to the project
   const rootPath = state.repositories.find((r) => r.projectId === projectId && r.localPath)?.localPath;
 
-  // Ensure control plane run exists BEFORE sending the message, so the orchestrator has run_id for auto-dispatch
+  // The control plane keeps one thread per project, so it needs its own project id, not ours.
+  // A run is what lets it start workers on its own: only an explicit "execute" turn gets one.
+  // In plan mode the owner launches the plan from its card.
+  let controlPlaneProjectId: string | undefined;
   let runId: string | undefined;
-  if (projectName && rootPath) {
+  let setupError: string | undefined;
+  if (projectName) {
     try {
-      runId = await ensureControlPlaneRun(config, projectName, rootPath, input.prompt);
+      controlPlaneProjectId = await ensureControlPlaneProject(config, projectName, rootPath);
+      if (input.mode === 'execute' && rootPath) {
+        runId = (await controlPlaneClient.createRun(controlPlaneProjectId, input.prompt)).id;
+      }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to create control plane run';
-      console.error('[orchestrator] ensureControlPlaneRun failed:', message);
-      // Continue without run_id; the plan will not auto-dispatch
+      // Going on without the project would answer with another thread's memory: stop and say so.
+      setupError = `The project could not be prepared: ${err instanceof Error ? err.message : 'control plane unreachable'}`;
     }
   }
 
@@ -209,11 +215,18 @@ export async function streamOrchestratorTurn(
   const artifacts: BrainArtifact[] = [];
   let model: string | undefined;
 
+  if (setupError) {
+    finish(setupError, undefined, []);
+    sendSse(res, 'error', { error: setupError });
+    res.end();
+    return true;
+  }
+
   try {
     const agentId = await controlPlaneClient.getOrchestratorId();
 
     // Send message and get SSE stream
-    const response = await controlPlaneClient.sendMessageStream(agentId, input.prompt, projectId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId) ? projectId : undefined, runId);
+    const response = await controlPlaneClient.sendMessageStream(agentId, input.prompt, controlPlaneProjectId, runId);
 
     if (!response.ok || !response.body) {
       const detail = await response.text().catch(() => '');
@@ -249,8 +262,6 @@ export async function streamOrchestratorTurn(
           artifacts.push(artifact);
           sendSse(res, 'artifact', artifact);
 
-          // run_id is already set before the message was sent; the control plane will auto-dispatch if plan is valid.
-          // No need to call ensureControlPlaneRun here anymore.
         } else if (frame.event === 'dispatch') {
           const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
           // Emit a structured dispatch event instead of a delta line

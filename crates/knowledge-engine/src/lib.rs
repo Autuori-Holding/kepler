@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 
 use chrono::{DateTime, Utc};
 use petgraph::algo::tarjan_scc;
@@ -310,6 +311,9 @@ impl KnowledgeGraph {
     }
 }
 
+/// Above this many definitions a name or a file stem is too common to point anywhere.
+const MAX_AMBIGUOUS: usize = 3;
+
 pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
     if !root.exists() || !root.is_dir() {
         return Err(KnowledgeError::InvalidRepositoryPath(
@@ -385,64 +389,87 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
         }
     }
 
+    // A name defined in many places (`new`, `get`, `build`) says nothing about who is called:
+    // linking every caller to every definition is noise that grows with the square of the code.
+    let mut linked: HashSet<(String, String)> = HashSet::new();
     for (caller_key, callee_name, file_path, line) in raw_calls {
-        if let Some(targets) = symbol_by_name.get(&callee_name) {
-            let (kind, score) = if targets.len() == 1 {
-                (ConfidenceKind::Extracted, 1.0)
-            } else {
-                // Ambiguous symbol name across multiple files -> explicitly Inferred.
-                (ConfidenceKind::Inferred, 0.7)
-            };
-            for target_key in targets {
-                if &caller_key != target_key {
-                    edges.push(KnowledgeEdge {
-                        id: Uuid::new_v4(),
-                        source_key: caller_key.clone(),
-                        target_key: target_key.clone(),
-                        relation: EdgeRelation::Calls,
-                        confidence_kind: kind,
-                        confidence_score: score,
-                        evidence_file: file_path.clone(),
-                        evidence_line: line,
-                        computed_at: now,
-                    });
-                }
+        let Some(targets) = symbol_by_name.get(&callee_name) else {
+            continue;
+        };
+        if targets.len() > MAX_AMBIGUOUS {
+            continue;
+        }
+        let (kind, score) = if targets.len() == 1 {
+            (ConfidenceKind::Extracted, 1.0)
+        } else {
+            // Ambiguous symbol name across multiple files -> explicitly Inferred.
+            (ConfidenceKind::Inferred, 0.7)
+        };
+        for target_key in targets {
+            if &caller_key == target_key || !linked.insert((caller_key.clone(), target_key.clone()))
+            {
+                continue;
             }
+            edges.push(KnowledgeEdge {
+                id: Uuid::new_v4(),
+                source_key: caller_key.clone(),
+                target_key: target_key.clone(),
+                relation: EdgeRelation::Calls,
+                confidence_kind: kind,
+                confidence_score: score,
+                evidence_file: file_path.clone(),
+                evidence_line: line,
+                computed_at: now,
+            });
         }
     }
 
+    // Files by stem, so each import is a lookup and not a scan of every node.
+    let mut files_by_stem: HashMap<String, Vec<String>> = HashMap::new();
+    for node in nodes.iter().filter(|n| n.kind == NodeKind::File) {
+        if let Some(stem) = Path::new(&node.file_path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+        {
+            files_by_stem
+                .entry(stem.to_string())
+                .or_default()
+                .push(node.key.clone());
+        }
+    }
+
+    let mut imported: HashSet<(String, String)> = HashSet::new();
     for (source_file_key, import_text, file_path, line) in raw_imports {
         let token = import_text
             .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
             .rfind(|s| !s.is_empty())
-            .unwrap_or_default()
-            .to_string();
+            .unwrap_or_default();
 
-        if token.is_empty() {
+        // Match target files whose stem matches the imported module token. A stem shared by many
+        // files (`mod`, `index`, `page`) identifies none of them.
+        let Some(targets) = files_by_stem.get(token) else {
+            continue;
+        };
+        if targets.len() > MAX_AMBIGUOUS {
             continue;
         }
-
-        // Match target files whose stem matches the imported module token.
-        for node in &nodes {
-            if node.kind == NodeKind::File && node.key != source_file_key {
-                let stem = Path::new(&node.file_path)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or_default();
-                if stem == token {
-                    edges.push(KnowledgeEdge {
-                        id: Uuid::new_v4(),
-                        source_key: source_file_key.clone(),
-                        target_key: node.key.clone(),
-                        relation: EdgeRelation::Imports,
-                        confidence_kind: ConfidenceKind::Inferred,
-                        confidence_score: 0.85,
-                        evidence_file: file_path.clone(),
-                        evidence_line: line,
-                        computed_at: now,
-                    });
-                }
+        for target_key in targets {
+            if target_key == &source_file_key
+                || !imported.insert((source_file_key.clone(), target_key.clone()))
+            {
+                continue;
             }
+            edges.push(KnowledgeEdge {
+                id: Uuid::new_v4(),
+                source_key: source_file_key.clone(),
+                target_key: target_key.clone(),
+                relation: EdgeRelation::Imports,
+                confidence_kind: ConfidenceKind::Inferred,
+                confidence_score: 0.85,
+                evidence_file: file_path.clone(),
+                evidence_line: line,
+                computed_at: now,
+            });
         }
     }
 
@@ -522,77 +549,90 @@ fn walk_ast(
     current_scope_key: &str,
     facts: &mut ExtractedFacts,
 ) {
-    let kind = node.kind();
-    let mut next_scope = current_scope_key.to_string();
+    // An explicit stack, not recursion: a long expression or a bundle parses into a tree deep
+    // enough to overflow a worker thread, and an overflow takes the whole server down.
+    let mut pending = vec![(node, Rc::<str>::from(current_scope_key))];
+    while let Some((node, scope)) = pending.pop() {
+        let kind = node.kind();
+        let mut next_scope = Rc::clone(&scope);
 
-    let symbol_kind = match kind {
-        "function_item" | "function_declaration" | "function_definition" | "method_definition" => {
-            Some(NodeKind::Function)
-        }
-        "struct_item"
-        | "enum_item"
-        | "trait_item"
-        | "class_declaration"
-        | "class_definition"
-        | "interface_declaration"
-        | "type_alias_declaration" => Some(NodeKind::Type),
-        _ => None,
-    };
+        let symbol_kind = match kind {
+            "function_item"
+            | "function_declaration"
+            | "function_definition"
+            | "method_definition" => Some(NodeKind::Function),
+            "struct_item"
+            | "enum_item"
+            | "trait_item"
+            | "class_declaration"
+            | "class_definition"
+            | "interface_declaration"
+            | "type_alias_declaration" => Some(NodeKind::Type),
+            _ => None,
+        };
 
-    if let Some(nk) = symbol_kind {
-        if let Some(name_node) = node.child_by_field_name("name") {
-            if let Ok(name) = name_node.utf8_text(src) {
-                let name = name.trim().to_string();
-                if !name.is_empty() {
-                    let start_line = node.start_position().row + 1;
-                    let end_line = node.end_position().row + 1;
-                    let key = format!("sym:{rel_path}:{name}:{start_line}");
-                    facts.symbols.push(KnowledgeNode {
-                        id: Uuid::new_v4(),
-                        key: key.clone(),
-                        kind: nk,
-                        name,
-                        file_path: rel_path.to_string(),
-                        start_line,
-                        end_line,
-                        language: lang.as_str().into(),
-                        commit_sha: commit_sha.map(ToString::to_string),
-                    });
-                    next_scope = key;
+        if let Some(nk) = symbol_kind {
+            if let Some(name_node) = node.child_by_field_name("name") {
+                if let Ok(name) = name_node.utf8_text(src) {
+                    let name = name.trim().to_string();
+                    if !name.is_empty() {
+                        let start_line = node.start_position().row + 1;
+                        let end_line = node.end_position().row + 1;
+                        let key = format!("sym:{rel_path}:{name}:{start_line}");
+                        facts.symbols.push(KnowledgeNode {
+                            id: Uuid::new_v4(),
+                            key: key.clone(),
+                            kind: nk,
+                            name,
+                            file_path: rel_path.to_string(),
+                            start_line,
+                            end_line,
+                            language: lang.as_str().into(),
+                            commit_sha: commit_sha.map(ToString::to_string),
+                        });
+                        next_scope = Rc::from(key);
+                    }
                 }
             }
         }
-    }
 
-    if kind == "use_declaration" || kind == "import_statement" || kind == "import_from_statement" {
-        if let Ok(text) = node.utf8_text(src) {
-            facts
-                .imports
-                .push((text.to_string(), node.start_position().row + 1));
+        if kind == "use_declaration"
+            || kind == "import_statement"
+            || kind == "import_from_statement"
+        {
+            if let Ok(text) = node.utf8_text(src) {
+                facts
+                    .imports
+                    .push((text.to_string(), node.start_position().row + 1));
+            }
         }
-    }
 
-    if kind == "call_expression" || kind == "call" {
-        if let Some(func_node) = node.child_by_field_name("function") {
-            if let Ok(raw) = func_node.utf8_text(src) {
-                let callee = raw
-                    .rsplit(['.', ':'])
-                    .next()
-                    .unwrap_or(raw)
-                    .trim()
-                    .to_string();
-                if !callee.is_empty() {
-                    facts
-                        .calls
-                        .push((next_scope.clone(), callee, node.start_position().row + 1));
+        if kind == "call_expression" || kind == "call" {
+            if let Some(func_node) = node.child_by_field_name("function") {
+                if let Ok(raw) = func_node.utf8_text(src) {
+                    let callee = raw
+                        .rsplit(['.', ':'])
+                        .next()
+                        .unwrap_or(raw)
+                        .trim()
+                        .to_string();
+                    if !callee.is_empty() {
+                        facts.calls.push((
+                            next_scope.to_string(),
+                            callee,
+                            node.start_position().row + 1,
+                        ));
+                    }
                 }
             }
         }
-    }
 
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        walk_ast(child, src, rel_path, lang, commit_sha, &next_scope, facts);
+        // Reversed, so the nodes are still visited in the order of the source.
+        let mut cursor = node.walk();
+        let children: Vec<Node<'_>> = node.children(&mut cursor).collect();
+        for child in children.into_iter().rev() {
+            pending.push((child, Rc::clone(&next_scope)));
+        }
     }
 }
 
@@ -658,7 +698,7 @@ fn collect_source_files(
         }
         if path.is_dir() {
             collect_source_files(root, &path, out)?;
-        } else if LanguageKind::from_path(&path).is_some() {
+        } else if LanguageKind::from_path(&path).is_some() && !name_str.contains(".min.") {
             if let Ok(rel) = path.strip_prefix(root) {
                 out.push(rel.to_string_lossy().replace('\\', "/"));
             }
@@ -667,7 +707,8 @@ fn collect_source_files(
     Ok(())
 }
 
-fn detect_git_head(root: &Path) -> Option<String> {
+/// The commit the folder is on, when it is a git repository with one.
+pub fn detect_git_head(root: &Path) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -750,6 +791,63 @@ mod tests {
         // Verify SQL table node extracted
         let sql_hits = kg.query("runs");
         assert!(sql_hits.iter().any(|n| n.kind == NodeKind::Table));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_very_deep_syntax_tree_does_not_exhaust_the_stack() {
+        let root = temp_repo_path("deep");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("root");
+        // One long expression parses into a tree as deep as it is long, like a minified bundle.
+        let chain = "a+".repeat(100_000);
+        fs::write(
+            root.join("deep.js"),
+            format!("function deep() {{ return {chain}1; }}\n"),
+        )
+        .expect("write");
+        fs::write(root.join("vendor.min.js"), "function vendored(){}\n").expect("min");
+
+        let kg = index_repository(&root).expect("index");
+        let names: Vec<&str> = kg.snapshot.nodes.iter().map(|n| n.name.as_str()).collect();
+        assert!(names.contains(&"deep"), "{names:?}");
+        assert!(
+            !names.contains(&"vendored"),
+            "a minified file is not source"
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_name_defined_everywhere_links_nothing_and_a_repeated_call_links_once() {
+        let root = temp_repo_path("ambiguous");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("root");
+        for i in 0..6 {
+            fs::write(
+                root.join(format!("m{i}.py")),
+                "def build():\n    return 1\n",
+            )
+            .expect("write");
+        }
+        fs::write(
+            root.join("caller.py"),
+            "def only():\n    return 1\n\ndef run():\n    build()\n    only()\n    only()\n",
+        )
+        .expect("write");
+
+        let kg = index_repository(&root).expect("index");
+        let calls: Vec<&str> = kg
+            .snapshot
+            .edges
+            .iter()
+            .filter(|e| e.relation == EdgeRelation::Calls)
+            .map(|e| e.target_key.as_str())
+            .collect();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert!(calls[0].contains(":only:"), "{calls:?}");
 
         let _ = fs::remove_dir_all(&root);
     }

@@ -364,6 +364,7 @@ export function MissionControlView({
     hostWorkspaceEnabled: boolean;
   } | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const streamSessionRef = useRef<string | null>(null);
   const streamingRef = useRef(false);
   useEffect(() => {
     streamingRef.current = streaming;
@@ -740,9 +741,18 @@ export function MissionControlView({
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       disconnect();
-      streamAbortRef.current?.abort();
     };
   }, [loadData, onRefresh, activeStreamSessionId]);
+
+  // A reply is aborted only when the owner leaves its conversation or the view. Aborting on every
+  // re-run of the effect above cut the first answer of each new conversation.
+  useEffect(() => {
+    if (streamSessionRef.current && streamSessionRef.current !== activeStreamSessionId) {
+      streamAbortRef.current?.abort();
+      streamSessionRef.current = null;
+    }
+  }, [activeStreamSessionId]);
+  useEffect(() => () => streamAbortRef.current?.abort(), []);
 
   useEffect(() => {
     if (!mandateRepoId && repositories.length > 0) setMandateRepoId(repositories[0].id);
@@ -1166,6 +1176,7 @@ export function MissionControlView({
         streamAbortRef.current?.abort();
         const controller = new AbortController();
         streamAbortRef.current = controller;
+        streamSessionRef.current = session.id;
 
         let lastSubagentRefresh = 0;
 
@@ -2169,7 +2180,7 @@ export function MissionControlView({
         ? activeWorkflow.title
         : activePlan
           ? activePlan.objective
-          : 'New conversation';
+          : (brainSessions.find((session) => session.id === activeStreamSessionId)?.title ?? 'New conversation');
 
   async function askAboutFolder(localPath: string) {
     setBusy(true);
@@ -2949,6 +2960,7 @@ export function MissionControlView({
               </div>
             ) : isHeroEmpty ? (
               <ActiveWorkspaceCanvas
+                userName={currentUser.name}
                 currentProject={adaptiveContext.currentProject}
                 projects={projects}
                 repositories={repositories}

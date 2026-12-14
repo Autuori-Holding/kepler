@@ -54,6 +54,16 @@ const AGENT_KIND_TO_CLI_ID: Readonly<Record<string, string>> = {
   kilo: 'kilo-code-cli',
 };
 
+/** The project whose attached folder contains `cwd`, if any. */
+export function projectOfFolder(
+  repositories: ReadonlyArray<{ projectId: string; localPath?: string }>,
+  cwd: string | undefined,
+): string | undefined {
+  if (!cwd) return undefined;
+  return repositories.find((r) => r.localPath && (cwd === r.localPath || cwd.startsWith(`${r.localPath}/`)))
+    ?.projectId;
+}
+
 /**
  * Mirrors key Herdr mission milestones (spawn, blocked prompt, evidence, delivery, kill-switch)
  * into the linked SQLite stream_turns conversation timeline so Herdr execution appears natively
@@ -174,6 +184,11 @@ export async function reconcileHerdrSessions(
     }
   }
 
+  // Panes adopted before that rule, from folders no project owns, leave the workspace.
+  state.herdrSessions = state.herdrSessions.filter(
+    (s) => !s.title.startsWith('Adopted') || s.projectId || projectOfFolder(state.repositories, s.workingDirectory),
+  );
+
   const knownPaneIds = new Set(
     state.herdrSessions
       .filter((s) => (machineLabel ? s.machineLabel === machineLabel : !s.machineLabel))
@@ -182,6 +197,10 @@ export async function reconcileHerdrSessions(
 
   for (const pane of discovered.panes) {
     if (knownPaneIds.has(pane.paneId)) continue;
+    // A pane belongs to the workspace only when it works inside a folder attached to a project:
+    // any other terminal on this host is someone else's session.
+    const owner = projectOfFolder(state.repositories, pane.cwd);
+    if (!owner && !options?.projectId) continue;
     const cliId = (pane.agentKind && AGENT_KIND_TO_CLI_ID[pane.agentKind.toLowerCase()]) || 'claude-code';
     const profile = getHerdrCliDefinition(cliId);
     const adopted: HerdrSession = {
@@ -193,7 +212,7 @@ export async function reconcileHerdrSessions(
       executionMode: 'live_herdr_cli',
       machineId: options?.machineId,
       machineLabel,
-      projectId: options?.projectId ?? state.projects[0]?.id,
+      projectId: options?.projectId ?? owner,
       workingDirectory: pane.cwd || process.cwd(),
       verticalId: options?.verticalId,
       title: pane.title ? `Adopted: ${pane.title}` : `Adopted Herdr pane ${pane.paneId}`,

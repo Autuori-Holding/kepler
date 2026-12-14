@@ -9,8 +9,16 @@ use uuid::Uuid;
 use super::models::{
     AgentRegistration, AgentSessionEventRecord, AgentSessionRecord, ORCHESTRATOR_NAME,
     ORCHESTRATOR_RUNTIME, ORCHESTRATOR_SLUG, ORCHESTRATOR_SYSTEM_PROMPT, VERTICAL_AGENTS,
-    VERTICAL_AGENT_RUNTIME,
+    VERTICAL_AGENT_RUNTIME, VERTICAL_PROMPTS,
 };
+
+/// The job description of a vertical, empty for a slug that has none.
+fn vertical_prompt(slug: &str) -> &'static str {
+    VERTICAL_PROMPTS
+        .iter()
+        .find(|(known, _)| *known == slug)
+        .map_or("", |(_, prompt)| *prompt)
+}
 
 const COLUMNS: &str = "id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at";
 const SESSION_COLUMNS: &str = "id, organization_id, project_id, run_id, task_id, agent_registration_id, runtime, program, args, working_directory, status, pid, native_session_id, exit_code, created_at, ended_at, last_heartbeat_at";
@@ -242,7 +250,7 @@ impl AgentStore {
         for (slug, name, _role) in VERTICAL_AGENTS {
             sqlx::query(
                 "INSERT INTO agent_registrations (id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at)
-                 SELECT $1, $2, NULL, $3, $4, '', $5, $5, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL, true, $6, $6
+                 SELECT $1, $2, NULL, $3, $4, $7, $5, $5, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL, true, $6, $6
                  ON CONFLICT DO NOTHING",
             )
             .bind(Uuid::new_v4())
@@ -250,6 +258,18 @@ impl AgentStore {
             .bind(name)
             .bind(slug)
             .bind(VERTICAL_AGENT_RUNTIME)
+            .bind(now)
+            .bind(vertical_prompt(slug))
+            .execute(&self.pool)
+            .await?;
+            // Rows seeded before the verticals had a job description get it now.
+            sqlx::query(
+                "UPDATE agent_registrations SET system_prompt = $3, updated_at = $4 \
+                 WHERE organization_id = $1 AND slug = $2 AND system_prompt = ''",
+            )
+            .bind(organization_id)
+            .bind(slug)
+            .bind(vertical_prompt(slug))
             .bind(now)
             .execute(&self.pool)
             .await?;
@@ -274,6 +294,10 @@ impl AgentStore {
              WHERE NOT EXISTS (
                  SELECT 1 FROM agent_registrations a
                  WHERE a.organization_id = o.id AND a.slug = $1
+             )
+             OR EXISTS (
+                 SELECT 1 FROM agent_registrations a
+                 WHERE a.organization_id = o.id AND a.slug LIKE 'v__-%' AND a.system_prompt = ''
              )",
         )
         .bind(first_slug)

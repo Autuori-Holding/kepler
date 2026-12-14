@@ -218,6 +218,15 @@ pub async fn send_message(
         })
         .collect();
 
+    // The model is told what is in the project, or it invents the paths of its orders.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => match super::context::load(&state.db, project_id, content).await {
+            Some(context) => format!("{}\n\n{context}", agent.system_prompt),
+            None => agent.system_prompt,
+        },
+        None => agent.system_prompt,
+    };
+
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
     let background = BackgroundTurn {
         state: state.clone(),
@@ -225,7 +234,7 @@ pub async fn send_message(
         project_id: payload.project_id,
         run_id: payload.run_id,
         agent_id,
-        system_prompt: agent.system_prompt,
+        system_prompt,
         history,
         config,
         user_turn_id: user_turn.id,
