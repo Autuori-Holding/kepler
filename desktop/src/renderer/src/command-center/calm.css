@@ -330,7 +330,7 @@
 }
 
 .kp-ws-top h1 { margin: 0; font-size: 17px; font-weight: 600; }
-.kp-ws-top .kp-agents-nav { flex: 1; }
+.kp-ws-top .kp-agents-nav { flex: 1; flex-wrap: nowrap; align-items: center; min-width: 0; margin: 0; }
 .kp-ws-top .kp-ag-segmented { border: 0; background: transparent; gap: 4px; }
 .kp-ws-top .kp-ag-seg-btn { min-height: 34px; padding: 0 14px; border-radius: 10px; font-size: 14px; }
 .kp-ws-top .kp-ag-seg-btn.active { background: var(--cc-surface-2); }
@@ -510,6 +510,8 @@
   .kp-ws { grid-template-columns: 1fr; grid-template-rows: 60px minmax(0, 42%) minmax(0, 1fr); }
   .kp-ws-list { border-right: 0; border-bottom: 1px solid var(--cc-border); }
   .kp-ws-talk header > span:not(.kp-ws-face) { display: none; }
+  .kp-ws-top { gap: 8px; padding: 0 8px; }
+  .kp-ws-top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 .kp-ws-label { margin: 12px 10px 4px; color: var(--cc-text-3); font-size: 12.5px; font-weight: 600; }
