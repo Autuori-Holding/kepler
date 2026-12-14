@@ -31,7 +31,7 @@ import {
 import { probeMcpServer } from './integrations/mcp';
 import { getMcpStdioPoolStats, probeMcpStdioServer } from './integrations/mcpStdio';
 import { type AuthedRequest as AuthedReq, nowIso, str, strArr } from './routerHelpers';
-import { redactSecrets, validateExternalUrl } from './security';
+import { hasPermission, redactSecrets, validateExternalUrl } from './security';
 import type { CommandCenterStore } from './store';
 
 export interface StoreCatalogRouterDeps {
@@ -153,6 +153,28 @@ export function createStoreCatalogRouter(deps: StoreCatalogRouterDeps): Router {
     res.json(getMcpStdioPoolStats());
   });
 
+  /**
+   * A stdio server is a command this host runs on probe and on tool calls, and `node` or `python3`
+   * make it any code at all. Choosing one needs more than `docs:write`; the catalog's own commands
+   * stay installable.
+   */
+  const mayChooseCommand = (req: AuthedReq, res: Response): boolean => {
+    const user = req.autcirUser!;
+    if (hasPermission(user.role, 'integrations:write')) return true;
+    store.appendAudit({
+      actorUserId: user.id,
+      actorEmail: user.email,
+      actorRole: user.role,
+      action: 'store:mcp_command',
+      resourceType: 'mcp_server',
+      resourceId: str(req.params.id, 80) || '*',
+      outcome: 'denied',
+      details: `Role "${user.role}" cannot set the command of an MCP server`,
+    });
+    res.status(403).json({ error: 'Insufficient role permissions (integrations:write required)' });
+    return false;
+  };
+
   router.post('/store/mcp', requireWrite, (req: AuthedReq, res) => {
     const user = req.autcirUser!;
     const state = store.getState();
@@ -168,6 +190,7 @@ export function createStoreCatalogRouter(deps: StoreCatalogRouterDeps): Router {
         : curated?.transport ?? (req.body?.endpointUrl ? 'http' : 'stdio');
     const endpointUrl = str(req.body?.endpointUrl, 320) || curated?.defaultEndpointUrl || undefined;
     const command = str(req.body?.command, 320) || curated?.defaultCommand || undefined;
+    if (command !== curated?.defaultCommand && !mayChooseCommand(req, res)) return;
     const categoryRaw = str(req.body?.category, 32) || curated?.category || 'code';
     const category: InstalledMcpServer['category'] =
       categoryRaw === 'code' ||
@@ -248,6 +271,9 @@ export function createStoreCatalogRouter(deps: StoreCatalogRouterDeps): Router {
       res.status(404).json({ error: 'MCP server not found' });
       return;
     }
+    const nextCommand =
+      typeof req.body?.command === 'string' ? str(req.body.command, 320) || undefined : server.command;
+    if (nextCommand !== server.command && !mayChooseCommand(req, res)) return;
     if (typeof req.body?.enabled === 'boolean') {
       server.enabled = req.body.enabled;
     }
@@ -266,9 +292,7 @@ export function createStoreCatalogRouter(deps: StoreCatalogRouterDeps): Router {
         server.endpointUrl = undefined;
       }
     }
-    if (typeof req.body?.command === 'string') {
-      server.command = str(req.body.command, 320) || undefined;
-    }
+    server.command = nextCommand;
     if (Array.isArray(req.body?.tools)) {
       server.tools = strArr(req.body.tools, 30, 80);
     }

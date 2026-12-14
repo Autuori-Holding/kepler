@@ -48,10 +48,12 @@ impl ApiError {
         }
     }
 
-    pub fn internal(message: impl std::fmt::Display) -> Self {
+    /// The detail goes to the server log. The caller never sees SQL or driver text.
+    pub fn internal(error: impl std::fmt::Display) -> Self {
+        tracing::error!(%error, "internal error");
         Self {
             code: "internal_error".to_string(),
-            message: message.to_string(),
+            message: "Internal server error".to_string(),
         }
     }
 

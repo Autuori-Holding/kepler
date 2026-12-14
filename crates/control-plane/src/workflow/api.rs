@@ -72,6 +72,9 @@ pub async fn create_workflow(
     Json(payload): Json<CreateWorkflowPayload>,
 ) -> Result<Json<WorkflowExecution>, ApiError> {
     guards::ensure_run_access(&state, &headers, payload.run_id).await?;
+    if let Some(task_id) = payload.task_id {
+        guards::ensure_task_in_run(&state, task_id, payload.run_id).await?;
+    }
 
     let workflow = state
         .workflows
@@ -86,7 +89,10 @@ pub async fn create_workflow(
             payload.idempotency_key,
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(|error| match error.downcast_ref::<sqlx::Error>() {
+            Some(_) => ApiError::internal(error),
+            None => ApiError::validation(error.to_string()),
+        })?;
 
     Ok(Json(workflow))
 }
@@ -152,17 +158,22 @@ pub async fn get_workflow(
     tag = "workflows",
     request_body = ClaimWorkflowPayload,
     responses(
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
         (status = 200, description = "Workflow claimed", body = WorkflowExecution),
         (status = 422, description = "No workflow available", body = ApiError)
     )
 )]
 pub async fn claim_next_workflow(
     State(state): State<AppState>,
-    Json(payload): Json<ClaimWorkflowPayload>,
+    headers: HeaderMap,
+    Json(_payload): Json<ClaimWorkflowPayload>,
 ) -> Result<Json<WorkflowExecution>, ApiError> {
+    let context = guards::require_writer(&state, &headers).await?;
+
     state
         .workflows
-        .claim_next(payload.worker)
+        .claim_next(context.organization.id)
         .await
         .map_err(ApiError::internal)?
         .map(Json)
@@ -174,15 +185,20 @@ pub async fn claim_next_workflow(
     path = "/api/v1/workflows/recover",
     tag = "workflows",
     responses(
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
         (status = 200, description = "Stale workflows recovered", body = serde_json::Value)
     )
 )]
 pub async fn recover_workflows(
     State(state): State<AppState>,
+    headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let context = guards::require_writer(&state, &headers).await?;
+
     let recovered = state
         .workflows
-        .recover_stale()
+        .recover_stale(Some(context.organization.id))
         .await
         .map_err(ApiError::internal)?;
 
@@ -210,7 +226,7 @@ pub async fn claim_workflow(
 
     state
         .workflows
-        .claim(workflow_id.to_string())
+        .claim_by_id(workflow_id)
         .await
         .map_err(ApiError::internal)?
         .map(Json)
