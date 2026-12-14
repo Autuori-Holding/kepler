@@ -462,14 +462,14 @@ export function TasksView({
                           onClick={() => setSelectedTaskId(t.id)}
                           style={{ cursor: 'pointer', background: activeTask?.id === t.id ? 'var(--cc-accent-subtle)' : undefined }}
                         >
-                          <td className="cc-mono" style={{ fontWeight: 600 }}>{t.key}</td>
-                          <td>
+                          <td data-label="Key" className="cc-mono" style={{ fontWeight: 600 }}>{t.key}</td>
+                          <td data-label="Title">
                             <div style={{ fontWeight: 500 }}>{t.title}</div>
                             {t.status === 'blocked' && t.blockedReason && (
                               <div className="cc-row-meta" style={{ color: 'var(--cc-warn)' }}>Blocked: {t.blockedReason}</div>
                             )}
                           </td>
-                          <td onClick={(e) => e.stopPropagation()}>
+                          <td data-label="Status" onClick={(e) => e.stopPropagation()}>
                             <select
                               aria-label={`Status for ${t.key}`}
                               className="cc-select"
@@ -482,14 +482,14 @@ export function TasksView({
                               ))}
                             </select>
                           </td>
-                          <td>
+                          <td data-label="Priority">
                             <span className={`cc-status ${t.priority === 'critical' ? 'danger' : t.priority === 'high' ? 'warn' : ''}`}>
                               <span className="cc-status-dot" aria-hidden="true" />
                               {t.priority}
                             </span>
                           </td>
-                          <td>{userName(t.assigneeUserId)}</td>
-                          <td className="cc-mono" style={{ fontSize: 12 }}>{t.dueDate || 'None'}</td>
+                          <td data-label="Assignee">{userName(t.assigneeUserId)}</td>
+                          <td data-label="Due" className="cc-mono" style={{ fontSize: 12 }}>{t.dueDate || 'None'}</td>
                         </tr>
                       ))}
                     </tbody>

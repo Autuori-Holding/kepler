@@ -504,15 +504,15 @@ export function ProjectsReposView({
                               onClick={() => setSelectedProjectId(p.id)}
                               style={{ cursor: 'pointer', background: activeProject?.id === p.id ? 'var(--cc-accent-subtle)' : undefined }}
                             >
-                              <td className="cc-mono" style={{ fontWeight: 600 }}>{p.key}</td>
-                              <td>
+                              <td data-label="Key" className="cc-mono" style={{ fontWeight: 600 }}>{p.key}</td>
+                              <td data-label="Name">
                                 <div style={{ fontWeight: 500 }}>{p.name}</div>
                                 {p.description && <div className="cc-row-meta">{p.description}</div>}
                               </td>
-                              <td>{p.environment}</td>
-                              <td className="cc-num">{rCount}</td>
-                              <td className="cc-num">{tCount}</td>
-                              <td>
+                              <td data-label="Environment">{p.environment}</td>
+                              <td data-label="Repos" className="cc-num">{rCount}</td>
+                              <td data-label="Open Tasks" className="cc-num">{tCount}</td>
+                              <td data-label="Status">
                                 <StepStateBadge status={p.status === 'active' ? 'completed' : p.status === 'paused' ? 'blocked' : 'ready'} />
                               </td>
                             </tr>
@@ -875,22 +875,22 @@ export function ProjectsReposView({
                           onClick={() => setSelectedRepoId(repo.id)}
                           style={{ cursor: 'pointer', background: activeRepo?.id === repo.id ? 'var(--cc-accent-subtle)' : undefined }}
                         >
-                          <td>
+                          <td data-label="Repository">
                             <div className="cc-mono" style={{ fontWeight: 600 }}>{repo.fullName}</div>
                             <div className="cc-row-meta">
                               {repo.provider} · {repo.visibility}
                               {repo.indexedCommitSha ? ` · idx:${repo.indexedCommitSha.slice(0, 8)} (${repo.indexStatus ?? 'indexed'})` : ` · ${repo.indexStatus ?? 'not_indexed'}`}
                             </div>
                           </td>
-                          <td className="cc-mono">{repo.defaultBranch}</td>
-                          <td className="cc-num">{openPrs}</td>
-                          <td>
+                          <td data-label="Branch" className="cc-mono">{repo.defaultBranch}</td>
+                          <td data-label="Open PRs" className="cc-num">{openPrs}</td>
+                          <td data-label="Sync Status">
                             <span className={`cc-status ${repo.syncStatus === 'synced' ? 'ok' : repo.syncStatus === 'error' ? 'danger' : ''}`}>
                               <span className="cc-status-dot" aria-hidden="true" />
                               {repo.syncStatus}
                             </span>
                           </td>
-                          <td>
+                          <td data-label="Actions">
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} onClick={(e) => e.stopPropagation()}>
                               <button
                                 type="button"

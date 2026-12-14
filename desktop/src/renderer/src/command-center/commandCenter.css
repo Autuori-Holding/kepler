@@ -889,7 +889,7 @@
   gap: 12px;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1279px) {
   .cc-kpi-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -936,7 +936,7 @@
   gap: 16px;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .cc-grid-2,
   .cc-grid-main-side {
     grid-template-columns: 1fr;
@@ -1110,6 +1110,79 @@
   }
   .kp-route-model-cell .kp-route-model-text {
     max-width: calc(100% - 34px);
+  }
+  /* The header row is gone with the columns, so each cell carries the name of its column. */
+  .kp-route-table td[data-label] {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: right;
+  }
+  .kp-route-table td[data-label]::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--cc-text-3);
+    text-align: left;
+    flex: 0 0 auto;
+  }
+  .kp-route-table td[data-label]:first-child {
+    text-align: left;
+  }
+  .kp-route-table td[data-label]:first-child::before {
+    content: none;
+  }
+}
+
+/* A narrow panel stacks each row as a card: the header row is gone, so every cell carries the name
+   of its column in data-label. Tables without labels (markdown, editable grids) keep scrolling. */
+@container kp-table (max-width: 560px) {
+  .cc-table:has(td[data-label]) thead {
+    display: none;
+  }
+  .cc-table:has(td[data-label]),
+  .cc-table:has(td[data-label]) tbody,
+  .cc-table:has(td[data-label]) tr,
+  .cc-table:has(td[data-label]) td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .cc-table:has(td[data-label]) tr {
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md, 8px);
+    margin-bottom: 8px;
+    padding: 8px 12px;
+  }
+  .cc-table:has(td[data-label]) tr:last-child {
+    margin-bottom: 0;
+  }
+  .cc-table:has(td[data-label]) td {
+    border: 0;
+    padding: 3px 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .cc-table:has(td[data-label]) td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--cc-text-3);
+    text-align: left;
+    flex: 0 0 auto;
+  }
+  /* The first cell is the card title: full width above the pairs. */
+  .cc-table:has(td[data-label]) td:first-child {
+    border-bottom: 1px solid var(--cc-border);
+    margin-bottom: 4px;
+    padding-bottom: 6px;
+    text-align: left;
+  }
+  .cc-table:has(td[data-label]) td:first-child::before {
+    content: none;
   }
 }
 
@@ -1379,7 +1452,7 @@
   overflow-x: auto;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
   .cc-mobile-menu-btn {
     display: inline-flex;
   }
@@ -1660,13 +1733,13 @@
   background: var(--cc-bg);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1279px) {
   .cc-brain-grid {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
   .cc-brain-select {
     width: 100%;
   }
@@ -1797,7 +1870,7 @@
   color: var(--cc-text-2);
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .cc-intel-arch-grid {
     grid-template-columns: 1fr;
   }
@@ -2608,7 +2681,7 @@
   gap: 10px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .ag-starter-row {
     grid-template-columns: 1fr;
   }
@@ -3371,7 +3444,7 @@
   color: var(--cc-ok);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .ag-pulse-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3998,7 +4071,7 @@
   display: none;
 }
 
-@media (max-width: 1019px) {
+@media (max-width: 1023px) {
   .ag-right {
     position: fixed;
     top: 46px;
@@ -4012,7 +4085,7 @@
   }
 }
 
-@media (max-width: 819px) {
+@media (max-width: 1023px) {
   .ag-sidebar {
     position: fixed;
     top: 0;
@@ -4080,7 +4153,7 @@
   min-height: 0;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1279px) {
   .vdo-browser {
     position: static;
     max-width: 52%;
@@ -4088,7 +4161,7 @@
   }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 1023px) {
   .ag-split:has(.vdo-browser) {
     flex-direction: column-reverse;
   }
@@ -4171,13 +4244,13 @@
   background: var(--cc-bg);
 }
 
-@media (max-width: 1019px) {
+@media (max-width: 1023px) {
   .ag-right:not(.vdo-browser) {
     top: 52px;
   }
 }
 
-@media (max-width: 819px) {
+@media (max-width: 1023px) {
   .ag-split {
     margin-inline: 8px;
   }
@@ -4373,7 +4446,7 @@
   overflow: auto;
 }
 
-@media (max-width: 650px) {
+@media (max-width: 767px) {
   .vdo-editor-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4529,14 +4602,14 @@
   background: var(--cc-ok);
 }
 
-@media (max-width: 1019px) {
+@media (max-width: 1023px) {
   .vdo-studio .ag-right:not(.vdo-browser) {
     top: 44px;
     bottom: 26px;
   }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 1023px) {
   .vdo-studio .ag-sidebar {
     width: min(272px, 85vw);
   }
@@ -4563,13 +4636,13 @@
   max-height: 42%;
 }
 
-@media (min-width: 821px) {
+@media (min-width: 1024px) {
   .vdo-studio .vdo-browser {
     max-width: 40vw;
   }
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1279px) {
   .vdo-studio .ag-topbar-right > .ag-ghost-btn > span {
     display: none;
   }
@@ -6105,7 +6178,7 @@
  * Order of collapse: right artifact panel becomes sheet < 1020px,
  * left sidebar becomes overlay drawer < 820px, sheet fullscreen < 768px.
  * ============================================================================ */
-@media (max-width: 1019px) {
+@media (max-width: 1023px) {
   .kp-resizer {
     display: none !important;
   }
@@ -6136,7 +6209,7 @@
   }
 }
 
-@media (max-width: 819px) {
+@media (max-width: 1023px) {
   .kp-left.is-rail {
     display: none !important;
   }
@@ -6189,7 +6262,7 @@
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 767px) {
   .cc-auth-card {
     padding: var(--cc-space-4);
   }
@@ -6224,7 +6297,7 @@
   align-items: center;
 }
 
-@media (max-width: 819px) {
+@media (max-width: 1023px) {
   .kp-ssh-form-grid {
     grid-template-columns: 1fr;
   }
@@ -6251,7 +6324,7 @@
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .ag-popover-menu {
     left: var(--cc-space-2) !important;
     right: var(--cc-space-2) !important;
@@ -6730,31 +6803,55 @@
   padding: 4px 24px 28px;
 }
 
-/* Responsive Adjustments (Tablet & 390px Mobile) */
-@media (max-width: 960px) {
+/* Responsive tiers.
+   The required viewports are 1440x900, 1280x800, 1024x768, 977x1030, 768x1024, 390x844 and
+   360x800. Every rule in this file belongs to one of three widths: 1279 compact desktop, 1023
+   tablet and phone in landscape, 767 phone where a page is a single column. A new width needs a
+   comment here saying why the three tiers do not cover it. */
+
+@media (max-width: 1023px) {
+  .kp-toggle-chip,
+  .kp-segmented-btn,
+  .kp-ag-nav-row {
+    min-height: var(--cc-touch-min);
+  }
+
   .kp-studio-shell {
     grid-template-columns: 1fr;
   }
 
-}
-
-@media (max-width: 819px) {
-  .kp-toggle-chip,
-.kp-segmented-btn,
-.kp-ag-nav-row {
-    min-height: var(--cc-touch-min);
+  .kp-settings-shell,
+  .kp-ag-cust-page {
+    min-width: 0;
   }
 
+  .cc-grid-2,
+  .cc-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kp-market-grid,
+  .ag-theme-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+
+  .kp-ag-cust-header {
+    flex-wrap: wrap;
+  }
+
+  /* Settings takes the screen: the nav is a strip that scrolls sideways, the body is the only
+     element that scrolls down. */
   .kp-settings-backdrop {
     padding: 0;
   }
 
   .kp-settings-dialog {
     width: 100vw;
-    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
     border-radius: 0;
     border: none;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
@@ -6762,56 +6859,37 @@
     border-right: none;
     border-bottom: 1px solid var(--cc-border);
     flex-direction: row;
-    overflow-x: auto;
+    overflow: auto hidden;
     padding: 8px 12px;
   }
 }
 
-/* Required viewports: 1440x900, 1280x800, 1024x768, 977x1030, 768x1024, 390x844, 360x800. */
-@media (max-width: 1024px) {
-  .kp-settings-shell,
-  .kp-ag-cust-page {
-    min-width: 0;
-  }
-  .cc-grid-2,
-  .cc-grid-3 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .kp-market-grid,
-  .ag-theme-grid {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  }
-}
-
-@media (max-width: 768px) {
-  .kp-table-wrap {
-    overflow-x: auto;
-  }
-  .kp-settings-dialog {
-    grid-template-columns: 1fr;
-  }
-  .kp-ag-cust-header {
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 440px) {
+@media (max-width: 767px) {
   .kp-ag-cust-page,
   .kp-settings-shell {
     padding-left: var(--cc-space-3);
     padding-right: var(--cc-space-3);
   }
-  .cc-kpi-grid {
-    grid-template-columns: 1fr;
-  }
 
-}
-
-@media (max-width: 380px) {
-
+  .cc-kpi-grid,
   .kp-market-grid,
   .ag-theme-grid {
     grid-template-columns: 1fr;
   }
-}
 
+  /* A tab strip wraps: four tabs do not fit 360px, and the last one must not leave the screen. */
+  .kp-ag-segmented {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .kp-ag-seg-btn {
+    flex: 1 1 auto;
+    padding: 0 10px;
+  }
+
+  .kp-table-wrap {
+    overflow-x: auto;
+  }
+}

@@ -152,7 +152,7 @@
 @keyframes kp-hb-slide { from { transform: translateX(24px); opacity: 0; } }
 
 /* A phone shows one column at a time, each cell labelled. */
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .kp-hb { padding: 8px; }
   .kp-hb-head { display: none; }
   .kp-hb-cells { grid-template-columns: 1fr; }

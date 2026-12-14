@@ -269,11 +269,11 @@ export function SwarmBoardView(): ReactElement {
                   <tbody>
                     {board.members.map((member) => (
                       <tr key={member.name}>
-                        <td>
+                        <td data-label="Member">
                           <code>{member.name}</code>
                         </td>
-                        <td>{member.role}</td>
-                        <td>
+                        <td data-label="Role">{member.role}</td>
+                        <td data-label="State">
                           <span className={`kp-swarm-state kp-swarm-state-${member.state}`}>
                             {stateLabel(member.state)}
                           </span>
@@ -281,9 +281,9 @@ export function SwarmBoardView(): ReactElement {
                             <span className="kp-swarm-wake">wake: {member.wakeMode}</span>
                           )}
                         </td>
-                        <td>{member.unread}</td>
-                        <td>{member.model ?? '—'}</td>
-                        <td>{member.channels.join(', ')}</td>
+                        <td data-label="Unread">{member.unread}</td>
+                        <td data-label="Model">{member.model ?? '—'}</td>
+                        <td data-label="Channels">{member.channels.join(', ')}</td>
                       </tr>
                     ))}
                   </tbody>

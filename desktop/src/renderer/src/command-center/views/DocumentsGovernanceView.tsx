@@ -1293,11 +1293,11 @@ export function DocumentsGovernanceView({
                 <tbody>
                   {members.map((m) => (
                     <tr key={m.id}>
-                      <td>
+                      <td data-label="Member">
                         <div style={{ fontWeight: 500 }}>{m.name}</div>
                         <div className="cc-row-meta">{m.email}</div>
                       </td>
-                      <td>
+                      <td data-label="Role (RBAC)">
                         <select
                           className="cc-select"
                           style={{ width: 135, padding: '3px 6px' }}
@@ -1311,8 +1311,8 @@ export function DocumentsGovernanceView({
                           ))}
                         </select>
                       </td>
-                      <td>{m.status}</td>
-                      <td className="cc-row-meta">{m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : 'Never'}</td>
+                      <td data-label="Status">{m.status}</td>
+                      <td data-label="Last Login" className="cc-row-meta">{m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : 'Never'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1400,16 +1400,16 @@ export function DocumentsGovernanceView({
                     <tbody>
                       {invites.map((inv) => (
                         <tr key={inv.id}>
-                          <td className="cc-mono">{inv.email}</td>
-                          <td>{inv.role}</td>
-                          <td>
+                          <td data-label="Email" className="cc-mono">{inv.email}</td>
+                          <td data-label="Role">{inv.role}</td>
+                          <td data-label="Status">
                             <span className={`cc-status ${inv.status === 'pending' ? 'warn' : inv.status === 'accepted' ? 'ok' : 'danger'}`}>
                               <span className="cc-status-dot" />
                               {inv.status}
                             </span>
                           </td>
-                          <td className="cc-row-meta">{new Date(inv.expiresAt).toLocaleString()}</td>
-                          <td>
+                          <td data-label="Expires" className="cc-row-meta">{new Date(inv.expiresAt).toLocaleString()}</td>
+                          <td data-label="Actions">
                             <button
                               type="button"
                               className="cc-btn cc-btn-sm cc-btn-ghost"
@@ -1479,11 +1479,11 @@ export function DocumentsGovernanceView({
                 <tbody>
                   {modelRoutes.map((rt) => (
                     <tr key={rt.id}>
-                      <td>
+                      <td data-label="Route">
                         <div style={{ fontWeight: 500 }}>{rt.name}</div>
                         <div className="cc-row-meta cc-mono">Priority {rt.priority} · {rt.totalRequests} reqs</div>
                       </td>
-                      <td className="cc-mono kp-route-model-cell">
+                      <td data-label="Provider / Model" className="cc-mono kp-route-model-cell">
                         <span className="kp-route-model-text" title={`${rt.provider} / ${rt.modelId}`}>
                           {rt.provider} / {rt.modelId}
                         </span>
@@ -1502,16 +1502,16 @@ export function DocumentsGovernanceView({
                           <Copy size={12} aria-hidden="true" />
                         </button>
                       </td>
-                      <td className="cc-row-meta">
+                      <td data-label="Profile" className="cc-row-meta">
                         {rt.complexity} · cost:{rt.costTier} · {rt.latencyTier}
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <StepStateBadge
                           status={rt.enabled && rt.configured ? 'ready' : 'waiting'}
                           detail={rt.enabled ? (rt.configured ? 'active' : 'unconfigured') : 'disabled'}
                         />
                       </td>
-                      <td className="kp-route-actions">
+                      <td data-label="Actions" className="kp-route-actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleToggleRoute(rt)}>
                             {rt.enabled ? 'Disable' : 'Enable'}
@@ -1692,16 +1692,16 @@ export function DocumentsGovernanceView({
                     <tbody>
                       {auditSlice.visible.map((ev) => (
                         <tr key={ev.id}>
-                          <td className="cc-mono" style={{ fontSize: 11 }}>{new Date(ev.timestamp).toLocaleString()}</td>
-                          <td>
+                          <td data-label="Timestamp" className="cc-mono" style={{ fontSize: 11 }}>{new Date(ev.timestamp).toLocaleString()}</td>
+                          <td data-label="Actor">
                             <div>{ev.actorEmail}</div>
                             <div className="cc-row-meta">{ev.actorRole}</div>
                           </td>
-                          <td className="cc-mono">{ev.action}</td>
-                          <td>
+                          <td data-label="Action" className="cc-mono">{ev.action}</td>
+                          <td data-label="Outcome">
                             <StepStateBadge status={ev.outcome === 'success' ? 'completed' : 'blocked'} detail={ev.outcome} />
                           </td>
-                          <td style={{ color: 'var(--cc-text-2)' }}>{ev.details}</td>
+                          <td data-label="Details" style={{ color: 'var(--cc-text-2)' }}>{ev.details}</td>
                         </tr>
                       ))}
                     </tbody>

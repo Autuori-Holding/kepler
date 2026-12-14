@@ -100,7 +100,7 @@
 .kp-md .cm-tooltip-autocomplete > ul { min-width: 220px; font: inherit; }
 .kp-md .cm-tooltip-autocomplete > ul > li { padding: 5px 8px; border-radius: 6px; }
 .kp-md .cm-tooltip-autocomplete > ul > li[aria-selected] { background: color-mix(in srgb, var(--cc-accent) 22%, transparent); color: inherit; }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .kp-vault.has-left, .kp-vault.has-right, .kp-vault.has-left.has-right { grid-template-columns: minmax(0, 1fr); }
   .kp-vault-files { position: absolute; inset: 40px 40px 0 0; z-index: 12; background: var(--cc-bg); }
   .kp-vault-aside { position: absolute; inset: 40px 0 0 40px; z-index: 12; background: var(--cc-bg); }
