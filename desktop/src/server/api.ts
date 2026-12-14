@@ -59,7 +59,7 @@ import { createHerdrFabricRouter } from './autonomous/herdrRouter';
 import { ingestWebhookPortfolioSignal } from './autonomous/portfolioMonitor';
 import { createBrainRouter } from './brain/router';
 import { controlPlaneConfig, searchProjectBrain } from './controlPlane';
-import { findControlPlaneProjectId, taskStatuses } from './brain/runPlan';
+import { findControlPlaneProjectId, taskStatuses, resolveControlPlaneProjectOnce } from './brain/runPlan';
 import { controlPlaneClient } from './controlPlaneClient';
 import { createRoutineRouter } from './routines/router';
 import { createWorkflowRouter } from './workflows/router';
@@ -1064,7 +1064,7 @@ export function createApiRouter(
         res.status(404).json({ error: 'This project has no control-plane team yet. A project administrator must initialize it.' });
         return;
       }
-      const controlPlaneProjectId = existingProjectId ?? (await controlPlaneClient.createProject(project.name)).id;
+      const controlPlaneProjectId = existingProjectId ?? (await resolveControlPlaneProjectOnce(config, project.name));
       const result = await getProjectTeamFromControlPlane(controlPlaneProjectId);
       if (!result) {
         res.status(501).json({ error: 'control plane not configured' });
@@ -1143,7 +1143,7 @@ export function createApiRouter(
       // Never send the desktop's local prj-* id to PostgreSQL. Create the control-plane
       // project/team lazily when the owner opens Team Builder before the first run.
       const existingProjectId = await findControlPlaneProjectId(config, project.name);
-      const controlPlaneProjectId = existingProjectId ?? (await controlPlaneClient.createProject(project.name)).id;
+      const controlPlaneProjectId = existingProjectId ?? (await resolveControlPlaneProjectOnce(config, project.name));
       const result = await updateProjectTeamInControlPlane(controlPlaneProjectId, {
         members,
         note: str(req.body?.note, 500) || 'Updated from Kepler Desktop',

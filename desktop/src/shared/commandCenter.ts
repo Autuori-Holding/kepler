@@ -289,6 +289,8 @@ export interface Task {
   linkedRunIds: string[];
   /** Set on cards created from a plan launch: the worker task they follow. */
   controlPlaneTaskId?: string;
+  /** The specialist the dispatcher gave the work to. */
+  workerName?: string;
   /** Set when a routine launched the work: routines do not react to their own cards. */
   routineId?: string;
   evidence: string[];

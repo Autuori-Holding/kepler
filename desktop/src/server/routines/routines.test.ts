@@ -55,7 +55,7 @@ describe('a routine run', () => {
       state.routines.push(routine());
       let launches = 0;
       const deps: RoutineDeps = {
-        ask: async () => ({ text: 'plan', orders: ['order'] }),
+        ask: async () => ({ text: 'plan', orders: ['order'], rejected: [] }),
         launch: async () => ({ runId: `run-${++launches}`, tasks: [{ taskId: `t${launches}`, title: 'fix' }] }),
         changed: () => undefined,
       };
@@ -67,8 +67,18 @@ describe('a routine run', () => {
       expect(launches).toBe(1);
       expect(store.getState().tasks.find((t) => t.routineId === 'r1')?.status).toBe('in_progress');
 
-      const asking = (await runRoutine(store, { ...deps, ask: async () => ({ text: 'Which module?', orders: [] }) }, 'r1', 'by hand'))!;
+      const asking = (await runRoutine(store, { ...deps, ask: async () => ({ text: 'Which module?', orders: [], rejected: [] }) }, 'r1', 'by hand'))!;
       expect([asking.outcome, asking.detail]).toEqual(['question', 'Which module?']);
+
+      // A refused plan is retried once with the reason, and reported as refused if it stays so.
+      const prompts: string[] = [];
+      const refused = async (_p: string, _r: string, prompt: string) => {
+        prompts.push(prompt);
+        return { text: 'x', orders: [], rejected: ['Step 2 names a path outside the order.'] };
+      };
+      const twice = (await runRoutine(store, { ...deps, ask: refused }, 'r1', 'by hand'))!;
+      expect([twice.outcome, prompts.length]).toEqual(['failed', 2]);
+      expect(prompts[1]).toContain('Step 2 names a path outside the order.');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -20,7 +20,7 @@ export function recordLaunched(
     projectKey: string;
     runId: string;
     actor: { id: string; name: string };
-    tasks: ReadonlyArray<{ taskId: string; title: string }>;
+    tasks: ReadonlyArray<{ taskId: string; title: string; agent?: string }>;
   },
 ): Task[] {
   const created = input.tasks.map((launched): Task => {
@@ -39,6 +39,7 @@ export function recordLaunched(
       evidence: [],
       events: [{ id: `tev-${randomUUID().slice(0, 6)}`, timestamp: ts, actor: input.actor.name, summary: 'Launched workers' }],
       controlPlaneTaskId: launched.taskId,
+      ...(launched.agent ? { workerName: launched.agent } : {}),
       createdBy: input.actor.id,
       createdAt: ts,
       updatedAt: ts,

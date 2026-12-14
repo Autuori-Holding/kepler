@@ -185,8 +185,8 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
                     <li key={task.id}>
                       <BorderBeam size="sm" colorVariant="ocean" theme="auto" borderRadius={10} active={automatic}>
                         <button type="button" className="kp-hb-desk" onClick={() => setOpenId(task.id)}>
-                          <AgentFace id={agent?.id ?? task.id} name={agent?.name ?? 'Worker'} status={automatic ? 'running' : 'idle'} size={56} />
-                          <span className="kp-hb-desk-who">{agent?.name ?? (automatic ? 'Worker' : 'No agent')}</span>
+                          <AgentFace id={agent?.id ?? task.id} name={agent?.name ?? task.workerName ?? 'Worker'} status={automatic ? 'running' : 'idle'} size={56} />
+                          <span className="kp-hb-desk-who">{agent?.name ?? task.workerName ?? (automatic ? 'Worker' : 'No agent')}</span>
                           <span className="kp-hb-desk-what">{task.title}</span>
                           <span className="kp-hb-desk-time">
                             {automatic && <ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" />}

@@ -20,15 +20,24 @@ async function askOrchestrator(projectName: string, rootPath: string, prompt: st
   const projectId = await ensureControlPlaneProject(config, projectName, rootPath);
   const agentId = await controlPlaneClient.getOrchestratorId();
   const response = await controlPlaneClient.sendMessageStream(agentId, prompt, projectId);
+  const body = await response.text();
+  if (!response.ok) throw new Error(`The Orchestrator answered HTTP ${response.status}: ${body.slice(0, 200)}`);
   const read = frameReader();
-  const plan: Plan = { text: '', orders: [] };
-  for (const frame of read(await response.text())) {
+  const plan: Plan = { text: '', orders: [], rejected: [] };
+  const seen: string[] = [];
+  for (const frame of read(body)) {
+    seen.push(frame.event);
     const payload = JSON.parse(frame.data) as Record<string, unknown>;
     if (frame.event === 'token') plan.text += String(payload.text ?? '');
     if (frame.event === 'error') throw new Error(String(payload.message ?? payload.error ?? 'The model failed.'));
-    if (frame.event === 'plan' && payload.valid === true && Array.isArray(payload.orders)) {
-      plan.orders = (payload.orders as Array<{ text?: string }>).map((o) => o.text ?? '').filter(Boolean);
+    if (frame.event === 'plan' && Array.isArray(payload.orders)) {
+      const orders = payload.orders as Array<{ text?: string; violations?: Array<{ message?: string }> }>;
+      if (payload.valid === true) plan.orders = orders.map((o) => o.text ?? '').filter(Boolean);
+      else plan.rejected = orders.flatMap((o) => (o.violations ?? []).map((v) => v.message ?? '').filter(Boolean));
     }
+  }
+  if (plan.orders.length === 0 && !plan.text.trim()) {
+    throw new Error(`The Orchestrator ended the turn without any text (events: ${seen.join(', ') || 'none'}).`);
   }
   return plan;
 }
@@ -40,7 +49,7 @@ export const controlPlaneRoutineDeps: RoutineDeps = {
     if (!config) throw new Error('The control plane is not configured.');
     const runId = await ensureControlPlaneRun(config, projectName, rootPath, goal);
     const dispatched = await controlPlaneClient.dispatchOrders(runId, orders);
-    return { runId, tasks: dispatched.tasks.map((t) => ({ taskId: t.task_id, title: t.title })) };
+    return { runId, tasks: dispatched.tasks.map((t) => ({ taskId: t.task_id, title: t.title, agent: t.agent })) };
   },
   changed: () => {
     realtimeBus.publish('task:updated', 'routines');

@@ -2469,6 +2469,9 @@ export function MissionControlView({
   );
 
   const effectiveFocusedProjectId = focusedProjectId ?? layoutPrefs.focusedProjectId ?? null;
+  // The node library and properties belong to the workflow canvas only; board and routines take the width.
+  const workflowCanvasUp = centerMode === 'workflows' || (centerMode === 'automations' && hubTabs.automations === 'workflows');
+  const wideView = centerMode === 'board' || (centerMode === 'automations' && hubTabs.automations === 'routines');
   const adaptiveContext = deriveRightContext({
     focusedProjectId: effectiveFocusedProjectId,
     activeView: centerMode === 'workflows' || centerMode === 'automations' ? 'workflows' : activeView,
@@ -2574,7 +2577,7 @@ export function MissionControlView({
           role="presentation"
         />
       )}
-      {rightOpen && (
+      {rightOpen && !wideView && (
         <div
           className="kp-right-backdrop"
           onClick={() => {
@@ -2626,7 +2629,7 @@ export function MissionControlView({
         busy={busy}
         canGovern={canGovern}
         canManage={canManage}
-        workflowsOpened={workflowsOpened}
+        workflowsOpened={workflowsOpened && workflowCanvasUp}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         onGoBack={onGoBack}
@@ -2889,7 +2892,7 @@ export function MissionControlView({
                   tasks={tasks}
                   projects={projects}
                   agents={agents}
-                  projectId={dockProjectId || undefined}
+                  projectId={effectiveFocusedProjectId ?? projects[0]?.id}
                   onMove={async (taskId, status) => {
                     await api.updateTask(taskId, { status });
                     await loadData();
@@ -3804,7 +3807,7 @@ export function MissionControlView({
           </main>
 
           {/* RIGHT SIDEBAR RESIZER (8px keyboard step per ART-02) */}
-          {rightOpen && (
+          {rightOpen && !wideView && (
             <div
               className="kp-resizer kp-resizer-v ag-resizer-v"
               role="separator"
@@ -3829,12 +3832,12 @@ export function MissionControlView({
 
           {/* RIGHT SIDEBAR — Antigravity Launcher, Browser & Context */}
           <KeplerRightSidebar
-            open={rightOpen}
+            open={rightOpen && !wideView}
             width={inspectorWidth}
             activeTab={rightTab}
             centerMode={centerMode}
             browserOpen={browserOpen}
-            workflowsOpened={workflowsOpened}
+            workflowsOpened={workflowsOpened && workflowCanvasUp}
             busy={busy}
             canApprove={canApprove}
             canGovern={canGovern}

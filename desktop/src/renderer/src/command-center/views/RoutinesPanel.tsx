@@ -23,7 +23,7 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [away, setAway] = useState<Away | null>(null);
   const [since] = useState(() => localStorage.getItem(SEEN_KEY) ?? '');
-  const [projectId, setProjectId] = useState(focusedProjectId ?? '');
+  const [projectId, setProjectId] = useState(focusedProjectId ?? projects[0]?.id ?? '');
   const [name, setName] = useState('');
   const [prompt, setPrompt] = useState('');
   const [kind, setKind] = useState<Kind>('manual');
@@ -32,18 +32,27 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
   const [autoLaunch, setAutoLaunch] = useState(false);
   const [limit, setLimit] = useState(3);
   const [error, setError] = useState<string | null>(null);
-  const [waiting, setWaiting] = useState<string[]>([]);
+  /** Routine id to the moment Run was pressed. */
+  const [waiting, setWaiting] = useState<Record<string, number>>({});
 
+  const firstProject = projects[0]?.id;
   useEffect(() => {
-    if (focusedProjectId) setProjectId(focusedProjectId);
-  }, [focusedProjectId]);
+    const next = focusedProjectId ?? firstProject;
+    if (next) setProjectId(next);
+  }, [focusedProjectId, firstProject]);
 
   const load = useCallback(async (): Promise<void> => {
     const [list, report] = await Promise.all([api.getRoutines(), api.getAway(since)]);
     setRoutines(list.routines);
     setAway(report);
-    // A run that finished since the click is no longer waiting.
-    setWaiting((ids) => ids.filter((id) => !list.routines.find((r) => r.id === id)?.history.some((h) => Date.now() - Date.parse(h.at) < 8000)));
+    // A run that started since the click has been recorded: it is no longer waiting.
+    setWaiting((pending) =>
+      Object.fromEntries(
+        Object.entries(pending).filter(
+          ([id, pressed]) => !list.routines.find((r) => r.id === id)?.history.some((h) => Date.parse(h.at) >= pressed - 2000),
+        ),
+      ),
+    );
   }, [since]);
 
   useEffect(() => {
@@ -198,13 +207,13 @@ export function RoutinesPanel({ projects, focusedProjectId, active }: { projects
                     {routine.autoLaunch ? `launches up to ${routine.maxLaunchesPerDay} a day` : 'waits for you before launching'}
                   </small>
                 </div>
-                {waiting.includes(routine.id) && <ThinkingOrb state="solving" size={20} theme="auto" aria-label="Running" />}
+                {waiting[routine.id] !== undefined && <ThinkingOrb state="solving" size={20} theme="auto" aria-label="Running" />}
                 <button
                   type="button"
                   className="kp-rt-btn"
-                  disabled={waiting.includes(routine.id)}
+                  disabled={waiting[routine.id] !== undefined}
                   onClick={() => {
-                    setWaiting((ids) => [...ids, routine.id]);
+                    setWaiting((pending) => ({ ...pending, [routine.id]: Date.now() }));
                     attempt(api.runRoutine(routine.id));
                   }}
                 >

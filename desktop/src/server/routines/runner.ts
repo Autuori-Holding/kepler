@@ -12,6 +12,8 @@ import { addRun, launchesInLastDay } from './schedule';
 export interface Plan {
   text: string;
   orders: string[];
+  /** Why the dispatcher refused the orders the model wrote. */
+  rejected: string[];
 }
 
 export interface RoutineDeps {
@@ -21,7 +23,7 @@ export interface RoutineDeps {
     rootPath: string,
     goal: string,
     orders: string[],
-  ): Promise<{ runId: string; tasks: Array<{ taskId: string; title: string }> }>;
+  ): Promise<{ runId: string; tasks: Array<{ taskId: string; title: string; agent?: string }> }>;
   changed(): void;
 }
 
@@ -46,8 +48,19 @@ export async function runRoutine(
     if (!project || !rootPath) {
       run.detail = 'This project has no attached local folder.';
     } else {
-      const plan = await deps.ask(project.name, rootPath, context ? `${routine.prompt}\n\n${context}` : routine.prompt);
-      if (plan.orders.length === 0) {
+      const request = context ? `${routine.prompt}\n\n${context}` : routine.prompt;
+      let plan = await deps.ask(project.name, rootPath, request);
+      // A refused plan gets one second try with the reasons: models usually fix a missing path.
+      if (plan.orders.length === 0 && plan.rejected.length > 0) {
+        plan = await deps.ask(
+          project.name,
+          rootPath,
+          `${request}\n\nYour last plan was refused. Write the whole order again and fix this:\n- ${plan.rejected.join('\n- ')}`,
+        );
+      }
+      if (plan.orders.length === 0 && plan.rejected.length > 0) {
+        run.detail = `The plan broke the dispatcher rules twice: ${plan.rejected.slice(0, 3).join(' ')}`;
+      } else if (plan.orders.length === 0) {
         run.outcome = 'question';
         run.detail = plan.text.slice(0, 1200) || 'The Orchestrator returned no plan.';
       } else if (!routine.autoLaunch) {

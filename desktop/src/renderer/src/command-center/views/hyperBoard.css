@@ -12,10 +12,10 @@
 }
 
 .kp-hb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.kp-hb-bar .cc-input { min-height: var(--cc-control-md); }
-.kp-hb-search { flex: 1 1 160px; max-width: 260px; }
+.kp-hb-bar .cc-input { width: auto; min-height: var(--cc-control-md); }
+.kp-hb-bar .kp-hb-search { flex: 1 1 160px; max-width: 260px; }
 .kp-hb-add { display: flex; gap: 6px; flex: 1 1 260px; justify-content: flex-end; }
-.kp-hb-add input { flex: 1; max-width: 320px; }
+.kp-hb-bar .kp-hb-add input { flex: 1; max-width: 320px; }
 
 .kp-hb-seg { display: inline-flex; padding: 2px; border: 1px solid var(--cc-border); border-radius: 8px; }
 .kp-hb-seg button,

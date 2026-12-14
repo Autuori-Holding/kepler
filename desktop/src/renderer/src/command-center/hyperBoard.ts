@@ -33,6 +33,7 @@ const PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }> = [
   { id: 'low', label: 'Low' },
 ];
 const UNASSIGNED = 'unassigned';
+const WORKER = 'worker:';
 const rank = (priority: TaskPriority): number => PRIORITIES.findIndex((p) => p.id === priority);
 
 export function filterBoard(tasks: readonly Task[], filter: BoardFilter): Task[] {
@@ -51,10 +52,11 @@ export function buildLanes(
   names: { agents: readonly Agent[]; projects: readonly Project[] },
 ): Lane[] {
   const laneId = (task: Task): string =>
-    laneBy === 'agent' ? (task.assigneeAgentId ?? UNASSIGNED) : laneBy === 'project' ? task.projectId : task.priority;
+    laneBy === 'agent' ? (task.assigneeAgentId ?? (task.workerName ? `${WORKER}${task.workerName}` : UNASSIGNED)) : laneBy === 'project' ? task.projectId : task.priority;
   const label = (id: string): string => {
     if (laneBy === 'priority') return PRIORITIES.find((p) => p.id === id)?.label ?? id;
     if (id === UNASSIGNED) return 'Unassigned';
+    if (id.startsWith(WORKER)) return id.slice(WORKER.length);
     const list: ReadonlyArray<{ id: string; name: string }> = laneBy === 'agent' ? names.agents : names.projects;
     return list.find((item) => item.id === id)?.name ?? id;
   };

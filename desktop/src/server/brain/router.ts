@@ -862,7 +862,7 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
         projectKey: project.key,
         runId,
         actor: user,
-        tasks: dispatched.tasks.map((t) => ({ taskId: t.task_id, title: t.title })),
+        tasks: dispatched.tasks.map((t) => ({ taskId: t.task_id, title: t.title, agent: t.agent })),
       });
       realtimeBus.publish('task:updated', 'launch');
       res.status(202).json({

@@ -35,6 +35,23 @@ export async function findControlPlaneProjectId(config: ControlPlaneConfig, proj
   return found && UUID.test(found.id) ? found.id : null;
 }
 
+const resolving = new Map<string, Promise<string>>();
+
+/**
+ * Finds or creates the project once, however many callers ask at the same moment. Two of them used
+ * to race (team page, chat, routines) and leave two projects with one name, which blocks every run.
+ */
+export function resolveControlPlaneProjectOnce(config: ControlPlaneConfig, projectName: string): Promise<string> {
+  let pending = resolving.get(projectName);
+  if (!pending) {
+    pending = (async () =>
+      (await findControlPlaneProjectId(config, projectName)) ?? (await controlPlaneClient.createProject(projectName)).id)()
+      .finally(() => resolving.delete(projectName));
+    resolving.set(projectName, pending);
+  }
+  return pending;
+}
+
 /**
  * The control-plane project of this name, created if missing, with its folder indexed when known.
  * A chat turn needs its id even when nothing runs: the thread's memory is kept per project.
@@ -44,8 +61,7 @@ export async function ensureControlPlaneProject(
   projectName: string,
   rootPath?: string,
 ): Promise<string> {
-  const knownProjectId = await findControlPlaneProjectId(config, projectName);
-  const projectId = knownProjectId ?? (await controlPlaneClient.createProject(projectName)).id;
+  const projectId = await resolveControlPlaneProjectOnce(config, projectName);
   // Indexing again is how the control plane learns where the code is, and it is idempotent.
   if (rootPath) await controlPlaneClient.indexKnowledge(projectId, projectName, rootPath);
   return projectId;

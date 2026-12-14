@@ -218,7 +218,7 @@ export function KeplerLeftSidebar({
 
   const isNavActive = (id: string): boolean => {
     if (id === 'brain') return activeView === 'brain';
-    if (id === 'orchestrator') return activeView === 'mission_control' || centerMode === 'agent_thread';
+    if (id === 'orchestrator') return centerMode !== 'board' && (activeView === 'mission_control' || centerMode === 'agent_thread');
     if (id === 'agents') return activeView === 'agents' || centerMode === 'agents' || orchestratorOpen;
     if (id === 'board') return centerMode === 'board';
     if (id === 'automations') {
