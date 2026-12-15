@@ -14,6 +14,7 @@ pub mod creative;
 pub mod documents;
 pub mod domain;
 pub mod error;
+pub mod governance;
 pub mod inbox;
 pub mod knowledge;
 pub mod openapi;

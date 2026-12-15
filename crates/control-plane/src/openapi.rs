@@ -1,8 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, auth, automations, brain, creative, documents, domain, error, inbox, knowledge,
-    orchestrator, repositories, research, skills, swarm, teams, workflow, workspace,
+    agents, api, auth, automations, brain, creative, documents, domain, error, governance, inbox,
+    knowledge, orchestrator, repositories, research, skills, swarm, teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -80,6 +80,14 @@ use crate::{
         documents::create_document,
         documents::patch_document,
         documents::delete_document,
+        governance::list_approvals,
+        governance::create_approval,
+        governance::decide_approval,
+        governance::list_policies,
+        governance::delete_policy,
+        governance::list_budgets,
+        governance::create_budget,
+        governance::delete_budget,
         swarm::api::create_run,
         swarm::api::list_runs,
         swarm::api::get_run,
