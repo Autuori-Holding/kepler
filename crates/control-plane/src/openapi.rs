@@ -2,7 +2,7 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, auth, automations, brain, creative, domain, error, knowledge, orchestrator,
-    research, skills, swarm, teams, workflow,
+    repositories, research, skills, swarm, teams, workflow,
 };
 
 #[derive(OpenApi)]
@@ -15,6 +15,10 @@ use crate::{
         api::health::health,
         api::projects::list_projects,
         api::projects::create_project,
+        api::projects::update_project,
+        api::projects::delete_project,
+        api::projects::add_project_member,
+        api::projects::remove_project_member,
         api::auth::register,
         api::auth::login,
         api::auth::logout,
@@ -39,6 +43,13 @@ use crate::{
         teams::api::get_team,
         teams::api::update_team,
         teams::api::list_team_versions,
+        repositories::list_repositories,
+        repositories::create_repository,
+        repositories::sync_repository,
+        repositories::delete_repository,
+        repositories::list_folders_handler,
+        repositories::attach_local,
+        repositories::index_repository,
         swarm::api::create_run,
         swarm::api::list_runs,
         swarm::api::get_run,
