@@ -151,6 +151,40 @@ export const controlPlaneClient = {
     return response.id;
   },
 
+  /**
+   * Resolves a caller-held control plane bearer token to its identity, for the Node
+   * authenticate fallback: the token was minted by Rust sign-in, so Rust is the only
+   * authority that can vouch for it. Any failure (unconfigured, rejected, unreachable)
+   * answers null and the caller falls back to its own session check alone.
+   */
+  async meWithToken(token: string): Promise<{ email: string; name: string; role: string } | null> {
+    const config = controlPlaneConfig();
+    if (!config) return null;
+    try {
+      const response = await fetchWithTimeout(
+        `${config.url}/api/v1/auth/me`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        CONNECT_TIMEOUT_MS,
+      );
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      const body = (await response.json().catch(() => null)) as {
+        user?: { email?: unknown; name?: unknown };
+        role?: unknown;
+      } | null;
+      if (typeof body?.user?.email !== 'string' || typeof body.role !== 'string') return null;
+      return {
+        email: body.user.email,
+        name: typeof body.user.name === 'string' ? body.user.name : '',
+        role: body.role,
+      };
+    } catch {
+      return null;
+    }
+  },
+
   /** List control plane projects. */
   async listProjects(): Promise<{ items: Project[] }> {
     const config = controlPlaneConfig();

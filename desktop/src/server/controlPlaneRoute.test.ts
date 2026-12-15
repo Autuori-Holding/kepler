@@ -140,3 +140,57 @@ describe('what the chat composer sends to the control plane', () => {
     expect(withAttachedFiles('x', [file('big.txt', 'text/plain', 'a'.repeat(50_000))]).length).toBeLessThanOrEqual(32_000);
   });
 });
+
+describe('a control-plane token at the Node authenticate gate', () => {
+  let tmpDir: string;
+  let store: CommandCenterStore;
+  let server: Server;
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'kepler-rust-token-'));
+    store = new CommandCenterStore(join(tmpDir, 'state.json'));
+    const app = express();
+    app.use(
+      '/api/v1',
+      createApiRouter(store, undefined, undefined, {
+        resolveRustIdentity: async (token) =>
+          token === 'rust-token'
+            ? { email: 'rusty@example.com', name: 'Rusty', role: 'admin' }
+            : null,
+      }),
+    );
+    server = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('bind failed');
+    baseUrl = `http://127.0.0.1:${addr.port}/api/v1`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('mirrors the Rust account on first sight and reuses it after', async () => {
+    const headers = { Authorization: 'Bearer rust-token' };
+    const first = await fetch(`${baseUrl}/auth/me`, { headers });
+    expect(first.status).toBe(200);
+    const me = (await first.json()) as { user: { email: string; role: string } };
+    expect(me.user.email).toBe('rusty@example.com');
+    expect(me.user.role).toBe('admin');
+    expect(store.getState().users.filter((u) => u.email === 'rusty@example.com')).toHaveLength(1);
+
+    const second = await fetch(`${baseUrl}/auth/me`, { headers });
+    expect(second.status).toBe(200);
+    expect(store.getState().users.filter((u) => u.email === 'rusty@example.com')).toHaveLength(1);
+  });
+
+  it('refuses a token Rust does not vouch for', async () => {
+    const response = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Authorization: 'Bearer bogus-token' },
+    });
+    expect(response.status).toBe(401);
+    expect(store.getState().users).toHaveLength(0);
+  });
+});
