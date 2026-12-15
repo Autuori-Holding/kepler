@@ -59,6 +59,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/workspace/files", get(list_files))
         .route("/api/v1/workspace/file", get(read_file).put(save_file))
+        .route("/api/v1/workspace/file/apply-diff", post(apply_diff_hunk))
         .route("/api/v1/workspace/search", get(search_files))
         .route("/api/v1/workspace/git-diff", get(git_diff))
         .route("/api/v1/workspace/code-intel", post(code_intel))
@@ -93,20 +94,22 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-struct Root {
-    full_name: String,
-    path: PathBuf,
+pub(crate) struct Root {
+    pub full_name: String,
+    pub path: PathBuf,
+    pub repository_id: Option<Uuid>,
+    pub project_id: Option<Uuid>,
 }
 
-async fn resolve_root(
+pub(crate) async fn resolve_root(
     state: &AppState,
     organization_id: Uuid,
     project_id: Option<Uuid>,
     repository_id: Option<Uuid>,
 ) -> Result<Option<Root>, ApiError> {
     let row = if let Some(repository_id) = repository_id {
-        sqlx::query_as::<_, (String, String)>(
-            "SELECT r.full_name, r.local_path FROM repositories r \
+        sqlx::query_as::<_, (String, String, Uuid, Uuid)>(
+            "SELECT r.full_name, r.local_path, r.id, r.project_id FROM repositories r \
              JOIN projects p ON p.id = r.project_id \
              WHERE r.id = $1 AND p.organization_id = $2 AND r.local_path IS NOT NULL",
         )
@@ -116,8 +119,8 @@ async fn resolve_root(
         .await
         .map_err(ApiError::internal)?
     } else if let Some(project_id) = project_id {
-        sqlx::query_as::<_, (String, String)>(
-            "SELECT r.full_name, r.local_path FROM repositories r \
+        sqlx::query_as::<_, (String, String, Uuid, Uuid)>(
+            "SELECT r.full_name, r.local_path, r.id, r.project_id FROM repositories r \
              JOIN projects p ON p.id = r.project_id \
              WHERE p.organization_id = $1 AND r.project_id = $2 AND r.local_path IS NOT NULL \
              ORDER BY r.created_at DESC LIMIT 1",
@@ -130,10 +133,17 @@ async fn resolve_root(
     } else {
         None
     };
-    Ok(row.and_then(|(full_name, local_path)| {
-        let path = PathBuf::from(&local_path);
-        path.is_dir().then_some(Root { full_name, path })
-    }))
+    Ok(
+        row.and_then(|(full_name, local_path, repository_id, project_id)| {
+            let path = PathBuf::from(&local_path);
+            path.is_dir().then_some(Root {
+                full_name,
+                path,
+                repository_id: Some(repository_id),
+                project_id: Some(project_id),
+            })
+        }),
+    )
 }
 
 fn parse_uuid(raw: Option<&String>) -> Option<Uuid> {
@@ -142,7 +152,7 @@ fn parse_uuid(raw: Option<&String>) -> Option<Uuid> {
 
 /// Canonical confinement: the target (or its nearest existing ancestor, for writes) must
 /// stay inside the canonical root. Sensitive segments are denied when asked.
-fn confine(root: &Path, rel: &str, block_sensitive: bool) -> Option<PathBuf> {
+pub(crate) fn confine(root: &Path, rel: &str, block_sensitive: bool) -> Option<PathBuf> {
     if rel.is_empty() || rel.contains('\0') {
         return None;
     }
@@ -428,6 +438,10 @@ pub struct SaveFilePayload {
     pub project_id: Option<String>,
     #[serde(default, rename = "repositoryId")]
     pub repository_id: Option<String>,
+    #[serde(default, rename = "sessionId")]
+    pub session_id: Option<String>,
+    #[serde(default, rename = "turnId")]
+    pub turn_id: Option<String>,
 }
 
 #[utoipa::path(
@@ -514,6 +528,33 @@ pub async fn save_file(
             return node_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not save file.");
         }
     }
+    // Time-travel checkpoint of the previous state, saved before the write lands
+    // (R5.3). A failed snapshot fails the save closed: no checkpoint, no write.
+    let session_id = payload
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("workspace");
+    let checkpoint_id = match crate::brain::checkpoints::snapshot_before_write(
+        &state.db,
+        context.organization.id,
+        session_id,
+        payload.turn_id.as_deref(),
+        root.project_id.or(project_uuid),
+        root.repository_id.or(repository_uuid),
+        Some(context.user.id),
+        &rel,
+        &target,
+    )
+    .await
+    {
+        Ok(id) => id,
+        Err(error) => {
+            tracing::error!(%error, "failed to save checkpoint before file write");
+            return node_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not save file.");
+        }
+    };
     if tokio::fs::write(&target, content.as_bytes()).await.is_err() {
         return node_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not save file.");
     }
@@ -521,6 +562,139 @@ pub async fn save_file(
         "ok": true,
         "path": rel,
         "bytes": content.len(),
+        "checkpointId": checkpoint_id,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ApplyDiffPayload {
+    #[serde(rename = "filePath")]
+    pub file_path: String,
+    #[serde(default)]
+    pub before: Option<String>,
+    #[serde(default)]
+    pub after: Option<String>,
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+    #[serde(default, rename = "repositoryId")]
+    pub repository_id: Option<String>,
+    #[serde(default, rename = "sessionId")]
+    pub session_id: Option<String>,
+    #[serde(default, rename = "turnId")]
+    pub turn_id: Option<String>,
+    #[serde(default, rename = "artifactId")]
+    pub artifact_id: Option<String>,
+    #[serde(default, rename = "hunkId")]
+    pub hunk_id: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/file/apply-diff",
+    tag = "workspace",
+    request_body = ApplyDiffPayload,
+    responses(
+        (status = 200, description = "Diff applied with checkpoint", body = serde_json::Value),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "File not found", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "No checkout or hunk conflict", body = crate::api::auth::NodeErrorBody),
+        (status = 413, description = "File too large", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn apply_diff_hunk(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<ApplyDiffPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = host_gate("Host workspace edits disabled.") {
+        return response;
+    }
+    let file_path: String = payload.file_path.trim().chars().take(400).collect();
+    let before = payload.before.unwrap_or_default();
+    let after = payload.after.unwrap_or_default();
+    let project_uuid = parse_uuid(payload.project_id.as_ref());
+    let repository_uuid = parse_uuid(payload.repository_id.as_ref());
+    if let Some(project_id) = project_uuid {
+        if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+            return response;
+        }
+    }
+    let root = match resolve_root(
+        &state,
+        context.organization.id,
+        project_uuid,
+        repository_uuid,
+    )
+    .await
+    {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root else {
+        return node_error(
+            StatusCode::CONFLICT,
+            "Attach a local checkout before applying diff hunks.",
+        );
+    };
+    let session_id = payload
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let checkpoint_id = match crate::brain::checkpoints::apply_diff_with_checkpoint(
+        &state.db,
+        context.organization.id,
+        &root.path,
+        &file_path,
+        &before,
+        &after,
+        session_id,
+        payload.turn_id.as_deref(),
+        project_uuid.or(root.project_id),
+        repository_uuid.or(root.repository_id),
+        Some(context.user.id),
+    )
+    .await
+    {
+        Ok(id) => id,
+        Err((status, message)) => return node_error(status, message),
+    };
+    if let Some(hunk_id) = payload
+        .hunk_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let _ = sqlx::query(
+            "INSERT INTO brain_hunk_statuses \
+                (organization_id, session_id, turn_id, artifact_id, hunk_id, status, checkpoint_id) \
+             VALUES ($1, $2, $3, $4, $5, 'accepted', $6) \
+             ON CONFLICT (organization_id, session_id, turn_id, hunk_id) \
+             DO UPDATE SET status = 'accepted', checkpoint_id = EXCLUDED.checkpoint_id, updated_at = now()",
+        )
+        .bind(context.organization.id)
+        .bind(session_id.unwrap_or("workspace"))
+        .bind(payload.turn_id.as_deref().unwrap_or(""))
+        .bind(payload.artifact_id.as_deref())
+        .bind(hunk_id)
+        .bind(&checkpoint_id)
+        .execute(&state.db)
+        .await;
+    }
+    Json(json!({
+        "ok": true,
+        "filePath": file_path,
+        "checkpointId": checkpoint_id,
     }))
     .into_response()
 }

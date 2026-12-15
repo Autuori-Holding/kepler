@@ -2134,6 +2134,482 @@
         }
       }
     },
+    "/api/v1/brain/stream/artifacts/hunk-status": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "update_hunk_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HunkStatusPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Hunk status recorded",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/stream/checkpoints/{checkpoint_id}/restore": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "restore_checkpoint_handler",
+        "parameters": [
+          {
+            "name": "checkpoint_id",
+            "in": "path",
+            "description": "Checkpoint identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreCheckpointPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Checkpoint restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreCheckpointResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Checkpoint not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No local checkout attached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/stream/sessions": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_stream_sessions",
+        "responses": {
+          "200": {
+            "description": "Stream sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/stream/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "delete_stream_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Stream session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session deleted",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "patch_stream_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Stream session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchStreamSessionPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session meta updated",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/stream/sessions/{session_id}/checkpoints": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_session_checkpoints",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Stream session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session checkpoints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/stream/sessions/{session_id}/fork": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "fork_stream_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Stream session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForkStreamSessionPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Session forked",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/stream/sessions/{session_id}/turns": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_stream_turns",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Stream session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Turns, checkpoints and telemetry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamTurnsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/budgets": {
       "get": {
         "tags": [
@@ -8676,6 +9152,94 @@
         }
       }
     },
+    "/api/v1/workspace/file/apply-diff": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "operationId": "apply_diff_hunk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyDiffPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Diff applied with checkpoint",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No checkout or hunk conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspace/files": {
       "get": {
         "tags": [
@@ -10039,6 +10603,65 @@
           }
         }
       },
+      "ApplyDiffPayload": {
+        "type": "object",
+        "required": [
+          "filePath"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artifactId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filePath": {
+            "type": "string"
+          },
+          "hunkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turnId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ApprovalListResponse": {
         "type": "object",
         "required": [
@@ -10539,6 +11162,83 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageWindow"
+            }
+          }
+        }
+      },
+      "CheckpointFileRecord": {
+        "type": "object",
+        "required": [
+          "filePath",
+          "existed",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "existed": {
+            "type": "boolean"
+          },
+          "filePath": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckpointRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "label",
+          "files",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckpointFileRecord"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "turnId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CheckpointsResponse": {
+        "type": "object",
+        "required": [
+          "checkpoints"
+        ],
+        "properties": {
+          "checkpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckpointRecord"
             }
           }
         }
@@ -12302,6 +13002,17 @@
           }
         }
       },
+      "ForkStreamSessionPayload": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "GitWorktreeEntry": {
         "type": "object",
         "required": [
@@ -12341,6 +13052,47 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "HunkStatusPayload": {
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkpointId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hunkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turnId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -13928,6 +14680,29 @@
           }
         }
       },
+      "PatchStreamSessionPayload": {
+        "type": "object",
+        "properties": {
+          "archived": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Peer": {
         "type": "object",
         "description": "Where a window's pointer is on the drawing.",
@@ -14630,6 +15405,50 @@
           }
         }
       },
+      "RestoreCheckpointPayload": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "truncateThread": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "RestoreCheckpointResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "restoredFiles",
+          "truncatedTurns",
+          "checkpoint"
+        ],
+        "properties": {
+          "checkpoint": {
+            "$ref": "#/components/schemas/CheckpointRecord"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "restoredFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "truncatedTurns": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ReviewSkillPayload": {
         "type": "object",
         "required": [
@@ -14645,6 +15464,58 @@
           },
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "RichBrainTurnRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "role",
+          "content",
+          "toolCalls",
+          "artifacts",
+          "createdAt"
+        ],
+        "properties": {
+          "artifacts": {
+            "type": "array",
+            "items": {}
+          },
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metrics": {},
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "toolCalls": {
+            "type": "array",
+            "items": {}
           }
         }
       },
@@ -14812,6 +15683,18 @@
             ]
           },
           "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turnId": {
             "type": [
               "string",
               "null"
@@ -15061,6 +15944,110 @@
           }
         }
       },
+      "SessionListResponse": {
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSummaryRecord"
+            }
+          }
+        }
+      },
+      "SessionSummaryRecord": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "lastTurnAt",
+          "turnCount",
+          "preview",
+          "pinned"
+        ],
+        "properties": {
+          "lastTurnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turnCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SessionTelemetryRecord": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "turnCount",
+          "toolCallCount",
+          "totalInputTokens",
+          "totalOutputTokens",
+          "totalDurationMs",
+          "providers",
+          "estimatedCostUsd"
+        ],
+        "properties": {
+          "estimatedCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "toolCallCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalDurationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalOutputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "turnCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "ShellExecPayload": {
         "type": "object",
         "required": [
@@ -15211,6 +16198,31 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "StreamTurnsResponse": {
+        "type": "object",
+        "required": [
+          "turns",
+          "checkpoints",
+          "telemetry"
+        ],
+        "properties": {
+          "checkpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckpointRecord"
+            }
+          },
+          "telemetry": {
+            "$ref": "#/components/schemas/SessionTelemetryRecord"
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RichBrainTurnRecord"
+            }
           }
         }
       },
