@@ -4,6 +4,7 @@ pub mod checkpoints;
 pub mod lessons;
 pub mod memory;
 pub mod models;
+pub mod notes;
 pub mod plan_engine;
 pub mod plans;
 pub mod prompt;
