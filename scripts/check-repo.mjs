@@ -17,6 +17,7 @@ const MULTILINGUAL = new Set([
   'desktop/src/server/guards/wakeups.ts',
   'desktop/src/server/guards/wakeups.test.ts',
   'desktop/src/server/intelligence/indexer.ts',
+  'crates/control-plane/src/brain/phase9.rs',
   'desktop/src/server/integrations/repoRules.ts',
   'desktop/src/server/integrations/repoRules.test.ts',
   'scripts/check-repo.mjs',

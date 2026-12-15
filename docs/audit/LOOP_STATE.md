@@ -408,6 +408,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   guards HTTP test over PostgreSQL 16 (full file green on this base, workspace green,
   contract regenerated).
 
+- 2026-12-15: R7 phase-9 plans remainder done. Intelligence GET/query over the knowledge
+  store, the brain scheduler state, and the plan lifecycle (schedule with the V04 gate,
+  pause/resume/cancel, step retry with backoff, workspaces + diff, artifacts, automated
+  review and decide, deliver with conflict gates) are answered by Rust over the R5.5 plan
+  documents. Proven by unit tests plus three guards HTTP tests over PostgreSQL 16
+  (full file green on this base, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
