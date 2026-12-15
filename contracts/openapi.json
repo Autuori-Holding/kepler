@@ -3229,7 +3229,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Project"
+                  "$ref": "#/components/schemas/CreateProjectResponse"
                 }
               }
             }
@@ -7356,6 +7356,31 @@
           "name"
         ],
         "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "environment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "name": {
             "type": "string"
           }
@@ -7367,10 +7392,54 @@
           "name"
         ],
         "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "environment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short uppercase handle, derived by the handler the way Node derives it when absent."
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "name": {
             "type": "string"
           }
         }
+      },
+      "CreateProjectResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Project"
+          },
+          {
+            "type": "object",
+            "required": [
+              "project"
+            ],
+            "properties": {
+              "project": {
+                "$ref": "#/components/schemas/ProjectRecord"
+              }
+            }
+          }
+        ]
       },
       "CreateRunPayload": {
         "type": "object",
@@ -9189,7 +9258,8 @@
       "ProjectListResponse": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "projects"
         ],
         "properties": {
           "items": {
@@ -9197,6 +9267,76 @@
             "items": {
               "$ref": "#/components/schemas/Project"
             }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRecord"
+            },
+            "description": "The same projects in the shape the Command Center renders."
+          }
+        }
+      },
+      "ProjectRecord": {
+        "type": "object",
+        "description": "The project shape the Command Center renders (its `Project` type). The Rust API shape\nstays `Project` above; list and create responses carry both during the transition.",
+        "required": [
+          "id",
+          "organizationId",
+          "key",
+          "name",
+          "description",
+          "status",
+          "environment",
+          "memberIds",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

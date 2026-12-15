@@ -9,8 +9,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 and R1 done, F1-F6 fixed, R2 complete (code, bridge and fallback). Next action:
-  R3 (projects, repositories, workspace families). Still open inside R2: deleting the Node
+- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects done. Next action: R3b
+  (repositories, then the workspace file/git/PTY surface). Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
   Node auth until the harness gains a Rust side), and the live-instance cutover on a
   supervised restart. L3, L4 and U1 stay blocked on the owner (shell removal, client choice,
@@ -157,6 +157,15 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   plane both sides behave exactly as before. Node auth handlers stay until R8: the desktop
   suite boots Node without Rust, so deleting them now would break its login helpers, and the
   live cutover remains a supervised restart.
+- 2026-12-15: R3 projects done (migration 0032). Rust answers the full project surface in both
+  client shapes at once: list carries `items` (web) and `projects` (Command Center), create
+  carries the flat Rust project plus the nested Command Center record, and update/delete/members
+  match Node semantics (owner cannot be removed, unknown users are not found, invalid enum
+  values are ignored). Key derivation mirrors Node's (truncate to 12, clean, fall back to the
+  name, then `PRJ`). Proven by a new guards HTTP test over PostgreSQL 16 (10 guards tests green,
+  workspace green, web typecheck green, contract regenerated). Repositories and workspace remain
+  as R3b: they carry git sync, local folder attach, indexing and the shell/PTY surface, which
+  need their own careful slice.
 
 ## Decisions
 

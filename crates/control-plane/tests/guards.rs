@@ -644,3 +644,165 @@ async fn claim_initializes_the_workspace_once() {
             .await;
     }
 }
+
+#[tokio::test]
+async fn projects_carry_the_command_center_shape() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    let (status, created) = server
+        .post(
+            "/api/v1/projects",
+            &owner,
+            json!({
+                "name": "Alpha Project",
+                "key": "alp",
+                "description": "first",
+                "environment": "staging"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let project_id = text(&created["id"]);
+    assert_eq!(text(&created["project"]["id"]), project_id);
+    assert_eq!(text(&created["project"]["key"]), "ALP");
+    assert_eq!(text(&created["project"]["environment"]), "staging");
+    assert_eq!(text(&created["project"]["status"]), "active");
+    let members = created["project"]["memberIds"]
+        .as_array()
+        .expect("memberIds array");
+    assert!(
+        members
+            .iter()
+            .any(|member| member.as_str() == Some(owner.user_id.to_string().as_str())),
+        "the creator starts as a project member: {created}"
+    );
+    let organization_id: Uuid = text(&created["project"]["organizationId"])
+        .parse()
+        .expect("organization id");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/projects",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["items"]
+        .as_array()
+        .is_some_and(|items| !items.is_empty()));
+    assert!(listed["projects"]
+        .as_array()
+        .is_some_and(|projects| projects.iter().any(|p| p["id"] == project_id)));
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/projects/{project_id}"),
+            Some(&owner.token),
+            json!({ "status": "paused" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(text(&patched["project"]["status"]), "paused");
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/projects/{project_id}"),
+            Some(&owner.token),
+            json!({ "status": "bogus" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(
+        text(&patched["project"]["status"]),
+        "paused",
+        "an unknown status is ignored, not stored"
+    );
+
+    // A user from another organization cannot be added; after joining this organization
+    // in the database, the same call works and removal of the owner is refused.
+    let outsider = server.register().await;
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/projects/{project_id}/members"),
+            &owner,
+            json!({ "userId": outsider.user_id.to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+
+    sqlx::query(
+        "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'member')",
+    )
+    .bind(organization_id)
+    .bind(outsider.user_id)
+    .execute(&server.state.db)
+    .await
+    .expect("membership");
+
+    let (status, added) = server
+        .post(
+            &format!("/api/v1/projects/{project_id}/members"),
+            &owner,
+            json!({ "userId": outsider.user_id.to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    assert!(added["project"]["memberIds"]
+        .as_array()
+        .is_some_and(|ids| ids
+            .iter()
+            .any(|id| id.as_str() == Some(outsider.user_id.to_string().as_str()))));
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/projects/{project_id}/members/{}", owner.user_id),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, removed) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/projects/{project_id}/members/{}", outsider.user_id),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert!(!removed["project"]["memberIds"]
+        .as_array()
+        .is_some_and(|ids| ids
+            .iter()
+            .any(|id| id.as_str() == Some(outsider.user_id.to_string().as_str()))));
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/projects/{project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+
+    let (status, _) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/projects/{project_id}"),
+            Some(&owner.token),
+            json!({ "status": "active" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}

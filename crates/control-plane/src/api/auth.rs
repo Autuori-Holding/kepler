@@ -235,7 +235,7 @@ async fn public_user_or_fallback(
 
 /// The moved Command Center auth routes answer in the Node error shape (`{ "error": … }`),
 /// which is what its client reads.
-fn node_error(status: StatusCode, message: impl Into<String>) -> Response {
+pub(crate) fn node_error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
 }
 

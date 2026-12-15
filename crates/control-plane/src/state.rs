@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use kepler_agent_runtime::AgentRuntimeManager;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -7,7 +8,7 @@ use crate::{
     auth::AuthStore,
     automations::AutomationStore,
     brain::{BrainStore, ScopedBrainStore},
-    domain::{CreateProjectRequest, Project},
+    domain::{CreateProjectRequest, Project, ProjectRecord},
     knowledge::KnowledgeStore,
     research::ResearchStore,
     skills::SkillsStore,
@@ -108,6 +109,7 @@ impl AppState {
         &self,
         request: CreateProjectRequest,
         organization_id: Uuid,
+        owner_id: Option<Uuid>,
     ) -> anyhow::Result<Project> {
         let now = chrono::Utc::now();
         let project_id = Uuid::new_v4();
@@ -127,14 +129,48 @@ impl AppState {
         // The project row is written in the same transaction as its team and roster, so no
         // project exists without a team, not even between two statements.
         sqlx::query(
-            "INSERT INTO projects (id, organization_id, name, created_at) VALUES ($1, $2, $3, $4)",
+            "INSERT INTO projects (id, organization_id, name, created_at, key, description, status, environment, owner_id, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $4)",
         )
         .bind(project.id)
         .bind(project.organization_id)
         .bind(&project.name)
         .bind(project.created_at)
+        .bind(request.key.as_deref().unwrap_or_default())
+        .bind(request.description.as_deref().unwrap_or_default())
+        .bind(request.environment.as_deref().unwrap_or("production"))
+        .bind(owner_id)
         .execute(&mut *tx)
         .await?;
+
+        // Per-project membership starts with the owner plus any requested org members;
+        // unknown ids are skipped rather than failing the creation.
+        let mut candidates: Vec<Uuid> = Vec::new();
+        if let Some(owner) = owner_id {
+            candidates.push(owner);
+        }
+        candidates.extend(request.member_ids.iter().copied());
+        candidates.sort_unstable();
+        candidates.dedup();
+        if !candidates.is_empty() {
+            let member_ids: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT user_id FROM memberships WHERE organization_id = $1 AND user_id = ANY($2)",
+            )
+            .bind(organization_id)
+            .bind(&candidates)
+            .fetch_all(&mut *tx)
+            .await?;
+            for user_id in member_ids {
+                sqlx::query(
+                    "INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) \
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(project_id)
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
 
         // Create the project team structure (team + version, without roster members yet)
         let team = self
@@ -185,5 +221,146 @@ impl AppState {
         .await?;
 
         Ok(projects)
+    }
+
+    pub async fn list_project_records(
+        &self,
+        organization_id: Uuid,
+    ) -> anyhow::Result<Vec<ProjectRecord>> {
+        let rows = sqlx::query_as::<_, ProjectRecordRow>(&format!(
+            "{PROJECT_RECORD_SELECT} WHERE p.organization_id = $1 ORDER BY p.created_at DESC"
+        ))
+        .bind(organization_id)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.into_iter().map(ProjectRecord::from).collect())
+    }
+
+    pub async fn get_project_record(
+        &self,
+        project_id: Uuid,
+    ) -> anyhow::Result<Option<ProjectRecord>> {
+        let row = sqlx::query_as::<_, ProjectRecordRow>(&format!(
+            "{PROJECT_RECORD_SELECT} WHERE p.id = $1"
+        ))
+        .bind(project_id)
+        .fetch_optional(&self.db)
+        .await?;
+        Ok(row.map(ProjectRecord::from))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn update_project_record(
+        &self,
+        project_id: Uuid,
+        name: Option<&str>,
+        description: Option<&str>,
+        status: Option<&str>,
+        environment: Option<&str>,
+    ) -> anyhow::Result<ProjectRecord> {
+        sqlx::query(
+            "UPDATE projects SET name = COALESCE($2, name), description = COALESCE($3, description), \
+             status = COALESCE($4, status), environment = COALESCE($5, environment), updated_at = now() \
+             WHERE id = $1",
+        )
+        .bind(project_id)
+        .bind(name)
+        .bind(description)
+        .bind(status)
+        .bind(environment)
+        .execute(&self.db)
+        .await?;
+        self.get_project_record(project_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("project disappeared during update"))
+    }
+
+    pub async fn delete_project(&self, project_id: Uuid) -> anyhow::Result<bool> {
+        let result = sqlx::query("DELETE FROM projects WHERE id = $1")
+            .bind(project_id)
+            .execute(&self.db)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    pub async fn add_project_member(
+        &self,
+        project_id: Uuid,
+        user_id: Uuid,
+    ) -> anyhow::Result<ProjectRecord> {
+        sqlx::query(
+            "INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(project_id)
+        .bind(user_id)
+        .execute(&self.db)
+        .await?;
+        sqlx::query("UPDATE projects SET updated_at = now() WHERE id = $1")
+            .bind(project_id)
+            .execute(&self.db)
+            .await?;
+        self.get_project_record(project_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("project disappeared during member add"))
+    }
+
+    pub async fn remove_project_member(
+        &self,
+        project_id: Uuid,
+        user_id: Uuid,
+    ) -> anyhow::Result<ProjectRecord> {
+        sqlx::query("DELETE FROM project_members WHERE project_id = $1 AND user_id = $2")
+            .bind(project_id)
+            .bind(user_id)
+            .execute(&self.db)
+            .await?;
+        sqlx::query("UPDATE projects SET updated_at = now() WHERE id = $1")
+            .bind(project_id)
+            .execute(&self.db)
+            .await?;
+        self.get_project_record(project_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("project disappeared during member remove"))
+    }
+}
+
+const PROJECT_RECORD_SELECT: &str = r#"
+    SELECT p.id, p.organization_id, p.key, p.name, p.description, p.status, p.environment,
+           p.owner_id, p.created_at, p.updated_at,
+           COALESCE((SELECT array_agg(pm.user_id ORDER BY pm.created_at)
+                     FROM project_members pm WHERE pm.project_id = p.id), '{}') AS member_ids
+    FROM projects p"#;
+
+#[derive(sqlx::FromRow)]
+struct ProjectRecordRow {
+    id: Uuid,
+    organization_id: Uuid,
+    key: String,
+    name: String,
+    description: String,
+    status: String,
+    environment: String,
+    owner_id: Option<Uuid>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    member_ids: Vec<Uuid>,
+}
+
+impl From<ProjectRecordRow> for ProjectRecord {
+    fn from(row: ProjectRecordRow) -> Self {
+        ProjectRecord {
+            id: row.id,
+            organization_id: row.organization_id,
+            key: row.key,
+            name: row.name,
+            description: row.description,
+            status: row.status,
+            environment: row.environment,
+            owner_id: row.owner_id,
+            member_ids: row.member_ids,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
     }
 }
