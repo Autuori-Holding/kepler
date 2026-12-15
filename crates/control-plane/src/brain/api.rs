@@ -52,6 +52,7 @@ pub fn router() -> Router<AppState> {
         .merge(super::memory::router())
         .merge(super::stream::router())
         .merge(super::plans::router())
+        .merge(super::verticals::router())
 }
 
 async fn ensure_organization_access(

@@ -11,6 +11,8 @@ pub mod scoped;
 pub mod scoped_api;
 pub mod store;
 pub mod stream;
+pub mod vertical_seeds;
+pub mod verticals;
 
 pub use lessons::{drafts_from_review, LessonDraft, ReviewFailure};
 pub use models::*;
