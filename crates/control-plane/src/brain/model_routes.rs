@@ -484,7 +484,10 @@ fn seed_routes() -> Vec<SeedRoute> {
     ]
 }
 
-async fn seed_defaults_if_empty(state: &AppState, organization_id: Uuid) -> anyhow::Result<()> {
+pub(crate) async fn seed_defaults_if_empty(
+    state: &AppState,
+    organization_id: Uuid,
+) -> anyhow::Result<()> {
     let count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM model_routes WHERE organization_id = $1")
             .bind(organization_id)

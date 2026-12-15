@@ -4298,6 +4298,418 @@
         }
       }
     },
+    "/api/v1/governor/capabilities/{capability_id}/tools/{tool_name}": {
+      "patch": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "patch_capability_tool",
+        "parameters": [
+          {
+            "name": "capability_id",
+            "in": "path",
+            "description": "Capability provider identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tool_name",
+            "in": "path",
+            "description": "Tool name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Tool policy updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Capability or tool not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/governor/decisions": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "create_decision",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Decision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/governor/decisions/{decision_id}/authorize": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "authorize_decision",
+        "parameters": [
+          {
+            "name": "decision_id",
+            "in": "path",
+            "description": "Decision identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden or self-approval blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Decision not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/governor/decisions/{decision_id}/challenge": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "challenge_decision",
+        "parameters": [
+          {
+            "name": "decision_id",
+            "in": "path",
+            "description": "Decision identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Challenge raised",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Decision not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/governor/decisions/{decision_id}/challenges/{challenge_id}/resolve": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "resolve_challenge",
+        "parameters": [
+          {
+            "name": "decision_id",
+            "in": "path",
+            "description": "Decision identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "challenge_id",
+            "in": "path",
+            "description": "Challenge identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Challenge resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Decision or challenge not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/governor/summary": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "governor_summary",
+        "responses": {
+          "200": {
+            "description": "Governor summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernorSummaryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents": {
       "get": {
         "tags": [
@@ -15427,6 +15839,128 @@
           }
         }
       },
+      "CapabilityRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "providerName",
+          "protocol",
+          "status",
+          "allowedProjects",
+          "tools",
+          "updatedAt"
+        ],
+        "properties": {
+          "allowedProjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "linkedSkillSlugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapabilityToolRecord"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CapabilityResponse": {
+        "type": "object",
+        "required": [
+          "capability"
+        ],
+        "properties": {
+          "capability": {
+            "$ref": "#/components/schemas/CapabilityRecord"
+          }
+        }
+      },
+      "CapabilityToolRecord": {
+        "type": "object",
+        "required": [
+          "name",
+          "capability",
+          "scope",
+          "sideEffects",
+          "riskLevel",
+          "requiresApproval",
+          "allowedByPolicy",
+          "descriptionSafe"
+        ],
+        "properties": {
+          "allowedByPolicy": {
+            "type": "boolean"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "descriptionSafe": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "riskLevel": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "sideEffects": {
+            "type": "string"
+          }
+        }
+      },
       "CardEventRecord": {
         "type": "object",
         "required": [
@@ -15739,6 +16273,17 @@
               "$ref": "#/components/schemas/CatalogEntryRecord"
             }
           }
+        }
+      },
+      "ChallengeResponse": {
+        "type": "object",
+        "required": [
+          "decision",
+          "challenge"
+        ],
+        "properties": {
+          "challenge": {},
+          "decision": {}
         }
       },
       "ChatOptions": {
@@ -17516,6 +18061,15 @@
           }
         }
       },
+      "DecisionResponse": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {}
+        }
+      },
       "DeepResearchReportDto": {
         "type": "object",
         "required": [
@@ -18029,6 +18583,101 @@
           },
           "path": {
             "type": "string"
+          }
+        }
+      },
+      "GovernorMetrics": {
+        "type": "object",
+        "required": [
+          "totalDecisions",
+          "awaitingApproval",
+          "challengedDecisions",
+          "approvedSkills",
+          "quarantinedSkills",
+          "connectedCapabilities",
+          "totalCapabilities",
+          "totalTraces"
+        ],
+        "properties": {
+          "approvedSkills": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "awaitingApproval": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "challengedDecisions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "connectedCapabilities": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quarantinedSkills": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalCapabilities": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalDecisions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalTraces": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "GovernorSummaryResponse": {
+        "type": "object",
+        "required": [
+          "decisions",
+          "skills",
+          "capabilities",
+          "modelRoutes",
+          "continuousReports",
+          "benchmarkRuns",
+          "telemetrySpans",
+          "metrics"
+        ],
+        "properties": {
+          "benchmarkRuns": {
+            "type": "array",
+            "items": {}
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRecord"
+            }
+          },
+          "continuousReports": {
+            "type": "array",
+            "items": {}
+          },
+          "decisions": {
+            "type": "array",
+            "items": {}
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/GovernorMetrics"
+          },
+          "modelRoutes": {
+            "type": "array",
+            "items": {}
+          },
+          "skills": {
+            "type": "array",
+            "items": {}
+          },
+          "telemetrySpans": {
+            "type": "array",
+            "items": {}
           }
         }
       },
@@ -20851,6 +21500,46 @@
           },
           "plugin": {
             "$ref": "#/components/schemas/PluginRecord"
+          }
+        }
+      },
+      "PolicyEvaluation": {
+        "type": "object",
+        "required": [
+          "verdict",
+          "matchedRules",
+          "reasons",
+          "requiresHumanApproval",
+          "selfApprovalBlocked",
+          "opaInput",
+          "evaluatedAt"
+        ],
+        "properties": {
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "matchedRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "opaInput": {},
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiresHumanApproval": {
+            "type": "boolean"
+          },
+          "selfApprovalBlocked": {
+            "type": "boolean"
+          },
+          "verdict": {
+            "type": "string"
           }
         }
       },
