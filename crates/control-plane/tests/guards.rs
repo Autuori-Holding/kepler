@@ -4653,3 +4653,162 @@ async fn the_events_stream_sends_welcome_then_notification_frames() {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 }
+
+#[tokio::test]
+async fn brain_notes_scopes_promote_and_plan_task_statuses() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let foreign = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Notes Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+    let notes_path = format!("/api/v1/projects/{project_id}/brain-notes");
+
+    let (status, _) = server
+        .call(Method::GET, &notes_path, None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, view) = server
+        .call(Method::GET, &notes_path, Some(&owner.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["ownerVisible"], true, "{view}");
+    assert!(
+        view["teamId"].as_str().is_some_and(|t| !t.is_empty()),
+        "{view}"
+    );
+    let team_agent_id = view["agents"]
+        .as_array()
+        .and_then(|agents| agents.first())
+        .map(|agent| text(&agent["id"]))
+        .expect("team seeded with agents");
+
+    let (status, value) = server
+        .call(Method::GET, &notes_path, Some(&foreign.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+
+    let (status, created) = server
+        .post(
+            &notes_path,
+            &owner,
+            json!({ "scope": "project", "kind": "decision", "title": "Ship Fridays", "content": "Only behind the flag" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let note = &created["note"];
+    let note_id = text(&note["id"]);
+    assert_eq!(note["scope"], "project", "{created}");
+    assert_eq!(note["status"], "draft", "{created}");
+
+    let (status, value) = server
+        .post(
+            &notes_path,
+            &owner,
+            json!({ "scope": "agent", "agentId": Uuid::new_v4().to_string(), "title": "Nope", "content": "Nope" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "You cannot write to that Brain from this project.",
+        "{value}"
+    );
+
+    let (status, agent_note) = server
+        .post(
+            &notes_path,
+            &owner,
+            json!({ "scope": "agent", "agentId": team_agent_id, "title": "Agent note", "content": "For the agent" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{agent_note}");
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("{notes_path}/{note_id}"),
+            Some(&owner.token),
+            json!({ "title": "Ship Fridays only" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["note"]["title"], "Ship Fridays only", "{patched}");
+
+    let (status, value) = server
+        .post(
+            &format!("{notes_path}/{note_id}/promote"),
+            &owner,
+            json!({ "targetScope": "agent", "agentId": team_agent_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Only an active Brain entry can be promoted.",
+        "{value}"
+    );
+
+    sqlx::query("UPDATE scoped_brain_entries SET status = 'active' WHERE id = $1")
+        .bind(note_id.parse::<Uuid>().expect("note uuid"))
+        .execute(&server.state.db)
+        .await
+        .expect("activate");
+    let (status, value) = server
+        .post(
+            &format!("{notes_path}/{note_id}/promote"),
+            &owner,
+            json!({ "targetScope": "agent", "agentId": team_agent_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Project Brain can only be promoted to an agent dedicated to the same project.",
+        "{value}"
+    );
+
+    let (status, listed) = server
+        .call(Method::GET, &notes_path, Some(&owner.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["notes"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|note| note["id"] == note_id)),
+        "{listed}"
+    );
+
+    let (status, card) = server
+        .post(
+            "/api/v1/tasks",
+            &owner,
+            json!({ "title": "Follow me", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{card}");
+    let card_id = text(&card["task"]["id"]);
+    let (status, statuses) = server
+        .call(
+            Method::GET,
+            &format!(
+                "/api/v1/plan/tasks?ids={card_id},not-a-uuid,{}",
+                Uuid::new_v4()
+            ),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{statuses}");
+    assert_eq!(
+        statuses["tasks"].as_array().map(Vec::len),
+        Some(1),
+        "{statuses}"
+    );
+    assert_eq!(statuses["tasks"][0]["taskId"], card_id, "{statuses}");
+    assert_eq!(statuses["tasks"][0]["status"], "todo", "{statuses}");
+}
