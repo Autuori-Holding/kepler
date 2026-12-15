@@ -14,9 +14,8 @@
 //!   dry run records and performs nothing, guide shows and never acts, background and
 //!   drive perform what the gate allows and stop for confirmation on risky actions.
 //!
-//! This slice is the core loop plus the instant command grammar and both deciders.
-//! Still to come: the Dexter wire adapter (it needs a WebSocket client, owner-gated
-//! with the axum `ws` feature), a desktop or browser executor behind [`Executor`], and
+//! The Dexter wire client lives in [`super::dexter`]. Still to come: a capture source
+//! that fills frame bytes, a desktop or browser executor behind [`Executor`], and
 //! the voice session routing (wake word, follow-up window, same-session continuity).
 
 use std::collections::VecDeque;
@@ -102,12 +101,19 @@ impl ManipulatorStep {
 pub struct FrameRef {
     pub id: String,
     pub captured_at_ms: i64,
+    /// JPEG bytes when the capture side has them. Skipped in JSON: pixels do not
+    /// belong in persisted outcomes.
+    #[serde(skip)]
+    pub jpeg: Vec<u8>,
 }
 
 #[derive(Debug, Clone)]
 pub struct StepRequest {
     pub instruction: String,
     pub frame: FrameRef,
+    /// The frame bytes for manipulators that look at pixels (Dexter). Empty when the
+    /// capture side has none.
+    pub frame_jpeg: Vec<u8>,
     pub history: Vec<ScreenAction>,
 }
 
@@ -492,9 +498,11 @@ pub async fn run_task<M: Manipulator, E: Executor, D: Decider>(
             .filter(|step| step.executed)
             .map(|step| step.action.clone())
             .collect();
+        let frame_jpeg = frame.jpeg.clone();
         let request = StepRequest {
             instruction: instruction.to_string(),
             frame,
+            frame_jpeg,
             history,
         };
         let prediction = manipulator.step(&request).await;
@@ -581,6 +589,7 @@ mod tests {
         FrameRef {
             id: id.to_string(),
             captured_at_ms: at,
+            jpeg: Vec::new(),
         }
     }
 

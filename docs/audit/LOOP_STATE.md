@@ -462,6 +462,23 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   executor, and voice session routing. Proven by 10 new manipulator tests, the full
   control-plane lib suite (280 passed), clippy `-D warnings`, and `check-repo` clean.
 
+- 2026-12-16: Dexter wire client landed (owner go-ahead for the WebSocket client in
+  chat). `orchestrator/dexter.rs` speaks the public Dexter-1 protocol clean-room:
+  binary MessagePack over WebSocket, `config` handshake at protocol 106, `view` fixing
+  the capture rectangle, `warmup` at exactly that size, then instruction sessions
+  streaming `obs` (JPEG plus five-float mouse state, normalised 0..1) and reading
+  `actions` rows back into `ScreenAction` coordinates (0..1000) with the step status
+  mapped to done, impossible, or in progress. One new dependency,
+  `tokio-tungstenite 0.29` (plus its transitive `tungstenite`, `sha1`, `rand` family);
+  the MessagePack codec is hand-written for the message subset. `DexterManipulator`
+  adapts a session to the manipulator trait; frame bytes now ride on
+  `FrameRef::jpeg` (skipped in JSON) and `StepRequest::frame_jpeg`. Not in this
+  slice: a capture source that fills those bytes, the live GPU server proof (gated
+  test on `KEPLER_DEXTER_LIVE_URL`), and playing rows on a real screen. Proven by
+  8 new dexter tests (codec round trips and rejections, handshake shapes, server
+  config checks, actions parsing, gesture mapping), the full lib suite (288 passed),
+  clippy `-D warnings`, and `check-repo` clean.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
