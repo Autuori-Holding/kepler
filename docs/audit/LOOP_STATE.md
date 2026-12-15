@@ -272,6 +272,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   guards tests green on this stack, workspace green, contract regenerated). The happy-path
   dispatch itself is covered by the routine-launch machinery, not exercised end-to-end here.
 
+- 2026-12-15: R6 verticals done (migration 0041). The engineering verticals registry is
+  answered by Rust: per-organization seeding of the 12 core verticals on first list,
+  create/patch/delete with Node's validation, limit clamps and core protection. Plan
+  classification still reads the compile-time core constants; paused custom verticals do
+  not affect it yet. Proven by a guards HTTP test over PostgreSQL 16 (24 guards tests
+  green on this stack, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

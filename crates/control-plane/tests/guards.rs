@@ -3834,3 +3834,202 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
         .await
         .expect("budget cleanup");
 }
+
+#[tokio::test]
+async fn verticals_seed_crud_and_core_protection() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/verticals", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/verticals",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let verticals = listed["verticals"].as_array().expect("verticals");
+    assert_eq!(verticals.len(), 12, "{listed}");
+    let security = verticals
+        .iter()
+        .find(|v| v["id"] == "v04-security")
+        .expect("security vertical seeded");
+    assert_eq!(security["isCore"], true, "{listed}");
+    assert_eq!(security["canBlockHighRisk"], true, "{listed}");
+    assert!(
+        !security["mission"].as_str().unwrap_or("").is_empty(),
+        "{listed}"
+    );
+
+    // A second GET does not duplicate the seeds.
+    let (_status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/verticals",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        listed["verticals"].as_array().map(Vec::len),
+        Some(12),
+        "{listed}"
+    );
+
+    // Another organization sees its own fresh seed set, not the owner's customs.
+    let (status, value) = server
+        .post(
+            "/api/v1/verticals",
+            &owner,
+            json!({ "name": "x", "mission": "short" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Vertical name (>=2 chars) and mission (>=10 chars) are required",
+        "{value}"
+    );
+
+    let (status, created) = server
+        .post(
+            "/api/v1/verticals",
+            &owner,
+            json!({
+                "name": "Growth Lab",
+                "mission": "Run growth experiments safely",
+                "routingKeywords": ["growth", "experiment"],
+                "operationalLimits": { "maxConcurrentRuns": 99, "maxCostPerRunUsd": 7 }
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let custom = &created["vertical"];
+    let custom_id = text(&custom["id"]);
+    assert_eq!(custom["code"], "V13", "{created}");
+    assert_eq!(custom["isCore"], false, "{created}");
+    assert_eq!(
+        custom["operationalLimits"]["maxConcurrentRuns"], 20,
+        "{created}"
+    );
+    assert_eq!(
+        custom["operationalLimits"]["maxCostPerRunUsd"].as_f64(),
+        Some(7.0),
+        "{created}"
+    );
+    assert_eq!(
+        custom["capabilities"][0]["name"], "Domain Execution",
+        "{created}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            "/api/v1/verticals",
+            Some(&other.token),
+            json!({ "name": "Foreign Vertical", "mission": "Belongs to another org entirely" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    let (_status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/verticals",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert!(
+        listed["verticals"].as_array().is_some_and(|items| items
+            .iter()
+            .all(|v| v["id"] != text(&value["vertical"]["id"]))),
+        "{listed}"
+    );
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/verticals/{custom_id}"),
+            Some(&owner.token),
+            json!({ "status": "paused", "name": "Growth Laboratory" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["vertical"]["status"], "paused", "{patched}");
+    assert_eq!(
+        patched["vertical"]["name"], "Growth Laboratory",
+        "{patched}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/verticals/nope",
+            Some(&owner.token),
+            json!({ "status": "paused" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Engineering vertical not found",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            "/api/v1/verticals/v01-architecture",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Core engineering verticals (V01–V12) cannot be deleted; pause or edit them instead.",
+        "{value}"
+    );
+
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/verticals/{custom_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/verticals",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .post(
+            "/api/v1/verticals",
+            &owner,
+            json!({ "name": "Viewer Vertical", "mission": "Viewers must not create these" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}

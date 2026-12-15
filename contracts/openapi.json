@@ -9257,6 +9257,230 @@
         }
       }
     },
+    "/api/v1/verticals": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_verticals",
+        "responses": {
+          "200": {
+            "description": "Engineering verticals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerticalListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "create_vertical",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Vertical created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerticalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/verticals/{vertical_id}": {
+      "delete": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "delete_vertical",
+        "parameters": [
+          {
+            "name": "vertical_id",
+            "in": "path",
+            "description": "Vertical identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vertical deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Core vertical cannot be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vertical not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "patch_vertical",
+        "parameters": [
+          {
+            "name": "vertical_id",
+            "in": "path",
+            "description": "Vertical identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vertical updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerticalResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vertical not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows": {
       "get": {
         "tags": [
@@ -16250,6 +16474,31 @@
           }
         }
       },
+      "OperationalLimitsRecord": {
+        "type": "object",
+        "required": [
+          "maxConcurrentRuns",
+          "maxCostPerRunUsd",
+          "requireReviewOnDiff",
+          "allowProductionMutation"
+        ],
+        "properties": {
+          "allowProductionMutation": {
+            "type": "boolean"
+          },
+          "maxConcurrentRuns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxCostPerRunUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "requireReviewOnDiff": {
+            "type": "boolean"
+          }
+        }
+      },
       "OrchestrationResult": {
         "type": "object",
         "required": [
@@ -19604,6 +19853,170 @@
           "valid": {
             "type": "boolean",
             "description": "True only when every order can be dispatched."
+          }
+        }
+      },
+      "VerticalCapabilityRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "VerticalListResponse": {
+        "type": "object",
+        "required": [
+          "verticals"
+        ],
+        "properties": {
+          "verticals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerticalRecord"
+            }
+          }
+        }
+      },
+      "VerticalRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "mission",
+          "status",
+          "isCore",
+          "canBlockHighRisk",
+          "capabilities",
+          "operatingInstructions",
+          "authorizedTools",
+          "accessibleRepositoryIds",
+          "configuredModelRouteIds",
+          "operationalLimits",
+          "completionCriteria",
+          "escalationRules",
+          "routingKeywords",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "accessibleRepositoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignedMcpServerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignedPluginIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignedSkillSlugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authorizedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canBlockHighRisk": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerticalCapabilityRecord"
+            }
+          },
+          "code": {
+            "type": "string"
+          },
+          "completionCriteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "configuredModelRouteIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "escalationRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "isCore": {
+            "type": "boolean"
+          },
+          "mission": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operatingInstructions": {
+            "type": "string"
+          },
+          "operationalLimits": {
+            "$ref": "#/components/schemas/OperationalLimitsRecord"
+          },
+          "routingKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "VerticalResponse": {
+        "type": "object",
+        "required": [
+          "vertical"
+        ],
+        "properties": {
+          "vertical": {
+            "$ref": "#/components/schemas/VerticalRecord"
           }
         }
       },
