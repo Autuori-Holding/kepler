@@ -38,6 +38,7 @@ import { inspectLiveBrowserUrl, recordBrowserVerifierSubagent } from '../executi
 import { runParallelSwarmOrchestration } from './swarmOrchestrator';
 import { boardAgent, boardDirFor, callBoardTool } from './swarmBoardTools';
 import { runsOnClaudeSubscription, runClaudeSubscription } from './cliChat';
+import { buildContextSnapshot } from './contextSnapshot';
 
 /**
  * Compacts long Brain conversation histories into a structured digest of earlier turns
@@ -2693,6 +2694,19 @@ export async function runStreamingBrainTurn(
       model: usedModel,
       verticalId: vertical?.id,
       metrics,
+      contextSnapshot: buildContextSnapshot({
+        systemInstruction,
+        model: usedModel,
+        provider: usedProvider,
+        priorTurns,
+        workspaceSummary,
+        memory: relevantMemory.map((m) => ({ title: m.title, type: m.type, scope: m.scope })),
+        skills: activeSkills.map((s) => s.slug),
+        mcps: activeMcps.map((m) => m.name),
+        plugins: activePlugins.map((p) => p.name),
+        inputTokens,
+        outputTokens,
+      }),
       createdAt: new Date().toISOString(),
     };
     store.sqlite.saveBrainTurn(assistantTurn);

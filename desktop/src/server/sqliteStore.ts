@@ -48,6 +48,21 @@ export interface BrainTurnMetrics {
   toolRounds?: number;
 }
 
+// Frozen at turn save time: the composed instruction that produced an assistant answer,
+// so "why did it answer this way" is answerable after the fact, not only live over SSE.
+export interface BrainTurnContextSnapshot {
+  model: string;
+  provider: string;
+  systemPromptChars: number;
+  systemPrompt: string;
+  systemPromptTruncated: boolean;
+  historyTurns: number;
+  workspaceSummary?: string;
+  memory: Array<{ title: string; type: string; scope: string }>;
+  stack: { skills: string[]; mcps: string[]; plugins: string[] };
+  usage?: { inputTokens?: number; outputTokens?: number };
+}
+
 export interface RichBrainTurn {
   id: string;
   sessionId: string;
@@ -61,6 +76,7 @@ export interface RichBrainTurn {
   verticalId?: string;
   attachments?: Array<{ name: string; mimeType: string; sizeBytes: number }>;
   metrics?: BrainTurnMetrics;
+  contextSnapshot?: BrainTurnContextSnapshot;
   createdAt: string;
 }
 
@@ -312,6 +328,12 @@ export class KeplerSqliteAdapter {
     } catch {
       // Column already exists
     }
+    // Safe migration for pre-existing databases created before context_json existed
+    try {
+      this.db.exec('ALTER TABLE brain_stream_turns ADD COLUMN context_json TEXT');
+    } catch {
+      // Column already exists
+    }
   }
 
   readStateSnapshot(): string | null {
@@ -531,14 +553,15 @@ export class KeplerSqliteAdapter {
     this.db
       .prepare(
         `INSERT INTO brain_stream_turns
-         (id, session_id, project_id, role, content, thinking, tool_calls_json, artifacts_json, model, vertical_id, attachments_json, metrics_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (id, session_id, project_id, role, content, thinking, tool_calls_json, artifacts_json, model, vertical_id, attachments_json, metrics_json, context_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            content = excluded.content,
            thinking = excluded.thinking,
            tool_calls_json = excluded.tool_calls_json,
            artifacts_json = excluded.artifacts_json,
-           metrics_json = excluded.metrics_json`,
+           metrics_json = excluded.metrics_json,
+           context_json = excluded.context_json`,
       )
       .run(
         turn.id,
@@ -553,6 +576,7 @@ export class KeplerSqliteAdapter {
         turn.verticalId ?? null,
         JSON.stringify(turn.attachments ?? []),
         turn.metrics ? JSON.stringify(turn.metrics) : null,
+        turn.contextSnapshot ? JSON.stringify(turn.contextSnapshot) : null,
         turn.createdAt,
       );
   }
@@ -578,6 +602,7 @@ export class KeplerSqliteAdapter {
         [],
       ),
       metrics: safeJsonParse<BrainTurnMetrics | undefined>(row.metrics_json, undefined),
+      contextSnapshot: safeJsonParse<BrainTurnContextSnapshot | undefined>(row.context_json, undefined),
       createdAt: String(row.created_at ?? ''),
     }));
   }

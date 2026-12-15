@@ -45,6 +45,7 @@ import {
   type ClientBrainCheckpoint,
   type ClientBrainDiffHunk,
   type ClientBrainToolTrace,
+  type ClientBrainTurnContextSnapshot,
   type ClientRichBrainTurn,
 } from '../apiClient';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
@@ -492,6 +493,72 @@ export interface LaunchedTask {
   title: string;
   status: string;
   summary?: string;
+}
+
+/**
+ * "Why did it answer this way": the frozen composition of an assistant turn —
+ * model, memory picked, active stack, carried history and the system instruction.
+ */
+function TurnContextPanel({ snapshot }: { snapshot: ClientBrainTurnContextSnapshot }): ReactElement {
+  const stack: Array<{ label: string; values: string[] }> = [
+    { label: 'Skills', values: snapshot.stack.skills },
+    { label: 'MCP', values: snapshot.stack.mcps },
+    { label: 'Plugins', values: snapshot.stack.plugins },
+  ];
+  return (
+    <div className="cc-panel kp-turn-context" style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className="cc-mono" style={{ fontSize: 12 }}>
+          {snapshot.model} · {snapshot.provider}
+        </span>
+        {snapshot.usage && (snapshot.usage.inputTokens || snapshot.usage.outputTokens) && (
+          <span className="cc-row-meta cc-mono">
+            {snapshot.usage.inputTokens ?? 0} in · {snapshot.usage.outputTokens ?? 0} out
+          </span>
+        )}
+        <span className="cc-row-meta">{snapshot.historyTurns} earlier turn(s) carried</span>
+        {snapshot.systemPromptTruncated && (
+          <span className="cc-row-meta">instruction truncated to {snapshot.systemPrompt.length} of {snapshot.systemPromptChars} chars</span>
+        )}
+      </div>
+
+      <div>
+        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Memory and lessons that shaped the answer ({snapshot.memory.length})</div>
+        {snapshot.memory.length > 0 ? (
+          snapshot.memory.map((m) => (
+            <div key={m.title} className="cc-row-meta">
+              {m.title} <span className="cc-mono">({m.type} · {m.scope})</span>
+            </div>
+          ))
+        ) : (
+          <div className="cc-row-meta">No memory rule reached this turn.</div>
+        )}
+      </div>
+
+      <div>
+        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Dynamic stack</div>
+        {stack.map(({ label, values }) => (
+          <div key={label} className="cc-row-meta">
+            {label}: {values.length > 0 ? values.join(', ') : 'none'}
+          </div>
+        ))}
+      </div>
+
+      {snapshot.workspaceSummary && (
+        <div>
+          <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Workspace seen by the model</div>
+          <div className="cc-row-meta" style={{ whiteSpace: 'pre-wrap' }}>{snapshot.workspaceSummary.slice(0, 600)}</div>
+        </div>
+      )}
+
+      <details>
+        <summary style={{ cursor: 'pointer', fontSize: 12 }}>System instruction ({snapshot.systemPromptChars} chars)</summary>
+        <pre className="cc-mono" style={{ fontSize: 11, whiteSpace: 'pre-wrap', maxHeight: 280, overflow: 'auto' }}>
+          {snapshot.systemPrompt}
+        </pre>
+      </details>
+    </div>
+  );
 }
 
 /** Where the work is, or why it failed: the two things the owner needs from a finished task. */
@@ -1415,6 +1482,7 @@ export function AntigravityThreadView({
   const [shellOutput, setShellOutput] = useState<string>('');
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
   const [rewindingCpId, setRewindingCpId] = useState<string | null>(null);
+  const [contextTurnId, setContextTurnId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -1542,6 +1610,18 @@ export function AntigravityThreadView({
                       {turn.metrics.outputTokens ? ` · ${turn.metrics.outputTokens} tok` : ''}
                     </span>
                   )}
+                  {turn.contextSnapshot && (
+                    <button
+                      type="button"
+                      className="kp-ag-rewind-btn"
+                      aria-expanded={contextTurnId === turn.id}
+                      title="Why this answer: model, memory, stack and system instruction behind this turn"
+                      onClick={() => setContextTurnId(contextTurnId === turn.id ? null : turn.id)}
+                    >
+                      <Sparkles size={10} />
+                      <span>{contextTurnId === turn.id ? 'Hide why' : 'Why'}</span>
+                    </button>
+                  )}
                   {turnCheckpoint && onRewindCheckpoint && (
                     <button
                       type="button"
@@ -1590,6 +1670,8 @@ export function AntigravityThreadView({
                     onToast={onToast}
                   />
                 ))}
+
+                {contextTurnId === turn.id && turn.contextSnapshot && <TurnContextPanel snapshot={turn.contextSnapshot} />}
 
                 {/* Mammouth.ai-style Reprompt with another Model/Agent + Save as Lesson Learned */}
                 {!streaming && (

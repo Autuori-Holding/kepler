@@ -1478,6 +1478,19 @@ export interface ClientBrainTurnMetrics {
   toolRounds?: number;
 }
 
+export interface ClientBrainTurnContextSnapshot {
+  model: string;
+  provider: string;
+  systemPromptChars: number;
+  systemPrompt: string;
+  systemPromptTruncated: boolean;
+  historyTurns: number;
+  workspaceSummary?: string;
+  memory: Array<{ title: string; type: string; scope: string }>;
+  stack: { skills: string[]; mcps: string[]; plugins: string[] };
+  usage?: { inputTokens?: number; outputTokens?: number };
+}
+
 export interface ClientBrainCheckpoint {
   id: string;
   sessionId: string;
@@ -1519,6 +1532,7 @@ export interface ClientRichBrainTurn {
   verticalId?: string;
   attachments?: Array<{ name: string; mimeType: string; sizeBytes: number }>;
   metrics?: ClientBrainTurnMetrics;
+  contextSnapshot?: ClientBrainTurnContextSnapshot;
   createdAt: string;
 }
 
