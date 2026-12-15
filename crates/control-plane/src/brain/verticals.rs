@@ -230,7 +230,10 @@ fn short_id() -> String {
     Uuid::new_v4().simple().to_string()[..6].to_string()
 }
 
-async fn seed_defaults_if_empty(state: &AppState, organization_id: Uuid) -> anyhow::Result<()> {
+pub(crate) async fn seed_defaults_if_empty(
+    state: &AppState,
+    organization_id: Uuid,
+) -> anyhow::Result<()> {
     let count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM engineering_verticals WHERE organization_id = $1")
             .bind(organization_id)

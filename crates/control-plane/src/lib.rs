@@ -16,6 +16,7 @@ pub mod documents;
 pub mod domain;
 pub mod error;
 pub mod governance;
+pub mod herdr;
 pub mod inbox;
 pub mod integrations;
 pub mod knowledge;
