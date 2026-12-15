@@ -1,12 +1,8 @@
-//! One origin while the Node interface server still exists (decision 0022, step 2).
+//! One origin, Rust only (decision 0022, completed by R8.3).
 //!
-//! The control plane serves the built Command Center from `KEPLER_WEB_DIR` and forwards every
-//! `/api/v1` route it does not own yet to the Node server named by `KEPLER_NODE_FALLBACK_URL`.
-//! A route family moves exactly once: when its Rust handler lands, the router matches it first
-//! and the fallback never sees it again.
-
-use std::path::{Component, Path, PathBuf};
-use std::sync::OnceLock;
+//! The control plane serves the built Command Center from `KEPLER_WEB_DIR`. Every
+//! `/api/v1` route has a Rust handler; anything else under `/api/v1` is a plain 404.
+//! The Node fallback proxy that carried the migration is gone.
 
 use axum::{
     body::Body,
@@ -14,88 +10,18 @@ use axum::{
     http::{header, HeaderValue, Method, Request, StatusCode},
     response::Response,
 };
-use futures::StreamExt;
+use std::path::{Component, Path, PathBuf};
 
 use crate::{error::ApiError, state::AppState};
 
 use axum::response::IntoResponse;
 
-static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-
-fn client() -> &'static reqwest::Client {
-    CLIENT.get_or_init(reqwest::Client::new)
-}
-
-/// Bodies forwarded to Node are buffered whole, so they stay bounded.
-const MAX_FORWARD_BODY: usize = 25 * 1024 * 1024;
-
 pub async fn handle(State(_state): State<AppState>, request: Request<Body>) -> Response {
     let path = request.uri().path();
     if path == "/api/v1" || path.starts_with("/api/v1/") {
-        proxy(request).await
+        ApiError::not_found("Not found").into_response()
     } else {
         serve_static(request).await
-    }
-}
-
-fn forward_target(base: &str, path_and_query: &str) -> String {
-    format!("{}{}", base.trim_end_matches('/'), path_and_query)
-}
-
-async fn proxy(request: Request<Body>) -> Response {
-    let Some(base) = std::env::var("KEPLER_NODE_FALLBACK_URL")
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-    else {
-        return ApiError::not_configured(
-            "route not on the control plane and no node fallback configured",
-        )
-        .into_response();
-    };
-
-    let (parts, body) = request.into_parts();
-    let target = forward_target(
-        &base,
-        parts
-            .uri
-            .path_and_query()
-            .map(|pq| pq.as_str())
-            .unwrap_or_else(|| parts.uri.path()),
-    );
-    let bytes = match axum::body::to_bytes(body, MAX_FORWARD_BODY).await {
-        Ok(bytes) => bytes,
-        Err(_) => {
-            return ApiError::validation("request body too large or unreadable").into_response()
-        }
-    };
-
-    let mut forwarded = client().request(parts.method, &target).body(bytes);
-    for (name, value) in parts.headers.iter() {
-        if name == header::HOST || name == header::CONTENT_LENGTH {
-            continue;
-        }
-        forwarded = forwarded.header(name, value);
-    }
-
-    let response = match forwarded.send().await {
-        Ok(response) => response,
-        Err(error) => return ApiError::internal(error).into_response(),
-    };
-    let status =
-        StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-    let mut builder = axum::http::Response::builder().status(status);
-    for (name, value) in response.headers().iter() {
-        if name == header::CONTENT_LENGTH || name == header::TRANSFER_ENCODING {
-            continue;
-        }
-        builder = builder.header(name, value);
-    }
-    let stream = response
-        .bytes_stream()
-        .map(|item| item.map_err(std::io::Error::other));
-    match builder.body(Body::from_stream(stream)) {
-        Ok(response) => response,
-        Err(error) => ApiError::internal(error).into_response(),
     }
 }
 
@@ -195,17 +121,5 @@ mod tests {
         assert_eq!(resolve_static_path(root, "/../secrets.env"), None);
         assert_eq!(resolve_static_path(root, "/a/../../escape"), None);
         assert_eq!(resolve_static_path(root, "/"), Some(PathBuf::from("web")));
-    }
-
-    #[test]
-    fn forward_targets_join_without_extra_slashes() {
-        assert_eq!(
-            forward_target("http://127.0.0.1:3000/", "/api/v1/runs?x=1"),
-            "http://127.0.0.1:3000/api/v1/runs?x=1"
-        );
-        assert_eq!(
-            forward_target("http://127.0.0.1:3000", "/api/v1/runs"),
-            "http://127.0.0.1:3000/api/v1/runs"
-        );
     }
 }

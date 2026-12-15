@@ -12550,3 +12550,20 @@ async fn eros_webhook_is_audit_only_and_signed() {
 
     std::env::remove_var("EROS_WEBHOOK_SECRET");
 }
+
+#[tokio::test]
+async fn unknown_api_routes_are_404_without_a_fallback() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/definitely-not-a-route",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
