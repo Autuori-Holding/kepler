@@ -975,6 +975,20 @@ async fn record_status(
         tracing::warn!(%error, task = %dispatched.task_id, status, "failed to record the task outcome");
     }
 
+    // Mirror the terminal outcome onto the board card this task was launched with (R4c);
+    // the sync itself fires any card-triggered routines for the moved card. Spawned so
+    // the dispatch future does not cycle through the routine launcher back into dispatch.
+    if matches!(status, "done" | "failed") {
+        let sync_state = state.clone();
+        let task_id = dispatched.task_id;
+        tokio::spawn(async move {
+            if let Err(error) = crate::project_cards::sync_card_for_task(&sync_state, task_id).await
+            {
+                tracing::warn!(%error, task = %task_id, "failed to sync the task card");
+            }
+        });
+    }
+
     // The attempt records what the worker did: done when it succeeded, regardless of the review
     // that follows, so the exit code on the attempt is the worker's.
     if let Some(attempt_id) = assignment.attempt_id {

@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -53,6 +54,28 @@ async fn main() {
                     }
                 }
                 Err(error) => tracing::warn!(%error, "failed to claim the due automations"),
+            }
+
+            match kepler_control_plane::routines::claim_due_routines(
+                &recovery_state,
+                chrono::Utc::now(),
+            )
+            .await
+            {
+                Ok(due) => {
+                    let brain = Arc::new(kepler_control_plane::routines::ControlPlaneBrain);
+                    for routine in due {
+                        kepler_control_plane::routines::run_routine(
+                            &recovery_state,
+                            brain.clone(),
+                            routine.id,
+                            "by schedule",
+                            "",
+                        )
+                        .await;
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "failed to claim the due routines"),
             }
 
             tokio::time::sleep(Duration::from_secs(30)).await;

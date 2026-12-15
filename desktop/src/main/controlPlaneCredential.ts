@@ -74,3 +74,18 @@ export function controlPlaneAuthOrigin(env: NodeJS.ProcessEnv = process.env): st
 export function isAuthPath(path: string): boolean {
   return path === '/auth' || path.startsWith('/auth/');
 }
+
+/**
+ * True for the task-card and routine surface (R4c), whose Rust handlers own the
+ * board the renderer drags around. Swarm run tasks share the `/tasks/{id}` space:
+ * the control plane answers card-first and falls back to the run task, so the
+ * whole prefix goes to Rust when a control plane is configured.
+ */
+export function isTasksOrRoutinesPath(path: string): boolean {
+  return (
+    path === '/tasks' ||
+    path.startsWith('/tasks/') ||
+    path === '/routines' ||
+    path.startsWith('/routines/')
+  );
+}

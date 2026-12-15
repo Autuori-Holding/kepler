@@ -12,7 +12,7 @@ import {
 } from '../shared/commandCenterDesktop';
 import { ipcHandle, ipcOn } from './guard';
 import { workspaceEncryptionKey } from './workspaceKey';
-import { controlPlaneAuthOrigin, isAuthPath } from './controlPlaneCredential';
+import { controlPlaneAuthOrigin, isAuthPath, isTasksOrRoutinesPath } from './controlPlaneCredential';
 
 const supportedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -60,9 +60,10 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
 
     // Sign-in belongs to the Rust control plane (R2): with one configured, auth paths go
     // straight there, and the Node side accepts the resulting token through its Rust
-    // identity fallback. Without one, the worker's own auth answers as before.
+    // identity fallback. Without one, the worker's own auth answers as before. Task
+    // cards and routines (R4c) take the same road: Rust owns them when configured.
     const rustOrigin = controlPlaneAuthOrigin(process.env);
-    if (rustOrigin && isAuthPath(path)) {
+    if (rustOrigin && (isAuthPath(path) || isTasksOrRoutinesPath(path))) {
       const target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
       const headers = new Headers();
       if (authorization) headers.set('Authorization', authorization);

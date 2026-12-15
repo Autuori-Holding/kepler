@@ -638,3 +638,80 @@ impl BackgroundTurn {
 fn sse_event(kind: &str, payload: Value) -> Event {
     Event::default().event(kind).data(payload.to_string())
 }
+
+/// Asks the Orchestrator for a plan without streaming it to a person (routine runs).
+/// Builds the same system prompt as a chat turn and reads the orders back out of the
+/// answer: a fully valid plan yields its order texts, any violation yields the reasons.
+pub async fn ask_for_plan(
+    state: &AppState,
+    organization_id: Uuid,
+    project_id: Uuid,
+    prompt: &str,
+) -> Result<crate::routines::Plan, String> {
+    let agent = state
+        .agents
+        .ensure_orchestrator(organization_id)
+        .await
+        .map_err(|error| error.to_string())?;
+    if !agent.enabled {
+        return Err("The Orchestrator agent is disabled.".to_string());
+    }
+    let backend = Backend::choose(None, None).map_err(|error| error.message)?;
+    let mut system_prompt = agent.system_prompt.clone();
+    if let Some(context) = super::context::load(&state.db, project_id, prompt).await {
+        system_prompt = format!("{system_prompt}\n\n{context}");
+    }
+    if let Some(team) = super::roster::load(&state.db, project_id).await {
+        system_prompt = format!("{system_prompt}\n\n{team}");
+    }
+    if let Some(notes) = crate::brain::prompt::load(&state.db, project_id, Some(agent.id)).await {
+        system_prompt = format!("{system_prompt}\n\n{notes}");
+    }
+    let app = super::app::load(state, organization_id).await;
+    system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
+
+    let history = vec![ChatMessage {
+        role: "user".to_string(),
+        content: prompt.to_string(),
+    }];
+    let mut stream: Tokens = match &backend {
+        Backend::Endpoint(config) => Box::pin(
+            model::open_stream(config, &system_prompt, &history)
+                .await
+                .map_err(|error| error.to_string())?,
+        ),
+        Backend::Claude { family, effort } => {
+            let (stream, _) =
+                claude::open_stream(family, effort.as_deref(), &system_prompt, &history)
+                    .await
+                    .map_err(|error| error.to_string())?;
+            Box::pin(stream)
+        }
+    };
+    let mut answer = String::new();
+    while let Some(chunk) = stream.next().await {
+        answer.push_str(&chunk.map_err(|error| error.to_string())?);
+    }
+    if answer.trim().is_empty() {
+        return Err("The Orchestrator ended the turn without any text.".to_string());
+    }
+    let texts = extract_orders(&answer);
+    let mut orders = Vec::new();
+    let mut rejected = Vec::new();
+    for text in &texts {
+        match validate_order(text) {
+            Ok(_) => orders.push(text.clone()),
+            Err(violations) => {
+                rejected.extend(violations.into_iter().map(|violation| violation.message))
+            }
+        }
+    }
+    if !rejected.is_empty() {
+        orders.clear();
+    }
+    Ok(crate::routines::Plan {
+        text: answer,
+        orders,
+        rejected,
+    })
+}
