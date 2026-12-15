@@ -3254,3 +3254,474 @@ async fn task_cards_and_routines_lifecycle() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+
+#[tokio::test]
+async fn brain_plans_sessions_evidence_and_completion_flow() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let foreign = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Plan Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+    let other_project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Other Host" }))
+        .await;
+    let other_project_id = text(&other_project["id"]);
+    let foreign_project = server
+        .created(
+            "/api/v1/projects",
+            &foreign,
+            json!({ "name": "Foreign Host" }),
+        )
+        .await;
+    let foreign_project_id = text(&foreign_project["id"]);
+
+    // Policies seed on first list (R4b), which /brain/context also reads.
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/policies",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, value) = server
+        .call(Method::GET, "/api/v1/brain/plans", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+    assert_eq!(text(&value["error"]), "Authentication required", "{value}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/sessions",
+            &owner,
+            json!({ "projectId": Uuid::new_v4().to_string(), "title": "Nope" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Access denied: you are not assigned to this project",
+        "{value}"
+    );
+
+    let (status, created) = server
+        .post(
+            "/api/v1/brain/sessions",
+            &owner,
+            json!({ "projectId": project_id, "title": "Deploy session" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let session = &created["session"];
+    let session_id = text(&session["id"]);
+    assert_eq!(session["status"], "active", "{created}");
+    assert_eq!(session["messages"], json!([]), "{created}");
+
+    // Scoped memories: this project visible, the other project never leaks in.
+    let (status, value) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({
+                "title": "Deploy checklist", "content": "Always run checks before production deploys",
+                "type": "project_fact", "projectId": project_id
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    let (status, value) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({
+                "title": "Other secret", "content": "Other project deploy notes live here",
+                "type": "project_fact", "projectId": other_project_id
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/sessions/{session_id}/messages"),
+            &owner,
+            json!({ "content": "ab", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Message content must be at least 3 characters",
+        "{value}"
+    );
+
+    let high_risk = "Deploy BILL service to production and rotate the API secret key";
+    let (status, sent) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/brain/sessions/{session_id}/messages"),
+            Some(&owner.token),
+            json!({ "content": high_risk, "projectId": project_id, "createTasks": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{sent}");
+    let plan = &sent["plan"];
+    let plan_id = text(&plan["id"]);
+    assert_eq!(plan["mode"], "system3_supervised", "{sent}");
+    assert_eq!(plan["securityPolicyGate"]["required"], true, "{sent}");
+    let approval = &sent["approval"];
+    assert_eq!(approval["status"], "pending", "{sent}");
+    assert_eq!(
+        approval["requesterUserId"],
+        owner.user_id.to_string(),
+        "{sent}"
+    );
+    let messages = sent["session"]["messages"].as_array().expect("messages");
+    assert_eq!(messages.len(), 2, "{sent}");
+    assert_eq!(
+        messages[1]["events"].as_array().map(Vec::len),
+        Some(12),
+        "{sent}"
+    );
+    assert_eq!(messages[1]["planId"], plan_id, "{sent}");
+    assert!(
+        messages[1]["involvedVerticalIds"]
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|v| v == "v04-security")),
+        "{sent}"
+    );
+    assert_eq!(sent["modelResolution"]["selected"], Value::Null, "{sent}");
+    assert_eq!(
+        text(&sent["modelResolution"]["reason"]),
+        "No configured & enabled model routes in Governance -> Model Router. Register and configure a real provider route first.",
+        "{sent}"
+    );
+    let used_titles: Vec<String> = sent["memoriesUsed"]
+        .as_array()
+        .map(|items| items.iter().map(|m| text(&m["title"])).collect())
+        .unwrap_or_default();
+    assert!(
+        used_titles.iter().any(|t| t == "Deploy checklist"),
+        "{sent}"
+    );
+    assert!(!used_titles.iter().any(|t| t == "Other secret"), "{sent}");
+
+    let steps = plan["steps"].as_array().expect("steps");
+    let security_step = steps
+        .iter()
+        .find(|step| step["verticalId"] == "v04-security")
+        .expect("security step");
+    assert_eq!(security_step["status"], "awaiting_approval", "{sent}");
+    let security_step_id = text(&security_step["id"]);
+
+    let (status, cards) = server
+        .call(
+            Method::GET,
+            "/api/v1/tasks",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cards}");
+    let security_card = cards["tasks"]
+        .as_array()
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|task| task["planId"] == plan_id && task["verticalId"] == "v04-security")
+        })
+        .expect("security card from createTasks");
+    assert_eq!(security_card["status"], "blocked", "{cards}");
+
+    // Idempotent replay: same key returns the same plan, no duplicate.
+    let keyed_send = |body: Value| {
+        let url = format!("{}/api/v1/brain/sessions/{session_id}/messages", server.url);
+        server
+            .http
+            .post(url)
+            .bearer_auth(&owner.token)
+            .header("Idempotency-Key", "key-1")
+            .json(&body)
+    };
+    let keyed_body =
+        json!({ "content": "Write the release notes for Friday", "projectId": project_id });
+    let first_response = keyed_send(keyed_body.clone())
+        .send()
+        .await
+        .expect("first keyed send");
+    assert_eq!(first_response.status(), StatusCode::CREATED);
+    let first: Value = first_response.json().await.expect("first body");
+    let replay_response = keyed_send(keyed_body)
+        .send()
+        .await
+        .expect("replay keyed send");
+    assert_eq!(replay_response.status(), StatusCode::CREATED);
+    let replay: Value = replay_response.json().await.expect("replay body");
+    assert_eq!(
+        text(&replay["plan"]["id"]),
+        text(&first["plan"]["id"]),
+        "{replay}"
+    );
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/plans",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let plan_count = listed["plans"].as_array().map(Vec::len).unwrap_or(0);
+    assert_eq!(plan_count, 2, "{listed}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/complete"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "System 3 human approval (pending) is required before completion.",
+        "{value}"
+    );
+
+    let approval_id = text(&approval["id"]);
+    let (_second_id, second_token) = same_org_user(&server, org, owner.user_id, "owner").await;
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/approvals/{approval_id}/decide"),
+            Some(&second_token),
+            json!({ "decision": "approved" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/complete"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Completion blocked: attach at least one verifiable evidence reference (test run, PR, CI workflow, commit, or security scan).",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/evidence"),
+            &owner,
+            json!({ "title": "x", "summary": "short" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Evidence title and verifiable summary are required (>=3 chars)",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/evidence"),
+            &owner,
+            json!({ "title": "Green tests", "summary": "Full suite passed locally", "stepId": "nope" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Orchestration step not found",
+        "{value}"
+    );
+
+    let (status, attached) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/evidence"),
+            &owner,
+            json!({
+                "title": "Green tests", "summary": "Full suite passed locally",
+                "stepId": security_step_id
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+    assert_eq!(attached["evidence"]["kind"], "test_run", "{attached}");
+    assert_eq!(attached["plan"]["stage"], "review", "{attached}");
+    let attached_steps = attached["plan"]["steps"].as_array().expect("steps");
+    let security_after = attached_steps
+        .iter()
+        .find(|step| step["verticalId"] == "v04-security")
+        .expect("security step");
+    assert_eq!(security_after["status"], "completed", "{attached}");
+
+    let (status, completed) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/complete"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{completed}");
+    assert_eq!(completed["plan"]["stage"], "completion", "{completed}");
+    assert_eq!(
+        completed["memoryEntry"]["type"], "run_history",
+        "{completed}"
+    );
+    assert_eq!(completed["memoryEntry"]["scope"], "project", "{completed}");
+    assert_eq!(
+        text(&completed["memoryEntry"]["source"]),
+        format!("brain_plan:{plan_id}"),
+        "{completed}"
+    );
+
+    let created_at = text(&plan["createdAt"]);
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/review-comments"),
+            &owner,
+            json!({
+                "planRevision": "2000-01-01T00:00:00Z",
+                "targetKey": "step-1", "targetLabel": "First step", "body": "Looks fine"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Reload the plan before adding feedback.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/review-comments"),
+            &owner,
+            json!({
+                "planRevision": created_at,
+                "targetKey": "step-1", "targetLabel": "First step", "body": ""
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "A plan section and feedback are required.",
+        "{value}"
+    );
+
+    let (status, commented) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/review-comments"),
+            &owner,
+            json!({
+                "planRevision": created_at,
+                "targetKey": "step-1", "targetLabel": "First step", "body": "Ship it"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{commented}");
+    assert_eq!(
+        commented["comment"]["planRevision"], created_at,
+        "{commented}"
+    );
+    assert!(
+        !text(&commented["comment"]["author"]).is_empty(),
+        "{commented}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/context?projectId={}", Uuid::new_v4()),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Project not found", "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/context?projectId={foreign_project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+
+    let (status, bundle) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/context?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{bundle}");
+    assert!(
+        bundle["context"]["project"]["key"]
+            .as_str()
+            .is_some_and(|k| !k.is_empty()),
+        "{bundle}"
+    );
+    assert!(
+        bundle["context"]["securityConstraints"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item
+                .as_str()
+                .map(|t| t.starts_with("Production Deployment Human Approval:"))
+                .unwrap_or(false))),
+        "{bundle}"
+    );
+
+    let (status, board) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/bench",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{board}");
+    assert!(board["routes"].is_array(), "{board}");
+
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/plans",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/sessions/{session_id}/messages"),
+            &owner,
+            json!({ "content": "Viewers stay out of plans", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}

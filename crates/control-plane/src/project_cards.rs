@@ -81,6 +81,10 @@ pub struct CardRecord {
     pub worker_name: Option<String>,
     #[serde(rename = "routineId", skip_serializing_if = "Option::is_none")]
     pub routine_id: Option<Uuid>,
+    #[serde(rename = "verticalId", skip_serializing_if = "Option::is_none")]
+    pub vertical_id: Option<String>,
+    #[serde(rename = "planId", skip_serializing_if = "Option::is_none")]
+    pub plan_id: Option<Uuid>,
     pub evidence: Vec<String>,
     #[serde(rename = "createdBy")]
     pub created_by: Uuid,
@@ -113,6 +117,8 @@ struct CardRow {
     control_plane_task_id: Option<Uuid>,
     worker_name: Option<String>,
     routine_id: Option<Uuid>,
+    vertical_id: Option<String>,
+    plan_id: Option<Uuid>,
     evidence: Vec<String>,
     created_by: Uuid,
     created_at: DateTime<Utc>,
@@ -123,7 +129,7 @@ const CARD_COLUMNS: &str =
     "id, organization_id, key, project_id, repository_id, title, description, status, \
     priority, assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason, \
     blocked_by, due_date, linked_pr_url, linked_run_ids, control_plane_task_id, worker_name, \
-    routine_id, evidence, created_by, created_at, updated_at";
+    routine_id, vertical_id, plan_id, evidence, created_by, created_at, updated_at";
 
 impl CardRow {
     fn into_record(self, events: Vec<CardEventRecord>) -> CardRecord {
@@ -148,6 +154,8 @@ impl CardRow {
             control_plane_task_id: self.control_plane_task_id,
             worker_name: self.worker_name,
             routine_id: self.routine_id,
+            vertical_id: self.vertical_id,
+            plan_id: self.plan_id,
             evidence: self.evidence,
             created_by: self.created_by,
             created_at: self.created_at,
@@ -479,7 +487,7 @@ pub async fn create_card(
         RETURNING id, organization_id, key, project_id, repository_id, title, description, status, priority,
                   assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
                   blocked_by, due_date, linked_pr_url, linked_run_ids, control_plane_task_id,
-                  worker_name, routine_id, evidence, created_by, created_at, updated_at
+                  worker_name, routine_id, vertical_id, plan_id, evidence, created_by, created_at, updated_at
         "#,
     )
     .bind(card_id)
@@ -976,7 +984,7 @@ pub(crate) async fn record_launched_cards(
             RETURNING id, organization_id, key, project_id, repository_id, title, description, status, priority,
                       assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
                       blocked_by, due_date, linked_pr_url, linked_run_ids, control_plane_task_id,
-                      worker_name, routine_id, evidence, created_by, created_at, updated_at
+                      worker_name, routine_id, vertical_id, plan_id, evidence, created_by, created_at, updated_at
             "#,
         )
         .bind(card_id)
