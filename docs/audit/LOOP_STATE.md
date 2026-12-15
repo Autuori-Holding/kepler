@@ -409,6 +409,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   configured). Proven by a guards test against a local model stub over PostgreSQL 16
   (53 guards tests green on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R8.1 embedded worker removed. The Electron worker thread and its API
+  factory are deleted (with the rollup input and the workspace-key helper that only
+  it used); the bridge forwards to the configured control plane or serves desktop
+  tools locally, and fails loudly without one. Proven by desktop typecheck and the
+  bridge predicate tests; the worker-booting test file was deleted with the worker.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
