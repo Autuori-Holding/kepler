@@ -301,3 +301,62 @@ async fn the_desktop_owner_domain_cannot_be_registered() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }
+
+#[tokio::test]
+async fn spawn_rejects_ids_that_do_not_pair() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let work = server.work(&owner).await;
+    let second = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Second" }))
+        .await;
+    let second_project = text(&second["id"]);
+
+    // The run belongs to the first project, not to the second one named in the body.
+    let (status, value) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "command": "true",
+                "prompt": "pairing check",
+                "project_id": second_project,
+                "run_id": work.run,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+
+    // A task id that is not in the named run is refused before anything spawns.
+    let (status, value) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "command": "true",
+                "prompt": "pairing check",
+                "project_id": work.project,
+                "run_id": work.run,
+                "task_id": Uuid::new_v4().to_string(),
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+
+    // A run id that does not exist answers like any other missing run.
+    let (status, value) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "command": "true",
+                "prompt": "pairing check",
+                "project_id": work.project,
+                "run_id": Uuid::new_v4().to_string(),
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+}

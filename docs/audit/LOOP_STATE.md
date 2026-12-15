@@ -9,8 +9,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 complete, F6/F1/F3/F4 fixed. Next action: F2 (unchecked run/task ids in agent
-  session spawn), then F5 (idempotency namespace, needs a migration), then R1. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
+- Phase: L2 complete, F6/F1/F3/F4/F2 fixed. Next action: F5 (idempotency namespace, needs a
+  migration), then the doc-drift fixes, then R1. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
   4 external-by-design routes (health, both webhooks, workflow inbound), and `GET /runs/:id`
   plus `GET /tasks/:id` (documented Rust-contract paths; their Node copies wait for R1).
@@ -64,7 +64,7 @@ Verified directly against the source at the base revision unless marked reported
 | ID | Finding | Evidence | Priority |
 |---|---|---|---|
 | F1 | ~~Existence oracle~~ Fixed 2026-12-15: all eight cross-organization guard branches now return the same validation "not found" as a missing resource, as ARCHITECTURE promises. The three old 403 expectations in the guards HTTP test became 422 and pass against real PostgreSQL 16 | `api/guards.rs`, `brain/api.rs`, `brain/scoped_api.rs` | done |
-| F2 | `spawn_agent_session` passes body `run_id`/`task_id` to the store unchecked (project and agent are ensured, run/task pairing is not), and spawns the process before the session row exists | `agents/api.rs` spawn handler, `create_session` call | P1, decide intended boundary |
+| F2 | ~~`spawn_agent_session` passes body `run_id`/`task_id` unchecked~~ Fixed 2026-12-15: run access, run-to-project pairing, task-in-run (or task access without a run) and agent-to-project pairing are all checked before anything spawns; a new guards HTTP test proves mismatched pairs answer 422 against PostgreSQL 16. Still by design, recorded here: a writer role may name a command when no agent is given (that is the agent runtime's purpose), and the process starts before its session row because the row stores the runtime's session id | `agents/api.rs` spawn handler | done (pairing) |
 | F3 | ~~Chat send ensures project/run separately~~ Fixed 2026-12-15: the send handler now checks run-to-project pairing and agent-to-project pairing when both ids are present | `orchestrator/chat/api.rs` | done |
 | F4 | ~~Org-brain list/search accept an unensured query `project_id`~~ Fixed 2026-12-15: both handlers ensure the project when the parameter is present, so a foreign id answers not-found instead of silently widening | `brain/api.rs` list/search handlers | done |
 | F5 | Idempotency keys are a global namespace: another organization's key yields "already in use", an existence oracle and collision denial | `workflow/store.rs` `get_by_idempotency_key`, migration 0002 unique index | P2 |
@@ -112,6 +112,10 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   supplied project; chat send checks run/project and agent/project pairing. Verified against
   an ephemeral PostgreSQL 16: guards HTTP tests (4) and the full workspace suite pass with
   `KEPLER_TEST_DATABASE_URL` set; fmt and clippy clean.
+- 2026-12-15: F2 pairing fixed. `spawn_agent_session` ensures the run, the run-to-project pair,
+  the task-to-run pair (or the task alone) and the agent-to-project pair before spawning; new
+  guards test `spawn_rejects_ids_that_do_not_pair` replays three mismatches over HTTP against
+  PostgreSQL 16 (5 guards tests pass, workspace green, fmt/clippy clean).
 
 ## Decisions
 
