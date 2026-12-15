@@ -76,6 +76,15 @@ export function isAuthPath(path: string): boolean {
 }
 
 /**
+ * True for the Electron-local desktop tools surface (updates, Docker, registry
+ * probes). Those run in the main process and never go to the control plane,
+ * even when one is configured (R8.0 bridge flip).
+ */
+export function isDesktopToolsPath(path: string): boolean {
+  return path === '/desktop/tools' || path.startsWith('/desktop/tools/');
+}
+
+/**
  * True for the task-card and routine surface (R4c), whose Rust handlers own the
  * board the renderer drags around. Swarm run tasks share the `/tasks/{id}` space:
  * the control plane answers card-first and falls back to the run task, so the

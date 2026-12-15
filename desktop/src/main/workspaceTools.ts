@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Router } from 'express';
 import type { McpRegistryEntry } from '../shared/workspaceTools';
-import { redactSecrets } from '../server/security';
+import { redactSecrets } from './securityHelpers';
 
 const execute = promisify(execFile);
 const repository = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
