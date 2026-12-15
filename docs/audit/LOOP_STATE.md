@@ -435,6 +435,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   unchanged. `KEPLER_NODE_FALLBACK_URL` is gone from code, scripts and architecture docs.
   Proven by a guards test for the 404 and the full suite (56 guards tests green).
 
+- 2026-12-15: R8.4 server tree deleted. `desktop/src/server/**` (164 files) and the
+  herdr live script are gone; `verticalSkills.json` moved to `desktop/scripts/` for
+  er0sSetup, the tsconfig.node include shrank to the shared files it covered before,
+  and the server-only dependencies (`@google/genai`, `tsx`) left package.json
+  (`express` stays: the main-process tools server uses it). Proven by the release
+  and bridge tests, a full electron-vite build (no worker bundle emitted), and
+  `check-repo` clean.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

@@ -81,7 +81,7 @@ for (const verticalId of VERTICALS) {
 }
 // Specialist skills per vertical: the same table the server seeds, plus the er0s extras.
 const skillMap = JSON.parse(
-  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/server/brain/specialistSkills/verticalSkills.json'), 'utf8'),
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), './verticalSkills.json'), 'utf8'),
 );
 const { skills: knownSkills = [] } = await call('/governor/skills', { token });
 const known = new Set(knownSkills.map((skill) => skill.slug));
