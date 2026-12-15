@@ -499,7 +499,7 @@ export interface LaunchedTask {
  * "Why did it answer this way": the frozen composition of an assistant turn —
  * model, memory picked, active stack, carried history and the system instruction.
  */
-function TurnContextPanel({ snapshot }: { snapshot: ClientBrainTurnContextSnapshot }): ReactElement {
+export function TurnContextPanel({ snapshot }: { snapshot: ClientBrainTurnContextSnapshot }): ReactElement {
   const stack: Array<{ label: string; values: string[] }> = [
     { label: 'Skills', values: snapshot.stack.skills },
     { label: 'MCP', values: snapshot.stack.mcps },

@@ -126,4 +126,43 @@ describe('KeplerSqliteAdapter normalized persistence, hunk status & telemetry', 
     expect(telemetry.estimatedCostUsd).toBeGreaterThan(0);
     db.close();
   });
+
+  it('round-trips the turn context snapshot', () => {
+    const db = createTempAdapter();
+    if (!db.active) return;
+
+    const sessionId = 'sess-context-snapshot';
+    db.saveBrainTurn({
+      id: 'turn-ctx-1',
+      sessionId,
+      role: 'assistant',
+      content: 'Push subito, dice la lezione.',
+      toolCalls: [],
+      artifacts: [],
+      model: 'claude-opus-4-5',
+      metrics: { durationMs: 900, inputTokens: 300, outputTokens: 40, provider: 'anthropic', toolRounds: 1 },
+      contextSnapshot: {
+        model: 'claude-opus-4-5',
+        provider: 'anthropic',
+        systemPromptChars: 18000,
+        systemPrompt: 'You are Kepler Central Brain…',
+        systemPromptTruncated: true,
+        historyTurns: 4,
+        workspaceSummary: 'Attached repo: autcir/kepler',
+        memory: [{ title: 'Una commit non spinta non esiste', type: 'lesson_learned', scope: 'organization' }],
+        stack: { skills: ['ts-react'], mcps: ['context7'], plugins: ['telemetry'] },
+        usage: { inputTokens: 300, outputTokens: 40 },
+      },
+      createdAt: new Date().toISOString(),
+    });
+
+    const turns = db.listBrainTurns(sessionId);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.contextSnapshot?.model).toBe('claude-opus-4-5');
+    expect(turns[0]!.contextSnapshot?.memory[0]?.title).toBe('Una commit non spinta non esiste');
+    expect(turns[0]!.contextSnapshot?.stack.mcps).toEqual(['context7']);
+    expect(turns[0]!.contextSnapshot?.systemPromptTruncated).toBe(true);
+    expect(turns[0]!.contextSnapshot?.systemPromptChars).toBe(18000);
+    db.close();
+  });
 });
