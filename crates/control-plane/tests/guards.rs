@@ -24,7 +24,6 @@ struct Work {
     run: String,
     task: String,
     workflow: String,
-    key: String,
 }
 
 impl Server {
@@ -109,7 +108,6 @@ impl Server {
             run,
             task,
             workflow: text(&workflow["id"]),
-            key,
         }
     }
 }
@@ -187,11 +185,6 @@ async fn an_id_in_the_body_cannot_reach_another_organization() {
     let mine = server.work(&other).await;
 
     let cases = [
-        (
-            "/api/v1/workflows".to_string(),
-            json!({ "run_id": mine.run, "workflow_type": "t", "idempotency_key": theirs.key }),
-            StatusCode::UNPROCESSABLE_ENTITY,
-        ),
         (
             "/api/v1/workflows".to_string(),
             json!({ "run_id": mine.run, "task_id": theirs.task, "workflow_type": "t" }),
@@ -359,4 +352,46 @@ async fn spawn_rejects_ids_that_do_not_pair() {
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+}
+
+#[tokio::test]
+async fn idempotency_keys_are_scoped_to_the_run() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let mine = server.work(&owner).await;
+    let theirs = server.work(&other).await;
+    let key = Uuid::new_v4().to_string();
+
+    let first = server
+        .created(
+            "/api/v1/workflows",
+            &owner,
+            json!({ "run_id": mine.run, "workflow_type": "t", "idempotency_key": key }),
+        )
+        .await;
+    let retry = server
+        .created(
+            "/api/v1/workflows",
+            &owner,
+            json!({ "run_id": mine.run, "workflow_type": "t", "idempotency_key": key }),
+        )
+        .await;
+    assert_eq!(
+        text(&retry["id"]),
+        text(&first["id"]),
+        "a retry in one run returns the same workflow"
+    );
+
+    // The same key in another organization's run is an independent workflow, not a collision.
+    let foreign = server
+        .created(
+            "/api/v1/workflows",
+            &other,
+            json!({ "run_id": theirs.run, "workflow_type": "t", "idempotency_key": key }),
+        )
+        .await;
+    assert_ne!(text(&foreign["id"]), text(&first["id"]));
 }

@@ -9,8 +9,10 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 complete, F6/F1/F3/F4/F2 fixed. Next action: F5 (idempotency namespace, needs a
-  migration), then the doc-drift fixes, then R1. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
+- Phase: L2 complete, F6/F1/F3/F4/F2/F5 fixed. Next action: doc-drift fixes (architecture
+  module table, roadmap numbers, dead imports), then R1. F7 stays as designed: the viewer
+  middleware is the single control, documented in ARCHITECTURE.md, and the guards HTTP test
+  proves viewers change nothing. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
   4 external-by-design routes (health, both webhooks, workflow inbound), and `GET /runs/:id`
   plus `GET /tasks/:id` (documented Rust-contract paths; their Node copies wait for R1).
@@ -67,7 +69,7 @@ Verified directly against the source at the base revision unless marked reported
 | F2 | ~~`spawn_agent_session` passes body `run_id`/`task_id` unchecked~~ Fixed 2026-12-15: run access, run-to-project pairing, task-in-run (or task access without a run) and agent-to-project pairing are all checked before anything spawns; a new guards HTTP test proves mismatched pairs answer 422 against PostgreSQL 16. Still by design, recorded here: a writer role may name a command when no agent is given (that is the agent runtime's purpose), and the process starts before its session row because the row stores the runtime's session id | `agents/api.rs` spawn handler | done (pairing) |
 | F3 | ~~Chat send ensures project/run separately~~ Fixed 2026-12-15: the send handler now checks run-to-project pairing and agent-to-project pairing when both ids are present | `orchestrator/chat/api.rs` | done |
 | F4 | ~~Org-brain list/search accept an unensured query `project_id`~~ Fixed 2026-12-15: both handlers ensure the project when the parameter is present, so a foreign id answers not-found instead of silently widening | `brain/api.rs` list/search handlers | done |
-| F5 | Idempotency keys are a global namespace: another organization's key yields "already in use", an existence oracle and collision denial | `workflow/store.rs` `get_by_idempotency_key`, migration 0002 unique index | P2 |
+| F5 | ~~Idempotency keys are a global namespace~~ Fixed 2026-12-15 by migration 0030: uniqueness is now per `(run_id, idempotency_key)`, the store lookup is scoped to the run, and an insert race lost to a concurrent retry returns the winner's row. No existing row can violate the new index (the old one forbade every duplicate). Proven by a guards HTTP test over PostgreSQL 16: same-run retry returns the same workflow, same key in another organization creates its own | migration 0030, `workflow/store.rs` | done |
 | F6 | ~~Six handlers stringify any store error into a validation response~~ Fixed 2026-12-15: one `ApiError::from_store_error` helper (sqlx downcast to generic internal, domain messages kept) used by all eight store-error sites, with unit tests proven red against a mutated helper | `error.rs` `from_store_error` | done |
 | F7 | Viewer exclusion rests on one middleware list; most mutating handlers do not re-check role (reported) | `api/mod.rs` `viewers_read_only` | P3 hardening |
 
@@ -116,6 +118,9 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   the task-to-run pair (or the task alone) and the agent-to-project pair before spawning; new
   guards test `spawn_rejects_ids_that_do_not_pair` replays three mismatches over HTTP against
   PostgreSQL 16 (5 guards tests pass, workspace green, fmt/clippy clean).
+- 2026-12-15: F5 fixed by migration 0030 (per-run idempotency uniqueness, data-preserving).
+  Store lookup scoped to the run; insert race returns the winner. New guards test proves
+  same-run retry and cross-organization independence over PostgreSQL 16 (6 guards tests pass).
 
 ## Decisions
 
