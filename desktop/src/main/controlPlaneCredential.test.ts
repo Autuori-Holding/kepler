@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isLoopbackControlPlane, isTasksOrRoutinesPath, runtimeCredentialPath } from './controlPlaneCredential';
+import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isLoopbackControlPlane, isStorePath, isTasksOrRoutinesPath, runtimeCredentialPath } from './controlPlaneCredential';
 
 const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ XDG_RUNTIME_DIR: '/run/user/1000', ...extra });
 const reader = (value: string | null) => () => value;
@@ -83,6 +83,26 @@ describe('isAuthPath', () => {
     expect(isAuthPath('/projects')).toBe(false);
     expect(isAuthPath('/authentication/status')).toBe(false);
     expect(isAuthPath('/brain/sessions')).toBe(false);
+  });
+});
+
+describe('isStorePath', () => {
+  it('matches the MCP, plugin and hook store roots and nothing else', () => {
+    expect(isStorePath('/store/mcp')).toBe(true);
+    expect(isStorePath('/store/mcp/mcp-abc12345')).toBe(true);
+    expect(isStorePath('/store/mcp/mcp-abc12345/secret')).toBe(true);
+    expect(isStorePath('/store/mcp/mcp-abc12345/probe')).toBe(true);
+    expect(isStorePath('/store/plugins')).toBe(true);
+    expect(isStorePath('/store/plugins/plg-abc12345')).toBe(true);
+    expect(isStorePath('/store/plugins/plg-abc12345/secret')).toBe(true);
+    expect(isStorePath('/store/hooks')).toBe(true);
+    expect(isStorePath('/store/hooks/hook-abc12345')).toBe(true);
+    expect(isStorePath('/store/marketplace/search')).toBe(false);
+    expect(isStorePath('/store/marketplace/install-skill')).toBe(false);
+    expect(isStorePath('/store')).toBe(false);
+    expect(isStorePath('/store/mcp-servers')).toBe(false);
+    expect(isStorePath('/storex/mcp')).toBe(false);
+    expect(isStorePath('/projects')).toBe(false);
   });
 });
 

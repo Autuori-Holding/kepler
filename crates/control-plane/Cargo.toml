@@ -27,6 +27,7 @@ path = "src/bin/import-node-users.rs"
 anyhow.workspace = true
 argon2.workspace = true
 axum.workspace = true
+base64 = "0.22"
 chrono.workspace = true
 futures.workspace = true
 kepler-agent-adapters = { path = "../agent-adapters" }
@@ -40,6 +41,7 @@ kepler-swarm-engine = { path = "../swarm-engine" }
 kepler-terminal-engine = { path = "../terminal-engine" }
 rand.workspace = true
 reqwest = { version = "0.12", features = ["json", "stream"] }
+ring = "0.17"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

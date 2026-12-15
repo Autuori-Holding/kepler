@@ -3,7 +3,7 @@ use utoipa::OpenApi;
 use crate::{
     agents, api, audit, auth, automations, brain, creative, documents, domain, error, governance,
     inbox, knowledge, orchestrator, project_cards, realtime, repositories, research, routines,
-    skills, swarm, swarm_boards, teams, workflow, workspace,
+    skills, store_core, swarm, swarm_boards, teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -233,6 +233,23 @@ use crate::{
         automations::scan_local_agents,
         swarm_boards::list_boards_handler,
         swarm_boards::get_board_handler,
+        store_core::list_mcp_servers,
+        store_core::create_mcp_server,
+        store_core::patch_mcp_server,
+        store_core::put_mcp_secret,
+        store_core::delete_mcp_secret,
+        store_core::probe_mcp,
+        store_core::delete_mcp_server,
+        store_core::list_plugins,
+        store_core::create_plugin,
+        store_core::patch_plugin,
+        store_core::put_plugin_secret,
+        store_core::delete_plugin_secret,
+        store_core::delete_plugin,
+        store_core::list_hooks,
+        store_core::create_hook,
+        store_core::patch_hook,
+        store_core::delete_hook,
         realtime::stream_events,
         realtime::storage_stats,
     ),
@@ -450,6 +467,24 @@ use crate::{
         swarm_boards::SwarmBoardSummary,
         swarm_boards::SwarmBoardListResponse,
         swarm_boards::SwarmBoardResponse,
+        store_core::catalog::CuratedMcpCatalogItem,
+        store_core::catalog::CuratedPluginCatalogItem,
+        store_core::McpServerRecord,
+        store_core::McpListResponse,
+        store_core::McpInstallResponse,
+        store_core::McpServerResponse,
+        store_core::McpSecretResponse,
+        store_core::McpProbeResponse,
+        store_core::StdioPoolStats,
+        store_core::StdioPoolEntry,
+        store_core::PluginRecord,
+        store_core::PluginListResponse,
+        store_core::PluginInstallResponse,
+        store_core::PluginResponse,
+        store_core::PluginSecretResponse,
+        store_core::HookRecord,
+        store_core::HookListResponse,
+        store_core::HookResponse,
         realtime::RealtimeEvent,
         realtime::StorageTelemetry,
         realtime::RealtimeTelemetry,
@@ -474,7 +509,8 @@ use crate::{
         (name = "brain", description = "Project decisions and lessons"),
         (name = "organization-brain", description = "Organization knowledge and retrieval"),
         (name = "scoped-brain", description = "Private owner knowledge and promoted team, project and agent knowledge"),
-        (name = "orchestrator", description = "Run orchestration")
+        (name = "orchestrator", description = "Run orchestration"),
+        (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks")
     )
 )]
 pub struct ApiDoc;

@@ -81,6 +81,22 @@ export function isAuthPath(path: string): boolean {
  * the control plane answers card-first and falls back to the run task, so the
  * whole prefix goes to Rust when a control plane is configured.
  */
+/**
+ * True for the IDE Store surface (R7a) whose Rust handlers own the installed
+ * MCP servers, plugins and JSON hooks. Only the three store roots route to
+ * the control plane; the marketplace surface stays on the Node worker.
+ */
+export function isStorePath(path: string): boolean {
+  return (
+    path === '/store/mcp' ||
+    path.startsWith('/store/mcp/') ||
+    path === '/store/plugins' ||
+    path.startsWith('/store/plugins/') ||
+    path === '/store/hooks' ||
+    path.startsWith('/store/hooks/')
+  );
+}
+
 export function isTasksOrRoutinesPath(path: string): boolean {
   return (
     path === '/tasks' ||

@@ -27,6 +27,7 @@ pub mod research;
 pub mod routines;
 pub mod skills;
 pub mod state;
+pub mod store_core;
 pub mod swarm;
 pub mod swarm_boards;
 pub mod teams;
