@@ -301,7 +301,6 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   writes (lagging receivers get a resync frame), and `GET /storage/stats` answers from
   PostgreSQL counts. Proven by three new guards HTTP tests plus the full suite over
   PostgreSQL 16 (29 guards tests green after the rebase onto audit, workspace green, contract regenerated).
->>>>>>> a6c4d78 (Serve swarm boards, realtime events and storage stats from Rust (R6/R7))
 
 ## Decisions
 
