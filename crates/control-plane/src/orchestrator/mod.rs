@@ -1,4 +1,5 @@
 pub mod api;
+pub mod browser_executor;
 pub mod chat;
 pub mod dexter;
 pub mod dispatch;

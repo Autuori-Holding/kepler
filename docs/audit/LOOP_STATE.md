@@ -479,6 +479,20 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   config checks, actions parsing, gesture mapping), the full lib suite (288 passed),
   clippy `-D warnings`, and `check-repo` clean.
 
+- 2026-12-16: browser executor landed. `orchestrator/browser_executor.rs` keeps one
+  persistent `chrome-devtools-mcp` stdio session (the seeded store server; the probe
+  path's command parsing and sanitised environment are reused) and plays
+  `ScreenAction`s on a real Chrome: `Open` navigates, coordinate actions run through
+  `evaluate_script` with `elementFromPoint`, `Type` uses `type_text`, `Press` uses
+  `press_key`, `Wait` and `Say` never reach the browser. The page tools require a
+  numeric `pageId`; the client resolves the selected page from `list_pages` at
+  connect and injects it into every call. `BrowserFrameSource` feeds the loop from
+  `take_snapshot` text hashes, so a screen that stops changing still stops the task.
+  Proven live against the real server on this machine (navigate and scroll on a real
+  page, env-gated test `KEPLER_BROWSER_EXECUTOR_LIVE=1`), plus 6 unit tests, the full
+  lib suite (294 passed), clippy `-D warnings`, and `check-repo` clean. No new
+  dependency: the MCP server is the one already seeded in the store catalog.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
