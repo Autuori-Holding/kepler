@@ -3038,3 +3038,219 @@ async fn checkpoints_apply_diff_save_restore_and_truncate() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test]
+async fn task_cards_and_routines_lifecycle() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Cards" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/tasks", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server
+        .post(
+            "/api/v1/tasks",
+            &owner,
+            json!({ "title": "x", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/tasks",
+            &owner,
+            json!({ "title": "Write the thing", "projectId": project_id, "priority": "high" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let card = &created["task"];
+    let card_id = text(&card["id"]);
+    assert_eq!(card["status"], "todo", "{created}");
+    assert_eq!(card["priority"], "high", "{created}");
+    let key = text(&card["key"]);
+    assert!(
+        key.rsplit('-')
+            .next()
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())),
+        "card key shape: {key}"
+    );
+
+    let (status, single) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/tasks/{card_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{single}");
+    assert_eq!(single["title"], "Write the thing", "{single}");
+
+    let (status, foreign) = server
+        .call(
+            Method::GET,
+            "/api/v1/tasks",
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{foreign}");
+    assert!(
+        foreign["tasks"]
+            .as_array()
+            .is_some_and(|items| items.iter().all(|t| t["id"] != card_id)),
+        "{foreign}"
+    );
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/tasks/{card_id}"),
+            Some(&owner.token),
+            json!({ "status": "in_progress", "title": "Write the thing well" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["task"]["status"], "in_progress", "{patched}");
+    assert_eq!(
+        patched["task"]["title"], "Write the thing well",
+        "{patched}"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/routines",
+            &owner,
+            json!({
+                "projectId": project_id,
+                "name": "Too often",
+                "prompt": "Run things",
+                "trigger": { "kind": "every", "minutes": 5 }
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, routine) = server
+        .post(
+            "/api/v1/routines",
+            &owner,
+            json!({
+                "projectId": project_id,
+                "name": "Morning check",
+                "prompt": "Check the board",
+                "trigger": { "kind": "manual" }
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{routine}");
+    let routine_id = text(&routine["routine"]["id"]);
+    assert_eq!(routine["routine"]["history"], json!([]), "{routine}");
+
+    let (status, paused) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/routines/{routine_id}"),
+            Some(&owner.token),
+            json!({ "paused": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{paused}");
+    assert_eq!(paused["routine"]["paused"], true, "{paused}");
+
+    let (status, _) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/routines/{routine_id}"),
+            Some(&other.token),
+            json!({ "paused": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, started) = server
+        .post(
+            &format!("/api/v1/routines/{routine_id}/run"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{started}");
+
+    // The project has no attached folder, so the run records a failure, not a hang.
+    let mut outcome = String::new();
+    for _ in 0..50 {
+        let (status, listed) = server
+            .call(
+                Method::GET,
+                "/api/v1/routines",
+                Some(&owner.token),
+                Value::Null,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        if let Some(entry) = listed["routines"]
+            .as_array()
+            .and_then(|items| items.iter().find(|r| r["id"] == routine_id))
+        {
+            if let Some(run) = entry["history"].as_array().and_then(|h| h.last()) {
+                outcome = text(&run["outcome"]);
+                break;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(outcome, "failed");
+
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/tasks/{card_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/tasks/{card_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/tasks",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .post(
+            "/api/v1/tasks",
+            &owner,
+            json!({ "title": "Viewer card", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}

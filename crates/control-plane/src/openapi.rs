@@ -2,7 +2,8 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, auth, automations, brain, creative, documents, domain, error, governance, inbox,
-    knowledge, orchestrator, repositories, research, skills, swarm, teams, workflow, workspace,
+    knowledge, orchestrator, project_cards, repositories, research, routines, skills, swarm, teams,
+    workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -95,6 +96,16 @@ use crate::{
         swarm::api::ready_tasks,
         swarm::api::get_task,
         swarm::api::update_task,
+        project_cards::list_cards,
+        project_cards::create_card,
+        project_cards::delete_card,
+        routines::list_routines,
+        routines::create_routine,
+        routines::patch_routine,
+        routines::delete_routine,
+        routines::away_report,
+        routines::run_routine_handler,
+        routines::launch_run_handler,
         swarm::api::create_evidence,
         swarm::api::list_evidence,
         swarm::api::add_memory,
@@ -185,6 +196,16 @@ use crate::{
         automations::scan_local_agents,
     ),
     components(schemas(
+        project_cards::CardRecord,
+        project_cards::CardEventRecord,
+        project_cards::CardListResponse,
+        project_cards::CardResponse,
+        routines::RoutineRecord,
+        routines::RoutineRunRecord,
+        routines::RoutineTrigger,
+        routines::RoutineListResponse,
+        routines::RoutineResponse,
+        routines::LaunchRunResponse,
         crate::boards::Board,
         crate::boards::Peer,
         crate::boards::Presence,

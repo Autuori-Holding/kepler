@@ -3,13 +3,16 @@ use std::convert::Infallible;
 use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
-    response::sse::{Event, KeepAlive, Sse},
+    response::{
+        sse::{Event, KeepAlive, Sse},
+        IntoResponse, Response,
+    },
     routing::{get, patch, post},
     Json, Router,
 };
 use futures::{Stream, StreamExt};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio_stream::wrappers::BroadcastStream;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -329,16 +332,25 @@ pub async fn get_task(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(task_id): Path<Uuid>,
-) -> Result<Json<Task>, ApiError> {
+) -> Result<Response, ApiError> {
+    // Unified dispatch (R4c): a project task card answers first by id, then the
+    // swarm run task, exactly as the Node board reads one `/tasks/{id}` space.
+    let context = guards::require_auth_context(&state, &headers).await?;
+    if let Some(card) = crate::project_cards::load_card(&state, context.organization.id, task_id)
+        .await
+        .map_err(ApiError::internal)?
+    {
+        return Ok(Json(card).into_response());
+    }
     guards::ensure_task_access(&state, &headers, task_id).await?;
 
-    state
+    let task = state
         .swarm
         .get_task(task_id)
         .await
         .map_err(ApiError::internal)?
-        .map(Json)
-        .ok_or_else(|| ApiError::validation("Task not found"))
+        .ok_or_else(|| ApiError::validation("Task not found"))?;
+    Ok(Json(task).into_response())
 }
 
 #[utoipa::path(
@@ -358,13 +370,32 @@ pub async fn update_task(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(task_id): Path<Uuid>,
-    Json(payload): Json<UpdateTaskPayload>,
-) -> Result<Json<Task>, ApiError> {
+    Json(payload): Json<Value>,
+) -> Result<Response, ApiError> {
+    // Unified dispatch (R4c): card-first by id; swarm tasks keep the old contract.
+    let context = guards::require_auth_context(&state, &headers).await?;
+    if let Some(card) = crate::project_cards::load_card(&state, context.organization.id, task_id)
+        .await
+        .map_err(ApiError::internal)?
+    {
+        return Ok(
+            crate::project_cards::patch_card_response(&state, &context, card, &payload).await,
+        );
+    }
     guards::ensure_task_access(&state, &headers, task_id).await?;
 
+    let status = payload
+        .get("status")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ApiError::validation("status is required"))?
+        .to_string();
+    let result_summary = payload
+        .get("result_summary")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     let task = state
         .swarm
-        .update_task(task_id, payload.status, payload.result_summary)
+        .update_task(task_id, status, result_summary)
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Task not found"))?;
@@ -380,7 +411,7 @@ pub async fn update_task(
         .await
         .map_err(ApiError::internal)?;
 
-    Ok(Json(task))
+    Ok(Json(task).into_response())
 }
 
 #[utoipa::path(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isLoopbackControlPlane, runtimeCredentialPath } from './controlPlaneCredential';
+import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isLoopbackControlPlane, isTasksOrRoutinesPath, runtimeCredentialPath } from './controlPlaneCredential';
 
 const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ XDG_RUNTIME_DIR: '/run/user/1000', ...extra });
 const reader = (value: string | null) => () => value;
@@ -83,5 +83,19 @@ describe('isAuthPath', () => {
     expect(isAuthPath('/projects')).toBe(false);
     expect(isAuthPath('/authentication/status')).toBe(false);
     expect(isAuthPath('/brain/sessions')).toBe(false);
+  });
+});
+
+describe('isTasksOrRoutinesPath', () => {
+  it('matches the card and routine surface and nothing else', () => {
+    expect(isTasksOrRoutinesPath('/tasks')).toBe(true);
+    expect(isTasksOrRoutinesPath('/tasks/abc-123')).toBe(true);
+    expect(isTasksOrRoutinesPath('/routines')).toBe(true);
+    expect(isTasksOrRoutinesPath('/routines')).toBe(true);
+    expect(isTasksOrRoutinesPath('/routines/abc/runs/def/launch')).toBe(true);
+    expect(isTasksOrRoutinesPath('/routines/away')).toBe(true);
+    expect(isTasksOrRoutinesPath('/tasks-archive')).toBe(false);
+    expect(isTasksOrRoutinesPath('/projects')).toBe(false);
+    expect(isTasksOrRoutinesPath('/runs/abc/tasks')).toBe(false);
   });
 });

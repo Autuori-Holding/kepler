@@ -11,7 +11,7 @@ One state file for the program. The backlog of record for the Rust-only move sta
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
   done, R4b governance core done, R5.2 human memory done, R5.3 brain-stream checkpoints
-  done. Next action: R4c task cards and routines merge, then R5.5 plans. Still open: PTY WebSocket transport
+  done, R4c task cards and routines done. Next action: R5.5 plans. Still open: PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
@@ -229,7 +229,19 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   into a new versioned row, and invalidation maps to the archived status. Swarm memories stay
   worker-internal and organization brain entries stay legacy. Proven by a guards HTTP test
   over PostgreSQL 16 (18 guards tests green, workspace green, contract regenerated, paths
-  registered). If R4c lands first, renumber this migration after theirs.
+  registered). R4c renumbered its own migration to 0039 when rebasing onto this line.
+
+- 2026-12-15: R4c task cards and routines done (migration 0039 after the rebase renumber).
+  Board cards are their own aggregate (`project_task_cards`)
+  beside swarm run tasks: `/api/v1/tasks` serves both card-first by id, dispatch records
+  launched cards and mirrors terminal worker outcomes onto them, and routines (manual,
+  every, daily, card_failed, card_ready) ask the Orchestrator through `ask_for_plan`,
+  hold plans for a human unless auto-launch is on, and launch through the existing
+  dispatch path. The API binary claims due routines in its recovery loop, and the
+  Electron bridge forwards `/tasks` and `/routines` to the control plane when one is
+  configured. Proven by a guards HTTP test over PostgreSQL 16 (21 guards tests green
+  after the rebase onto the merged R5.2/R5.3 main line, workspace green, contract
+  regenerated, paths registered; the bridge predicate test runs in the desktop CI job).
 
 - 2026-12-15: R5.3 brain-stream checkpoints done (migration 0038). The stream thread reads
   (sessions, turns, telemetry) are synthesized from `orchestrator_turns`/`orchestrator_events`
