@@ -9,8 +9,9 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects and repositories done. Next
-  action: R3c (the workspace file/git/PTY surface), then R4. Still open inside R2: deleting the Node
+- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects and repositories done, R3c
+  files/git/shell/code-intel done. Next action: R3c-2 (PTY sessions, worktrees,
+  attach-current/clone-github), then R4. Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
   Node auth until the harness gains a Rust side), and the live-instance cutover on a
   supervised restart. L3, L4 and U1 stay blocked on the owner (shell removal, client choice,
@@ -173,6 +174,17 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   engine. Remote (GitHub) indexing and the failed-workflow notification are documented gaps, and
   the workspace file/git/PTY surface is R3c. Proven by a new guards HTTP test over PostgreSQL 16
   (11 guards tests green, workspace green, contract regenerated).
+- 2026-12-15: R3c files slice done (no migration). Rust answers workspace file list/read/save,
+  search, git-diff, live code-intel, the allowlisted shell runner and the five editor plugin
+  actions. Security posture is stricter than Node in four documented places: roots come only
+  from attached repositories of the caller's organization (no cross-project or server-cwd
+  fallback), confinement canonicalises and denies `.git`/`.env*` on read and write alike,
+  child processes run env-sanitised (clear env, minimal PATH), and the host surface polarity
+  flipped to Node's (opt-in env or loopback bind; `index_repository` gated too, R3b change).
+  Plugin actions run without the Node plugin-registry gate (registry arrives with R7).
+  Proven by a guards HTTP test over PostgreSQL 16 (12 guards tests green; one pre-existing
+  environment-probe lib test flakes under full parallel load and passes isolated). PTY,
+  worktrees, attach-current/clone and brain-stream checkpoints are R3c-2/R5.
 
 ## Decisions
 
