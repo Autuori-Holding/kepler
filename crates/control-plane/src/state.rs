@@ -32,6 +32,8 @@ pub struct AppState {
     pub scoped_brain: ScopedBrainStore,
     pub auth: AuthStore,
     pub teams: TeamStore,
+    pub terminals: kepler_terminal_engine::TerminalManager,
+    pub pty: crate::workspace::WebPtyRegistry,
 }
 
 impl AppState {
@@ -88,8 +90,13 @@ impl AppState {
             );
         }
 
+        let terminals = kepler_terminal_engine::TerminalManager::new();
+        let pty = crate::workspace::WebPtyRegistry::new(terminals.clone());
+
         Ok(Self {
             db: pool.clone(),
+            terminals,
+            pty,
             agents,
             runtime: AgentRuntimeManager::new(),
             knowledge: KnowledgeStore::new(pool.clone()),

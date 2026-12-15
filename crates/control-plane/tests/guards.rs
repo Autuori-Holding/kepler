@@ -3,6 +3,8 @@
 //! Runs only with `KEPLER_TEST_DATABASE_URL`, like the store tests. Every case uses fresh accounts,
 //! so a shared database does not change the outcome.
 
+use std::path::Path;
+
 use kepler_control_plane::{api, state::AppState};
 use reqwest::{Method, StatusCode};
 use serde_json::{json, Value};
@@ -1183,6 +1185,520 @@ async fn workspace_files_git_shell_and_plugins() {
     assert!(scan["findings"]
         .as_array()
         .is_some_and(|items| items.iter().any(|f| f["rule"] == "sast/no-eval")));
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn init_git_repo(dir: &std::path::Path, files: &[(&str, &str)]) {
+    std::fs::create_dir_all(dir).expect("repo dir");
+    for (name, content) in files {
+        let path = dir.join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("parent dir");
+        }
+        std::fs::write(&path, content).expect("seed file");
+    }
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    assert!(git(&["init", "-q"]), "git init");
+    assert!(
+        git(&["config", "user.email", "test@kepler.invalid"]),
+        "git identity"
+    );
+    assert!(git(&["config", "user.name", "Test"]), "git identity");
+    assert!(git(&["add", "."]), "git add");
+    assert!(git(&["commit", "-q", "-m", "initial"]), "git commit");
+}
+
+#[tokio::test]
+async fn worktrees_attach_and_clone_from_rust() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Worktree Host" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+
+    let root = std::env::temp_dir().join(format!("kepler-wt-test-{}", Uuid::new_v4().simple()));
+    init_git_repo(&root, &[("main.rs", "fn main() {}\n")]);
+    let root_canon = std::fs::canonicalize(&root).expect("canonical root");
+    std::env::set_var("KEPLER_HOST_WORKSPACE_ROOT", &root_canon);
+
+    // attach-current with no localPath attaches the configured workspace root.
+    let (status, attached) = server
+        .post(
+            "/api/v1/workspace/attach-current",
+            &owner,
+            json!({ "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+    assert_eq!(
+        text(&attached["repository"]["localPath"]),
+        root_canon.display().to_string()
+    );
+    assert_eq!(text(&attached["repository"]["provider"]), "local");
+    let repo_id = text(&attached["repository"]["id"]);
+
+    let (status, again) = server
+        .post(
+            "/api/v1/workspace/attach-current",
+            &owner,
+            json!({ "projectId": project_id, "localPath": "." }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["attached"], true);
+    assert_eq!(text(&again["repository"]["id"]), repo_id);
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workspace/attach-current",
+            &owner,
+            json!({ "projectId": project_id, "localPath": "/nonexistent-kepler-xyz" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/worktrees?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["attached"], true);
+    assert!(listed["worktrees"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|w| w["isMain"] == true)));
+
+    let (status, created) = server
+        .post(
+            "/api/v1/workspace/worktrees",
+            &owner,
+            json!({ "branch": "Feature Login", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(text(&created["worktree"]["branch"]), "kepler/feature-login");
+    assert_eq!(created["worktree"]["isKeplerManaged"], true);
+    let worktree_path = text(&created["worktree"]["path"]);
+    assert!(worktree_path
+        .replace('\\', "/")
+        .ends_with(".kepler-worktrees/feature-login"));
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workspace/worktrees",
+            &owner,
+            json!({ "branch": "Feature Login", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert!(text(&value["error"]).contains("already exists"));
+
+    for bad in ["-bad", "a..b", "x@{y", "a"] {
+        let (status, value) = server
+            .post(
+                "/api/v1/workspace/worktrees",
+                &owner,
+                json!({ "branch": bad, "projectId": project_id }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "slug {bad}: {value}");
+    }
+
+    std::fs::write(Path::new(&worktree_path).join("new.txt"), "from worktree\n").expect("wt file");
+    let (status, diff) = server
+        .call(
+            Method::GET,
+            &format!(
+                "/api/v1/workspace/worktrees/diff?path={worktree_path}&projectId={project_id}"
+            ),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{diff}");
+    assert_eq!(diff["commitCount"], 0);
+    assert!(text(&diff["status"]).contains("new.txt"), "{diff}");
+
+    let (status, merged) = server
+        .post(
+            "/api/v1/workspace/worktrees/merge",
+            &owner,
+            json!({ "path": worktree_path, "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{merged}");
+    assert_eq!(text(&merged["mergedBranch"]), "kepler/feature-login");
+    assert!(
+        root_canon.join("new.txt").exists(),
+        "merge lands the file in main"
+    );
+
+    // Dirty main refuses the next merge.
+    let (status, second) = server
+        .post(
+            "/api/v1/workspace/worktrees",
+            &owner,
+            json!({ "branch": "second", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let second_path = text(&second["worktree"]["path"]);
+    std::fs::write(root_canon.join("main.rs"), "fn main() { changed(); }\n").expect("dirty main");
+    let (status, value) = server
+        .post(
+            "/api/v1/workspace/worktrees/merge",
+            &owner,
+            json!({ "path": second_path, "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert!(text(&value["error"]).contains("uncommitted changes"));
+    let restored = std::process::Command::new("git")
+        .args(["checkout", "--", "."])
+        .current_dir(&root_canon)
+        .status()
+        .expect("git restore")
+        .success();
+    assert!(restored);
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            "/api/v1/workspace/worktrees",
+            Some(&owner.token),
+            json!({ "path": root_canon.display().to_string(), "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert!(text(&value["error"]).contains("Only Kepler-managed"));
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            "/api/v1/workspace/worktrees",
+            Some(&owner.token),
+            json!({ "path": "../escape", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, removed) = server
+        .call(
+            Method::DELETE,
+            "/api/v1/workspace/worktrees",
+            Some(&owner.token),
+            json!({ "path": second_path, "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert_eq!(removed["ok"], true);
+
+    // Clone validation and the already-on-disk reuse path (no network needed).
+    let clones =
+        std::env::temp_dir().join(format!("kepler-clones-test-{}", Uuid::new_v4().simple()));
+    std::env::set_var("KEPLER_CLONES_DIR", &clones);
+    for bad_url in [
+        "http://github.com/o/r",
+        "https://user:pass@github.com/o/r",
+        "https://evil.example.com/o/r",
+        "https://github.com/only",
+        "ssh://git@github.com/o/r",
+    ] {
+        let (status, value) = server
+            .post(
+                "/api/v1/workspace/clone-github",
+                &owner,
+                json!({ "url": bad_url, "projectId": project_id }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_url}: {value}");
+    }
+    let preexisting = clones.join("octocat--Hello-World");
+    init_git_repo(&preexisting, &[("README.md", "# hello\n")]);
+    let (status, cloned) = server
+        .post(
+            "/api/v1/workspace/clone-github",
+            &owner,
+            json!({ "url": "octocat/Hello-World", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{cloned}");
+    assert_eq!(
+        text(&cloned["repository"]["fullName"]),
+        "octocat/Hello-World"
+    );
+    assert_eq!(text(&cloned["repository"]["provider"]), "github");
+
+    let (status, again) = server
+        .post(
+            "/api/v1/workspace/clone-github",
+            &owner,
+            json!({ "url": "octocat/Hello-World", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{again}");
+    assert_eq!(
+        text(&again["repository"]["id"]),
+        text(&cloned["repository"]["id"])
+    );
+
+    let glab = clones.join("glowner--glrepo");
+    init_git_repo(&glab, &[("README.md", "# gl\n")]);
+    let (status, cloned_gl) = server
+        .post(
+            "/api/v1/workspace/clone-github",
+            &owner,
+            json!({ "url": "https://gitlab.com/glowner/glrepo", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{cloned_gl}");
+    assert_eq!(text(&cloned_gl["repository"]["provider"]), "local");
+    assert!(text(&cloned_gl["repository"]["url"]).starts_with("https://gitlab.com/"));
+
+    let not_git = clones.join("bad--repo");
+    std::fs::create_dir_all(&not_git).expect("plain dir");
+    let (status, value) = server
+        .post(
+            "/api/v1/workspace/clone-github",
+            &owner,
+            json!({ "url": "https://github.com/bad/repo", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert!(text(&value["error"]).contains("not a git repository"));
+
+    std::env::remove_var("KEPLER_HOST_WORKSPACE_ROOT");
+    std::env::remove_var("KEPLER_CLONES_DIR");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&clones);
+}
+
+async fn read_until(response: &mut reqwest::Response, needle: &str, buffered: &mut String) {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !buffered.contains(needle) {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(remaining, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => buffered.push_str(&String::from_utf8_lossy(&chunk)),
+            _ => break,
+        }
+    }
+}
+
+#[tokio::test]
+async fn pty_sessions_are_owner_scoped_and_stream() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Pty Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    let (status, _) = server
+        .post(
+            "/api/v1/workspace/pty/sessions",
+            &owner,
+            json!({ "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "no checkout attached yet");
+
+    let root = std::env::temp_dir().join(format!("kepler-pty-test-{}", Uuid::new_v4().simple()));
+    init_git_repo(&root, &[("main.rs", "fn main() {}\n")]);
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/workspace/pty/sessions",
+            &owner,
+            json!({ "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let session_id = text(&created["session"]["id"]);
+    assert!(session_id.parse::<Uuid>().is_ok());
+    assert_eq!(text(&created["session"]["mode"]), "pty");
+
+    // Live stream: ready event, echo round-trip, resize keeps the session usable.
+    let stream_url = format!(
+        "{}/api/v1/workspace/pty/sessions/{session_id}/stream",
+        server.url
+    );
+    let mut response = server
+        .http
+        .get(&stream_url)
+        .bearer_auth(&owner.token)
+        .send()
+        .await
+        .expect("stream opens");
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    let mut seen = String::new();
+    read_until(&mut response, "ready", &mut seen).await;
+    assert!(seen.contains("ready"), "ready event first: {seen}");
+    assert!(seen.contains(&session_id), "ready carries the id: {seen}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workspace/pty/sessions/{session_id}/input"),
+            &owner,
+            json!({ "data": "echo kepler-pty-ok\n" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    read_until(&mut response, "kepler-pty-ok", &mut seen).await;
+    assert!(seen.contains("kepler-pty-ok"), "echo round-trips: {seen}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workspace/pty/sessions/{session_id}/resize"),
+            &owner,
+            json!({ "cols": 9999, "rows": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workspace/pty/sessions/{session_id}/input"),
+            &owner,
+            json!({ "data": "echo after-resize\n" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    read_until(&mut response, "after-resize", &mut seen).await;
+    drop(response);
+
+    // Another organization cannot write to or stream the session.
+    let outsider = server.register().await;
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workspace/pty/sessions/{session_id}/input"),
+            &outsider,
+            json!({ "data": "echo intruder\n" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/pty/sessions/{session_id}/stream"),
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Natural exit: a fresh stream replays the buffer and then the exit event.
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workspace/pty/sessions/{session_id}/input"),
+            &owner,
+            json!({ "data": "exit\n" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let mut response = server
+        .http
+        .get(&stream_url)
+        .bearer_auth(&owner.token)
+        .send()
+        .await
+        .expect("replay stream opens");
+    let mut replay = String::new();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(remaining, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => replay.push_str(&String::from_utf8_lossy(&chunk)),
+            _ => break,
+        }
+        if replay.contains("exit") {
+            break;
+        }
+    }
+    assert!(
+        replay.contains("kepler-pty-ok"),
+        "replay keeps history: {replay}"
+    );
+    assert!(replay.contains("exit"), "exit event after replay: {replay}");
+
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workspace/pty/sessions/{session_id}/input"),
+            &owner,
+            json!({ "data": "echo too-late\n" }),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "closed sessions refuse input"
+    );
+
+    // Explicit close removes the session for good.
+    let (status, second) = server
+        .post(
+            "/api/v1/workspace/pty/sessions",
+            &owner,
+            json!({ "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let second_id = text(&second["session"]["id"]);
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/workspace/pty/sessions/{second_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/pty/sessions/{second_id}/stream"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let _ = std::fs::remove_dir_all(&root);
 }
