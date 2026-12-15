@@ -23,6 +23,8 @@ export interface RunStreamEvent {
   kind?: string;
   agent?: string;
   payload?: unknown;
+  /** Server timestamp (ISO 8601); live events without one are stamped on receipt. */
+  created_at?: string;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

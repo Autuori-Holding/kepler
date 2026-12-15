@@ -74,4 +74,27 @@ describe('RunActivityPanel', () => {
     expect(container.textContent).not.toContain('Live');
     expect(signal.aborted).toBe(true);
   });
+
+  it('draws a waterfall from timed worker spans', async () => {
+    act(() => root.render(createElement(RunActivityPanel, { runId: 'run-123' })));
+    await act(async () => {
+      handlersOf().onEvent?.({ id: 1, kind: 'swarm_event', agent: 'worker-a', created_at: '2026-12-15T10:00:00.000Z', payload: { type: 'task_started', task_id: 'aaaaaaaa-1111' } });
+      handlersOf().onEvent?.({ id: 2, kind: 'swarm_event', agent: 'worker-b', created_at: '2026-12-15T10:00:02.000Z', payload: { type: 'task_started', task_id: 'bbbbbbbb-2222' } });
+      handlersOf().onEvent?.({ id: 3, kind: 'evidence', created_at: '2026-12-15T10:00:05.000Z', payload: { task_id: 'aaaaaaaa-1111', passed: true, commands: ['pnpm test'], exit_codes: [0] } });
+      handlersOf().onEvent?.({ id: 4, kind: 'task_dispatched', created_at: '2026-12-15T10:00:08.000Z', payload: { task_id: 'aaaaaaaa-1111', status: 'done' } });
+      handlersOf().onEvent?.({ id: 5, kind: 'task_dispatched', created_at: '2026-12-15T10:00:20.000Z', payload: { task_id: 'bbbbbbbb-2222', status: 'failed' } });
+    });
+
+    const bars = container.querySelectorAll('.kp-waterfall-bar');
+    expect(bars.length).toBe(2);
+    expect(bars[0].getAttribute('data-tone')).toBe('ok');
+    expect(bars[1].getAttribute('data-tone')).toBe('fail');
+    expect(container.querySelectorAll('.kp-waterfall-marker').length).toBe(1);
+    const chart = container.querySelector('.kp-waterfall');
+    expect(chart?.getAttribute('aria-label')).toContain('2 workers');
+    expect(container.textContent).toContain('1 failed');
+    // The line list remains the readable record under the chart.
+    expect(container.textContent).toContain('Worker started');
+    expect(container.textContent).toContain('Evidence passed');
+  });
 });
