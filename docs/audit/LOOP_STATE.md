@@ -11,8 +11,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
   done, R4b governance core done, R5.2 human memory done, R5.3 brain-stream checkpoints
-  done, R4c task cards and routines done, R5.5 plans core done. Next action: R5.5 launch,
-  then R6. Still open: PTY WebSocket transport
+  done, R4c task cards and routines done, R5.5 plans core and launch done. Next action: R6
+  verticals, herdr and autonomous. Still open: PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
@@ -264,6 +264,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   12 core constants; classification and redaction are hand-rolled ports (no regex crate).
   `POST /brain/launch` follows as its own slice. Proven by unit tests plus a guards HTTP
   test over PostgreSQL 16 (22 guards tests green, workspace green, contract regenerated).
+
+- 2026-12-15: R5.5 launch done. `POST /api/v1/brain/launch` shares `launch_plan_core` with
+  routine runs (extracted from `launch_plan`): orders validation, project access, monthly
+  budget gate, local-folder precheck, then dispatch returning 202 with the task list;
+  dispatch failures surface as 502. Proven by a guards HTTP test over PostgreSQL 16 (23
+  guards tests green on this stack, workspace green, contract regenerated). The happy-path
+  dispatch itself is covered by the routine-launch machinery, not exercised end-to-end here.
 
 ## Decisions
 
