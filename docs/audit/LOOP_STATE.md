@@ -340,6 +340,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   until then. Proven by a guards HTTP test over PostgreSQL 16 (41 guards tests green
   on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R7 integrations and backup done (migration 0046). The fixed provider
+  catalog (9 integrations seeded per org) answers list/configure/test/disconnect in
+  Node shapes: sealed vault secrets with env fallback, SSRF-validated endpoints,
+  health checks for GitHub/EROS/OpenHands/MCP (the MCP one reuses the store probe),
+  and the redacted `POST /governance/backup` snapshot export. Proven by a guards
+  HTTP test over PostgreSQL 16 (42 guards tests green on this stack, workspace green,
+  contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

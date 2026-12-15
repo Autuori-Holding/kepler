@@ -6978,3 +6978,271 @@ async fn governor_decisions_policy_challenges_and_capabilities() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+
+#[tokio::test]
+async fn integrations_configure_test_disconnect_and_backup() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let (_member_id, member_token) = same_org_user(&server, org, owner.user_id, "member").await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/integrations", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/integrations",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let integrations = listed["integrations"].as_array().expect("integrations");
+    assert_eq!(integrations.len(), 9, "{listed}");
+    let github = integrations
+        .iter()
+        .find(|item| item["id"] == "github")
+        .expect("github");
+    assert_eq!(github["endpointUrl"], "https://api.github.com", "{listed}");
+    assert_eq!(github["status"], "unverified", "{listed}");
+    let claude = integrations
+        .iter()
+        .find(|item| item["id"] == "claude_code")
+        .expect("claude_code");
+    assert_eq!(claude["status"], "not_implemented", "{listed}");
+
+    // Reseeding is idempotent.
+    let (_status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/integrations",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        listed["integrations"].as_array().map(Vec::len),
+        Some(9),
+        "{listed}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/eros",
+            Some(&owner.token),
+            json!({ "endpointUrl": "not a url" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert!(
+        text(&value["error"]).contains("Invalid URL format"),
+        "{value}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/claude_code",
+            Some(&owner.token),
+            json!({ "endpointUrl": "https://example.com" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Claude Code Adapter is NOT IMPLEMENTED yet.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/nope",
+            Some(&owner.token),
+            json!({ "endpointUrl": "https://example.com" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Integration not found", "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/eros",
+            Some(&member_token),
+            json!({ "endpointUrl": "https://eros.example.com/api" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Insufficient role permissions (integrations:write required)",
+        "{value}"
+    );
+
+    let (status, configured) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/eros",
+            Some(&owner.token),
+            json!({
+                "endpointUrl": "https://eros.example.com/api/",
+                "secret": "s3cret-value-1234"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{configured}");
+    let eros = &configured["integration"];
+    assert_eq!(
+        eros["endpointUrl"], "https://eros.example.com/api",
+        "{configured}"
+    );
+    assert_eq!(eros["status"], "unverified", "{configured}");
+    assert_eq!(eros["hasSecret"], true, "{configured}");
+    assert_eq!(eros["secretSource"], "vault", "{configured}");
+    assert!(
+        !serde_json::to_string(&configured)
+            .unwrap()
+            .contains("s3cret-value-1234"),
+        "plaintext secret leaked: {configured}"
+    );
+
+    // Clearing the endpoint keeps the vault secret (Node parity).
+    let (status, cleared) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/eros",
+            Some(&owner.token),
+            json!({ "endpointUrl": "" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["integration"]["hasSecret"], true, "{cleared}");
+
+    // Health check with no endpoint: exact Node error, status stays unverified (secret present).
+    let (status, tested) = server
+        .post("/api/v1/integrations/eros/test", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tested}");
+    assert_eq!(tested["ok"], false, "{tested}");
+    assert_eq!(
+        text(&tested["integration"]["lastError"]),
+        "EROS Control Plane endpoint URL is not configured",
+        "{tested}"
+    );
+
+    let (_status, tested) = server
+        .post("/api/v1/integrations/openhands/test", &owner, json!({}))
+        .await;
+    assert_eq!(tested["ok"], false, "{tested}");
+    assert_eq!(
+        text(&tested["integration"]["lastError"]),
+        "OpenHands Agent Server URL is not configured",
+        "{tested}"
+    );
+
+    let (status, value) = server
+        .post("/api/v1/integrations/slack/test", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Slack Operations Alerts is NOT IMPLEMENTED yet.",
+        "{value}"
+    );
+
+    // MCP probe against a closed local port fails soft with status error.
+    let (status, _) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/mcp",
+            Some(&owner.token),
+            json!({ "endpointUrl": "https://mcp.example.com/mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, tested) = server
+        .post("/api/v1/integrations/mcp/test", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tested}");
+    assert_eq!(tested["ok"], false, "{tested}");
+    assert_eq!(tested["integration"]["status"], "error", "{tested}");
+
+    // Disconnect purges secret + endpoint (except github keeps its endpoint).
+    let (status, disconnected) = server
+        .post("/api/v1/integrations/eros/disconnect", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+    assert_eq!(
+        disconnected["integration"]["status"], "unconfigured",
+        "{disconnected}"
+    );
+    assert_eq!(
+        disconnected["integration"]["hasSecret"], false,
+        "{disconnected}"
+    );
+    assert!(
+        disconnected["integration"].get("endpointUrl").is_none(),
+        "{disconnected}"
+    );
+
+    let (status, _) = server
+        .call(
+            Method::PUT,
+            "/api/v1/integrations/github",
+            Some(&owner.token),
+            json!({ "secret": "ghp_example_secret_1234" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, disconnected) = server
+        .post("/api/v1/integrations/github/disconnect", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+    assert_eq!(
+        disconnected["integration"]["endpointUrl"], "https://api.github.com",
+        "{disconnected}"
+    );
+    assert_eq!(
+        disconnected["integration"]["status"], "unverified",
+        "{disconnected}"
+    );
+
+    // Redacted backup export.
+    let (status, backup) = server
+        .post("/api/v1/governance/backup", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{backup}");
+    assert_eq!(backup["redactedSecrets"], true, "{backup}");
+    assert_eq!(backup["engine"], "postgres", "{backup}");
+    assert!(
+        backup["bytes"].as_i64().is_some_and(|bytes| bytes > 0),
+        "{backup}"
+    );
+    let snapshot_text = serde_json::to_string(&backup["snapshot"]).unwrap();
+    assert!(!snapshot_text.contains("password_hash"), "{backup}");
+    assert!(!snapshot_text.contains("s3cret-value-1234"), "{backup}");
+    assert!(snapshot_text.contains("teamInvites"), "{backup}");
+
+    let (status, logged) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{logged}");
+    assert!(
+        logged["auditLogs"].as_array().is_some_and(|items| items
+            .iter()
+            .any(|e| e["action"] == "governance:backup_export")),
+        "{logged}"
+    );
+}

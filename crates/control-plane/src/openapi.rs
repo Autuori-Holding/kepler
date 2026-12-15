@@ -2,8 +2,8 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, audit, auth, automations, brain, creative, documents, domain, error, governance,
-    inbox, knowledge, orchestrator, project_cards, realtime, repositories, research, routines,
-    skills, store_core, swarm, swarm_boards, teams, workflow, workspace,
+    inbox, integrations, knowledge, orchestrator, project_cards, realtime, repositories, research,
+    routines, skills, store_core, swarm, swarm_boards, teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -191,6 +191,11 @@ use crate::{
         api::team::list_members,
         api::team::create_member,
         api::team::patch_member,
+        integrations::list_integrations,
+        integrations::configure_integration,
+        integrations::test_integration,
+        integrations::disconnect_integration,
+        integrations::export_backup,
         brain::notes::list_notes,
         brain::notes::create_note,
         brain::notes::patch_note,
@@ -410,6 +415,11 @@ use crate::{
         api::team::TeamRecord,
         api::team::TeamMembersResponse,
         api::team::MemberResponse,
+        integrations::IntegrationRecord,
+        integrations::IntegrationListResponse,
+        integrations::IntegrationResponse,
+        integrations::IntegrationTestResponse,
+        integrations::BackupResponse,
         brain::notes::BrainNoteRecord,
         brain::notes::BrainNotesView,
         brain::notes::BrainNoteResponse,

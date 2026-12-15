@@ -17,6 +17,7 @@ pub mod domain;
 pub mod error;
 pub mod governance;
 pub mod inbox;
+pub mod integrations;
 pub mod knowledge;
 pub mod openapi;
 pub mod orchestrator;
