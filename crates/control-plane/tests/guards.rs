@@ -3725,3 +3725,112 @@ async fn brain_plans_sessions_evidence_and_completion_flow() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+
+#[tokio::test]
+async fn brain_launch_validation_budget_and_missing_checkout() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let foreign = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Launch Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+    let foreign_project = server
+        .created(
+            "/api/v1/projects",
+            &foreign,
+            json!({ "name": "Foreign Launch" }),
+        )
+        .await;
+    let foreign_project_id = text(&foreign_project["id"]);
+    let order = "GOAL: ship the thing\nFILES: src/main.rs\nDONE WHEN: tests pass";
+
+    let (status, value) = server
+        .call(Method::POST, "/api/v1/brain/launch", None, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+
+    for orders in [json!([]), json!([""]), json!([42]), json!(["ok", " "])] {
+        let (status, value) = server
+            .post(
+                "/api/v1/brain/launch",
+                &owner,
+                json!({ "projectId": project_id, "orders": orders }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(
+            text(&value["error"]),
+            "orders must be 1 to 20 non-empty texts",
+            "{value}"
+        );
+    }
+
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/launch",
+            &owner,
+            json!({ "projectId": Uuid::new_v4().to_string(), "orders": [order] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Project not found", "{value}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/launch",
+            &owner,
+            json!({ "projectId": foreign_project_id, "orders": [order] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Access denied: you are not assigned to this project",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/launch",
+            &owner,
+            json!({ "projectId": project_id, "orders": [order] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Attach a local folder to this project before launching workers.",
+        "{value}"
+    );
+
+    sqlx::query(
+        "INSERT INTO budget_limits (organization_id, scope, scope_name, monthly_limit_cents, spent_cents, status) \
+         VALUES ($1, 'organization', 'org', 100, 100, 'exceeded')",
+    )
+    .bind(org)
+    .execute(&server.state.db)
+    .await
+    .expect("budget row");
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/launch",
+            &owner,
+            json!({ "projectId": project_id, "orders": [order] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Launch blocked: the monthly budget is exceeded.",
+        "{value}"
+    );
+    sqlx::query("DELETE FROM budget_limits WHERE organization_id = $1")
+        .bind(org)
+        .execute(&server.state.db)
+        .await
+        .expect("budget cleanup");
+}

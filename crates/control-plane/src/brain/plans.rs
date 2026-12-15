@@ -52,6 +52,7 @@ pub fn router() -> Router<AppState> {
             post(send_message),
         )
         .route("/api/v1/brain/plans", get(list_plans))
+        .route("/api/v1/brain/launch", post(launch_plan_handler))
         .route(
             "/api/v1/brain/plans/{plan_id}/review-comments",
             post(add_review_comment),
@@ -1755,6 +1756,179 @@ async fn create_plan_task_card(
     .await?;
     tx.commit().await?;
     Ok(card_id)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LaunchPlanPayload {
+    #[serde(rename = "projectId", default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub goal: Option<String>,
+    #[serde(default)]
+    pub orders: Option<Value>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LaunchedTaskRecord {
+    #[serde(rename = "taskId")]
+    pub task_id: Uuid,
+    pub title: String,
+    pub agent: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LaunchPlanResponse {
+    #[serde(rename = "runId")]
+    pub run_id: Uuid,
+    pub tasks: Vec<LaunchedTaskRecord>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/launch",
+    tag = "brain",
+    request_body = LaunchPlanPayload,
+    responses(
+        (status = 202, description = "Orders dispatched", body = LaunchPlanResponse),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Forbidden or budget exceeded", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Project not found", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "No local folder attached", body = crate::api::auth::NodeErrorBody),
+        (status = 502, description = "Dispatch failed", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn launch_plan_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<LaunchPlanPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    let orders: Vec<String> = match body.orders.as_ref().and_then(Value::as_array) {
+        Some(raw) => raw
+            .iter()
+            .map(|value| {
+                value.as_str().and_then(|text| {
+                    if text.trim().is_empty() || text.chars().count() > 8000 {
+                        None
+                    } else {
+                        Some(text.to_string())
+                    }
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let raw_len = body
+        .orders
+        .as_ref()
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0);
+    if orders.is_empty() || orders.len() > 20 || orders.len() != raw_len {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "orders must be 1 to 20 non-empty texts",
+        );
+    }
+    let org = context.organization.id;
+    let parsed_project = so(&body.project_id, 64).and_then(|raw| raw.parse::<Uuid>().ok());
+    let Some(project_id) = parsed_project else {
+        return node_error(StatusCode::NOT_FOUND, "Project not found");
+    };
+    let project_org: Option<Uuid> =
+        sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
+            .bind(project_id)
+            .fetch_optional(&state.db)
+            .await
+            .unwrap_or(None);
+    let Some(project_org) = project_org else {
+        return node_error(StatusCode::NOT_FOUND, "Project not found");
+    };
+    if project_org != org || !can_access_project_id(&state, &context, Some(project_id)).await {
+        return node_error(StatusCode::FORBIDDEN, ACCESS_DENIED);
+    }
+    let budgets: Vec<crate::brain::plan_engine::BudgetRow> =
+        sqlx::query_as::<_, (String, Option<String>, String, i64, i64)>(
+            "SELECT scope, scope_id, status, spent_cents, monthly_limit_cents \
+         FROM budget_limits WHERE organization_id = $1",
+        )
+        .bind(org)
+        .fetch_all(&state.db)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(
+            |(scope, scope_id, status, spent_cents, monthly_limit_cents)| {
+                crate::brain::plan_engine::BudgetRow {
+                    scope,
+                    scope_id,
+                    status,
+                    spent_cents,
+                    monthly_limit_cents,
+                }
+            },
+        )
+        .collect();
+    if crate::brain::plan_engine::budget_blocked(&budgets, Some(project_id)) {
+        return node_error(
+            StatusCode::FORBIDDEN,
+            "Launch blocked: the monthly budget is exceeded.",
+        );
+    }
+    let has_root: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM repositories \
+         WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL)",
+    )
+    .bind(org)
+    .bind(project_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or(false);
+    if !has_root {
+        return node_error(
+            StatusCode::CONFLICT,
+            "Attach a local folder to this project before launching workers.",
+        );
+    }
+    let goal = so(&body.goal, 500).unwrap_or_else(|| format!("Launch {} order(s)", orders.len()));
+    let actor = actor_name(&state, context.user.id, &context.user.email).await;
+    match crate::routines::launch_plan_core(
+        &state,
+        org,
+        project_id,
+        &goal,
+        context.user.id,
+        &actor,
+        &orders,
+        None,
+    )
+    .await
+    {
+        Ok((run_id, tasks, _cards)) => (
+            StatusCode::ACCEPTED,
+            Json(LaunchPlanResponse {
+                run_id,
+                tasks: tasks
+                    .into_iter()
+                    .map(|task| LaunchedTaskRecord {
+                        task_id: task.task_id,
+                        title: task.title,
+                        agent: task.agent,
+                    })
+                    .collect(),
+            }),
+        )
+            .into_response(),
+        Err(message) => node_error(StatusCode::BAD_GATEWAY, message),
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]

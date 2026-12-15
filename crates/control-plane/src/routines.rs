@@ -846,10 +846,18 @@ async fn launches_in_last_day(state: &AppState, routine_id: Uuid, now: DateTime<
     .unwrap_or(0)
 }
 
-async fn launch_plan(
+/// Shared launch core for routine runs and brain plan launches: index if stale,
+/// pin the team version, create the run, dispatch the orders, record the cards.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn launch_plan_core(
     state: &AppState,
-    routine: &RoutineRecord,
+    organization_id: Uuid,
+    project_id: Uuid,
+    goal: &str,
+    actor_id: Uuid,
+    actor_name: &str,
     orders: &[String],
+    routine_id: Option<Uuid>,
 ) -> Result<
     (
         Uuid,
@@ -863,8 +871,8 @@ async fn launch_plan(
          WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL \
          ORDER BY created_at DESC LIMIT 1",
     )
-    .bind(routine.organization_id)
-    .bind(routine.project_id)
+    .bind(organization_id)
+    .bind(project_id)
     .fetch_optional(&state.db)
     .await
     .map_err(|error| error.to_string())?;
@@ -876,12 +884,7 @@ async fn launch_plan(
     let already_indexed = match &head {
         Some(commit) => state
             .knowledge
-            .unchanged(
-                routine.organization_id,
-                Some(routine.project_id),
-                &root_path,
-                commit,
-            )
+            .unchanged(organization_id, Some(project_id), &root_path, commit)
             .await
             .map_err(|error| error.to_string())?
             .is_some(),
@@ -897,18 +900,13 @@ async fn launch_plan(
         .map_err(|error| error.to_string())?;
         state
             .knowledge
-            .persist_snapshot(
-                routine.organization_id,
-                Some(routine.project_id),
-                &full_name,
-                &kg.snapshot,
-            )
+            .persist_snapshot(organization_id, Some(project_id), &full_name, &kg.snapshot)
             .await
             .map_err(|error| error.to_string())?;
     }
     let version = state
         .teams
-        .current_version(routine.project_id)
+        .current_version(project_id)
         .await
         .map_err(|error| error.to_string())?
         .ok_or_else(|| {
@@ -917,7 +915,7 @@ async fn launch_plan(
         })?;
     let run = state
         .swarm
-        .create_run(routine.project_id, routine.name.clone(), Some(version.id))
+        .create_run(project_id, goal.to_string(), Some(version.id))
         .await
         .map_err(|error| error.to_string())?;
 
@@ -956,17 +954,42 @@ async fn launch_plan(
         .collect();
     let cards = crate::project_cards::record_launched_cards(
         state,
-        routine.organization_id,
-        routine.project_id,
+        organization_id,
+        project_id,
         run.id,
-        routine.created_by,
-        &routine.name,
+        actor_id,
+        actor_name,
         &task_refs,
-        Some(routine.id),
+        routine_id,
     )
     .await
     .map_err(|error| error.to_string())?;
     Ok((run.id, tasks, cards))
+}
+
+async fn launch_plan(
+    state: &AppState,
+    routine: &RoutineRecord,
+    orders: &[String],
+) -> Result<
+    (
+        Uuid,
+        Vec<crate::orchestrator::dispatch::DispatchedTask>,
+        Vec<CardRecord>,
+    ),
+    String,
+> {
+    launch_plan_core(
+        state,
+        routine.organization_id,
+        routine.project_id,
+        &routine.name.clone(),
+        routine.created_by,
+        &routine.name.clone(),
+        orders,
+        Some(routine.id),
+    )
+    .await
 }
 
 /// One routine execution: claim, ask, maybe launch, always record the outcome.
