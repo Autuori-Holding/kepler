@@ -9,8 +9,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects done. Next action: R3b
-  (repositories, then the workspace file/git/PTY surface). Still open inside R2: deleting the Node
+- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects and repositories done. Next
+  action: R3c (the workspace file/git/PTY surface), then R4. Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
   Node auth until the harness gains a Rust side), and the live-instance cutover on a
   supervised restart. L3, L4 and U1 stay blocked on the owner (shell removal, client choice,
@@ -166,6 +166,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   workspace green, web typecheck green, contract regenerated). Repositories and workspace remain
   as R3b: they carry git sync, local folder attach, indexing and the shell/PTY surface, which
   need their own careful slice.
+- 2026-12-15: R3b repositories done (migration 0033). Rust answers list/create/sync/delete with
+  Node shapes, GitHub sync replicating Node's snapshot mapping (token from
+  `KEPLER_GITHUB_TOKEN`, absent = public-only), local attach with git metadata read through the
+  git CLI, folder listing confined to the home directory, and local indexing through the knowledge
+  engine. Remote (GitHub) indexing and the failed-workflow notification are documented gaps, and
+  the workspace file/git/PTY surface is R3c. Proven by a new guards HTTP test over PostgreSQL 16
+  (11 guards tests green, workspace green, contract regenerated).
 
 ## Decisions
 
