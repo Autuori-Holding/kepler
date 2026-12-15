@@ -313,8 +313,8 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   `selectModelRoute` resolution port are answered by Rust, with audit appends on
   create/update/delete. `POST` configured defaults to false until the integrations
   slice gives it a provider-status source. Proven by unit tests plus a guards HTTP
-  test over PostgreSQL 16 (31 guards tests expected on this stack after rebase,
-  workspace green, contract regenerated).
+  test over PostgreSQL 16 (31 guards tests green on this stack, workspace green,
+  contract regenerated).
 
 ## Decisions
 
