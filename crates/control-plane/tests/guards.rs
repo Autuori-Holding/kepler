@@ -4373,3 +4373,283 @@ async fn audit_chain_records_vertical_changes_and_detects_tampering() {
     assert_eq!(verified["valid"], false, "{verified}");
     assert_eq!(text(&verified["brokenAtId"]), genesis_id, "{verified}");
 }
+
+#[tokio::test]
+async fn swarm_boards_list_and_read_from_disk_in_node_shapes() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let root = std::env::temp_dir().join(format!("kepler-boards-test-{}", Uuid::new_v4().simple()));
+    let board_dir = root.join("run-boards");
+    std::fs::create_dir_all(&board_dir).expect("board dir");
+    let line = |value: Value| format!("{}\n", serde_json::to_string(&value).expect("post json"));
+    std::fs::write(
+        board_dir.join("board.jsonl"),
+        format!(
+            "{}{}",
+            line(json!({ "seq": 1, "agent": "coordinator", "text": "@parser take the lexer", "time": "2026-12-10 09:00:00", "kind": "brief" })),
+            line(json!({ "seq": 2, "agent": "parser", "text": "the lexer is done", "time": "2026-12-10 09:10:00" })),
+        ),
+    )
+    .expect("board file");
+    std::fs::write(
+        board_dir.join("members.json"),
+        serde_json::to_string(&json!({
+            "title": "Fix the lexer",
+            "members": {
+                "coordinator": { "role": "coordinator", "wake_mode": "working", "last_read_seq": 2 },
+                "parser": { "role": "worker", "wake_mode": "mentions", "last_read_seq": 1 }
+            }
+        }))
+        .expect("roster json"),
+    )
+    .expect("roster file");
+    std::fs::write(
+        board_dir.join("plan.json"),
+        serde_json::to_string(&json!({
+            "goal": { "title": "Fix the lexer", "line": "Audit, fix, verify." },
+            "tasks": { "parser": "Take the lexer" },
+            "threads": []
+        }))
+        .expect("plan json"),
+    )
+    .expect("plan file");
+    std::env::set_var("KEPLER_SWARM_ROOT", root.display().to_string());
+
+    let Some(server) = server().await else {
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    };
+    let owner = server.register().await;
+
+    for path in ["/api/v1/swarm/boards", "/api/v1/swarm/boards/run-boards"] {
+        let (status, _) = server.call(Method::GET, path, None, Value::Null).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
+    }
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/swarm/boards",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(text(&listed["root"]), root.display().to_string());
+    let summary = listed["boards"]
+        .as_array()
+        .expect("boards array")
+        .iter()
+        .find(|board| board["id"] == "run-boards")
+        .expect("seeded board listed")
+        .clone();
+    assert_eq!(text(&summary["title"]), "Fix the lexer");
+    assert_eq!(summary["head"], json!(2));
+    assert_eq!(summary["members"], json!(2));
+
+    let (status, fetched) = server
+        .call(
+            Method::GET,
+            "/api/v1/swarm/boards/run-boards",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{fetched}");
+    let board = &fetched["board"];
+    assert_eq!(text(&board["title"]), "Fix the lexer");
+    assert_eq!(board["head"], json!(2));
+    assert_eq!(board["posts"][0]["mentions"], json!(["parser"]));
+    assert_eq!(text(&board["posts"][0]["kind"]), "brief");
+    assert_eq!(text(&board["posts"][1]["channel"]), "main");
+    let parser = board["members"]
+        .as_array()
+        .expect("members array")
+        .iter()
+        .find(|member| member["name"] == "parser")
+        .expect("parser member")
+        .clone();
+    assert_eq!(text(&parser["state"]), "waiting");
+    assert_eq!(parser["unread"], json!(1));
+    assert_eq!(parser["lastReadSeq"], json!(1));
+    assert_eq!(board["plan"]["goal"]["line"], "Audit, fix, verify.");
+    assert_eq!(board["plan"]["tasks"]["parser"], "Take the lexer");
+
+    let (status, missing) = server
+        .call(
+            Method::GET,
+            "/api/v1/swarm/boards/missing-board",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
+    assert_eq!(
+        text(&missing["error"]),
+        "No swarm board named missing-board"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn storage_stats_match_the_panel_shape_from_rust_state() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let gemini_expected = std::env::var("GEMINI_API_KEY")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/storage/stats", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, stats) = server
+        .call(
+            Method::GET,
+            "/api/v1/storage/stats",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stats}");
+
+    let storage = &stats["storage"];
+    assert_eq!(text(&storage["engine"]), "postgres");
+    assert!(storage["dbPath"].is_string(), "{stats}");
+    assert!(storage["auditRows"].is_number(), "{stats}");
+    assert!(storage["streamTurns"].is_number(), "{stats}");
+    // The registration above created one organization and one user.
+    assert!(
+        storage["organizations"].as_i64().is_some_and(|n| n >= 1),
+        "{stats}"
+    );
+    assert!(storage["users"].as_i64().is_some_and(|n| n >= 1), "{stats}");
+    assert!(storage["projects"].is_number(), "{stats}");
+    assert!(storage["tasks"].is_number(), "{stats}");
+
+    assert_eq!(stats["realtime"]["connectedClients"], json!(0));
+    assert_eq!(stats["llm"]["geminiConfigured"], json!(gemini_expected));
+    assert_eq!(stats["llm"]["configuredModelRoutes"], json!(0));
+    assert_eq!(text(&stats["vaultKeyMode"]), "persistent");
+    assert_eq!(stats["mcpStdioPool"]["activeConnections"], json!(0));
+    assert_eq!(stats["mcpStdioPool"]["maxConnections"], json!(0));
+    assert_eq!(stats["mcpStdioPool"]["entries"], json!([]));
+    assert!(stats["hostWorkspaceEnabled"].is_boolean(), "{stats}");
+}
+
+#[tokio::test]
+async fn the_events_stream_sends_welcome_then_notification_frames() {
+    std::env::set_var(
+        "KEPLER_DESKTOP_CREDENTIAL",
+        "kepler-test-desktop-credential",
+    );
+    let Some(server) = server().await else {
+        return;
+    };
+
+    // A desktop-session token, the credential the Command Center stream uses.
+    let session = server
+        .http
+        .post(format!("{}/api/v1/desktop/session", server.url))
+        .header(
+            "x-kepler-desktop-credential",
+            "kepler-test-desktop-credential",
+        )
+        .send()
+        .await
+        .expect("desktop session request");
+    assert_eq!(session.status(), StatusCode::OK);
+    let session: Value = session.json().await.expect("desktop session body");
+    let desktop = Account {
+        user_id: text(&session["user"]["id"]).parse().expect("user id"),
+        token: text(&session["token"]),
+    };
+
+    let unauthenticated = server
+        .http
+        .get(format!("{}/api/v1/events/stream", server.url))
+        .send()
+        .await
+        .expect("unauthenticated stream request");
+    assert_eq!(unauthenticated.status(), StatusCode::UNAUTHORIZED);
+
+    let mut stream = server
+        .http
+        .get(format!("{}/api/v1/events/stream", server.url))
+        .header("X-Kepler-Client", "1")
+        .bearer_auth(&desktop.token)
+        .send()
+        .await
+        .expect("stream request");
+    assert_eq!(stream.status(), StatusCode::OK, "{stream:?}");
+    let content_type = stream
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        content_type.contains("text/event-stream"),
+        "content type: {content_type}"
+    );
+
+    // Declaring an incident creates a notification, which the bus publishes.
+    let (status, created) = server
+        .post(
+            "/api/v1/incidents",
+            &desktop,
+            json!({ "title": "Stream notification incident", "severity": "sev2" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+
+    let mut received = String::new();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !(received.contains("event: connected") && received.contains("workspace:updated")) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "stream frames incomplete: {received}"
+        );
+        match tokio::time::timeout(std::time::Duration::from_secs(3), stream.chunk()).await {
+            Ok(Ok(Some(bytes))) => received.push_str(&String::from_utf8_lossy(&bytes)),
+            Ok(Ok(None)) => panic!("stream closed early: {received}"),
+            Ok(Err(error)) => panic!("stream read failed: {error}: {received}"),
+            Err(_) => panic!("timed out waiting for stream frames: {received}"),
+        }
+    }
+    assert!(received.contains("id: evt-"), "{received}");
+    assert!(received.contains(r#""type":"connected""#), "{received}");
+    assert!(received.contains(r#""connectedClients":1"#), "{received}");
+    assert!(
+        received.contains(r#""type":"workspace:updated""#),
+        "{received}"
+    );
+    assert!(received.contains(r#""scope":"incident""#), "{received}");
+    assert!(received.contains(r#""notificationId":"#), "{received}");
+    drop(stream);
+
+    // Once the client goes away the bus reports no subscribers again.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let (status, stats) = server
+            .call(
+                Method::GET,
+                "/api/v1/storage/stats",
+                Some(&desktop.token),
+                Value::Null,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{stats}");
+        if stats["realtime"]["connectedClients"] == json!(0) {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "subscriber count did not fall: {stats}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}

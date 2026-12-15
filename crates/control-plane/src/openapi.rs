@@ -2,8 +2,8 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, audit, auth, automations, brain, creative, documents, domain, error, governance,
-    inbox, knowledge, orchestrator, project_cards, repositories, research, routines, skills, swarm,
-    teams, workflow, workspace,
+    inbox, knowledge, orchestrator, project_cards, realtime, repositories, research, routines,
+    skills, swarm, swarm_boards, teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -218,6 +218,10 @@ use crate::{
         automations::update_automation,
         automations::trigger_automation,
         automations::scan_local_agents,
+        swarm_boards::list_boards_handler,
+        swarm_boards::get_board_handler,
+        realtime::stream_events,
+        realtime::storage_stats,
     ),
     components(schemas(
         project_cards::CardRecord,
@@ -408,6 +412,23 @@ use crate::{
         automations::CreateAutomationPayload,
         automations::UpdateAutomationPayload,
         automations::ScanLocalAgentsResponse,
+        swarm_boards::SwarmBoardPost,
+        swarm_boards::SwarmMemberView,
+        swarm_boards::SwarmEdgeView,
+        swarm_boards::SwarmChannelView,
+        swarm_boards::SwarmGoal,
+        swarm_boards::SwarmPlanView,
+        swarm_boards::SwarmBoardView,
+        swarm_boards::SwarmBoardSummary,
+        swarm_boards::SwarmBoardListResponse,
+        swarm_boards::SwarmBoardResponse,
+        realtime::RealtimeEvent,
+        realtime::StorageTelemetry,
+        realtime::RealtimeTelemetry,
+        realtime::LlmTelemetry,
+        realtime::McpStdioPoolEntry,
+        realtime::McpStdioPoolTelemetry,
+        realtime::StorageStatsResponse,
         error::ApiError
     )),
     tags(

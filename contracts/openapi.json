@@ -4272,6 +4272,32 @@
         }
       }
     },
+    "/api/v1/events/stream": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "stream_events",
+        "responses": {
+          "200": {
+            "description": "Realtime event stream (SSE)",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents": {
       "get": {
         "tags": [
@@ -9086,6 +9112,147 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/stats": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "storage_stats",
+        "responses": {
+          "200": {
+            "description": "Storage and runtime telemetry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageStatsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/swarm/boards": {
+      "get": {
+        "tags": [
+          "swarm-boards"
+        ],
+        "operationId": "list_boards_handler",
+        "responses": {
+          "200": {
+            "description": "Swarm boards on this host, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwarmBoardListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host workspace access disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/swarm/boards/{id}": {
+      "get": {
+        "tags": [
+          "swarm-boards"
+        ],
+        "operationId": "get_board_handler",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Swarm board directory name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One swarm board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwarmBoardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host workspace access disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such swarm board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Board file is corrupt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
                 }
               }
             }
@@ -16759,6 +16926,22 @@
           }
         }
       },
+      "LlmTelemetry": {
+        "type": "object",
+        "required": [
+          "geminiConfigured",
+          "configuredModelRoutes"
+        ],
+        "properties": {
+          "configuredModelRoutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "geminiConfigured": {
+            "type": "boolean"
+          }
+        }
+      },
       "LoginPayload": {
         "type": "object",
         "required": [
@@ -16771,6 +16954,54 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "McpStdioPoolEntry": {
+        "type": "object",
+        "required": [
+          "serverId",
+          "command",
+          "toolCount",
+          "lastUsedAt"
+        ],
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string"
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "toolCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "McpStdioPoolTelemetry": {
+        "type": "object",
+        "required": [
+          "activeConnections",
+          "maxConnections",
+          "entries"
+        ],
+        "properties": {
+          "activeConnections": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpStdioPoolEntry"
+            }
+          },
+          "maxConnections": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -18220,6 +18451,44 @@
               "null"
             ],
             "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "RealtimeEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "timestamp"
+        ],
+        "properties": {
+          "detail": {},
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "RealtimeTelemetry": {
+        "type": "object",
+        "required": [
+          "connectedClients"
+        ],
+        "properties": {
+          "connectedClients": {
+            "type": "integer",
             "minimum": 0
           }
         }
@@ -19774,6 +20043,82 @@
           }
         }
       },
+      "StorageStatsResponse": {
+        "type": "object",
+        "required": [
+          "storage",
+          "realtime",
+          "llm",
+          "vaultKeyMode",
+          "mcpStdioPool",
+          "hostWorkspaceEnabled"
+        ],
+        "properties": {
+          "hostWorkspaceEnabled": {
+            "type": "boolean"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/LlmTelemetry"
+          },
+          "mcpStdioPool": {
+            "$ref": "#/components/schemas/McpStdioPoolTelemetry"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/RealtimeTelemetry"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageTelemetry"
+          },
+          "vaultKeyMode": {
+            "type": "string"
+          }
+        }
+      },
+      "StorageTelemetry": {
+        "type": "object",
+        "required": [
+          "engine",
+          "dbPath",
+          "auditRows",
+          "streamTurns",
+          "organizations",
+          "projects",
+          "users",
+          "tasks"
+        ],
+        "properties": {
+          "auditRows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dbPath": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "organizations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "streamTurns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tasks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "StreamTurnsResponse": {
         "type": "object",
         "required": [
@@ -19814,6 +20159,226 @@
           }
         }
       },
+      "SwarmBoardListResponse": {
+        "type": "object",
+        "required": [
+          "root",
+          "boards"
+        ],
+        "properties": {
+          "boards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwarmBoardSummary"
+            }
+          },
+          "root": {
+            "type": "string"
+          }
+        }
+      },
+      "SwarmBoardPost": {
+        "type": "object",
+        "required": [
+          "seq",
+          "agent",
+          "text",
+          "time",
+          "channel",
+          "mentions",
+          "mentionsAll"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mentionsAll": {
+            "type": "boolean"
+          },
+          "seq": {
+            "type": "number",
+            "format": "double"
+          },
+          "text": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          }
+        }
+      },
+      "SwarmBoardResponse": {
+        "type": "object",
+        "required": [
+          "board"
+        ],
+        "properties": {
+          "board": {
+            "$ref": "#/components/schemas/SwarmBoardView"
+          }
+        }
+      },
+      "SwarmBoardSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "head",
+          "members",
+          "updatedAt"
+        ],
+        "properties": {
+          "head": {
+            "type": "number",
+            "format": "double"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "SwarmBoardView": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "head",
+          "members",
+          "posts",
+          "edges",
+          "channels",
+          "updatedAt"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwarmChannelView"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwarmEdgeView"
+            }
+          },
+          "head": {
+            "type": "number",
+            "format": "double"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwarmMemberView"
+            }
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SwarmPlanView"
+              }
+            ]
+          },
+          "posts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwarmBoardPost"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "SwarmChannelView": {
+        "type": "object",
+        "required": [
+          "name",
+          "topic",
+          "archived",
+          "members"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        }
+      },
+      "SwarmEdgeView": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "count",
+          "direct",
+          "viaAll"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "direct": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "viaAll": {
+            "type": "boolean"
+          }
+        }
+      },
       "SwarmEvent": {
         "type": "object",
         "required": [
@@ -19846,6 +20411,91 @@
           "run_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "SwarmGoal": {
+        "type": "object",
+        "required": [
+          "title",
+          "line"
+        ],
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SwarmMemberView": {
+        "type": "object",
+        "required": [
+          "name",
+          "role",
+          "state",
+          "wakeMode",
+          "unread",
+          "lastReadSeq",
+          "channels"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lastReadSeq": {
+            "type": "number",
+            "format": "double"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "number",
+            "format": "double"
+          },
+          "wakeMode": {
+            "type": "string"
+          }
+        }
+      },
+      "SwarmPlanView": {
+        "type": "object",
+        "required": [
+          "goal",
+          "tasks",
+          "threads"
+        ],
+        "properties": {
+          "goal": {
+            "$ref": "#/components/schemas/SwarmGoal"
+          },
+          "tasks": {
+            "type": "object",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "threads": {
+            "type": "array",
+            "items": {}
           }
         }
       },

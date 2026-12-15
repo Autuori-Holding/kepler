@@ -11,8 +11,9 @@ One state file for the program. The backlog of record for the Rust-only move sta
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
   done, R4b governance core done, R5.2 human memory done, R5.3 brain-stream checkpoints
-  done, R4c task cards and routines done, R5.5 plans core and launch done. Next action: R6
-  verticals, herdr and autonomous. Still open: PTY WebSocket transport
+  done, R4c task cards and routines done, R5.5 plans core and launch done, R6 verticals,
+  market and boards done, R7 audit done. Next action: brain-notes adapter, model-routes,
+  then store core. Still open: PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
@@ -293,6 +294,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   in Node shapes; the first producers wired are vertical create/update/delete. Proven
   by a guards HTTP test over PostgreSQL 16 (26 guards tests green on this stack,
   workspace green, contract regenerated), including tamper detection naming the broken id.
+
+ 2026-12-15: R6/R7 quick wins done. Swarm boards are read from `KEPLER_SWARM_ROOT`
+  with Node's parsing rules (torn tail lines ignored, corrupt middle lines named),
+  `GET /events/stream` is a per-organization SSE broadcast fed by inbox and workspace
+  writes (lagging receivers get a resync frame), and `GET /storage/stats` answers from
+  PostgreSQL counts. Proven by three new guards HTTP tests plus the full suite over
+  PostgreSQL 16 (29 guards tests green after the rebase onto audit, workspace green, contract regenerated).
 
 ## Decisions
 

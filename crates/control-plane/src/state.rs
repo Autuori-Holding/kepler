@@ -34,6 +34,7 @@ pub struct AppState {
     pub teams: TeamStore,
     pub terminals: kepler_terminal_engine::TerminalManager,
     pub pty: crate::workspace::WebPtyRegistry,
+    pub realtime: crate::realtime::RealtimeBus,
 }
 
 impl AppState {
@@ -109,6 +110,7 @@ impl AppState {
             scoped_brain: ScopedBrainStore::new(pool.clone()),
             teams,
             auth: AuthStore::new(pool),
+            realtime: crate::realtime::RealtimeBus::new(),
         })
     }
 
