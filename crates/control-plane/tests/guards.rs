@@ -11993,3 +11993,560 @@ async fn brain_stream_translator_streams_chat_turn_in_node_frames() {
     std::env::remove_var("KEPLER_MODEL_BASE_URL");
     std::env::remove_var("KEPLER_MODEL");
 }
+
+// ---------------------------------------------------------------------------
+// Webhook receivers (pre-auth, HMAC-verified)
+// ---------------------------------------------------------------------------
+
+/// The webhook secrets are process-global env, read on every request like
+/// Node reads `process.env`; these cases serialize on one lock so a parallel
+/// case never observes another case's secret.
+static WEBHOOK_ENV_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+
+/// Manual HMAC-SHA256 over the raw body (the tree has no `hmac` crate),
+/// formatted as Node's `sha256=<hex>` signature header.
+fn webhook_signature(secret: &str, raw: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut block = [0u8; 64];
+    if secret.len() > 64 {
+        block[..32].copy_from_slice(&Sha256::digest(secret.as_bytes()));
+    } else {
+        block[..secret.len()].copy_from_slice(secret.as_bytes());
+    }
+    let mut inner = Sha256::new();
+    inner.update(block.iter().map(|byte| byte ^ 0x36).collect::<Vec<_>>());
+    inner.update(raw.as_bytes());
+    let inner_hash = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(block.iter().map(|byte| byte ^ 0x5c).collect::<Vec<_>>());
+    outer.update(inner_hash);
+    let digest = outer.finalize();
+    format!(
+        "sha256={}",
+        digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    )
+}
+
+async fn webhook_call(
+    server: &Server,
+    path: &str,
+    headers: &[(&str, String)],
+    raw: &str,
+) -> (StatusCode, Value) {
+    let mut request = server
+        .http
+        .post(format!("{}{path}", server.url))
+        .header("content-type", "application/json");
+    for (name, value) in headers {
+        request = request.header(*name, value.clone());
+    }
+    let response = request
+        .body(raw.to_string())
+        .send()
+        .await
+        .expect("webhook request");
+    let status = response.status();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn github_webhook_verifies_stales_signals_and_syncs_sessions() {
+    let _guard = WEBHOOK_ENV_LOCK.lock().await;
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org: Uuid =
+        sqlx::query_scalar("SELECT organization_id FROM memberships WHERE user_id = $1")
+            .bind(owner.user_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("org");
+    let owner_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(owner.user_id)
+        .fetch_one(&server.state.db)
+        .await
+        .expect("owner email");
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Webhook Host" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+    let project_uuid: Uuid = project_id.parse().expect("project id");
+
+    let suffix = Uuid::new_v4().simple().to_string()[..8].to_string();
+    let repo_name = format!("WHRepo-{suffix}");
+    let repo_full = format!("Octo/{repo_name}");
+    let repo_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO repositories (id, organization_id, project_id, provider, owner, name, full_name, url, index_status) \
+         VALUES ($1, $2, $3, 'github', 'Octo', $4, $5, $6, 'indexed')",
+    )
+    .bind(repo_id)
+    .bind(org)
+    .bind(project_uuid)
+    .bind(&repo_name)
+    .bind(&repo_full)
+    .bind(format!("https://github.com/{repo_full}"))
+    .execute(&server.state.db)
+    .await
+    .expect("seed repository");
+    sqlx::query(
+        "INSERT INTO knowledge_repositories (id, organization_id, project_id, name, root_path, status, files_indexed) \
+         VALUES ($1, $2, $3, $4, $5, 'indexed', 3)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(org)
+    .bind(project_uuid)
+    .bind(&repo_name)
+    .bind(format!("/tmp/kepler-wh-{suffix}"))
+    .execute(&server.state.db)
+    .await
+    .expect("seed knowledge repository");
+
+    let branch = format!("kepler/wh-{suffix}");
+    let session_id = format!("hs-{}", &Uuid::new_v4().simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO herdr_sessions (organization_id, id, pane_id, cli_id, cli_name, title, \
+         project_id, vertical_id, branch_name, state, execution_mode, created_by, \
+         structured_evidence, working_directory) \
+         VALUES ($1, $2, 'w0001:p1', 'claude-code', 'Claude Code', 'Webhook task', \
+         $3, 'v05-devops', $4, 'running', 'live_herdr_cli', $5, $6, '/tmp')",
+    )
+    .bind(org)
+    .bind(&session_id)
+    .bind(project_uuid)
+    .bind(&branch)
+    .bind(&owner_email)
+    .bind(json!({ "summary": "Shipped the webhook slice" }))
+    .execute(&server.state.db)
+    .await
+    .expect("seed herdr session");
+
+    let signed = |raw: &str| webhook_signature("whsec_guards_test", raw);
+    let push_raw = json!({ "repository": { "full_name": repo_full } }).to_string();
+
+    // Fail closed with Node's 503 while the secret is unset.
+    std::env::remove_var("GITHUB_WEBHOOK_SECRET");
+    let (status, value) = webhook_call(
+        &server,
+        "/api/v1/webhooks/github",
+        &[
+            ("x-github-event", "push".to_string()),
+            ("x-hub-signature-256", signed(&push_raw)),
+        ],
+        &push_raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "GITHUB_WEBHOOK_SECRET is not configured on the server"
+    );
+
+    std::env::set_var("GITHUB_WEBHOOK_SECRET", "whsec_guards_test");
+    // Unsigned, badly signed, and tampered deliveries are all Node's 401.
+    for headers in [
+        vec![("x-github-event", "push".to_string())],
+        vec![
+            ("x-github-event", "push".to_string()),
+            ("x-hub-signature-256", format!("sha256={}", "0".repeat(64))),
+        ],
+        vec![
+            ("x-github-event", "push".to_string()),
+            (
+                "x-hub-signature-256",
+                signed("{\"repository\":{\"full_name\":\"other/repo\"}}"),
+            ),
+        ],
+    ] {
+        let (status, value) =
+            webhook_call(&server, "/api/v1/webhooks/github", &headers, &push_raw).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+        assert_eq!(text(&value["error"]), "Invalid webhook signature");
+    }
+    let index_status: Option<String> =
+        sqlx::query_scalar("SELECT index_status FROM repositories WHERE id = $1")
+            .bind(repo_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("repository index status");
+    assert_eq!(
+        index_status.as_deref(),
+        Some("indexed"),
+        "rejected deliveries change nothing"
+    );
+
+    // An unknown event type answers OK and changes nothing.
+    let ping_raw = json!({ "repository": { "full_name": repo_full.to_lowercase() } }).to_string();
+    let (status, value) = webhook_call(
+        &server,
+        "/api/v1/webhooks/github",
+        &[
+            ("x-github-event", "ping".to_string()),
+            ("x-github-delivery", "d-ping-1".to_string()),
+            ("x-hub-signature-256", signed(&ping_raw)),
+        ],
+        &ping_raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+    assert_eq!(text(&value["provider"]), "github");
+    assert_eq!(text(&value["event"]), "ping");
+    assert_eq!(text(&value["deliveryId"]), "d-ping-1");
+    let index_status: Option<String> =
+        sqlx::query_scalar("SELECT index_status FROM repositories WHERE id = $1")
+            .bind(repo_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("repository index status");
+    assert_eq!(index_status.as_deref(), Some("indexed"));
+
+    // A push stales the repository and its knowledge index (the payload name
+    // is uppercased here to prove the case-insensitive match) and ingests a
+    // low-severity signal; a redelivery dedups by fingerprint.
+    let push_raw = json!({ "repository": { "full_name": repo_full.to_uppercase() } }).to_string();
+    for delivery in ["d-push-1", "d-push-2"] {
+        let (status, value) = webhook_call(
+            &server,
+            "/api/v1/webhooks/github",
+            &[
+                ("x-github-event", "push".to_string()),
+                ("x-github-delivery", delivery.to_string()),
+                ("x-hub-signature-256", signed(&push_raw)),
+            ],
+            &push_raw,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        assert_eq!(text(&value["event"]), "push");
+        assert_eq!(text(&value["deliveryId"]), delivery);
+    }
+    let index_status: Option<String> =
+        sqlx::query_scalar("SELECT index_status FROM repositories WHERE id = $1")
+            .bind(repo_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("repository index status");
+    assert_eq!(index_status.as_deref(), Some("stale"));
+    let knowledge_status: String = sqlx::query_scalar(
+        "SELECT status FROM knowledge_repositories WHERE organization_id = $1 AND name = $2",
+    )
+    .bind(org)
+    .bind(&repo_name)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("knowledge status");
+    assert_eq!(knowledge_status, "stale");
+
+    let signals: Vec<(String, String, Value)> = sqlx::query_as(
+        "SELECT severity, fingerprint, document FROM portfolio_signals WHERE organization_id = $1",
+    )
+    .bind(org)
+    .fetch_all(&server.state.db)
+    .await
+    .expect("portfolio signals");
+    let push_signal = signals
+        .iter()
+        .find(|(_, _, doc)| {
+            doc["title"]
+                == json!(format!(
+                    "Repository push received on {}",
+                    repo_full.to_lowercase()
+                ))
+        })
+        .expect("push signal");
+    assert_eq!(push_signal.0, "low");
+    assert_eq!(push_signal.2["source"], "github_webhook");
+    assert_eq!(push_signal.2["repositoryFullName"], repo_full.as_str());
+    assert_eq!(
+        signals
+            .iter()
+            .filter(|(_, fp, _)| fp == &push_signal.1)
+            .count(),
+        1,
+        "a redelivered push dedups by fingerprint"
+    );
+
+    // A workflow_run failure ingests a high signal and does not stale.
+    let fail_name = format!("WHFail-{suffix}");
+    let fail_full = format!("Octo/{fail_name}");
+    let fail_repo_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO repositories (id, organization_id, project_id, provider, owner, name, full_name, url, index_status) \
+         VALUES ($1, $2, $3, 'github', 'Octo', $4, $5, $6, 'indexed')",
+    )
+    .bind(fail_repo_id)
+    .bind(org)
+    .bind(project_uuid)
+    .bind(&fail_name)
+    .bind(&fail_full)
+    .bind(format!("https://github.com/{fail_full}"))
+    .execute(&server.state.db)
+    .await
+    .expect("seed failing repository");
+    let fail_raw = json!({
+        "repository": { "full_name": fail_full },
+        "workflow_run": { "conclusion": "failure", "name": "CI Pipeline" },
+    })
+    .to_string();
+    let (status, value) = webhook_call(
+        &server,
+        "/api/v1/webhooks/github",
+        &[
+            ("x-github-event", "workflow_run".to_string()),
+            ("x-github-delivery", "d-wf-1".to_string()),
+            ("x-hub-signature-256", signed(&fail_raw)),
+        ],
+        &fail_raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let fail_status: Option<String> =
+        sqlx::query_scalar("SELECT index_status FROM repositories WHERE id = $1")
+            .bind(fail_repo_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("failing repository index status");
+    assert_eq!(
+        fail_status.as_deref(),
+        Some("indexed"),
+        "workflow_run does not stale"
+    );
+    let signals: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT severity, document FROM portfolio_signals WHERE organization_id = $1",
+    )
+    .bind(org)
+    .fetch_all(&server.state.db)
+    .await
+    .expect("portfolio signals");
+    let failure_signal = signals
+        .iter()
+        .find(|(_, doc)| doc["title"] == json!("GitHub Actions failed: CI Pipeline"))
+        .expect("workflow failure signal");
+    assert_eq!(failure_signal.0, "high");
+    assert_eq!(failure_signal.1["repositoryFullName"], fail_full.as_str());
+
+    // A merged PR completes the matched session and records the lesson.
+    let pr_url = format!("https://github.com/{repo_full}/pull/4242");
+    let pr_raw = json!({
+        "action": "closed",
+        "repository": { "full_name": repo_full },
+        "pull_request": {
+            "number": 4242,
+            "merged": true,
+            "html_url": pr_url,
+            "head": { "ref": branch },
+        },
+    })
+    .to_string();
+    let (status, value) = webhook_call(
+        &server,
+        "/api/v1/webhooks/github",
+        &[
+            ("x-github-event", "pull_request".to_string()),
+            ("x-github-delivery", "d-pr-1".to_string()),
+            ("x-hub-signature-256", signed(&pr_raw)),
+        ],
+        &pr_raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    let (state, pr_number, stored_url, pr_merged, has_stopped_at, buffer): (
+        String,
+        Option<i32>,
+        Option<String>,
+        Option<bool>,
+        bool,
+        Value,
+    ) = sqlx::query_as(
+        "SELECT state, pr_number, pr_url, pr_merged, stopped_at IS NOT NULL, terminal_buffer \
+         FROM herdr_sessions WHERE organization_id = $1 AND id = $2",
+    )
+    .bind(org)
+    .bind(&session_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("synced session");
+    assert_eq!(state, "completed");
+    assert_eq!(pr_number, Some(4242));
+    assert_eq!(stored_url.as_deref(), Some(pr_url.as_str()));
+    assert_eq!(pr_merged, Some(true));
+    assert!(has_stopped_at);
+    let last_line = buffer
+        .as_array()
+        .expect("terminal buffer")
+        .last()
+        .expect("buffer line");
+    assert!(
+        text(&last_line["text"]).contains(&format!(
+            "[github-webhook] PR #4242 MERGED on branch {branch}."
+        )),
+        "buffer line: {last_line}"
+    );
+    assert_eq!(text(&last_line["stream"]), "system");
+
+    let (status, memories) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/memory?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{memories}");
+    let entries = memories["entries"].as_array().expect("memory entries");
+    let lesson = entries
+        .iter()
+        .find(|entry| entry["source"] == json!("github:pr:4242"))
+        .expect("merged-PR lesson in Central Brain memory");
+    assert_eq!(text(&lesson["type"]), "lesson_learned");
+    assert_eq!(text(&lesson["scope"]), "project");
+    assert_eq!(text(&lesson["author"]), "webhook@github.internal");
+    let confidence = lesson["confidence"].as_f64().expect("confidence");
+    assert!((confidence - 0.92).abs() < 1e-9, "confidence {confidence}");
+    assert!(
+        text(&lesson["title"]).contains("PR #4242"),
+        "lesson title: {}",
+        lesson["title"]
+    );
+    assert!(
+        lesson["evidenceRefs"]
+            .as_array()
+            .is_some_and(|refs| refs.iter().any(|r| r == &json!(pr_url))),
+        "evidence refs: {}",
+        lesson["evidenceRefs"]
+    );
+
+    // Both the denied and the verified deliveries are on the audit chain.
+    let (status, audits) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{audits}");
+    let logs = audits["auditLogs"].as_array().expect("audit logs");
+    assert!(logs.iter().any(|log| {
+        log["action"] == json!("webhook:github")
+            && log["outcome"] == json!("success")
+            && log["resourceId"] == json!("d-pr-1")
+    }));
+    assert!(logs.iter().any(|log| {
+        log["action"] == json!("webhook:github")
+            && log["outcome"] == json!("denied")
+            && log["resourceId"] == json!("github")
+    }));
+
+    std::env::remove_var("GITHUB_WEBHOOK_SECRET");
+}
+
+#[tokio::test]
+async fn eros_webhook_is_audit_only_and_signed() {
+    let _guard = WEBHOOK_ENV_LOCK.lock().await;
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org: Uuid =
+        sqlx::query_scalar("SELECT organization_id FROM memberships WHERE user_id = $1")
+            .bind(owner.user_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("org");
+
+    let raw = json!({ "event": "eros.test_happened" }).to_string();
+    let signed = webhook_signature("eros_guards_test", &raw);
+
+    std::env::remove_var("EROS_WEBHOOK_SECRET");
+    let (status, value) = webhook_call(
+        &server,
+        "/api/v1/webhooks/eros",
+        &[("x-eros-signature-256", signed.clone())],
+        &raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "EROS_WEBHOOK_SECRET is not configured on the server"
+    );
+
+    std::env::set_var("EROS_WEBHOOK_SECRET", "eros_guards_test");
+    for headers in [
+        vec![],
+        vec![("x-eros-signature-256", format!("sha256={}", "0".repeat(64)))],
+    ] {
+        let (status, value) = webhook_call(&server, "/api/v1/webhooks/eros", &headers, &raw).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+        assert_eq!(text(&value["error"]), "Invalid webhook signature");
+    }
+
+    let (status, value) = webhook_call(
+        &server,
+        "/api/v1/webhooks/eros",
+        &[("x-eros-signature-256", signed)],
+        &raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+    assert_eq!(text(&value["provider"]), "eros");
+    assert_eq!(text(&value["event"]), "eros.test_happened");
+
+    // No event in the body answers with Node's default name.
+    let empty_raw = "{}";
+    let (status, value) = webhook_call(
+        &server,
+        "/api/v1/webhooks/eros",
+        &[(
+            "x-eros-signature-256",
+            webhook_signature("eros_guards_test", empty_raw),
+        )],
+        empty_raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["event"]), "eros.event");
+
+    // Audit-only: the verified event is on the chain (attributed to the
+    // oldest organization, the single-workspace fallback) and no portfolio
+    // signal was created in this organization.
+    let successes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'webhook:eros' AND outcome = 'success' \
+         AND details LIKE '%eros.test_happened%'",
+    )
+    .fetch_one(&server.state.db)
+    .await
+    .expect("eros success audits");
+    assert!(successes >= 1, "verified EROS event audited");
+    let denied: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'webhook:eros' AND outcome = 'denied'",
+    )
+    .fetch_one(&server.state.db)
+    .await
+    .expect("eros denied audits");
+    assert!(denied >= 1, "rejected EROS deliveries audited");
+    let signals: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM portfolio_signals WHERE organization_id = $1 \
+         AND document ->> 'source' = 'eros_event'",
+    )
+    .bind(org)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("eros signals");
+    assert_eq!(signals, 0, "EROS webhooks create no portfolio signals");
+
+    std::env::remove_var("EROS_WEBHOOK_SECRET");
+}

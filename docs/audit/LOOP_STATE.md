@@ -415,6 +415,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   tools locally, and fails loudly without one. Proven by desktop typecheck and the
   bridge predicate tests; the worker-booting test file was deleted with the worker.
 
+- 2026-12-15: R7 webhooks done. `POST /webhooks/github` and `/webhooks/eros` verify
+  HMAC-SHA256 over the raw body (fail-closed 503 without a configured secret, Node's
+  exact 401 string otherwise) and port the full GitHub handler: index staleness,
+  portfolio signals with Node fingerprints, herdr session PR sync, and the merged-PR
+  lesson into Central Brain. Eros stays audit-only. Proven by unit vectors plus two
+  guards HTTP tests over PostgreSQL 16 (full file green on this base, workspace green,
+  contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
