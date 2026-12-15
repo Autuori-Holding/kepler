@@ -138,29 +138,24 @@ impl SkillsStore {
         .fetch_all(&self.pool)
         .await?;
 
-        rows.into_iter()
-            .map(|r| {
-                let review_str: String = r.try_get(10)?;
-                let provenance: SkillProvenance = serde_json::from_value(r.try_get(8)?)?;
-                let permissions: SkillPermissions = serde_json::from_value(r.try_get(9)?)?;
-                Ok(SkillRecord {
-                    id: r.try_get(0)?,
-                    slug: r.try_get(1)?,
-                    name: r.try_get(2)?,
-                    description: r.try_get(3)?,
-                    version: r.try_get(4)?,
-                    content_sha256: r.try_get(5)?,
-                    body: r.try_get(6)?,
-                    compatible_clis: serde_json::from_value(r.try_get(7)?)?,
-                    provenance,
-                    permissions,
-                    review_status: parse_review_status(&review_str),
-                    enabled: r.try_get(11)?,
-                    model_invocable: r.try_get(13)?,
-                    created_at: r.try_get(12)?,
-                })
-            })
-            .collect()
+        rows.into_iter().map(|r| record_from_row(&r)).collect()
+    }
+
+    /// One registry row by slug, without seeding the builtin catalog
+    /// (the marketplace install path needs the existence check alone).
+    pub async fn find_by_slug(
+        &self,
+        organization_id: Uuid,
+        slug: &str,
+    ) -> anyhow::Result<Option<SkillRecord>> {
+        let row = sqlx::query(
+            "SELECT id, slug, name, description, version, content_sha256, body, compatible_clis, provenance, permissions, review_status, enabled, created_at, model_invocable FROM skills_registry WHERE organization_id = $1 AND slug = $2",
+        )
+        .bind(organization_id)
+        .bind(slug)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.as_ref().map(record_from_row).transpose()
     }
 
     pub async fn review_skill(
@@ -349,6 +344,28 @@ pub async fn select_skills(
         })
         .collect();
     Ok(Json(out))
+}
+
+fn record_from_row(row: &sqlx::postgres::PgRow) -> anyhow::Result<SkillRecord> {
+    let review_str: String = row.try_get(10)?;
+    let provenance: SkillProvenance = serde_json::from_value(row.try_get(8)?)?;
+    let permissions: SkillPermissions = serde_json::from_value(row.try_get(9)?)?;
+    Ok(SkillRecord {
+        id: row.try_get(0)?,
+        slug: row.try_get(1)?,
+        name: row.try_get(2)?,
+        description: row.try_get(3)?,
+        version: row.try_get(4)?,
+        content_sha256: row.try_get(5)?,
+        body: row.try_get(6)?,
+        compatible_clis: serde_json::from_value(row.try_get(7)?)?,
+        provenance,
+        permissions,
+        review_status: parse_review_status(&review_str),
+        enabled: row.try_get(11)?,
+        model_invocable: row.try_get(13)?,
+        created_at: row.try_get(12)?,
+    })
 }
 
 fn to_dto(s: SkillRecord) -> SkillDto {

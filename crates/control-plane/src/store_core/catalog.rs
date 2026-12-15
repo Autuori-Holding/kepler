@@ -1,6 +1,7 @@
-//! Curated IDE Store catalogs, transcribed from `CURATED_MCP_CATALOG` and
-//! `CURATED_PLUGIN_CATALOG` in `desktop/src/shared/storeCatalog.ts` (Node).
-//! Generated from that file; regenerate instead of hand-editing entries.
+//! Curated IDE Store catalogs, transcribed from `CURATED_MCP_CATALOG`,
+//! `CURATED_PLUGIN_CATALOG` and `CURATED_OFFICIAL_SKILLS_CATALOG` in
+//! `desktop/src/shared/storeCatalog.ts` (Node). Generated from that file;
+//! regenerate instead of hand-editing entries.
 
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -964,4 +965,132 @@ pub const WORKSPACE_GATE_PLUGIN_SLUGS: &[&str] = &[
     "eslint-strict-guard",
     "git-lens-provenance",
     "owasp-secret-scanner",
+];
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CuratedOfficialSkillItem {
+    pub slug: &'static str,
+    pub name: &'static str,
+    pub publisher: &'static str,
+    pub source: &'static str,
+    pub description: &'static str,
+    pub tags: &'static [&'static str],
+    #[serde(rename = "rawUrl", skip_serializing_if = "Option::is_none")]
+    pub raw_url: Option<&'static str>,
+    #[serde(rename = "docsUrl", skip_serializing_if = "Option::is_none")]
+    pub docs_url: Option<&'static str>,
+    #[serde(rename = "markdownBody")]
+    pub markdown_body: &'static str,
+}
+
+pub const CURATED_OFFICIAL_SKILLS_CATALOG: &[CuratedOfficialSkillItem] = &[
+    CuratedOfficialSkillItem {
+        slug: "swarm-coordinator-playbook",
+        name: "Swarm Coordinator & Message Board",
+        publisher: "antigravity",
+        source: "antigravity",
+        description: "Decompose complex tasks into parallel worker & independent verifier subagents communicating via a shared Message Board.",
+        tags: &["swarm", "parallel", "verification", "antigravity"],
+        raw_url: None,
+        docs_url: Some("https://antigravity.google/docs/swarm/"),
+        markdown_body: "# Swarm Coordinator Playbook\n\n1. Partition the objective into independent slices (Architecture/Implementation, TypeScript Review, Security Review, and Live Browser Verification when URLs or UI are involved).\n2. Publish clear task claims on the Shared Swarm Message Board before editing or auditing.\n3. Each specialist posts evidence-backed findings and a PASS/WARN/NEEDS_REVIEW verdict.\n4. Synthesize one cohesive Walkthrough resolving contradictions before presenting to the user.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "chrome-devtools-live-qa",
+        name: "Chrome DevTools Live Browser QA",
+        publisher: "google",
+        source: "google",
+        description: "Verify live deployments via Chrome DevTools MCP & HTTP/DOM audit: status codes, SEO metadata, robots.txt, and image hygiene.",
+        tags: &["browser", "chrome-devtools", "seo", "qa"],
+        raw_url: None,
+        docs_url: Some("https://antigravity.google/docs/browser/"),
+        markdown_body: "# Chrome DevTools Live Browser QA\n\n- Always verify HTTP status, final redirected URL, latency, `<title>`, meta description, and `/robots.txt`.\n- Flag missing image `alt` attributes or placeholder copy (`lorem`, `illustrazione`, `placeholder`).\n- When `X-Frame-Options` or CSP `frame-ancestors` blocks embedding, switch cleanly to the Live DOM Snapshot reader and Chrome DevTools MCP bridge.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "anthropic-mcp-builder",
+        name: "MCP Server Builder (Anthropic Official)",
+        publisher: "anthropic",
+        source: "anthropic",
+        description: "Official Anthropic SKILL.md guide for designing reliable, schema-validated Model Context Protocol servers.",
+        tags: &["mcp", "anthropic", "typescript", "tools"],
+        raw_url: Some("https://raw.githubusercontent.com/anthropics/skills/main/skills/mcp-builder/SKILL.md"),
+        docs_url: Some("https://github.com/anthropics/skills"),
+        markdown_body: "# MCP Server Builder\n\n- Define concise, strongly typed JSON schemas for every MCP tool.\n- Return actionable error messages and structured payloads without leaking secrets.\n- Support both stdio (`npx`) and Streamable HTTP transports with strict SSRF and command validation.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "anthropic-frontend-design",
+        name: "Frontend Craftsmanship (Anthropic Official)",
+        publisher: "anthropic",
+        source: "anthropic",
+        description: "Build distinctive, accessible, production-grade web interfaces free of generic boilerplate and visual clutter.",
+        tags: &["frontend", "design", "accessibility", "anthropic"],
+        raw_url: Some("https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md"),
+        docs_url: Some("https://github.com/anthropics/skills"),
+        markdown_body: "# Frontend Craftsmanship\n\n- Establish clear typographic hierarchy, consistent spacing tokens, and tabular numbers for telemetry.\n- Eliminate decorative badge clutter and dead buttons; every interactive control must trigger real state or API actions.\n- Validate contrast ratios and responsive behavior across desktop and narrow viewports.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "anthropic-webapp-testing",
+        name: "Webapp Testing & Verification (Anthropic Official)",
+        publisher: "anthropic",
+        source: "anthropic",
+        description: "End-to-end verification playbook for local and production web applications using headless browser checks.",
+        tags: &["testing", "browser", "playwright", "anthropic"],
+        raw_url: Some("https://raw.githubusercontent.com/anthropics/skills/main/skills/webapp-testing/SKILL.md"),
+        docs_url: Some("https://github.com/anthropics/skills"),
+        markdown_body: "# Webapp Testing & Verification\n\n- Inspect rendered DOM, console errors, and failed network responses after every UI edit.\n- Exercise real user journeys (forms, drawers, navigation, API round-trips) before declaring completion.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "openai-codex-patch-discipline",
+        name: "Codex Patch & Test Discipline (OpenAI)",
+        publisher: "openai",
+        source: "openai",
+        description: "Minimal surgical diffs, targeted unit test execution, and strict typecheck gates inspired by OpenAI Codex workflows.",
+        tags: &["openai", "codex", "testing", "git"],
+        raw_url: None,
+        docs_url: Some("https://github.com/openai/skills"),
+        markdown_body: "# Codex Patch & Test Discipline\n\n- Read the exact target file before modifying code.\n- Keep diffs focused on the requested behavior; avoid unrelated refactors.\n- Run targeted Vitest suites, TypeScript compilation, and ESLint before handing off.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "openai-security-best-practices",
+        name: "API & Secret Security Hardening (OpenAI)",
+        publisher: "openai",
+        source: "openai",
+        description: "Enforce server-side secret vaults, SSRF guards, parameterized queries, and RBAC across Express and Next.js routes.",
+        tags: &["openai", "security", "ssrf", "rbac"],
+        raw_url: None,
+        docs_url: Some("https://github.com/openai/skills"),
+        markdown_body: "# API & Secret Security Hardening\n\n- Keep all third-party keys encrypted server-side; never expose raw secrets to browser clients.\n- Validate every outbound URL against private/metadata IP ranges and follow redirects safely.\n- Require explicit RBAC permission checks on all mutating routes.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "google-gemini-api-patterns",
+        name: "Gemini API & Structured Outputs (Google)",
+        publisher: "google",
+        source: "google",
+        description: "Official Google `@google/genai` SDK patterns for streaming, function calling, vision, and grounded generation.",
+        tags: &["google", "gemini", "genai", "streaming"],
+        raw_url: None,
+        docs_url: Some("https://ai.google.dev/gemini-api/docs"),
+        markdown_body: "# Gemini API Patterns\n\n- Initialize `GoogleGenAI` strictly on the server side with `process.env.GEMINI_API_KEY`.\n- Stream responses over SSE with clean tool-call loops and graceful fallback on rate limits.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "google-firebase-rules-audit",
+        name: "Firebase & Cloud Run Security Audit (Google)",
+        publisher: "google",
+        source: "google",
+        description: "Verify Firestore security rules, least-privilege IAM bindings, and Cloud Run deployment readiness.",
+        tags: &["google", "firebase", "cloud-run", "security"],
+        raw_url: None,
+        docs_url: Some("https://firebase.google.com/docs/rules"),
+        markdown_body: "# Firebase & Cloud Run Audit\n\n- Never ship open `allow read, write: if true` rules.\n- Enforce strict owner/role checks and schema validation on every document write.",
+    },
+    CuratedOfficialSkillItem {
+        slug: "mcp-market-sep1865-apps",
+        name: "MCP Apps SEP-1865 Integration Guide",
+        publisher: "modelcontextprotocol",
+        source: "mcp_market",
+        description: "Connect Official MCP Registry servers and SEP-1865 MCP Apps into agent toolchains cleanly.",
+        tags: &["mcp", "sep-1865", "registry", "open-standard"],
+        raw_url: None,
+        docs_url: Some("https://registry.modelcontextprotocol.io"),
+        markdown_body: "# MCP Apps (SEP-1865) Integration\n\n- Discover official servers from `registry.modelcontextprotocol.io/v0.1/servers`.\n- Store transport secrets inside the encrypted vault and verify tool lists before enabling autonomous execution.",
+    },
 ];

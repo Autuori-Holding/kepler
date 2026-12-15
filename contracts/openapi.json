@@ -4052,6 +4052,92 @@
         }
       }
     },
+    "/api/v1/desktop/tools/mcp-registry": {
+      "get": {
+        "tags": [
+          "store"
+        ],
+        "operationId": "desktop_mcp_registry",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Official MCP registry servers for the desktop tools view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopMcpRegistryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desktop/tools/open-vsx": {
+      "get": {
+        "tags": [
+          "store"
+        ],
+        "operationId": "desktop_open_vsx",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Open VSX extensions for the desktop tools view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopOpenVsxResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents": {
       "get": {
         "tags": [
@@ -11182,6 +11268,139 @@
           },
           "404": {
             "description": "JSON hook not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/store/marketplace/install-skill": {
+      "post": {
+        "tags": [
+          "store"
+        ],
+        "operationId": "install_marketplace_skill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Marketplace skill already installed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceInstallResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Marketplace skill installed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceInstallResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/store/marketplace/search": {
+      "get": {
+        "tags": [
+          "store"
+        ],
+        "operationId": "search_marketplace",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "live",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unified marketplace search over curated and live registries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceSearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -18757,6 +18976,56 @@
           }
         }
       },
+      "CuratedOfficialSkillItem": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "publisher",
+          "source",
+          "description",
+          "tags",
+          "markdownBody"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "docsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markdownBody": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "rawUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "CuratedPluginCatalogItem": {
         "type": "object",
         "required": [
@@ -18996,6 +19265,104 @@
           "sources": {},
           "topic": {
             "type": "string"
+          }
+        }
+      },
+      "DesktopMcpRegistryItem": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "version"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "endpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "transport": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DesktopMcpRegistryResponse": {
+        "type": "object",
+        "required": [
+          "servers"
+        ],
+        "properties": {
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DesktopMcpRegistryItem"
+            }
+          }
+        }
+      },
+      "DesktopOpenVsxItem": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "displayName",
+          "version",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DesktopOpenVsxResponse": {
+        "type": "object",
+        "required": [
+          "extensions"
+        ],
+        "properties": {
+          "extensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DesktopOpenVsxItem"
+            }
           }
         }
       },
@@ -20718,6 +21085,146 @@
           }
         }
       },
+      "LiveMarketplaceItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "slug",
+          "name",
+          "publisher",
+          "version",
+          "description",
+          "source",
+          "category",
+          "liveFromRegistry"
+        ],
+        "properties": {
+          "builtIn": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "category": {
+            "type": "string"
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "companionMcpSlug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "docsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "liveFromRegistry": {
+            "type": "boolean"
+          },
+          "markdownBody": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mcpAppSpec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "rawSkillUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secretEnvVar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "setupRequired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "tools": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "transport": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "LlmTelemetry": {
         "type": "object",
         "required": [
@@ -20745,6 +21252,53 @@
             "type": "string"
           },
           "password": {
+            "type": "string"
+          }
+        }
+      },
+      "MarketplaceInstallResponse": {
+        "type": "object",
+        "required": [
+          "skill",
+          "fetchedLive"
+        ],
+        "properties": {
+          "alreadyInstalled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fetchedLive": {
+            "type": "boolean"
+          },
+          "skill": {
+            "$ref": "#/components/schemas/SkillDto"
+          }
+        }
+      },
+      "MarketplaceSearchResponse": {
+        "type": "object",
+        "required": [
+          "source",
+          "query",
+          "liveRegistryReachable",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveMarketplaceItem"
+            }
+          },
+          "liveRegistryReachable": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string"
+          },
+          "source": {
             "type": "string"
           }
         }

@@ -7994,3 +7994,298 @@ async fn governor_continuous_scan_and_benchmarks() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test]
+async fn marketplace_search_install_and_desktop_registries() {
+    let Some(server) = server().await else {
+        return;
+    };
+
+    // Unauthenticated calls are refused on every marketplace route.
+    for (method, path) in [
+        (Method::GET, "/api/v1/store/marketplace/search?live=false"),
+        (Method::GET, "/api/v1/desktop/tools/mcp-registry"),
+        (Method::GET, "/api/v1/desktop/tools/open-vsx"),
+    ] {
+        let (status, _) = server.call(method, path, None, Value::Null).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let (status, _) = server
+        .call(
+            Method::POST,
+            "/api/v1/store/marketplace/install-skill",
+            None,
+            json!({ "slug": "swarm-coordinator-playbook" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let owner = server.register().await;
+
+    // Offline search: an unknown source coerces to `all`, the curated
+    // catalog (37 plugins + 21 MCP servers + 10 skills) answers, and no
+    // live registry is claimed reachable.
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/marketplace/search?source=bogus&live=false",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(text(&body["source"]), "all");
+    assert_eq!(body["liveRegistryReachable"], false);
+    let items = body["items"].as_array().expect("items array");
+    assert_eq!(items.len(), 68, "curated catalog size: {body}");
+    let skill = items
+        .iter()
+        .find(|item| item["slug"] == "anthropic-mcp-builder")
+        .expect("curated skill present");
+    assert_eq!(text(&skill["kind"]), "skill");
+    assert_eq!(text(&skill["source"]), "skills_market");
+    assert_eq!(text(&skill["category"]), "anthropic");
+    assert!(text(&skill["rawSkillUrl"]).starts_with("https://raw.githubusercontent.com/"));
+    assert!(text(&skill["markdownBody"]).contains("MCP Server Builder"));
+
+    // Source filtering mirrors Node's matchesSource table.
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/marketplace/search?source=anthropic&q=mcp-builder&live=false",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(text(&body["source"]), "anthropic");
+    assert_eq!(text(&body["query"]), "mcp-builder");
+    let items = body["items"].as_array().expect("items array");
+    assert!(
+        items
+            .iter()
+            .any(|item| item["slug"] == "anthropic-mcp-builder"),
+        "{body}"
+    );
+    assert!(items.iter().all(|item| {
+        item["source"] == "anthropic"
+            || (item["kind"] == "skill" && item["category"] == "anthropic")
+    }));
+
+    // Live search stays 200 whether the upstream registries answer or are
+    // unreachable (Node degrades to the curated items). The curated hit
+    // for the query must be present either way.
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/marketplace/search?source=all&q=swarm",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(text(&body["source"]), "all");
+    assert!(body["liveRegistryReachable"].is_boolean(), "{body}");
+    assert!(body["items"].as_array().is_some_and(|items| items
+        .iter()
+        .any(|item| item["slug"] == "swarm-coordinator-playbook")));
+
+    // Validation errors carry Node's exact strings, in Node's order.
+    let (status, body) = server
+        .post("/api/v1/store/marketplace/install-skill", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "Skill name and slug are required");
+    let (status, body) = server
+        .post(
+            "/api/v1/store/marketplace/install-skill",
+            &owner,
+            json!({ "name": "x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "Skill name and slug are required");
+    for raw_url in [
+        "https://example.com/SKILL.md",
+        "http://raw.githubusercontent.com/anthropics/skills/main/x.md",
+    ] {
+        let (status, body) = server
+            .post(
+                "/api/v1/store/marketplace/install-skill",
+                &owner,
+                json!({ "name": "Evil Skill", "slug": "evil-skill", "rawSkillUrl": raw_url }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{raw_url}: {body}");
+        assert_eq!(
+            body["error"],
+            "Untrusted SKILL.md origin. Only official Anthropic, OpenAI, Google, and MCP GitHub repositories are permitted."
+        );
+    }
+
+    // A viewer can read the marketplace but cannot install.
+    let viewer = server.register().await;
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(viewer.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/marketplace/search?live=false",
+            Some(&viewer.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = server
+        .post(
+            "/api/v1/store/marketplace/install-skill",
+            &viewer,
+            json!({ "slug": "swarm-coordinator-playbook" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Happy path from a curated slug without a raw URL: no network, the
+    // curated name, description and markdown are used and approval lands
+    // as reviewed + enabled in the skills registry.
+    let (status, installed) = server
+        .post(
+            "/api/v1/store/marketplace/install-skill",
+            &owner,
+            json!({ "slug": "swarm-coordinator-playbook" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{installed}");
+    assert_eq!(installed["fetchedLive"], false);
+    assert!(installed.get("alreadyInstalled").is_none(), "{installed}");
+    let skill = &installed["skill"];
+    assert_eq!(text(&skill["slug"]), "swarm-coordinator-playbook");
+    assert_eq!(text(&skill["name"]), "Swarm Coordinator & Message Board");
+    assert!(text(&skill["description"]).contains("Message Board"));
+    assert_eq!(text(&skill["version"]), "1.0.0");
+    assert_eq!(text(&skill["review_status"]), "reviewed");
+    assert_eq!(skill["enabled"], true);
+    assert_eq!(
+        skill["compatible_clis"],
+        json!(["kepler", "antigravity", "claude-code", "codex"])
+    );
+    let installed_id = text(&skill["id"]);
+
+    // Reinstall reports the existing row instead of duplicating it.
+    let (status, again) = server
+        .post(
+            "/api/v1/store/marketplace/install-skill",
+            &owner,
+            json!({ "slug": "swarm-coordinator-playbook" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["alreadyInstalled"], true);
+    assert_eq!(again["fetchedLive"], false);
+    assert_eq!(text(&again["skill"]["id"]), installed_id);
+    assert_eq!(text(&again["skill"]["slug"]), "swarm-coordinator-playbook");
+
+    // A fully custom install without any URL uses the supplied body.
+    let (status, custom) = server
+        .post(
+            "/api/v1/store/marketplace/install-skill",
+            &owner,
+            json!({
+                "name": "Custom Playbook",
+                "slug": "custom-playbook",
+                "description": "Custom description.",
+                "markdownBody": "# Custom Playbook\n\nBody text."
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{custom}");
+    assert_eq!(custom["fetchedLive"], false);
+    assert_eq!(text(&custom["skill"]["name"]), "Custom Playbook");
+
+    // A curated slug carrying a trusted raw URL passes the trust gate and
+    // attempts the live fetch; offline it falls back to the curated body
+    // with fetchedLive=false, online fetchedLive=true. Either way the
+    // install succeeds, so only the tolerant outcomes are asserted.
+    let (status, live_curated) = server
+        .post(
+            "/api/v1/store/marketplace/install-skill",
+            &owner,
+            json!({ "slug": "anthropic-mcp-builder" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{live_curated}");
+    assert!(live_curated["fetchedLive"].is_boolean(), "{live_curated}");
+    assert_eq!(
+        text(&live_curated["skill"]["slug"]),
+        "anthropic-mcp-builder"
+    );
+    assert_eq!(text(&live_curated["skill"]["review_status"]), "reviewed");
+
+    // The installed skill is visible through the Rust skills registry.
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/skills",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let listed = listed.as_array().expect("skills array");
+    let found = listed
+        .iter()
+        .find(|item| item["slug"] == "swarm-coordinator-playbook")
+        .expect("installed skill listed");
+    assert_eq!(found["id"], installed_id);
+    assert_eq!(text(&found["review_status"]), "reviewed");
+    assert_eq!(found["enabled"], true);
+    assert!(listed.iter().any(|item| item["slug"] == "custom-playbook"));
+
+    // The fresh install (only) appended the Node audit action.
+    let (status, audit) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{audit}");
+    let entries = audit["auditLogs"].as_array().expect("audit array");
+    let install = entries
+        .iter()
+        .find(|entry| {
+            entry["action"] == "store:skill_install" && entry["resourceId"] == installed_id
+        })
+        .expect("skill_install audit entry for the curated install");
+    assert_eq!(text(&install["resourceId"]), installed_id);
+    assert_eq!(text(&install["resourceType"]), "agent_skill");
+    assert!(text(&install["details"]).contains("(liveFetch=false)"));
+
+    // Desktop registry proxies answer with their Node array shapes and
+    // tolerate unreachable upstreams with empty arrays.
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/desktop/tools/mcp-registry?q=files",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["servers"].is_array(), "{body}");
+
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/desktop/tools/open-vsx",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["extensions"].is_array(), "{body}");
+}
