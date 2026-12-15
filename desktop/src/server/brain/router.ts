@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Response, type Router } from 'express';
 import type {
-  AgentRun,
   Approval,
   ArtifactComment,
   BrainEvent,
@@ -20,11 +19,6 @@ import type {
   Project,
   Task,
 } from '../../shared/commandCenter';
-import { dispatchOpenHandsRun } from '../integrations/openhands';
-import { buildHerdrPlanRouting, getHerdrCliDefinition, spawnHerdrPane } from '../integrations/herdr';
-import { materializeMissionContext } from '../integrations/missionContextMaterializer';
-import { createMissionWorktree } from '../integrations/missionWorktree';
-import { emitOtelSpan } from '../integrations/telemetryAndAlerts';
 import { controlPlaneConfig } from '../controlPlane';
 import { controlPlaneClient } from '../controlPlaneClient';
 import { ensureControlPlaneRun } from './runPlan';
@@ -53,7 +47,6 @@ import {
   detectProjectFromPrompt,
   formatModeLabel,
   retrieveScopedMemory,
-  selectBestAgentForVertical,
   selectModelRoute,
 } from './engine';
 import { buildStepContextPackage } from '../execution/scheduler';

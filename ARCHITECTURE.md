@@ -56,6 +56,13 @@ setup; direct API access is still possible with an allowlisted origin.
 | `brain` | Decisions, lessons, organization brain entries and version history |
 | `agents` | Agent registry, runtime definitions, invocation preview |
 | `orchestrator` | Planning endpoint that turns a run into tasks |
+| `automations` | Scheduled orders: cron definitions, runs and local agent scan |
+| `boards` | Whiteboard pages with version-checked saves |
+| `creative` | Design briefs and visual QA reports |
+| `knowledge` | Code-graph indexing, query, explain and impact |
+| `research` | Experiments and research reports |
+| `skills` | Skills registry: import, review and selection |
+| `teams` | Project team roster and its versions |
 | `state` | Pool, stores and migration bootstrap |
 | `error` | One JSON error shape for the whole API |
 | `openapi` | The generated OpenAPI document |

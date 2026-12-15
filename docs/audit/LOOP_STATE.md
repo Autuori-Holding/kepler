@@ -9,10 +9,10 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 complete, F6/F1/F3/F4/F2/F5 fixed. Next action: doc-drift fixes (architecture
-  module table, roadmap numbers, dead imports), then R1. F7 stays as designed: the viewer
-  middleware is the single control, documented in ARCHITECTURE.md, and the guards HTTP test
-  proves viewers change nothing. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
+- Phase: L2 complete, F6/F1/F3/F4/F2/F5 fixed, doc drift corrected. Next action: R1
+  (control plane serves the built interface and forwards unported routes to Node).
+  F7 stays as designed: the viewer middleware is the single control, documented in
+  ARCHITECTURE.md, and the guards HTTP test proves viewers change nothing. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
   4 external-by-design routes (health, both webhooks, workflow inbound), and `GET /runs/:id`
   plus `GET /tasks/:id` (documented Rust-contract paths; their Node copies wait for R1).
@@ -121,6 +121,10 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
 - 2026-12-15: F5 fixed by migration 0030 (per-run idempotency uniqueness, data-preserving).
   Store lookup scoped to the run; insert race returns the winner. New guards test proves
   same-run retry and cross-organization independence over PostgreSQL 16 (6 guards tests pass).
+- 2026-12-15: doc drift corrected. ARCHITECTURE.md module table gained the seven missing route
+  families (automations, boards, creative, knowledge, research, skills, teams); ROADMAP.md
+  counts and job/port claims updated to the measured state; the nine dead imports in
+  `brain/router.ts` noted under L2b are removed (desktop typecheck passes).
 
 ## Decisions
 
