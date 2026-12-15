@@ -354,7 +354,7 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   answered by Rust over new `governor_skills`/`continuous_reports`/`benchmark_runs`
   tables (migration 0047 after the rebase renumber). Summary now reads those
   collections. Proven by unit tests plus guards HTTP tests over PostgreSQL 16
-  (full file green on this base, workspace green, contract regenerated).
+  (44 guards tests green after the rebase onto integrations, workspace green, contract regenerated).
 
 ## Decisions
 
