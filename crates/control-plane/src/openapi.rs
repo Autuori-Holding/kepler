@@ -1,8 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, auth, automations, brain, creative, domain, error, inbox, knowledge, orchestrator,
-    repositories, research, skills, swarm, teams, workflow, workspace,
+    agents, api, auth, automations, brain, creative, documents, domain, error, inbox, knowledge,
+    orchestrator, repositories, research, skills, swarm, teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -76,6 +76,10 @@ use crate::{
         inbox::list_incidents,
         inbox::create_incident,
         inbox::patch_incident,
+        documents::list_documents,
+        documents::create_document,
+        documents::patch_document,
+        documents::delete_document,
         swarm::api::create_run,
         swarm::api::list_runs,
         swarm::api::get_run,
