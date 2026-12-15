@@ -11865,6 +11865,50 @@ async fn agents_dual_shape_list_create_patch_delete() {
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
 
+// ---------------------------------------------------------------------------
+
+async fn vw_seed_n8n_draft(server: &Server, org: Uuid, project_id: Uuid, document: Value) {
+    sqlx::query(
+        "INSERT INTO n8n_drafts \
+             (organization_id, id, project_id, name, external_id, editor_url, webhook_path, document) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(org)
+    .bind(text(&document["id"]))
+    .bind(project_id)
+    .bind(text(&document["name"]))
+    .bind(text(&document["externalId"]))
+    .bind(text(&document["editorUrl"]))
+    .bind(text(&document["webhookPath"]))
+    .bind(&document)
+    .execute(&server.state.db)
+    .await
+    .expect("seed n8n draft");
+}
+
+async fn vw_seed_herdr_session(
+    server: &Server,
+    org: Uuid,
+    session_id: &str,
+    project_id: Uuid,
+    pane_id: &str,
+    state: &str,
+) {
+    sqlx::query(
+        "INSERT INTO herdr_sessions \
+             (organization_id, id, pane_id, cli_id, cli_name, title, project_id, working_directory, state) \
+         VALUES ($1, $2, $3, 'opencode', 'opencode', 'Mission', $4, '/tmp', $5)",
+    )
+    .bind(org)
+    .bind(session_id)
+    .bind(pane_id)
+    .bind(project_id)
+    .bind(state)
+    .execute(&server.state.db)
+    .await
+    .expect("seed herdr session");
+}
+
 /// Minimal fake Herdr socket server: answers every agent.prompt with ok
 /// and records the prompt texts.
 async fn vw_fake_herdr(socket_path: &Path) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
@@ -13074,7 +13118,7 @@ async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_delive
     }
 
     std::env::remove_var("HERDR_SOCKET_PATH");
-    std::env::remove_var("KEPLER_ALLOW_HOST_WORKSPACE");
+    // (env left set: other guard tests in this binary rely on the host gate being open)
     std::env::remove_var("KEPLER_N8N_WEBHOOKS");
     std::env::remove_var("KEPLER_N8N_TOKEN_GUARD");
     std::env::remove_var("KEPLER_N8N_API_GUARD");
