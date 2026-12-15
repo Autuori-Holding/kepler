@@ -395,3 +395,252 @@ async fn idempotency_keys_are_scoped_to_the_run() {
         .await;
     assert_ne!(text(&foreign["id"]), text(&first["id"]));
 }
+
+/// The hash Node's scryptSync produces for the throwaway password in the upgrade test below,
+/// captured from Node itself so the format under test is the imported one, not a paraphrase.
+const NODE_SCRYPT_FIXTURE: &str = "scrypt:v2:32768:8:1:00112233445566778899aabbccddeeff:de24605660a4b91dbbb44f3ddbd5ddc1c751aa666d79fc221a3a0c0d006fa4de8e9d82de87557bcdf939c7259db99a01755ae1a535f0a398f883b6d2e8bf31e8";
+
+#[tokio::test]
+async fn imported_scrypt_accounts_sign_in_and_upgrade() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let email = format!("scrypt-{}@example.com", Uuid::new_v4());
+    let organization_id = Uuid::new_v4();
+    let user_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+        .bind(organization_id)
+        .bind("Imported WS")
+        .execute(&server.state.db)
+        .await
+        .expect("org");
+    sqlx::query(
+        "INSERT INTO users (id, email, password_hash, name, status) VALUES ($1, $2, $3, 'Imported', 'active')",
+    )
+    .bind(user_id)
+    .bind(&email)
+    .bind(NODE_SCRYPT_FIXTURE)
+    .execute(&server.state.db)
+    .await
+    .expect("user");
+    sqlx::query(
+        "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'owner')",
+    )
+    .bind(organization_id)
+    .bind(user_id)
+    .execute(&server.state.db)
+    .await
+    .expect("membership");
+
+    let (status, _) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            json!({ "email": email, "password": "not the password" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            json!({ "email": email, "password": "correct horse battery staple" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    let upgraded: bool =
+        sqlx::query_scalar("SELECT password_hash LIKE '$argon2id$%' FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("hash check");
+    assert!(upgraded, "a scrypt login must rehash to argon2");
+}
+
+#[tokio::test]
+async fn invites_carry_a_new_account_into_the_workspace() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let email = format!("invited-{}@example.com", Uuid::new_v4());
+
+    let (status, created) = server
+        .post(
+            "/api/v1/auth/invites",
+            &owner,
+            json!({ "email": email, "role": "member" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let invite_token = text(&created["inviteToken"]);
+    assert_eq!(text(&created["invite"]["email"]), email);
+    assert_eq!(text(&created["invite"]["status"]), "pending");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/auth/invites",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let invites = listed["invites"].as_array().expect("invites array");
+    assert!(invites.iter().any(|invite| invite["email"] == email));
+
+    let (status, accepted) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/accept-invite",
+            None,
+            json!({ "inviteToken": invite_token, "name": "New Member", "password": "member-password-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted}");
+    assert_eq!(text(&accepted["user"]["email"]), email);
+    assert_eq!(text(&accepted["user"]["name"]), "New Member");
+
+    let (status, _) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/accept-invite",
+            None,
+            json!({ "inviteToken": invite_token, "name": "Second Try", "password": "member-password-1" }),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "an invite token is single-use"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            json!({ "email": email, "password": "member-password-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    // A revoked invite cannot be accepted either.
+    let (status, second) = server
+        .post(
+            "/api/v1/auth/invites",
+            &owner,
+            json!({ "email": format!("revoked-{}@example.com", Uuid::new_v4()), "role": "viewer" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let second_token = text(&second["inviteToken"]);
+    let second_id = text(&second["invite"]["id"]);
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/auth/invites/{second_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let (status, _) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/accept-invite",
+            None,
+            json!({ "inviteToken": second_token, "name": "Too Late", "password": "member-password-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// A claim can only succeed on an empty user table, so it gets its own throwaway database
+/// instead of racing the accounts every other case registers in the shared one.
+async fn claim_server() -> Option<(Server, String, String)> {
+    let base = std::env::var("KEPLER_TEST_DATABASE_URL").ok()?;
+    let (head, _) = base.rsplit_once('/')?;
+    let db_name = format!("kepler_claim_{}", Uuid::new_v4().simple());
+    let admin_url = format!("{head}/postgres");
+    let admin = sqlx::PgPool::connect(&admin_url).await.ok()?;
+    sqlx::query(&format!("CREATE DATABASE \"{db_name}\""))
+        .execute(&admin)
+        .await
+        .ok()?;
+    let url = format!("{head}/{db_name}");
+    let state = AppState::new(&url).await.ok()?;
+    let router = api::router(state.clone()).with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.ok()?;
+    let server_url = format!("http://{}", listener.local_addr().ok()?);
+    tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+    Some((
+        Server {
+            url: server_url,
+            state,
+            http: reqwest::Client::new(),
+        },
+        admin_url,
+        db_name,
+    ))
+}
+
+#[tokio::test]
+async fn claim_initializes_the_workspace_once() {
+    let Some((server, admin_url, db_name)) = claim_server().await else {
+        return;
+    };
+    let (status, value) = server
+        .call(Method::GET, "/api/v1/auth/status", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["claimed"], false);
+
+    let (status, claimed) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/claim",
+            None,
+            json!({
+                "email": "owner@claimed.example.com",
+                "name": "First Owner",
+                "password": "owner-password-1",
+                "organizationName": "Claimed WS"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{claimed}");
+    assert_eq!(text(&claimed["user"]["email"]), "owner@claimed.example.com");
+    assert_eq!(text(&claimed["user"]["name"]), "First Owner");
+
+    let (status, value) = server
+        .call(Method::GET, "/api/v1/auth/status", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["claimed"], true);
+    assert_eq!(text(&value["organizationName"]), "Claimed WS");
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/claim",
+            None,
+            json!({
+                "email": "second@claimed.example.com",
+                "name": "Second Claim",
+                "password": "owner-password-2"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+
+    if let Ok(admin) = sqlx::PgPool::connect(&admin_url).await {
+        let _ = sqlx::query(&format!("DROP DATABASE \"{db_name}\" WITH (FORCE)"))
+            .execute(&admin)
+            .await;
+    }
+}

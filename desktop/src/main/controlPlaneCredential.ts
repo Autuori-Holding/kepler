@@ -52,3 +52,25 @@ export function adoptRuntimeCredential(
   env.KEPLER_DESKTOP_CREDENTIAL = live;
   return live;
 }
+
+/**
+ * The origin sign-in requests go to, or null when no control plane is configured.
+ * Any configured http(s) origin qualifies: the Electron bridge sends auth paths there so
+ * the Rust user store is the one authority, while every other path keeps using the worker.
+ */
+export function controlPlaneAuthOrigin(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.KEPLER_CONTROL_PLANE_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** True for the sign-in surface the bridge sends to the control plane. */
+export function isAuthPath(path: string): boolean {
+  return path === '/auth' || path.startsWith('/auth/');
+}

@@ -106,12 +106,25 @@ function clientIp(req: Request): string {
   return req.socket.remoteAddress || 'unknown';
 }
 
+/** An identity the Rust control plane vouched for, the one store of accounts (R2). */
+export interface RustIdentity {
+  email: string;
+  name: string;
+  role: string;
+}
+
 export function createApiRouter(
   store: CommandCenterStore,
   sessions = new SessionManager(store.sqlite),
   daemon?: AutonomousGovernorDaemon,
-  options: { allowHostWorkspace?: boolean } = {},
+  options: {
+    allowHostWorkspace?: boolean;
+    /** Resolves a bearer token minted by Rust sign-in; defaults to the control plane /auth/me. */
+    resolveRustIdentity?: (token: string) => Promise<RustIdentity | null>;
+  } = {},
 ): Router {
+  const resolveRustIdentity =
+    options.resolveRustIdentity ?? ((token: string) => controlPlaneClient.meWithToken(token));
   const router = express.Router();
   if (options.allowHostWorkspace === false) {
     router.use(['/autonomous/herdr', '/repositories/attach-local'], (_req, res) => {
@@ -238,7 +251,23 @@ export function createApiRouter(
 
   const oidcStates = new Map<string, { provider: 'github' | 'google' | 'okta'; createdAt: number }>();
 
-  const authenticate = (req: AuthedRequest, res: Response, next: NextFunction): void => {
+  // Mirrors a Rust account into this store on first sight, so the project-access checks that
+  // read local memberships keep working for control-plane tokens. The password is random and
+  // never usable here: Rust alone verifies credentials, this row carries identity and role.
+  const findOrCreateShadowUser = (identity: RustIdentity) => {
+    const email = identity.email.trim().toLowerCase();
+    const existing = store.getState().users.find((u) => u.email === email);
+    if (existing) return existing.status === 'active' ? existing : null;
+    if (!isValidRole(identity.role)) return null;
+    return store.createUser({
+      email,
+      name: identity.name.trim() || email.split('@')[0] || 'Workspace member',
+      password: randomBytes(32).toString('hex'),
+      role: identity.role,
+    });
+  };
+
+  const authenticate = async (req: AuthedRequest, res: Response, next: NextFunction): Promise<void> => {
     const authHeader = req.headers.authorization;
     let token = '';
     let viaCookie = false;
@@ -276,8 +305,19 @@ export function createApiRouter(
     }
     const session = sessions.get(token);
     if (!session) {
-      if (viaCookie) setSessionCookie(req, res, null);
-      res.status(401).json({ error: 'Session expired or invalid' });
+      // R2: sign-in belongs to the Rust control plane, so a token it minted is not in this
+      // store's sessions. Ask Rust who it belongs to and mirror that account locally; any
+      // doubt answers exactly like an unknown session did before.
+      const identity = await resolveRustIdentity(token).catch(() => null);
+      const shadow = identity ? findOrCreateShadowUser(identity) : null;
+      if (!shadow) {
+        if (viaCookie) setSessionCookie(req, res, null);
+        res.status(401).json({ error: 'Session expired or invalid' });
+        return;
+      }
+      req.autcirUser = shadow;
+      req.autcirToken = token;
+      next();
       return;
     }
     const user = store.getState().users.find((u) => u.id === session.userId && u.status === 'active');

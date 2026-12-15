@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptRuntimeCredential, isLoopbackControlPlane, runtimeCredentialPath } from './controlPlaneCredential';
+import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isLoopbackControlPlane, runtimeCredentialPath } from './controlPlaneCredential';
 
 const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ XDG_RUNTIME_DIR: '/run/user/1000', ...extra });
 const reader = (value: string | null) => () => value;
@@ -58,5 +58,30 @@ describe('adoptRuntimeCredential', () => {
     const local = env({ KEPLER_DESKTOP_CREDENTIAL: '' });
     expect(adoptRuntimeCredential(local, reader('live'))).toBeNull();
     expect(local.KEPLER_DESKTOP_CREDENTIAL).toBe('');
+  });
+});
+
+describe('controlPlaneAuthOrigin', () => {
+  it('returns the origin of a configured control plane, local or remote', () => {
+    expect(controlPlaneAuthOrigin(env({ KEPLER_CONTROL_PLANE_URL: 'http://127.0.0.1:18080' }))).toBe('http://127.0.0.1:18080');
+    expect(controlPlaneAuthOrigin(env({ KEPLER_CONTROL_PLANE_URL: 'https://kepler.example.com/base/' }))).toBe('https://kepler.example.com');
+  });
+
+  it('stays out of the way when nothing usable is configured', () => {
+    expect(controlPlaneAuthOrigin(env())).toBeNull();
+    expect(controlPlaneAuthOrigin(env({ KEPLER_CONTROL_PLANE_URL: '  ' }))).toBeNull();
+    expect(controlPlaneAuthOrigin(env({ KEPLER_CONTROL_PLANE_URL: 'not a url' }))).toBeNull();
+    expect(controlPlaneAuthOrigin(env({ KEPLER_CONTROL_PLANE_URL: 'ftp://127.0.0.1:18080' }))).toBeNull();
+  });
+});
+
+describe('isAuthPath', () => {
+  it('matches the sign-in surface and nothing else', () => {
+    expect(isAuthPath('/auth/status')).toBe(true);
+    expect(isAuthPath('/auth/login')).toBe(true);
+    expect(isAuthPath('/auth/oidc/start/github')).toBe(true);
+    expect(isAuthPath('/projects')).toBe(false);
+    expect(isAuthPath('/authentication/status')).toBe(false);
+    expect(isAuthPath('/brain/sessions')).toBe(false);
   });
 });

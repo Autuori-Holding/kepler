@@ -53,7 +53,7 @@ export function AuthGate({ status, theme, onSelectTheme, onAuthenticated }: Auth
     setBusy(true);
     try {
       const res = await api.startOidcLogin(provider);
-      window.location.assign(res.authorizeUrl);
+      window.location.assign(res.authorizationUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : `Unable to start ${provider} SSO`);
     } finally {

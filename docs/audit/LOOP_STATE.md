@@ -9,9 +9,12 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 complete, F6/F1/F3/F4/F2/F5 fixed, doc drift corrected, R1 done. Next action:
-  R2 (one user store) in its own slice; L3, L4 and U1 stay blocked on the owner (shell
-  removal, client choice, new-dependency spike).
+- Phase: L2 and R1 done, F1-F6 fixed, R2 complete (code, bridge and fallback). Next action:
+  R3 (projects, repositories, workspace families). Still open inside R2: deleting the Node
+  auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
+  Node auth until the harness gains a Rust side), and the live-instance cutover on a
+  supervised restart. L3, L4 and U1 stay blocked on the owner (shell removal, client choice,
+  new-dependency spike).
   F7 stays as designed: the viewer middleware is the single control, documented in
   ARCHITECTURE.md, and the guards HTTP test proves viewers change nothing. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
@@ -133,6 +136,27 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   Proven end to end over one origin: static shell, SPA route, proxied GET and POST with body
   and authorization forwarded, an owned Rust route answered by Rust (401), missing asset 404
   and traversal refusal. Contract unchanged (the fallback adds no documented route).
+- 2026-12-15: R2 backup taken before any account work: live Node state copied to
+  `~/.cache/kepler-ordine-auth/backup-2026-12-15/` (304,525 bytes, sha256 verified against the
+  source at copy time, JSON parses, exactly one user account inside).
+- 2026-12-15: R2 code complete. Rust now owns the full auth surface in Node shapes: status,
+  claim, OIDC start (the callback never existed on Node either), invites and accept-invite
+  (migration 0031), plus scrypt verification with transparent upgrade to argon2 on first
+  login, so imported Node accounts sign in with their existing passwords. The
+  `import-node-users` tool moves accounts idempotently; proven end to end on PostgreSQL 16
+  (import, idempotent re-import, scrypt login, hash upgrade, second login). Guards HTTP suite
+  grew to 9 tests (claim on a dedicated database, invites lifecycle, scrypt upgrade), all
+  green with the full workspace. Node auth handlers stay until the Electron bridge sends
+  auth paths to Rust (R2b): deleting them now would break the live login on next restart,
+  because the bridge forwards everything to the Node worker today. Client OIDC field fixed
+  (`authorizationUrl`, was read as `authorizeUrl` and never worked).
+- 2026-12-15: R2b bridge switch done. With a control plane configured, the Electron bridge
+  sends auth paths straight to Rust; the Node authenticate gate accepts Rust-minted tokens
+  through a `/auth/me` resolver and mirrors the account into the local store on first sight
+  (random unusable password, Rust alone verifies credentials). Without a configured control
+  plane both sides behave exactly as before. Node auth handlers stay until R8: the desktop
+  suite boots Node without Rust, so deleting them now would break its login helpers, and the
+  live cutover remains a supervised restart.
 
 ## Decisions
 

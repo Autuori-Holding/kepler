@@ -19,6 +19,10 @@ path = "src/bin/kepler-api.rs"
 name = "export-openapi"
 path = "src/bin/export-openapi.rs"
 
+[[bin]]
+name = "import-node-users"
+path = "src/bin/import-node-users.rs"
+
 [dependencies]
 anyhow.workspace = true
 argon2.workspace = true

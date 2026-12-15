@@ -21,6 +21,85 @@ pub struct Organization {
     pub created_at: DateTime<Utc>,
 }
 
+/// The user shape the Command Center renders. `created_at` rides along for the Rust API
+/// clients that already read it; both spellings carry the same instant during the transition.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PublicUser {
+    pub id: Uuid,
+    #[serde(rename = "organizationId")]
+    pub organization_id: Uuid,
+    pub email: String,
+    pub name: String,
+    pub role: String,
+    #[serde(rename = "teamIds")]
+    pub team_ids: Vec<String>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "createdAt")]
+    pub created_at_camel: DateTime<Utc>,
+    #[serde(rename = "lastLoginAt", skip_serializing_if = "Option::is_none")]
+    pub last_login_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct PublicUserRow {
+    id: Uuid,
+    email: String,
+    created_at: DateTime<Utc>,
+    name: String,
+    status: String,
+    last_login_at: Option<DateTime<Utc>>,
+    organization_id: Uuid,
+    role: String,
+}
+
+impl PublicUserRow {
+    fn into_public(self) -> PublicUser {
+        PublicUser {
+            id: self.id,
+            organization_id: self.organization_id,
+            email: self.email,
+            name: self.name,
+            role: self.role,
+            team_ids: Vec::new(),
+            status: self.status,
+            created_at: self.created_at,
+            created_at_camel: self.created_at,
+            last_login_at: self.last_login_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct TeamInvite {
+    pub id: Uuid,
+    pub email: String,
+    pub role: String,
+    #[serde(rename = "invitedByUserId")]
+    pub invited_by_user_id: Uuid,
+    #[serde(rename = "invitedByEmail")]
+    pub invited_by_email: String,
+    pub status: String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: DateTime<Utc>,
+    #[serde(rename = "acceptedAt", skip_serializing_if = "Option::is_none")]
+    pub accepted_at: Option<DateTime<Utc>>,
+    #[serde(rename = "createdAt")]
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimError {
+    AlreadyInitialized,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InviteError {
+    Invalid,
+    Expired,
+    EmailExists,
+}
+
 #[derive(Debug, Clone)]
 pub struct AuthContext {
     pub user: User,
@@ -152,18 +231,293 @@ impl AuthStore {
             anyhow::bail!("invalid credentials");
         }
 
+        // Accounts imported from the Node store still carry scrypt hashes. A successful login
+        // is the one moment the plaintext exists, so upgrade the stored hash to argon2 then.
+        let now = Utc::now();
+        if password_hash.starts_with("scrypt:") {
+            let upgraded = hash_password(password)?;
+            sqlx::query("UPDATE users SET password_hash = $2, last_login_at = $3 WHERE id = $1")
+                .bind(user.id)
+                .bind(&upgraded)
+                .bind(now)
+                .execute(&self.pool)
+                .await?;
+        } else {
+            sqlx::query("UPDATE users SET last_login_at = $2 WHERE id = $1")
+                .bind(user.id)
+                .bind(now)
+                .execute(&self.pool)
+                .await?;
+        }
+
+        let (token, _) = self.create_session(user.id).await?;
+        Ok(token)
+    }
+
+    async fn create_session(&self, user_id: Uuid) -> anyhow::Result<(String, DateTime<Utc>)> {
         let token = generate_token();
         let token_hash = hash_token(&token);
         let expires_at = Utc::now() + Duration::days(7);
 
         sqlx::query("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)")
-            .bind(user.id)
+            .bind(user_id)
             .bind(&token_hash)
             .bind(expires_at)
             .execute(&self.pool)
             .await?;
 
-        Ok(token)
+        Ok((token, expires_at))
+    }
+
+    pub async fn user_count(&self) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM users")
+            .fetch_one(&self.pool)
+            .await?)
+    }
+
+    /// The oldest organization that actually has members. The migration-seeded default
+    /// organization has none until a claim or a registration puts someone in it.
+    pub async fn first_organization_name(&self) -> anyhow::Result<Option<String>> {
+        Ok(sqlx::query_scalar::<_, String>(
+            r#"
+            SELECT o.name FROM organizations o
+            WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.organization_id = o.id)
+            ORDER BY o.created_at
+            LIMIT 1
+            "#,
+        )
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// The public user shape the Command Center renders (its `UserPublic` type).
+    pub async fn public_user(&self, user_id: Uuid) -> anyhow::Result<Option<PublicUser>> {
+        sqlx::query_as::<_, PublicUserRow>(
+            r#"
+            SELECT u.id, u.email, u.created_at, u.name, u.status, u.last_login_at,
+                   m.organization_id, m.role
+            FROM users u
+            JOIN memberships m ON m.user_id = u.id
+            WHERE u.id = $1
+            ORDER BY m.created_at
+            LIMIT 1
+            "#,
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(|row| Ok::<PublicUser, anyhow::Error>(row.into_public()))
+        .transpose()
+    }
+
+    /// First-run owner creation, the Node workspace claim: refused once any account exists.
+    pub async fn claim(
+        &self,
+        email: &str,
+        name: &str,
+        password: &str,
+        organization_name: &str,
+    ) -> anyhow::Result<Result<(AuthContext, String, DateTime<Utc>), ClaimError>> {
+        let email = email.trim().to_lowercase();
+        let name = name.trim();
+        let org_name = if organization_name.trim().is_empty() {
+            "Workspace"
+        } else {
+            organization_name.trim()
+        };
+        let password_hash = hash_password(password)?;
+
+        let mut transaction = self.pool.begin().await?;
+        // Two first-run claims racing must not both win.
+        sqlx::query("SELECT pg_advisory_xact_lock(77031)")
+            .execute(&mut *transaction)
+            .await?;
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+            .fetch_one(&mut *transaction)
+            .await?;
+        if count > 0 {
+            return Ok(Err(ClaimError::AlreadyInitialized));
+        }
+
+        let organization = sqlx::query_as::<_, Organization>(
+            "INSERT INTO organizations (name) VALUES ($1) RETURNING id, name, created_at",
+        )
+        .bind(org_name)
+        .fetch_one(&mut *transaction)
+        .await?;
+        let user = sqlx::query_as::<_, User>(
+            "INSERT INTO users (email, password_hash, name, status, last_login_at) \
+             VALUES ($1, $2, $3, 'active', now()) RETURNING id, email, created_at",
+        )
+        .bind(&email)
+        .bind(&password_hash)
+        .bind(name)
+        .fetch_one(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'owner')",
+        )
+        .bind(organization.id)
+        .bind(user.id)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+
+        let (token, expires_at) = self.create_session(user.id).await?;
+        let context = self
+            .authenticate(&token)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("failed to resolve claimed session"))?;
+        Ok(Ok((context, token, expires_at)))
+    }
+
+    pub async fn create_invite(
+        &self,
+        organization_id: Uuid,
+        invited_by: Uuid,
+        invited_by_email: &str,
+        email: &str,
+        role: Role,
+        ttl_hours: i64,
+    ) -> anyhow::Result<(TeamInvite, String)> {
+        let raw_token = format!("kpi_{}", generate_token());
+        let invite = sqlx::query_as::<_, TeamInvite>(
+            r#"
+            INSERT INTO team_invites
+                (organization_id, email, role, invited_by_user_id, invited_by_email, status, token_hash, expires_at)
+            VALUES ($1, $2, $3, $4, $5, 'pending', $6, now() + ($7::int * INTERVAL '1 hour'))
+            RETURNING id, email, role, invited_by_user_id, invited_by_email, status, expires_at, accepted_at, created_at
+            "#,
+        )
+        .bind(organization_id)
+        .bind(email)
+        .bind(role.as_str())
+        .bind(invited_by)
+        .bind(invited_by_email)
+        .bind(hash_token(&raw_token))
+        .bind(ttl_hours as i32)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok((invite, raw_token))
+    }
+
+    pub async fn list_invites(&self, organization_id: Uuid) -> anyhow::Result<Vec<TeamInvite>> {
+        sqlx::query(
+            "UPDATE team_invites SET status = 'expired' \
+             WHERE organization_id = $1 AND status = 'pending' AND expires_at <= now()",
+        )
+        .bind(organization_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(sqlx::query_as::<_, TeamInvite>(
+            r#"
+            SELECT id, email, role, invited_by_user_id, invited_by_email, status, expires_at, accepted_at, created_at
+            FROM team_invites
+            WHERE organization_id = $1
+            ORDER BY created_at DESC
+            "#,
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn revoke_invite(
+        &self,
+        organization_id: Uuid,
+        invite_id: Uuid,
+    ) -> anyhow::Result<bool> {
+        let result = sqlx::query(
+            "UPDATE team_invites SET status = 'revoked' WHERE id = $1 AND organization_id = $2",
+        )
+        .bind(invite_id)
+        .bind(organization_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Accepts an invite token: creates the account in the invite's organization and opens a
+    /// session, exactly like the Node acceptance endpoint did.
+    pub async fn accept_invite(
+        &self,
+        raw_token: &str,
+        name: &str,
+        password: &str,
+    ) -> anyhow::Result<Result<(AuthContext, String, DateTime<Utc>), InviteError>> {
+        let token_hash = hash_token(raw_token);
+        let invite = sqlx::query_as::<_, TeamInvite>(
+            r#"
+            SELECT id, email, role, invited_by_user_id, invited_by_email, status, expires_at, accepted_at, created_at
+            FROM team_invites WHERE token_hash = $1
+            "#,
+        )
+        .bind(&token_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        let invite = match invite {
+            Some(invite) if invite.status == "pending" => invite,
+            _ => return Ok(Err(InviteError::Invalid)),
+        };
+        if invite.expires_at <= Utc::now() {
+            sqlx::query("UPDATE team_invites SET status = 'expired' WHERE id = $1")
+                .bind(invite.id)
+                .execute(&self.pool)
+                .await?;
+            return Ok(Err(InviteError::Expired));
+        }
+        let existing: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+            .bind(&invite.email)
+            .fetch_optional(&self.pool)
+            .await?;
+        if existing.is_some() {
+            return Ok(Err(InviteError::EmailExists));
+        }
+
+        let role = match invite.role.as_str() {
+            "admin" => Role::Admin,
+            "member" => Role::Member,
+            "viewer" => Role::Viewer,
+            _ => Role::Member,
+        };
+        let organization_id: Uuid =
+            sqlx::query_scalar("SELECT organization_id FROM team_invites WHERE id = $1")
+                .bind(invite.id)
+                .fetch_one(&self.pool)
+                .await?;
+
+        let password_hash = hash_password(password)?;
+        let mut transaction = self.pool.begin().await?;
+        let user = sqlx::query_as::<_, User>(
+            "INSERT INTO users (email, password_hash, name, status, last_login_at) \
+             VALUES ($1, $2, $3, 'active', now()) RETURNING id, email, created_at",
+        )
+        .bind(&invite.email)
+        .bind(&password_hash)
+        .bind(name.trim())
+        .fetch_one(&mut *transaction)
+        .await?;
+        sqlx::query("INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3)")
+            .bind(organization_id)
+            .bind(user.id)
+            .bind(role.as_str())
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query(
+            "UPDATE team_invites SET status = 'accepted', accepted_at = now() WHERE id = $1",
+        )
+        .bind(invite.id)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+
+        let (token, expires_at) = self.create_session(user.id).await?;
+        let context = self
+            .authenticate(&token)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("failed to resolve invite session"))?;
+        Ok(Ok((context, token, expires_at)))
     }
 
     pub async fn authenticate(&self, token: &str) -> anyhow::Result<Option<AuthContext>> {
@@ -283,11 +637,197 @@ fn hash_password(password: &str) -> anyhow::Result<String> {
 }
 
 fn verify_password(password: &str, password_hash: &str) -> anyhow::Result<bool> {
+    // Accounts imported from the Node store carry its scrypt format; verify those natively
+    // and let login upgrade the stored hash to argon2 (see AuthStore::login).
+    if let Some(rest) = password_hash.strip_prefix("scrypt:") {
+        return Ok(verify_scrypt(password, rest));
+    }
     let parsed = PasswordHash::new(password_hash)?;
 
     Ok(Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok())
+}
+
+/// Verifies the Node store's scrypt formats: `v2:N:r:p:saltHex:hashHex` and the older
+/// `v1:saltHex:hashHex` (Node's default parameters). The salt is the hex text's own bytes,
+/// because that is what Node passes to crypto.scryptSync.
+fn verify_scrypt(password: &str, rest: &str) -> bool {
+    let parts: Vec<&str> = rest.split(':').collect();
+    let (n, r, p, salt, hash_hex) = match parts.first() {
+        Some(&"v2") if parts.len() == 6 => {
+            let (Ok(n), Ok(r), Ok(p)) = (
+                parts[1].parse::<usize>(),
+                parts[2].parse::<usize>(),
+                parts[3].parse::<usize>(),
+            ) else {
+                return false;
+            };
+            (n, r, p, parts[4], parts[5])
+        }
+        Some(&"v1") if parts.len() == 3 => (16_384, 8, 1, parts[1], parts[2]),
+        _ => return false,
+    };
+    if n < 16_384
+        || !n.is_power_of_two()
+        || n > (1 << 20)
+        || !(8..=32).contains(&r)
+        || !(1..=32).contains(&p)
+    {
+        return false;
+    }
+    let Ok(expected) = hex_decode(hash_hex) else {
+        return false;
+    };
+    if !(16..=128).contains(&expected.len()) {
+        return false;
+    }
+    let actual = scrypt_kdf(
+        password.as_bytes(),
+        salt.as_bytes(),
+        n,
+        r,
+        p,
+        expected.len(),
+    );
+    constant_time_eq(&actual, &expected)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= usize::from(x ^ y);
+    }
+    diff == 0
+}
+
+fn hex_decode(text: &str) -> Result<Vec<u8>, ()> {
+    if text.len() % 2 != 0 {
+        return Err(());
+    }
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(text.len() / 2);
+    for pair in bytes.chunks(2) {
+        let hi = hex_value(pair[0])?;
+        let lo = hex_value(pair[1])?;
+        out.push((hi << 4) | lo);
+    }
+    Ok(out)
+}
+
+fn hex_value(byte: u8) -> Result<u8, ()> {
+    match byte {
+        b'0'..=b'9' => Ok(byte - b'0'),
+        b'a'..=b'f' => Ok(byte - b'a' + 10),
+        b'A'..=b'F' => Ok(byte - b'A' + 10),
+        _ => Err(()),
+    }
+}
+
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    let mut block = [0u8; 64];
+    if key.len() > 64 {
+        block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Sha256::new();
+    inner.update(block.iter().map(|byte| byte ^ 0x36).collect::<Vec<_>>());
+    inner.update(message);
+    let inner_hash = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(block.iter().map(|byte| byte ^ 0x5c).collect::<Vec<_>>());
+    outer.update(inner_hash);
+    outer.finalize().into()
+}
+
+/// PBKDF2-HMAC-SHA256 at one iteration: the only form the scrypt construction uses.
+fn pbkdf2_one(password: &[u8], salt: &[u8], dklen: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(dklen);
+    let mut block_index = 1u32;
+    while out.len() < dklen {
+        let mut message = salt.to_vec();
+        message.extend_from_slice(&block_index.to_be_bytes());
+        out.extend_from_slice(&hmac_sha256(password, &message));
+        block_index += 1;
+    }
+    out.truncate(dklen);
+    out
+}
+
+fn salsa208(block: &mut [u8; 64]) {
+    let mut x = [0u32; 16];
+    for (i, word) in x.iter_mut().enumerate() {
+        *word = u32::from_le_bytes(block[i * 4..i * 4 + 4].try_into().expect("4 bytes"));
+    }
+    let original = x;
+    macro_rules! quarter {
+        ($a:expr, $b:expr, $c:expr, $d:expr) => {{
+            x[$b] ^= x[$a].wrapping_add(x[$d]).rotate_left(7);
+            x[$c] ^= x[$b].wrapping_add(x[$a]).rotate_left(9);
+            x[$d] ^= x[$c].wrapping_add(x[$b]).rotate_left(13);
+            x[$a] ^= x[$d].wrapping_add(x[$c]).rotate_left(18);
+        }};
+    }
+    for _ in 0..4 {
+        quarter!(0, 4, 8, 12);
+        quarter!(5, 9, 13, 1);
+        quarter!(10, 14, 2, 6);
+        quarter!(15, 3, 7, 11);
+        quarter!(0, 1, 2, 3);
+        quarter!(5, 6, 7, 4);
+        quarter!(10, 11, 8, 9);
+        quarter!(15, 12, 13, 14);
+    }
+    for (i, word) in x.iter().enumerate() {
+        block[i * 4..i * 4 + 4].copy_from_slice(&word.wrapping_add(original[i]).to_le_bytes());
+    }
+}
+
+fn block_mix(input: &[u8], r: usize) -> Vec<u8> {
+    let mut x = [0u8; 64];
+    x.copy_from_slice(&input[(2 * r - 1) * 64..2 * r * 64]);
+    let mut y = vec![0u8; input.len()];
+    for i in 0..2 * r {
+        for j in 0..64 {
+            x[j] ^= input[i * 64 + j];
+        }
+        salsa208(&mut x);
+        y[i * 64..(i + 1) * 64].copy_from_slice(&x);
+    }
+    let mut out = vec![0u8; input.len()];
+    for i in 0..r {
+        out[i * 64..(i + 1) * 64].copy_from_slice(&y[2 * i * 64..(2 * i + 1) * 64]);
+        out[(r + i) * 64..(r + i + 1) * 64].copy_from_slice(&y[(2 * i + 1) * 64..(2 * i + 2) * 64]);
+    }
+    out
+}
+
+fn romix(block: &mut [u8], n: usize, r: usize) {
+    let width = block.len();
+    let mut history = vec![0u8; n * width];
+    let mut x = block.to_vec();
+    for i in 0..n {
+        history[i * width..(i + 1) * width].copy_from_slice(&x);
+        x = block_mix(&x, r);
+    }
+    for _ in 0..n {
+        let tail = &x[(2 * r - 1) * 64..(2 * r - 1) * 64 + 8];
+        let j = (u64::from_le_bytes(tail.try_into().expect("8 bytes")) % n as u64) as usize;
+        for k in 0..width {
+            x[k] ^= history[j * width + k];
+        }
+        x = block_mix(&x, r);
+    }
+    block.copy_from_slice(&x);
+}
+
+fn scrypt_kdf(password: &[u8], salt: &[u8], n: usize, r: usize, p: usize, dklen: usize) -> Vec<u8> {
+    let mut mixed = pbkdf2_one(password, salt, p * 128 * r);
+    for i in 0..p {
+        romix(&mut mixed[i * 128 * r..(i + 1) * 128 * r], n, r);
+    }
+    pbkdf2_one(password, &mixed, dklen)
 }
 
 fn generate_token() -> String {
@@ -339,5 +879,26 @@ mod tests {
         let hash = hash_password("correct-password").unwrap();
         assert!(verify_password("correct-password", &hash).unwrap());
         assert!(!verify_password("wrong-password", &hash).unwrap());
+    }
+
+    #[test]
+    fn scrypt_matches_rfc7914_vector() {
+        let derived = scrypt_kdf(b"", b"", 16, 1, 1, 64);
+        let expected = hex_decode(
+            "77d6576238657b203b19ca42c18a0497f16b4844e3074ae8dfdffa3fede21442fcd0069ded0948f8326a753a0fc81f17e8d3e0fb2e0d3628cf35e20c38d18906",
+        )
+        .unwrap();
+        assert_eq!(derived, expected);
+    }
+
+    /// Generated by Node's crypto.scryptSync with the store's v2 parameters, for the
+    /// throwaway password below. This is the exact string an imported account carries.
+    const NODE_SCRYPT_FIXTURE: &str = "scrypt:v2:32768:8:1:00112233445566778899aabbccddeeff:de24605660a4b91dbbb44f3ddbd5ddc1c751aa666d79fc221a3a0c0d006fa4de8e9d82de87557bcdf939c7259db99a01755ae1a535f0a398f883b6d2e8bf31e8";
+
+    #[test]
+    fn node_scrypt_hashes_verify() {
+        assert!(verify_password("correct horse battery staple", NODE_SCRYPT_FIXTURE).unwrap());
+        assert!(!verify_password("wrong horse", NODE_SCRYPT_FIXTURE).unwrap());
+        assert!(!verify_password("correct horse battery staple", "scrypt:v9:1:2:3").unwrap());
     }
 }
