@@ -13,6 +13,7 @@ pub mod brain;
 pub mod creative;
 pub mod domain;
 pub mod error;
+pub mod inbox;
 pub mod knowledge;
 pub mod openapi;
 pub mod orchestrator;

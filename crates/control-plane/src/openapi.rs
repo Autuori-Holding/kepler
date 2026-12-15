@@ -1,7 +1,7 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, auth, automations, brain, creative, domain, error, knowledge, orchestrator,
+    agents, api, auth, automations, brain, creative, domain, error, inbox, knowledge, orchestrator,
     repositories, research, skills, swarm, teams, workflow, workspace,
 };
 
@@ -58,6 +58,12 @@ use crate::{
         workspace::code_intel,
         workspace::shell_exec,
         workspace::plugin_action,
+        inbox::list_notifications,
+        inbox::patch_notification,
+        inbox::mark_all_notifications_read,
+        inbox::list_incidents,
+        inbox::create_incident,
+        inbox::patch_incident,
         swarm::api::create_run,
         swarm::api::list_runs,
         swarm::api::get_run,

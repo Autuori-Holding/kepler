@@ -21,7 +21,7 @@ Status: done, ready, needs owner, blocked.
 | R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | done |
 | R2 | One user store: sign-in, sessions, roles (`auth`) | 10 routes | one set of accounts, backup taken | blocked by R1 |
 | R3 | `projects`, repositories and workspace files (done); PTY/worktrees next as R3c-2 | 44 routes | one project list | ready |
-| R4 | `tasks`, board, routines, `approvals`, `incidents`, `budgets`, `policies`, `notifications` | about 30 routes | board and routines answered by Rust | blocked by R3 |
+| R4 | notifications and incidents (done); approvals, budgets, policies, task cards, routines next | about 30 routes | board and routines answered by Rust | ready |
 | R5 | `brain`, `memory`, `documents` | 48 routes | brain answered by Rust | blocked by R3 |
 | R6 | `autonomous` (herdr), `verticals`, `agents`, `agent-catalog` | about 50 routes | terminal panes driven by Rust | blocked by R3 |
 | R7 | `workflows`, `governor`, `store`, the rest | about 60 routes | no route left in Node | blocked by R3 |

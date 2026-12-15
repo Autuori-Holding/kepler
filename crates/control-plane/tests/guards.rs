@@ -1186,3 +1186,133 @@ async fn workspace_files_git_shell_and_plugins() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test]
+async fn notifications_and_incidents_flow() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Inbox Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    let (status, value) = server
+        .post(
+            "/api/v1/incidents",
+            &owner,
+            json!({ "title": "ab", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/incidents",
+            &owner,
+            json!({
+                "title": "Database down",
+                "severity": "sev1",
+                "projectId": project_id,
+                "summary": "primary unreachable",
+                "impact": "checkout down"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let incident_id = text(&created["incident"]["id"]);
+    assert_eq!(text(&created["incident"]["status"]), "open");
+    assert_eq!(text(&created["incident"]["severity"]), "sev1");
+    assert!(text(&created["incident"]["timeline"][0]["note"]).contains("Declared SEV1"));
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/notifications",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let incident_notification = listed["notifications"]
+        .as_array()
+        .expect("notifications array")
+        .iter()
+        .find(|item| item["entityId"] == incident_id)
+        .expect("incident notification present")
+        .clone();
+    assert_eq!(text(&incident_notification["severity"]), "critical");
+    assert!(text(&incident_notification["title"]).contains("[SEV1]"));
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/incidents/{incident_id}"),
+            Some(&owner.token),
+            json!({ "status": "investigating", "timelineNote": "looking into it" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(text(&patched["incident"]["status"]), "investigating");
+    assert_eq!(
+        text(&patched["incident"]["timeline"][0]["note"]),
+        "looking into it"
+    );
+    assert!(text(&patched["incident"]["timeline"][1]["note"])
+        .contains("Status changed open -> investigating"));
+
+    let (status, resolved) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/incidents/{incident_id}"),
+            Some(&owner.token),
+            json!({ "status": "resolved" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{resolved}");
+    assert!(!resolved["incident"]["resolvedAt"].is_null());
+
+    let notification_id = text(&incident_notification["id"]);
+    let (status, read) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/notifications/{notification_id}"),
+            Some(&owner.token),
+            json!({ "read": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["notification"]["read"], true);
+
+    let (status, value) = server
+        .post("/api/v1/notifications/mark-all-read", &owner, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+
+    // Another organization sees neither the incident nor its notification, and a patch
+    // against the foreign id answers not found.
+    let outsider = server.register().await;
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/incidents",
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["incidents"]
+        .as_array()
+        .is_some_and(|items| items.iter().all(|item| item["id"] != incident_id)));
+    let (status, _) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/incidents/{incident_id}"),
+            Some(&outsider.token),
+            json!({ "status": "open" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

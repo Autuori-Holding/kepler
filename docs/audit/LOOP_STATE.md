@@ -10,8 +10,9 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects and repositories done, R3c
-  files/git/shell/code-intel done. Next action: R3c-2 (PTY sessions, worktrees,
-  attach-current/clone-github), then R4. Still open inside R2: deleting the Node
+  files done, R4a inbox done. Next action: R3c-2 (PTY sessions, worktrees,
+  attach-current/clone-github) and R4b (approvals, budgets, policies, task cards, routines).
+  Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
   Node auth until the harness gains a Rust side), and the live-instance cutover on a
   supervised restart. L3, L4 and U1 stay blocked on the owner (shell removal, client choice,
@@ -185,6 +186,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   Proven by a guards HTTP test over PostgreSQL 16 (12 guards tests green; one pre-existing
   environment-probe lib test flakes under full parallel load and passes isolated). PTY,
   worktrees, attach-current/clone and brain-stream checkpoints are R3c-2/R5.
+- 2026-12-15: R4a inbox done (migration 0034). Rust answers notifications (list, patch,
+  mark-all-read) and incidents (list, create with timeline seed, patch with status/note
+  timeline entries and resolved stamp) in Node shapes, organization-scoped. Incident
+  declaration emits the same severity notification Node sends, through the shared
+  `add_notification` producer every later family reuses (newest 500 kept, as Node capped).
+  Proven by a new guards HTTP test over PostgreSQL 16 (13 guards tests green, workspace
+  green, clippy/fmt clean, contract regenerated with the new paths registered this time).
+  Approvals, budgets, policies, task cards and routines are R4b.
 
 ## Decisions
 
