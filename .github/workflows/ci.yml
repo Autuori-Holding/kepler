@@ -136,7 +136,9 @@ jobs:
     timeout-minutes: 40
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
-      KEPLER_TEST_PORT: '18080'
+      # Not 18080: the live kepler-api instance on this self-hosted machine owns
+      # that port, and the M3 gate failed to bind with AddrInUse.
+      KEPLER_TEST_PORT: '18180'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
