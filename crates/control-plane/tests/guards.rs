@@ -4251,3 +4251,125 @@ async fn agent_market_catalog_yaml_and_team_agents() {
     let _ = std::fs::remove_dir_all(&source_dir);
     std::env::remove_var("KEPLER_AGENT_SOURCES");
 }
+
+#[tokio::test]
+async fn audit_chain_records_vertical_changes_and_detects_tampering() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let (_member_id, member_token) = same_org_user(&server, org, owner.user_id, "member").await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/audit-logs", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs",
+            Some(&member_token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Insufficient role permissions (audit:read required)",
+        "{value}"
+    );
+
+    let (status, verified) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs/verify",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["valid"], true, "{verified}");
+    assert_eq!(verified["totalEvents"], 0, "{verified}");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/verticals",
+            &owner,
+            json!({
+                "name": "Audit Lab",
+                "mission": "Leave a trace of everything",
+                "routingKeywords": ["audit"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let vertical_id = text(&created["vertical"]["id"]);
+
+    let (status, _) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/verticals/{vertical_id}"),
+            Some(&owner.token),
+            json!({ "status": "paused" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, logged) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{logged}");
+    let entries = logged["auditLogs"].as_array().expect("entries");
+    assert_eq!(entries.len(), 2, "{logged}");
+    // Newest first; the chain reads oldest→newest back to GENESIS.
+    assert_eq!(entries[0]["action"], "vertical:update", "{logged}");
+    assert_eq!(entries[0]["prevHash"], entries[1]["entryHash"], "{logged}");
+    assert_eq!(entries[1]["prevHash"], "GENESIS", "{logged}");
+    assert_eq!(entries[1]["action"], "vertical:create", "{logged}");
+    assert_eq!(
+        entries[1]["actorEmail"],
+        entries[1]["actorEmail"].as_str().unwrap(),
+        "{logged}"
+    );
+
+    let (status, verified) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs/verify",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["valid"], true, "{verified}");
+    assert_eq!(verified["totalEvents"], 2, "{verified}");
+
+    // Tamper with the oldest entry: verification must name it.
+    let genesis_id = text(&entries[1]["id"]);
+    sqlx::query(
+        "UPDATE audit_events SET details = 'tampered' WHERE organization_id = $1 AND id = $2",
+    )
+    .bind(org)
+    .bind(&genesis_id)
+    .execute(&server.state.db)
+    .await
+    .expect("tamper");
+    let (status, verified) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs/verify",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["valid"], false, "{verified}");
+    assert_eq!(text(&verified["brokenAtId"]), genesis_id, "{verified}");
+}

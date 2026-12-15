@@ -109,6 +109,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::boards::router())
         .merge(agents::api::router())
         .merge(agents::market::router())
+        .merge(crate::audit::router())
         .merge(teams::api::router())
         .merge(crate::repositories::router())
         .merge(crate::workspace::router())
