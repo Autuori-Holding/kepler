@@ -11,6 +11,7 @@ pub mod automations;
 pub mod boards;
 pub mod brain;
 pub mod creative;
+pub mod documents;
 pub mod domain;
 pub mod error;
 pub mod inbox;

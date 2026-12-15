@@ -1189,6 +1189,154 @@ async fn workspace_files_git_shell_and_plugins() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+#[tokio::test]
+async fn documents_crud_in_node_shapes() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Docs Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    let (status, value) = server
+        .post(
+            "/api/v1/documents",
+            &owner,
+            json!({ "title": "x", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/documents",
+            &owner,
+            json!({
+                "title": "Deploy runbook",
+                "category": "runbook",
+                "sourceOfTruth": "repository",
+                "sourceUrl": "https://example.com/runbook",
+                "projectId": project_id,
+                "linkedTaskIds": ["t1", "t2"],
+                "contentMarkdown": "# Deploy\nsteps"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let document_id = text(&created["document"]["id"]);
+    assert_eq!(text(&created["document"]["category"]), "runbook");
+    assert_eq!(text(&created["document"]["sourceOfTruth"]), "repository");
+    assert_eq!(text(&created["document"]["projectId"]), project_id);
+    assert!(!text(&created["document"]["authorName"]).is_empty());
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/documents",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["documents"]
+        .as_array()
+        .is_some_and(|docs| docs.iter().any(|d| d["id"] == document_id)));
+
+    // Defaults: unknown category/source fall back like Node, missing project is fine.
+    let (status, defaulted) = server
+        .post(
+            "/api/v1/documents",
+            &owner,
+            json!({ "title": "Loose note", "category": "bogus", "contentMarkdown": "x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{defaulted}");
+    assert_eq!(text(&defaulted["document"]["category"]), "adr");
+    assert_eq!(text(&defaulted["document"]["sourceOfTruth"]), "local");
+    let loose_id = text(&defaulted["document"]["id"]);
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/documents/{document_id}"),
+            Some(&owner.token),
+            json!({ "title": "Deploy runbook v2", "contentMarkdown": "# Deploy v2\n" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(text(&patched["document"]["title"]), "Deploy runbook v2");
+    assert!(text(&patched["document"]["contentMarkdown"]).contains("v2"));
+
+    // A too-short title is ignored, not stored (Node semantics).
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/documents/{document_id}"),
+            Some(&owner.token),
+            json!({ "title": "x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(text(&patched["document"]["title"]), "Deploy runbook v2");
+
+    // Another organization cannot see or patch the document.
+    let outsider = server.register().await;
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/documents",
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["documents"]
+        .as_array()
+        .is_some_and(|docs| docs.iter().all(|d| d["id"] != document_id)));
+    let (status, _) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/documents/{document_id}"),
+            Some(&outsider.token),
+            json!({ "title": "Hijacked title" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/documents/{document_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/documents/{document_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/documents/{loose_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
 fn init_git_repo(dir: &std::path::Path, files: &[(&str, &str)]) {
     std::fs::create_dir_all(dir).expect("repo dir");
     for (name, content) in files {

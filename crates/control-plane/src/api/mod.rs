@@ -112,6 +112,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::repositories::router())
         .merge(crate::workspace::router())
         .merge(crate::inbox::router())
+        .merge(crate::documents::router())
         .merge(auth::router())
         .route(
             "/api/v1/projects",

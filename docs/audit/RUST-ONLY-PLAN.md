@@ -22,7 +22,7 @@ Status: done, ready, needs owner, blocked.
 | R2 | One user store: sign-in, sessions, roles (`auth`) | 10 routes | one set of accounts, backup taken | blocked by R1 |
 | R3 | `projects`, repositories, workspace files, PTY and worktrees (done); brain-stream checkpoints ride with R5 | 44 routes | one project list | done |
 | R4 | notifications and incidents (done); approvals, budgets, policies, task cards, routines next | about 30 routes | board and routines answered by Rust | ready |
-| R5 | `brain`, `memory`, `documents` | 48 routes | brain answered by Rust | blocked by R3 |
+| R5 | documents (done); memory, stream turni/checkpoint, piani next | 48 routes | brain answered by Rust | ready |
 | R6 | `autonomous` (herdr), `verticals`, `agents`, `agent-catalog` | about 50 routes | terminal panes driven by Rust | blocked by R3 |
 | R7 | `workflows`, `governor`, `store`, the rest | about 60 routes | no route left in Node | blocked by R3 |
 | R8 | Delete the Node server | 41,000 lines | `desktop/src/server` is gone | blocked by R2-R7 |

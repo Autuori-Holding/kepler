@@ -9,9 +9,9 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects, repositories and workspace
-  done, R4a inbox done. Next action: R4b (approvals, budgets, policies, task cards,
-  routines), then R5. Still open: brain-stream checkpoints (R5), PTY WebSocket transport
+- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
+  done. Next action: R4b (approvals, budgets, policies, task cards, routines), then R5.2
+  memory. Still open: brain-stream checkpoints (R5), PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
@@ -205,6 +205,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   not registered: enabling axum's ws feature is a new transitive dependency for the owner to
   approve, and the client already falls back to SSE. Proven by guards HTTP tests over
   PostgreSQL 16 (15 guards tests green, workspace green, contract regenerated).
+- 2026-12-15: R5.1 documents done (migration 0035). Rust answers the full documents CRUD in
+  Node shapes (`{documents}`, `{document}`, `{ok}`), organization-scoped, with Node's defaults
+  (category `adr`, source `local`), URL sanitisation, 40k content cap, short-title patch
+  ignored and author names from the identity row. Proven by a new guards HTTP test over
+  PostgreSQL 16 (16 guards tests green, workspace green, contract regenerated, paths
+  registered). Memory unification is next in R5 (R5.2): the R5 inventory mapped three
+  competing memory models and recommends one canonical store decision before coding.
 
 ## Decisions
 
