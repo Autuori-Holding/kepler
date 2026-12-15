@@ -265,7 +265,7 @@ pub async fn create_task(
             payload.priority,
         )
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?;
+        .map_err(ApiError::from_store_error)?;
 
     state
         .swarm
@@ -556,7 +556,7 @@ pub async fn update_memory(
         .swarm
         .update_memory_governance(project_id, memory_id, payload.status, payload.reviewer)
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?
+        .map_err(ApiError::from_store_error)?
         .map(Json)
         .ok_or_else(|| ApiError::not_found("Memory not found"))
 }

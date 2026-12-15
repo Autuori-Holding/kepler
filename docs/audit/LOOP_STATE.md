@@ -9,8 +9,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 complete. Next action: the F6 error-leak fix (small, pattern already in the code),
-  then R1. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
+- Phase: L2 complete, F6 fixed. Next action: R1 (control plane serves the built interface and
+  forwards unported routes to Node), or the F1/F2/F5 fixes if R1 sequencing prefers them first. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
   4 external-by-design routes (health, both webhooks, workflow inbound), and `GET /runs/:id`
   plus `GET /tasks/:id` (documented Rust-contract paths; their Node copies wait for R1).
@@ -68,7 +68,7 @@ Verified directly against the source at the base revision unless marked reported
 | F3 | Chat send ensures `project_id` and `run_id` separately, never that the run belongs to the project | `orchestrator/chat/api.rs` send handler | P3 |
 | F4 | Org-brain list/search accept an unensured query `project_id`; the store still scopes by organization, so a foreign id silently widens to org-wide entries instead of erroring | `brain/api.rs` list/search handlers | P3 |
 | F5 | Idempotency keys are a global namespace: another organization's key yields "already in use", an existence oracle and collision denial | `workflow/store.rs` `get_by_idempotency_key`, migration 0002 unique index | P2 |
-| F6 | Six handlers stringify any store error into a validation response, so a database failure can leak driver text to the client; the safe pattern (downcast sqlx to internal) exists in `workflow/api.rs` and `api/auth.rs` | `brain/api.rs:194,296,405,550`, `swarm/api.rs:268,559` vs `error.rs` `internal` | P2 |
+| F6 | ~~Six handlers stringify any store error into a validation response~~ Fixed 2026-12-15: one `ApiError::from_store_error` helper (sqlx downcast to generic internal, domain messages kept) used by all eight store-error sites, with unit tests proven red against a mutated helper | `error.rs` `from_store_error` | done |
 | F7 | Viewer exclusion rests on one middleware list; most mutating handlers do not re-check role (reported) | `api/mod.rs` `viewers_read_only` | P3 hardening |
 
 Positive observations: handler guard coverage is complete today (only health and the
@@ -103,6 +103,10 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
 - 2026-12-15: L2c done. Removed the 15 group B routes with no client method, plus 3 shadowed
   duplicate registrations in the web parity router (agents PATCH/DELETE, verticals DELETE)
   that the earlier mounts always answered first. Kept on purpose: see the phase note above.
+- 2026-12-15: F6 fixed. `ApiError::from_store_error` now owns the sqlx-downcast mapping; the
+  four brain sites, two swarm sites and the two pre-existing inline copies all use it. The two
+  new unit tests pass, the workspace suite passes, and breaking the mapping on purpose makes
+  the database-error test fail (checked, then restored and re-verified green).
 
 ## Decisions
 

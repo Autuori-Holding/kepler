@@ -191,7 +191,7 @@ pub async fn update_decision(
         .brain
         .update_decision_status(decision_id, payload.status)
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?
+        .map_err(ApiError::from_store_error)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("Decision not found"))
 }
@@ -293,7 +293,7 @@ pub async fn update_lesson(
         .brain
         .update_lesson_status(lesson_id, payload.status, payload.reviewer)
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?
+        .map_err(ApiError::from_store_error)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("Lesson not found"))
 }
@@ -402,7 +402,7 @@ pub async fn create_organization_entry(
             context.user.id,
         )
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?;
+        .map_err(ApiError::from_store_error)?;
 
     Ok(Json(entry))
 }
@@ -547,7 +547,7 @@ pub async fn update_organization_entry(
             context.user.id,
         )
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?
+        .map_err(ApiError::from_store_error)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("Organization brain entry not found"))
 }
