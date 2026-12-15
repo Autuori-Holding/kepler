@@ -348,6 +348,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   HTTP test over PostgreSQL 16 (42 guards tests green on this stack, workspace green,
   contract regenerated).
 
+- 2026-12-15: R7 governor follow-up done. Skills ingest/review/propose/decide with the
+  prompt-injection scan port, capabilities list, model-roles patch, continuous scan
+  (CycloneDX SBOM + findings, decision escalation) and the model benchmark harness are
+  answered by Rust over new `governor_skills`/`continuous_reports`/`benchmark_runs`
+  tables (migration 0047 after the rebase renumber). Summary now reads those
+  collections. Proven by unit tests plus guards HTTP tests over PostgreSQL 16
+  (44 guards tests green after the rebase onto integrations, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

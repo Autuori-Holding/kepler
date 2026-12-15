@@ -69,6 +69,7 @@ fn is_open_to_viewers(path: &str) -> bool {
             | "/api/v1/auth/logout"
             | "/api/v1/desktop/session"
             | "/api/v1/model-routes/resolve"
+            | "/api/v1/governor/continuous/scan"
             | "/api/v1/skills/select"
             | "/api/v1/knowledge/impact"
             | "/api/v1/knowledge/cross-repo-impact"
