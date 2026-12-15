@@ -19,7 +19,9 @@ start_api() {
     KEPLER_CORS_ORIGIN="http://localhost:3000" \
     cargo run -q -p kepler-control-plane --bin kepler-api >/tmp/kepler-verify-api.log 2>&1 &
   API_PID=$!
-  for _ in $(seq 1 60); do
+  # 60s of readiness: first boot runs every migration, which takes longer
+  # than 15s on a loaded self-hosted runner.
+  for _ in $(seq 1 240); do
     if curl -fsS "${API_URL}/health" >/dev/null 2>&1; then
       return 0
     fi
