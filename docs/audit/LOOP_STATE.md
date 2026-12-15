@@ -11,8 +11,9 @@ One state file for the program. The backlog of record for the Rust-only move sta
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
   done, R4b governance core done, R5.2 human memory done, R5.3 brain-stream checkpoints
-  done, R4c task cards and routines done, R5.5 plans core and launch done. Next action: R6
-  verticals, herdr and autonomous. Still open: PTY WebSocket transport
+  done, R4c task cards and routines done, R5.5 plans core and launch done, R6 verticals,
+  market and boards done, R7 audit done. Next action: brain-notes adapter, model-routes,
+  then store core. Still open: PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
