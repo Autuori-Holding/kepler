@@ -423,6 +423,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   guards HTTP tests over PostgreSQL 16 (full file green on this base, workspace green,
   contract regenerated).
 
+- 2026-12-15: R8.2 standalone entries removed. `desktop/server.ts` and `daemon.ts` are
+  deleted; `start-local.sh ui` now runs the Rust control plane on port 3000 serving
+  `desktop/out/web`, the desktop CLI launcher spawns the Rust binary, the npm
+  dev/start/daemon scripts are gone, and `scripts/kepler-desktop` fails loudly when
+  the control plane is down instead of opening the local Node store.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

@@ -54,16 +54,28 @@ for (let i = 0; i < args.length; i += 1) {
   }
 }
 
-const localTsx = path.join(
+// The server is the Rust control plane now (R8.2): spawn the workspace-built
+// binary and serve the built web UI from desktop/out/web when present.
+const binary = path.join(
   packageRoot,
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'tsx.cmd' : 'tsx',
+  '..',
+  'target',
+  'debug',
+  process.platform === 'win32' ? 'kepler-api.exe' : 'kepler-api',
 );
-const serverEntry = path.join(packageRoot, 'server.ts');
+if (!fs.existsSync(binary)) {
+  console.error(`Kepler API binary not found at ${binary}. Build it first: cargo build -p kepler-control-plane --bin kepler-api`);
+  process.exit(1);
+}
+if (env.PORT && !env.KEPLER_PORT) env.KEPLER_PORT = env.PORT;
+if (env.HOST && !env.KEPLER_HOST) env.KEPLER_HOST = env.HOST;
+if (!env.KEPLER_WEB_DIR) {
+  const webDir = path.join(packageRoot, 'out', 'web');
+  if (fs.existsSync(webDir)) env.KEPLER_WEB_DIR = webDir;
+}
 
-const cmd = fs.existsSync(localTsx) ? localTsx : 'npx';
-const cmdArgs = fs.existsSync(localTsx) ? [serverEntry] : ['tsx', serverEntry];
+const cmd = binary;
+const cmdArgs = [];
 
 const child = spawn(cmd, cmdArgs, {
   cwd: packageRoot,

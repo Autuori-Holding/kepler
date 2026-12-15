@@ -45,10 +45,21 @@ case "${1:-}" in
     exec "$root/target/debug/kepler-api"
     ;;
   ui)
-    export KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:18080
-    cd "$root/desktop"
-    # Loopback only: this is what allows a local folder to be connected.
-    exec node node_modules/tsx/dist/cli.mjs server.ts --host 127.0.0.1 --port 3000
+    # The Rust control plane serves the built web UI itself (R8.2): same binary
+    # as `api`, on the UI port, with the static build from desktop/out/web.
+    docker start "$container" >/dev/null
+    user="$(db_variable POSTGRES_USER)"
+    password="$(db_variable POSTGRES_PASSWORD)"
+    export DATABASE_URL="postgres://${user:-postgres}:$password@127.0.0.1:$db_port/${KEPLER_PG_DATABASE:-kepler}"
+    export KEPLER_HOST=127.0.0.1 KEPLER_PORT=3000
+    export KEPLER_WEB_DIR="$root/desktop/out/web"
+    unset KEPLER_NODE_FALLBACK_URL
+    export KEPLER_MODEL_BASE_URL="${KEPLER_MODEL_BASE_URL:-http://127.0.0.1:1919/v1}"
+    export KEPLER_MODEL="${KEPLER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b}"
+    export KEPLER_WORKER_MODEL="${KEPLER_WORKER_MODEL:-opencode/openvidia/moonshotai/kimi-k3.1-pro,opencode/openvidia/nvidia/nemotron-3-ultra-550b-a55b,opencode/openvidia/minimaxai/minimax-m3.1-flash}"
+    export KEPLER_REVIEW_MODEL="${KEPLER_REVIEW_MODEL:-opencode/openvidia/nvidia/nemotron-3-ultra-550b-a55b}"
+    cd "$HOME"
+    exec "$root/target/debug/kepler-api"
     ;;
   *)
     echo "usage: $0 api|ui" >&2
