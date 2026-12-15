@@ -332,6 +332,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   (including a byte-identical Node interop vector) and 8 guards HTTP tests over
   PostgreSQL 16 (40 guards tests green on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R7 governor decisions done (migration 0045). The policy engine port,
+  decision register (create with gate approval, authorize with self-approval block,
+  challenge/resolve), capability registry seeded from Node defaults, tool-policy patch
+  and the summary panel are answered by Rust. Skills lifecycle, continuous scan and
+  benchmarks follow as their own slice; summary reports those collections as empty
+  until then. Proven by a guards HTTP test over PostgreSQL 16 (41 guards tests green
+  on this stack, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

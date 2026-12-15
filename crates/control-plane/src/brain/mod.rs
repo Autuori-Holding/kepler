@@ -1,6 +1,8 @@
 pub mod api;
 pub mod bench;
 pub mod checkpoints;
+pub mod governor;
+pub mod governor_seeds;
 pub mod lessons;
 pub mod memory;
 pub mod model_routes;

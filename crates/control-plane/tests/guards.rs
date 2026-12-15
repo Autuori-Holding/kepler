@@ -6694,3 +6694,287 @@ async fn store_plugin_action_gate_blocks_then_allows() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test]
+async fn governor_decisions_policy_challenges_and_capabilities() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let (_second_id, second_token) = same_org_user(&server, org, owner.user_id, "owner").await;
+    let (_member_id, member_token) = same_org_user(&server, org, owner.user_id, "member").await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/governor/summary", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, summary) = server
+        .call(
+            Method::GET,
+            "/api/v1/governor/summary",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    assert_eq!(summary["decisions"], json!([]), "{summary}");
+    assert_eq!(
+        summary["capabilities"].as_array().map(Vec::len),
+        Some(6),
+        "{summary}"
+    );
+    assert_eq!(summary["metrics"]["totalCapabilities"], 6, "{summary}");
+    assert!(
+        summary["modelRoutes"]
+            .as_array()
+            .is_some_and(|routes| !routes.is_empty()),
+        "{summary}"
+    );
+    assert_eq!(summary["continuousReports"], json!([]), "{summary}");
+    assert_eq!(summary["telemetrySpans"], json!([]), "{summary}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/governor/decisions",
+            &owner,
+            json!({ "title": "Only a title" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Decision title and objective are required.",
+        "{value}"
+    );
+
+    let (status, created) = server
+        .post(
+            "/api/v1/governor/decisions",
+            &owner,
+            json!({
+                "title": "Read the repo tree",
+                "objective": "Inspect tree before planning",
+                "responsibility": "REASON",
+                "proposedBy": "human",
+                "riskLevel": "low",
+                "requestedTools": ["github.get_tree"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let decision = &created["decision"];
+    assert_eq!(decision["status"], "authorized", "{created}");
+    assert_eq!(
+        decision["policyEvaluation"]["verdict"], "allow",
+        "{created}"
+    );
+    let decision_id = text(&decision["id"]);
+
+    let (status, gated) = server
+        .post(
+            "/api/v1/governor/decisions",
+            &owner,
+            json!({
+                "title": "Wipe the staging bucket",
+                "objective": "Destroy staging data",
+                "responsibility": "COMMAND",
+                "proposedBy": "model",
+                "riskLevel": "critical",
+                "destructive": true
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{gated}");
+    assert_eq!(gated["decision"]["status"], "awaiting_approval", "{gated}");
+    let gated_id = text(&gated["decision"]["id"]);
+    let approval_id = text(&gated["decision"]["approvalId"]);
+    assert!(!approval_id.is_empty(), "{gated}");
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/governor/decisions/{gated_id}/authorize"),
+            Some(&member_token),
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/governor/decisions/{gated_id}/authorize"),
+            Some(&owner.token),
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["decision"]["status"], "authorized", "{value}");
+    let approval_status: String =
+        sqlx::query_scalar("SELECT status FROM approvals WHERE organization_id = $1 AND id = $2")
+            .bind(org)
+            .bind(approval_id.parse::<Uuid>().expect("approval uuid"))
+            .fetch_one(&server.state.db)
+            .await
+            .expect("approval row");
+    assert_eq!(approval_status, "approved");
+
+    let (status, human_gated) = server
+        .post(
+            "/api/v1/governor/decisions",
+            &owner,
+            json!({
+                "title": "Manual destructive run",
+                "objective": "Run the migration by hand",
+                "responsibility": "COMMAND",
+                "proposedBy": "human",
+                "riskLevel": "high",
+                "destructive": true
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{human_gated}");
+    let human_id = text(&human_gated["decision"]["id"]);
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/governor/decisions/{human_id}/authorize"),
+            Some(&owner.token),
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Self-approval is blocked: the proposer cannot authorize their own decision while another approver exists",
+        "{value}"
+    );
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/governor/decisions/{human_id}/authorize"),
+            Some(&second_token),
+            json!({ "decision": "approve", "note": "Reviewed" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["decision"]["status"], "authorized", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/governor/decisions/{decision_id}/challenge"),
+            &owner,
+            json!({ "objection": "Missing rollback plan" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Both objection and requiredAction are required to challenge a decision.",
+        "{value}"
+    );
+
+    let (status, challenged) = server
+        .post(
+            &format!("/api/v1/governor/decisions/{decision_id}/challenge"),
+            &owner,
+            json!({
+                "objection": "Missing rollback plan",
+                "requiredAction": "Attach a rollback plan",
+                "severity": "critical",
+                "category": "security"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{challenged}");
+    assert_eq!(
+        challenged["decision"]["status"], "challenged",
+        "{challenged}"
+    );
+    let challenge_id = text(&challenged["challenge"]["id"]);
+    assert_eq!(
+        challenged["challenge"]["raisedByName"], "Software Architecture",
+        "{challenged}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/governor/decisions/{decision_id}/challenges/{challenge_id}/resolve"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "resolutionNote describing verified fix/diff is required.",
+        "{value}"
+    );
+
+    let (status, resolved) = server
+        .post(
+            &format!("/api/v1/governor/decisions/{decision_id}/challenges/{challenge_id}/resolve"),
+            &owner,
+            json!({ "resolutionNote": "Rollback runbook attached and verified" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{resolved}");
+    assert_eq!(resolved["decision"]["status"], "revised", "{resolved}");
+    assert_eq!(resolved["challenge"]["status"], "verified", "{resolved}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/governor/decisions/dec-nope/authorize",
+            &owner,
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Governance decision not found.",
+        "{value}"
+    );
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/governor/capabilities/cap-github-mcp/tools/github.get_tree",
+            Some(&owner.token),
+            json!({ "allowedByPolicy": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    let (status, denied) = server
+        .post(
+            "/api/v1/governor/decisions",
+            &owner,
+            json!({
+                "title": "Read the tree again",
+                "objective": "Inspect before planning",
+                "responsibility": "REASON",
+                "proposedBy": "human",
+                "riskLevel": "low",
+                "requestedTools": ["github.get_tree"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{denied}");
+    assert_eq!(
+        denied["decision"]["policyEvaluation"]["verdict"], "deny",
+        "{denied}"
+    );
+    assert_eq!(denied["decision"]["status"], "rejected", "{denied}");
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/governor/capabilities/cap-github-mcp/tools/github.get_tree",
+            Some(&member_token),
+            json!({ "allowedByPolicy": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}
