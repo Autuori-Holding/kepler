@@ -322,6 +322,16 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   audit-appended. Proven by a guards HTTP test over PostgreSQL 16 (32 guards tests green
   on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R7a store core done (migration 0044). MCP servers, plugins and JSON hooks
+  are answered by Rust with Node's validation order, command-choice gate, companion
+  install/mirror semantics and per-org seeding. Secrets use the Node sealed format
+  (AES-256-GCM, AAD-bound) over the already-locked ring/base64 crates promoted to direct
+  dependencies — zero new packages in the lockfile. HTTP and stdio probes are ported
+  (spawn-per-probe, no pool yet), and the workspace plugin-action gate now consults
+  installed plugins with Node's exact 409 strings. Proven by 16 new unit tests
+  (including a byte-identical Node interop vector) and 8 guards HTTP tests over
+  PostgreSQL 16 (40 guards tests green on this stack, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

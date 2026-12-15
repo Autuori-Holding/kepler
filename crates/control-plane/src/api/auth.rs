@@ -380,7 +380,7 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResp
             .is_ok_and(|value| !value.trim().is_empty()),
         organization_name,
         eros_configured: false,
-        ephemeral_encryption_key: false,
+        ephemeral_encryption_key: crate::store_core::secrets::is_using_ephemeral_encryption_key(),
         oidc_providers: oidc_providers(),
     }))
 }

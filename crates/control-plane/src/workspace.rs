@@ -1671,6 +1671,68 @@ pub async fn plugin_action(
         }
     };
 
+    // IDE Store gate (Node `findPlugin`): the action needs an enabled plugin
+    // matching its slug or category, checked after confinement and before
+    // any file work. A database error fails closed with a 500.
+    {
+        let (gate_slugs, gate_categories, gate_message): (&[&str], &[&str], &str) =
+            match action.as_str() {
+                "typecheck_workspace" => (
+                    &["typescript-strict-lsp"],
+                    &["language"],
+                    "Enable the TypeScript Strict LSP plugin in IDE Store first.",
+                ),
+                "run_file_tests" => (
+                    &["vitest-runner-bridge"],
+                    &["testing"],
+                    "Enable the Vitest Runner Bridge plugin in IDE Store first.",
+                ),
+                "lint_file" => (
+                    &["eslint-autofix-guard"],
+                    &["lint"],
+                    "Enable the ESLint Guard plugin in IDE Store first.",
+                ),
+                "git_blame_file" => (
+                    &["gitlens-diff-inspector"],
+                    &["git"],
+                    "Enable the GitLens Diff Inspector plugin in IDE Store first.",
+                ),
+                _ => (
+                    &["security-sast-scanner"],
+                    &["security"],
+                    "Enable the Security SAST Scanner plugin in IDE Store first.",
+                ),
+            };
+        if let Err(error) =
+            crate::store_core::ensure_plugins_seeded(&state, context.organization.id).await
+        {
+            return ApiError::internal(error).into_response();
+        }
+        let gate_slugs: Vec<String> = gate_slugs.iter().map(|slug| slug.to_string()).collect();
+        let gate_categories: Vec<String> = gate_categories
+            .iter()
+            .map(|slug| slug.to_string())
+            .collect();
+        let enabled_plugin: Option<String> = match sqlx::query_scalar(
+            "SELECT id FROM store_plugins \
+             WHERE organization_id = $1 AND enabled = true \
+               AND (slug = ANY($2) OR category = ANY($3)) \
+             ORDER BY seq DESC LIMIT 1",
+        )
+        .bind(context.organization.id)
+        .bind(&gate_slugs)
+        .bind(&gate_categories)
+        .fetch_optional(&state.db)
+        .await
+        {
+            Ok(found) => found,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+        if enabled_plugin.is_none() {
+            return node_error(StatusCode::CONFLICT, gate_message);
+        }
+    }
+
     let started = Instant::now();
     let mut ok = true;
     let mut output: String;

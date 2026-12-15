@@ -5373,3 +5373,1324 @@ async fn team_members_roster_crud_and_suspension() {
         "{logged}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// IDE Store core (R7a)
+// ---------------------------------------------------------------------------
+
+async fn store_member_account(server: &Server, owner: &Account, role: &str) -> Account {
+    let email = format!("store-{role}-{}@example.com", Uuid::new_v4());
+    let (status, created) = server
+        .post(
+            "/api/v1/auth/invites",
+            owner,
+            json!({ "email": email, "role": role }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let invite_token = text(&created["inviteToken"]);
+    let (status, accepted) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/accept-invite",
+            None,
+            json!({ "inviteToken": invite_token, "name": "Store Member", "password": "member-password-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted}");
+    Account {
+        user_id: text(&accepted["user"]["id"]).parse().expect("user id"),
+        token: text(&accepted["token"]),
+    }
+}
+
+async fn store_org_id(server: &Server, who: &Account) -> Uuid {
+    let (status, me) = server
+        .call(
+            Method::GET,
+            "/api/v1/auth/me",
+            Some(&who.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    text(&me["organization"]["id"]).parse().expect("org id")
+}
+
+fn store_find<'a>(items: &'a [Value], key: &str, wanted: &str) -> Option<&'a Value> {
+    items.iter().find(|item| item[key] == wanted)
+}
+
+#[tokio::test]
+async fn store_seeds_are_scoped_isolated_and_ordered() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/store/mcp", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, mcp) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{mcp}");
+    let servers = mcp["servers"].as_array().expect("servers array");
+    let ids: Vec<&str> = servers
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        vec![
+            "mcp-chrome-devtools-mcp",
+            "mcp-filesystem-workspace",
+            "mcp-memory-knowledge-graph",
+            "mcp-context7-docs-mcp",
+        ],
+        "seed order must reproduce the Node array order: {mcp}"
+    );
+    assert_eq!(servers[0]["status"], "installed");
+    assert_eq!(servers[0]["mcpAppSpec"], "SEP-1865");
+    assert_eq!(servers[1]["status"], "connected");
+    assert_eq!(servers[3]["endpointUrl"], "https://mcp.context7.com/mcp");
+    assert_eq!(
+        mcp["curatedCatalog"].as_array().map(|items| items.len()),
+        Some(21)
+    );
+    assert_eq!(mcp["stdioPool"]["activeConnections"], 0);
+    assert_eq!(mcp["stdioPool"]["maxConnections"], 8);
+
+    let (status, plugins) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plugins}");
+    let plugins = plugins["plugins"].as_array().expect("plugins array");
+    assert_eq!(
+        plugins.len(),
+        20,
+        "15 Antigravity defaults + 5 gate plugins: {plugins:?}"
+    );
+    assert_eq!(plugins[0]["slug"], "aaa-ui-studio");
+    assert_eq!(plugins[0]["id"], "plg-aaa-ui-studio");
+    let n8n = store_find(plugins, "slug", "n8n").expect("n8n seed");
+    assert_eq!(
+        n8n["enabled"], false,
+        "n8n is defaultDisabled in the catalog"
+    );
+    for slug in [
+        "typescript-language-pack",
+        "vitest-runner",
+        "eslint-strict-guard",
+        "git-lens-provenance",
+        "owasp-secret-scanner",
+    ] {
+        let gate = store_find(plugins, "slug", slug).expect("gate plugin seed");
+        assert_eq!(gate["enabled"], true, "{slug} must seed enabled");
+        assert_eq!(gate["id"], format!("plg-{slug}"));
+    }
+    assert_eq!(plugins[19]["slug"], "owasp-secret-scanner");
+
+    let (status, hooks) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/hooks",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{hooks}");
+    let hooks = hooks["hooks"].as_array().expect("hooks array");
+    assert_eq!(hooks.len(), 2);
+    assert_eq!(hooks[0]["id"], "hook-swarm-audit");
+    assert_eq!(hooks[1]["id"], "hook-browser-verify-guard");
+
+    // A second organization gets its own seeds and never sees this one's rows.
+    let (status, created) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "name": "Mine Only MCP", "transport": "http", "endpointUrl": "https://example.com/mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let outsider = server.register().await;
+    let (status, theirs) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{theirs}");
+    let theirs = theirs["servers"].as_array().expect("servers array");
+    assert_eq!(theirs.len(), 4);
+    assert!(theirs.iter().all(|item| item["slug"] != "mine-only-mcp"));
+    let (status, their_plugins) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{their_plugins}");
+    assert_eq!(
+        their_plugins["plugins"].as_array().map(|items| items.len()),
+        Some(20)
+    );
+}
+
+#[tokio::test]
+async fn store_roles_and_the_mcp_command_gate() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let member = store_member_account(&server, &owner, "member").await;
+    let viewer = store_member_account(&server, &owner, "viewer").await;
+
+    // Reads are open to any authenticated role.
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&viewer.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/hooks",
+            Some(&viewer.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The command gate: a member may install a curated server (its command
+    // is the catalog default) but may not choose a stdio command.
+    let (status, curated) = server
+        .post(
+            "/api/v1/store/mcp",
+            &member,
+            json!({ "curatedSlug": "github-mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{curated}");
+    assert_eq!(text(&curated["server"]["slug"]), "github-mcp");
+    assert_eq!(text(&curated["server"]["source"]), "curated");
+    let github_id = text(&curated["server"]["id"]);
+
+    // Re-installing the same slug reports alreadyInstalled without a 201.
+    let (status, again) = server
+        .post(
+            "/api/v1/store/mcp",
+            &member,
+            json!({ "curatedSlug": "github-mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["alreadyInstalled"], true);
+
+    let (status, denied) = server
+        .post(
+            "/api/v1/store/mcp",
+            &member,
+            json!({ "name": "Custom MCP", "transport": "stdio", "command": "npx -y custom-mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert_eq!(
+        denied["error"],
+        "Insufficient role permissions (integrations:write required)"
+    );
+    let org = store_org_id(&server, &owner).await;
+    let denied_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE organization_id = $1 \
+         AND action = 'store:mcp_command' AND outcome = 'denied'",
+    )
+    .bind(org)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("audit count");
+    assert!(
+        denied_count >= 1,
+        "the denied command choice must be audited"
+    );
+
+    // Patching to the same command is fine; changing it is not.
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/store/mcp/{github_id}"),
+            Some(&member.token),
+            json!({ "command": "npx -y @modelcontextprotocol/server-github" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    let (status, denied_patch) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/store/mcp/{github_id}"),
+            Some(&member.token),
+            json!({ "command": "npx -y something-else" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied_patch}");
+    assert_eq!(
+        denied_patch["error"],
+        "Insufficient role permissions (integrations:write required)"
+    );
+
+    // The owner may choose commands.
+    let (status, custom) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "name": "Owner Custom MCP", "transport": "stdio", "command": "npx -y owner-mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{custom}");
+
+    // Hooks writes are governance-gated: a member is refused with the Node
+    // permission name, the owner succeeds.
+    let (status, hook_denied) = server
+        .post(
+            "/api/v1/store/hooks",
+            &member,
+            json!({ "name": "Member Hook", "event": "post_tool_use", "actionType": "append_audit" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{hook_denied}");
+    assert_eq!(
+        hook_denied["error"],
+        "Insufficient role permissions (governance:write required)"
+    );
+    let (status, hook) = server
+        .post(
+            "/api/v1/store/hooks",
+            &owner,
+            json!({ "name": "Owner Hook", "event": "post_tool_use", "actionType": "append_audit" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{hook}");
+}
+
+#[tokio::test]
+async fn store_mcp_lifecycle_and_sealed_secrets() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = store_org_id(&server, &owner).await;
+
+    // Endpoint validation happens at creation for http transports.
+    let (status, bad) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "name": "Bad Endpoint MCP", "transport": "http", "endpointUrl": "ftp://example.com/mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    assert_eq!(
+        bad["error"],
+        "Invalid MCP endpoint URL: Only http:// and https:// endpoints are permitted"
+    );
+
+    let (status, created) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({
+                "name": "Lifecycle MCP",
+                "transport": "http",
+                "endpointUrl": "https://example.com/mcp",
+                "tools": ["one", "two"],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let server_id = text(&created["server"]["id"]);
+    assert_eq!(text(&created["server"]["status"]), "installed");
+    assert_eq!(created["server"]["hasSecret"], false);
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/store/mcp/{server_id}"),
+            Some(&owner.token),
+            json!({ "enabled": false, "tools": ["three"], "endpointUrl": "ftp://example.com/x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{patched}");
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/store/mcp/{server_id}"),
+            Some(&owner.token),
+            json!({ "enabled": false, "tools": ["three"] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["server"]["enabled"], false);
+    assert_eq!(patched["server"]["tools"], json!(["three"]));
+
+    let (status, missing) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/store/mcp/mcp-does-not-exist",
+            Some(&owner.token),
+            json!({ "enabled": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
+    assert_eq!(missing["error"], "MCP server not found");
+
+    // Secret validation mirrors Node strings exactly.
+    let (status, bad_env) = server
+        .call(
+            Method::PUT,
+            &format!("/api/v1/store/mcp/{server_id}/secret"),
+            Some(&owner.token),
+            json!({ "secret": "token-value-1234", "secretEnvVar": "lowercase" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_env}");
+    assert_eq!(
+        bad_env["error"],
+        "secretEnvVar must be an uppercase environment variable name (e.g. GITHUB_TOKEN)."
+    );
+    let (status, short) = server
+        .call(
+            Method::PUT,
+            &format!("/api/v1/store/mcp/{server_id}/secret"),
+            Some(&owner.token),
+            json!({ "secret": "abc" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{short}");
+    assert_eq!(
+        short["error"],
+        "A valid secret token (4\u{2013}4096 chars) is required."
+    );
+
+    let secret = "lifecycle-secret-token-42";
+    let (status, stored) = server
+        .call(
+            Method::PUT,
+            &format!("/api/v1/store/mcp/{server_id}/secret"),
+            Some(&owner.token),
+            json!({ "secret": secret, "secretEnvVar": "GITHUB_TOKEN" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    assert_eq!(stored["server"]["hasSecret"], true);
+    assert_eq!(stored["server"]["secretEnvVar"], "GITHUB_TOKEN");
+
+    let sealed: Option<String> = sqlx::query_scalar(
+        "SELECT sealed_secret FROM store_mcp_servers WHERE organization_id = $1 AND id = $2",
+    )
+    .bind(org)
+    .bind(&server_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("sealed row");
+    let sealed = sealed.expect("sealed value stored");
+    assert!(sealed.starts_with("autcir-enc:v1:"), "{sealed}");
+    assert!(
+        !sealed.contains(secret),
+        "plaintext must never be stored: {sealed}"
+    );
+
+    // Copying the sealed value to another record must not open under the
+    // other record's AAD: hasSecret stays false there.
+    sqlx::query(
+        "UPDATE store_mcp_servers SET sealed_secret = $3 \
+         WHERE organization_id = $1 AND id = 'mcp-context7-docs-mcp'",
+    )
+    .bind(org)
+    .bind(&server_id)
+    .bind(&sealed)
+    .execute(&server.state.db)
+    .await
+    .expect("copy sealed");
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let listed = listed["servers"].as_array().expect("servers array");
+    let copied = store_find(listed, "id", "mcp-context7-docs-mcp").expect("context7 row");
+    assert_eq!(
+        copied["hasSecret"], false,
+        "wrong-AAD sealed value must not open"
+    );
+    let mine = store_find(listed, "id", &server_id).expect("lifecycle row");
+    assert_eq!(mine["hasSecret"], true);
+
+    // Clearing and deleting behave.
+    let (status, cleared) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/store/mcp/{server_id}/secret"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["server"]["hasSecret"], false);
+    let (status, removed) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/store/mcp/{server_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert_eq!(removed["ok"], true);
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/store/mcp/{server_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Plugin lifecycle basics ride along here.
+    let (status, plugin) = server
+        .post(
+            "/api/v1/store/plugins",
+            &owner,
+            json!({ "name": "Lifecycle Plugin", "publisher": "kepler", "version": "9.9.9" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{plugin}");
+    let plugin_id = text(&plugin["plugin"]["id"]);
+    assert_eq!(text(&plugin["plugin"]["source"]), "custom");
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/store/plugins/{plugin_id}"),
+            Some(&owner.token),
+            json!({ "enabled": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["plugin"]["enabled"], false);
+    let (status, removed) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/store/plugins/{plugin_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    let (status, plugins) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plugins}");
+    assert!(plugins["plugins"]
+        .as_array()
+        .is_some_and(|items| items.iter().all(|item| item["id"] != plugin_id.as_str())));
+}
+
+#[tokio::test]
+async fn store_plugin_companion_mirror_and_env_fallback() {
+    // The env-fallback segment mutates a process env var; no other store
+    // test reads FIGMA_ACCESS_TOKEN. If a full-suite parallel run ever
+    // flakes here, run this single test with --test-threads=1.
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    // Env fallback, computed on output: the seeded figma plugin declares
+    // FIGMA_ACCESS_TOKEN with setupRequired, so the env alone configures it.
+    std::env::remove_var("FIGMA_ACCESS_TOKEN");
+    let (status, plugins) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plugins}");
+    let figma = store_find(
+        plugins["plugins"].as_array().expect("plugins"),
+        "slug",
+        "figma",
+    )
+    .expect("figma seed")
+    .clone();
+    assert_eq!(figma["hasSecret"], false);
+    assert_eq!(figma["configured"], false);
+    std::env::set_var("FIGMA_ACCESS_TOKEN", "env-figma-token-1");
+    let (status, plugins) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plugins}");
+    let figma = store_find(
+        plugins["plugins"].as_array().expect("plugins"),
+        "slug",
+        "figma",
+    )
+    .expect("figma seed");
+    assert_eq!(
+        figma["hasSecret"], true,
+        "env fallback must report a secret"
+    );
+    assert_eq!(
+        figma["configured"], true,
+        "env fallback must configure the plugin"
+    );
+    std::env::remove_var("FIGMA_ACCESS_TOKEN");
+
+    // Companion auto-install: playwright-trace-viewer is not seeded, and its
+    // companion playwright-mcp is not installed either.
+    let (status, plugin) = server
+        .post(
+            "/api/v1/store/plugins",
+            &owner,
+            json!({ "curatedSlug": "playwright-trace-viewer" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{plugin}");
+    assert_eq!(
+        text(&plugin["plugin"]["companionMcpSlug"]),
+        "playwright-mcp"
+    );
+    let (status, mcp) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{mcp}");
+    let companion = store_find(
+        mcp["servers"].as_array().expect("servers"),
+        "slug",
+        "playwright-mcp",
+    )
+    .expect("companion installed")
+    .clone();
+    assert_eq!(companion["status"], "installed");
+    assert_eq!(companion["source"], "curated");
+    assert!(companion["tools"]
+        .as_array()
+        .is_some_and(|tools| tools.iter().any(|tool| tool == "browser_navigate")));
+
+    // Secret mirror: figma plugin secret is sealed under the companion
+    // figma-mcp server as well (installed curated first), and clearing the
+    // plugin secret clears the mirror.
+    let (status, figma_mcp) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "curatedSlug": "figma-mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{figma_mcp}");
+    let (status, bad_env) = server
+        .call(
+            Method::PUT,
+            "/api/v1/store/plugins/plg-figma/secret",
+            Some(&owner.token),
+            json!({ "secret": "figma-secret-token-1", "secretEnvVar": "lowercase" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_env}");
+    assert_eq!(
+        bad_env["error"],
+        "secretEnvVar must be an uppercase environment variable name."
+    );
+    let (status, stored) = server
+        .call(
+            Method::PUT,
+            "/api/v1/store/plugins/plg-figma/secret",
+            Some(&owner.token),
+            json!({ "secret": "figma-secret-token-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    assert_eq!(stored["plugin"]["hasSecret"], true);
+    assert_eq!(stored["plugin"]["configured"], true);
+    let (status, mcp) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{mcp}");
+    let mirrored = store_find(
+        mcp["servers"].as_array().expect("servers"),
+        "slug",
+        "figma-mcp",
+    )
+    .expect("figma companion");
+    assert_eq!(
+        mirrored["hasSecret"], true,
+        "companion secret mirror must seal"
+    );
+    let (status, cleared) = server
+        .call(
+            Method::DELETE,
+            "/api/v1/store/plugins/plg-figma/secret",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["plugin"]["hasSecret"], false);
+    let (status, mcp) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{mcp}");
+    let mirrored = store_find(
+        mcp["servers"].as_array().expect("servers"),
+        "slug",
+        "figma-mcp",
+    )
+    .expect("figma companion");
+    assert_eq!(
+        mirrored["hasSecret"], false,
+        "clearing must clear the mirror too"
+    );
+
+    // Endpoint mirror: patching the stripe plugin endpoint moves its HTTP
+    // companion endpoint with it.
+    let (status, stripe_mcp) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "curatedSlug": "stripe-mcp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{stripe_mcp}");
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/store/plugins/plg-stripe",
+            Some(&owner.token),
+            json!({ "endpointUrl": "https://example.invalid/stripe-hook" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(
+        patched["plugin"]["endpointUrl"],
+        "https://example.invalid/stripe-hook"
+    );
+    let (status, mcp) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/mcp",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{mcp}");
+    let stripe = store_find(
+        mcp["servers"].as_array().expect("servers"),
+        "slug",
+        "stripe-mcp",
+    )
+    .expect("stripe companion");
+    assert_eq!(stripe["endpointUrl"], "https://example.invalid/stripe-hook");
+}
+
+#[tokio::test]
+async fn store_hooks_crud_and_coercions() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    // Unknown event/action values coerce like Node; matcher defaults to '*'.
+    let (status, coerced) = server
+        .post(
+            "/api/v1/store/hooks",
+            &owner,
+            json!({ "name": "Coerced Hook", "event": "bogus", "actionType": "bogus" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{coerced}");
+    assert_eq!(text(&coerced["hook"]["event"]), "post_tool_use");
+    assert_eq!(text(&coerced["hook"]["actionType"]), "append_audit");
+    assert_eq!(text(&coerced["hook"]["matcher"]), "*");
+    assert_eq!(coerced["hook"]["enabled"], true);
+    assert_eq!(coerced["hook"]["triggerCount"], 0);
+    let coerced_id = text(&coerced["hook"]["id"]);
+    assert!(coerced_id.starts_with("hook-"));
+
+    // webhook_post needs a valid targetUrl; other action types drop it.
+    let (status, missing) = server
+        .post(
+            "/api/v1/store/hooks",
+            &owner,
+            json!({ "name": "Webhook Hook", "actionType": "webhook_post" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{missing}");
+    assert_eq!(
+        missing["error"],
+        "Webhook targetUrl is required for webhook_post hooks."
+    );
+    let (status, invalid) = server
+        .post(
+            "/api/v1/store/hooks",
+            &owner,
+            json!({
+                "name": "Webhook Hook",
+                "actionType": "webhook_post",
+                "targetUrl": "ftp://example.com/hook",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid}");
+    assert_eq!(
+        invalid["error"],
+        "Invalid webhook URL: Only http:// and https:// endpoints are permitted"
+    );
+    let (status, webhook) = server
+        .post(
+            "/api/v1/store/hooks",
+            &owner,
+            json!({
+                "name": "Webhook Hook",
+                "actionType": "webhook_post",
+                "targetUrl": "https://example.com/hook",
+                "event": "pre_tool_use",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{webhook}");
+    assert_eq!(webhook["hook"]["targetUrl"], "https://example.com/hook");
+    assert_eq!(webhook["hook"]["event"], "pre_tool_use");
+    let webhook_id = text(&webhook["hook"]["id"]);
+
+    let (status, note_hook) = server
+        .post(
+            "/api/v1/store/hooks",
+            &owner,
+            json!({
+                "name": "Note Hook",
+                "actionType": "inject_note",
+                "targetUrl": "https://example.com/ignored",
+                "note": "hello note",
+                "enabled": false,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{note_hook}");
+    assert!(
+        note_hook["hook"].get("targetUrl").is_none(),
+        "non-webhook hooks must not store a targetUrl: {note_hook}"
+    );
+    assert_eq!(note_hook["hook"]["enabled"], false);
+    let note_id = text(&note_hook["hook"]["id"]);
+
+    // Short names are refused.
+    let (status, short) = server
+        .post("/api/v1/store/hooks", &owner, json!({ "name": "x" }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{short}");
+    assert_eq!(
+        short["error"],
+        "Hook name is required (at least 2 characters)."
+    );
+
+    // Patch: blank matcher ignored, empty note clears, bad URL refused.
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/store/hooks/{note_id}"),
+            Some(&owner.token),
+            json!({ "enabled": true, "matcher": "  ", "note": "" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["hook"]["enabled"], true);
+    assert_eq!(patched["hook"]["matcher"], "*");
+    assert!(patched["hook"].get("note").is_none(), "{patched}");
+    let (status, bad_patch) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/store/hooks/{webhook_id}"),
+            Some(&owner.token),
+            json!({ "targetUrl": "ftp://example.com/x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_patch}");
+    let (status, missing_patch) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/store/hooks/hook-nope",
+            Some(&owner.token),
+            json!({ "enabled": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{missing_patch}");
+    assert_eq!(missing_patch["error"], "JSON hook not found");
+
+    let (status, removed) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/store/hooks/{coerced_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    let (status, hooks) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/hooks",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{hooks}");
+    assert!(hooks["hooks"]
+        .as_array()
+        .is_some_and(|items| items.iter().all(|item| item["id"] != coerced_id.as_str())));
+}
+
+#[derive(Default)]
+struct StubState {
+    delete_calls: usize,
+    initialized_calls: usize,
+}
+
+#[derive(Clone)]
+struct StubServer {
+    state: std::sync::Arc<std::sync::Mutex<StubState>>,
+    modern: bool,
+}
+
+async fn spawn_mcp_stub(
+    modern: bool,
+    state: std::sync::Arc<std::sync::Mutex<StubState>>,
+) -> String {
+    use axum::{
+        extract::State as AxumState,
+        http::{header, HeaderMap, StatusCode},
+        response::IntoResponse,
+        routing::post,
+        Json, Router,
+    };
+    async fn handler(
+        AxumState(stub): AxumState<StubServer>,
+        headers: HeaderMap,
+        Json(body): Json<Value>,
+    ) -> axum::response::Response {
+        let state = stub.state.clone();
+        let method = body["method"].as_str().unwrap_or_default().to_string();
+        let id = body["id"].clone();
+        let is_modern_attempt = headers.get("Mcp-Method").is_some()
+            || headers
+                .get("MCP-Protocol-Version")
+                .and_then(|value| value.to_str().ok())
+                == Some("2026-07-28");
+        if stub.modern {
+            let reply = json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "tools": [{ "name": "modern_tool" }] },
+            });
+            return (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                format!("data: {reply}\n\n"),
+            )
+                .into_response();
+        }
+        if is_modern_attempt {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32600, "message": "modern unsupported" } })),
+            )
+                .into_response();
+        }
+        match method.as_str() {
+            "initialize" => (
+                [(header::HeaderName::from_static("mcp-session-id"), "legacy-session-1")],
+                Json(json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "protocolVersion": "2025-06-18",
+                        "capabilities": {},
+                        "serverInfo": { "name": "legacy-stub", "version": "1" },
+                    },
+                })),
+            )
+                .into_response(),
+            "notifications/initialized" => {
+                if let Ok(mut guard) = state.lock() {
+                    guard.initialized_calls += 1;
+                }
+                StatusCode::ACCEPTED.into_response()
+            }
+            "tools/list" => Json(json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "tools": [{ "name": "legacy_tool" }, { "name": "legacy_tool" }, { "name": "second_tool" }] },
+            }))
+            .into_response(),
+            _ => (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "unknown method" } })),
+            )
+                .into_response(),
+        }
+    }
+    async fn delete_handler(AxumState(stub): AxumState<StubServer>) -> StatusCode {
+        if let Ok(mut guard) = stub.state.lock() {
+            guard.delete_calls += 1;
+        }
+        StatusCode::NO_CONTENT
+    }
+    let app = Router::new()
+        .route("/mcp", post(handler).delete(delete_handler))
+        .with_state(StubServer { state, modern });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("stub bind");
+    let url = format!(
+        "http://127.0.0.1:{}/mcp",
+        listener.local_addr().expect("addr").port()
+    );
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("stub serve") });
+    url
+}
+
+#[tokio::test]
+async fn store_http_probe_modern_and_legacy_against_a_stub() {
+    // Probing a loopback stub needs the private-URL switch, read per call.
+    std::env::set_var("AUTCIR_ALLOW_PRIVATE_URLS", "true");
+    let Some(server) = server().await else {
+        std::env::remove_var("AUTCIR_ALLOW_PRIVATE_URLS");
+        return;
+    };
+    let owner = server.register().await;
+
+    let modern_state = std::sync::Arc::new(std::sync::Mutex::new(StubState::default()));
+    let modern_url = spawn_mcp_stub(true, modern_state.clone()).await;
+    let legacy_state = std::sync::Arc::new(std::sync::Mutex::new(StubState::default()));
+    let legacy_url = spawn_mcp_stub(false, legacy_state.clone()).await;
+
+    let (status, created) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "name": "Probe Modern MCP", "transport": "http", "endpointUrl": modern_url }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let modern_id = text(&created["server"]["id"]);
+    let (modern_status, modern_probe) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/store/mcp/{modern_id}/probe"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+
+    let (status, created) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "name": "Probe Legacy MCP", "transport": "http", "endpointUrl": legacy_url }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let legacy_id = text(&created["server"]["id"]);
+    let (legacy_status, legacy_probe) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/store/mcp/{legacy_id}/probe"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    std::env::remove_var("AUTCIR_ALLOW_PRIVATE_URLS");
+
+    assert_eq!(modern_status, StatusCode::OK, "{modern_probe}");
+    assert_eq!(modern_probe["ok"], true, "{modern_probe}");
+    assert!(modern_probe["latencyMs"].is_number(), "{modern_probe}");
+    assert_eq!(text(&modern_probe["server"]["status"]), "connected");
+    assert_eq!(modern_probe["server"]["tools"], json!(["modern_tool"]));
+
+    assert_eq!(legacy_status, StatusCode::OK, "{legacy_probe}");
+    assert_eq!(legacy_probe["ok"], true, "{legacy_probe}");
+    assert_eq!(text(&legacy_probe["server"]["status"]), "connected");
+    assert_eq!(
+        legacy_probe["server"]["tools"],
+        json!(["legacy_tool", "second_tool"]),
+        "duplicate tool names must be deduped by the probe: {legacy_probe}"
+    );
+    let legacy_guard = legacy_state.lock().expect("stub state");
+    assert!(
+        legacy_guard.initialized_calls >= 1,
+        "notifications/initialized must be sent"
+    );
+    assert!(
+        legacy_guard.delete_calls >= 1,
+        "the session DELETE must close the legacy probe"
+    );
+}
+
+#[tokio::test]
+async fn store_stdio_probe_python_fixture_and_no_config() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    let dir = std::env::temp_dir().join(format!("kepler-stdio-test-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir).expect("fixture dir");
+    let fixture = dir.join("fixture.py");
+    std::fs::write(
+        &fixture,
+        concat!(
+            "import sys, json\n",
+            "for line in sys.stdin:\n",
+            "    line = line.strip()\n",
+            "    if not line:\n",
+            "        continue\n",
+            "    try:\n",
+            "        msg = json.loads(line)\n",
+            "    except Exception:\n",
+            "        continue\n",
+            "    method = msg.get('method')\n",
+            "    if method == 'initialize':\n",
+            "        print(json.dumps({'jsonrpc': '2.0', 'id': msg.get('id'), 'result': {'protocolVersion': '2025-03-26', 'capabilities': {}, 'serverInfo': {'name': 'fixture', 'version': '1'}}}), flush=True)\n",
+            "    elif method == 'tools/list':\n",
+            "        print(json.dumps({'jsonrpc': '2.0', 'id': msg.get('id'), 'result': {'tools': [{'name': 'echo_tool'}]}}), flush=True)\n",
+        ),
+    )
+    .expect("fixture script");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({
+                "name": "Stdio Fixture MCP",
+                "transport": "stdio",
+                "command": format!("python3 {}", fixture.display()),
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let fixture_id = text(&created["server"]["id"]);
+    let (status, probed) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/store/mcp/{fixture_id}/probe"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{probed}");
+    assert_eq!(probed["ok"], true, "{probed}");
+    assert_eq!(text(&probed["server"]["status"]), "connected");
+    assert_eq!(probed["server"]["tools"], json!(["echo_tool"]));
+
+    // A disallowed executable fails at probe parse time, with Node's error.
+    let (status, created) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "name": "Bad Binary MCP", "transport": "stdio", "command": "bash -c id" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let bad_id = text(&created["server"]["id"]);
+    let (status, probed) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/store/mcp/{bad_id}/probe"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{probed}");
+    assert_eq!(probed["ok"], false, "{probed}");
+    assert!(
+        text(&probed["server"]["lastError"]).contains("safe MCP stdio allowlist"),
+        "{probed}"
+    );
+
+    // No endpoint and no command: the Node no-config branch, without latencyMs.
+    let (status, created) = server
+        .post(
+            "/api/v1/store/mcp",
+            &owner,
+            json!({ "name": "Empty MCP", "transport": "stdio" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let empty_id = text(&created["server"]["id"]);
+    let (status, probed) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/store/mcp/{empty_id}/probe"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{probed}");
+    assert_eq!(probed["ok"], false, "{probed}");
+    assert!(probed.get("latencyMs").is_none(), "{probed}");
+    assert_eq!(
+        text(&probed["server"]["lastError"]),
+        "No MCP endpoint URL or stdio command configured"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn store_plugin_action_gate_blocks_then_allows() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Gate Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    let root = std::env::temp_dir().join(format!("kepler-gate-test-{}", Uuid::new_v4().simple()));
+    init_git_repo(&root, &[("main.rs", "fn main() {}\n")]);
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workspace/file",
+            Some(&owner.token),
+            json!({ "path": "src/gate.rs", "content": "pub fn gate() {}\n", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    let lint_body =
+        json!({ "action": "lint_file", "filePath": "src/gate.rs", "projectId": project_id });
+    let (status, value) = server
+        .post("/api/v1/workspace/plugin-action", &owner, lint_body.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    // Disable every lint-category plugin: the gate must now refuse with
+    // Node's exact 409 string.
+    let (status, plugins) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plugins}");
+    let lint_ids: Vec<String> = plugins["plugins"]
+        .as_array()
+        .expect("plugins array")
+        .iter()
+        .filter(|item| item["category"] == "lint")
+        .map(|item| text(&item["id"]))
+        .collect();
+    assert!(
+        !lint_ids.is_empty(),
+        "a lint plugin must be seeded: {plugins}"
+    );
+    for id in &lint_ids {
+        let (status, patched) = server
+            .call(
+                Method::PATCH,
+                &format!("/api/v1/store/plugins/{id}"),
+                Some(&owner.token),
+                json!({ "enabled": false }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+    }
+    let (status, refused) = server
+        .post("/api/v1/workspace/plugin-action", &owner, lint_body.clone())
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(
+        refused["error"],
+        "Enable the ESLint Guard plugin in IDE Store first."
+    );
+
+    for id in &lint_ids {
+        let (status, patched) = server
+            .call(
+                Method::PATCH,
+                &format!("/api/v1/store/plugins/{id}"),
+                Some(&owner.token),
+                json!({ "enabled": true }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{patched}");
+    }
+    let (status, value) = server
+        .post("/api/v1/workspace/plugin-action", &owner, lint_body)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

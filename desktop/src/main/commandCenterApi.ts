@@ -12,7 +12,7 @@ import {
 } from '../shared/commandCenterDesktop';
 import { ipcHandle, ipcOn } from './guard';
 import { workspaceEncryptionKey } from './workspaceKey';
-import { controlPlaneAuthOrigin, isAuthPath, isTasksOrRoutinesPath } from './controlPlaneCredential';
+import { controlPlaneAuthOrigin, isAuthPath, isStorePath, isTasksOrRoutinesPath } from './controlPlaneCredential';
 
 const supportedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -63,7 +63,7 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
     // identity fallback. Without one, the worker's own auth answers as before. Task
     // cards and routines (R4c) take the same road: Rust owns them when configured.
     const rustOrigin = controlPlaneAuthOrigin(process.env);
-    if (rustOrigin && (isAuthPath(path) || isTasksOrRoutinesPath(path))) {
+    if (rustOrigin && (isAuthPath(path) || isTasksOrRoutinesPath(path) || isStorePath(path))) {
       const target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
       const headers = new Headers();
       if (authorization) headers.set('Authorization', authorization);
