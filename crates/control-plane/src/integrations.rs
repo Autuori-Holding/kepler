@@ -167,7 +167,10 @@ fn seed_status(id: &str, endpoint: &Option<String>) -> &'static str {
     }
 }
 
-async fn seed_defaults_if_empty(state: &AppState, organization_id: Uuid) -> anyhow::Result<()> {
+pub(crate) async fn seed_defaults_if_empty(
+    state: &AppState,
+    organization_id: Uuid,
+) -> anyhow::Result<()> {
     let count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM integrations WHERE organization_id = $1")
             .bind(organization_id)

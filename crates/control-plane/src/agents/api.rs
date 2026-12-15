@@ -6,7 +6,10 @@ use std::time::Duration;
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::sse::{Event, KeepAlive, Sse},
+    response::{
+        sse::{Event, KeepAlive, Sse},
+        IntoResponse, Response,
+    },
     routing::{get, post},
     Json, Router,
 };
@@ -18,6 +21,7 @@ use kepler_agent_discovery::{
 use kepler_agent_runtime::{AgentSessionStatus, ExecutionPolicy, SpawnAgentRequest};
 use kepler_terminal_engine::{OutputStream, TerminalMode};
 use serde::Deserialize;
+use serde_json::{json, Value};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
 use utoipa::{IntoParams, ToSchema};
@@ -109,7 +113,7 @@ fn is_catalog_slug(slug: &str) -> bool {
     tag = "agents",
     params(ListAgentsParams),
     responses(
-        (status = 200, description = "Agents retrieved", body = Vec<AgentRegistration>),
+        (status = 200, description = "Agents retrieved", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError)
     )
@@ -118,52 +122,454 @@ pub async fn list_agents(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(params): Query<ListAgentsParams>,
-) -> Result<Json<Vec<AgentRegistration>>, ApiError> {
-    let context = guards::require_auth_context(&state, &headers).await?;
+) -> Response {
+    let context = match guards::require_auth_context(&state, &headers).await {
+        Ok(context) => context,
+        Err(error) => return error.into_response(),
+    };
 
     if let Some(project_id) = params.project_id {
-        guards::ensure_project_access(&state, &headers, project_id).await?;
+        if let Err(error) = guards::ensure_project_access(&state, &headers, project_id).await {
+            return error.into_response();
+        }
     } else {
         // A fresh organization is created while the server is running, after the boot-time
         // backfill: its roster would stay empty and no team could be formed. The call is
         // idempotent, and the roster is what the team dialog reads.
-        state
+        if let Err(error) = state
             .agents
             .ensure_vertical_agents(context.organization.id)
             .await
-            .map_err(ApiError::internal)?;
+        {
+            return ApiError::internal(error).into_response();
+        }
+        if let Err(error) = state
+            .agents
+            .ensure_orchestrator(context.organization.id)
+            .await
+        {
+            return ApiError::internal(error).into_response();
+        }
     }
 
-    let agents = state
+    let agents = match state
         .agents
         .list(context.organization.id, params.project_id)
         .await
-        .map_err(ApiError::internal)?;
+    {
+        Ok(agents) => agents,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let statuses = load_integration_statuses(&state, context.organization.id).await;
+    let privileged = matches!(
+        context.role,
+        crate::auth::Role::Owner | crate::auth::Role::Admin
+    );
+    let accessible = if privileged || params.project_id.is_some() {
+        std::collections::HashSet::new()
+    } else {
+        accessible_project_set(&state, &context).await
+    };
+    let visible: Vec<Value> = agents
+        .iter()
+        .filter(|agent| {
+            params.project_id.is_some()
+                || privileged
+                || agent.project_id.is_none()
+                || agent
+                    .project_id
+                    .map(|id| accessible.contains(&id))
+                    .unwrap_or(false)
+        })
+        .map(|agent| node_agent(agent, &statuses))
+        .collect();
+    Json(json!({ "agents": visible })).into_response()
+}
 
-    Ok(Json(agents))
+async fn accessible_project_set(
+    state: &AppState,
+    context: &crate::auth::AuthContext,
+) -> std::collections::HashSet<Uuid> {
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
+         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
+    )
+    .bind(context.organization.id)
+    .bind(context.user.id)
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .collect()
+}
+
+fn node_provider(runtime: &str) -> &'static str {
+    match runtime {
+        "claude_code" => "claude_code",
+        "codex" => "codex",
+        "opencode" => "herdr",
+        _ => "openhands",
+    }
+}
+
+fn node_type(agent: &AgentRegistration) -> &'static str {
+    if agent.slug.as_deref() == Some(ORCHESTRATOR_SLUG) {
+        "orchestrator"
+    } else if agent.runtime.to_lowercase().contains("mcp") {
+        "mcp"
+    } else {
+        "coding"
+    }
+}
+
+async fn load_integration_statuses(
+    state: &AppState,
+    organization_id: Uuid,
+) -> std::collections::HashMap<String, String> {
+    if let Err(error) = crate::integrations::seed_defaults_if_empty(state, organization_id).await {
+        tracing::warn!(%error, "failed to seed integrations");
+    }
+    sqlx::query_as::<_, (String, String)>(
+        "SELECT id, status FROM integrations WHERE organization_id = $1",
+    )
+    .bind(organization_id)
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .collect()
+}
+
+/// The Command Center's Agent shape for one registration. Fields Rust does not
+/// store (assigned skills/MCP/plugins, preferred CLI, cost caps, endpoint) are
+/// omitted, as Node's optional fields allow.
+fn node_agent(
+    agent: &AgentRegistration,
+    integration_statuses: &std::collections::HashMap<String, String>,
+) -> Value {
+    let provider = node_provider(&agent.runtime);
+    let adapter_status = integration_statuses
+        .get(provider)
+        .map(String::as_str)
+        .unwrap_or("unconfigured");
+    let availability = if matches!(provider, "claude_code" | "codex") {
+        "not_implemented"
+    } else if agent.slug.as_deref() == Some(ORCHESTRATOR_SLUG) || adapter_status == "connected" {
+        "available"
+    } else {
+        "offline"
+    };
+    let assigned_verticals: Vec<String> = match agent.slug.as_deref() {
+        Some(slug) if crate::brain::plan_engine::core_vertical(slug).is_some() => {
+            vec![slug.to_string()]
+        }
+        _ => Vec::new(),
+    };
+    let mut out = json!({
+        "id": agent.id,
+        "name": agent.name,
+        "type": node_type(agent),
+        "provider": provider,
+        "adapterStatus": adapter_status,
+        "model": agent.model.clone().unwrap_or_else(|| "unspecified".to_string()),
+        "capabilities": agent.allowed_tools,
+        "supportedTools": agent.allowed_tools,
+        "assignedVerticalIds": assigned_verticals,
+        "projectPermissions": agent.project_id.map(|id| json!(id.to_string())).into_iter().collect::<Vec<_>>(),
+        "repositoryPermissions": [],
+        "availability": availability,
+        "status": if availability == "available" { "idle" } else { "offline" },
+        "usage": { "totalTokens": 0, "totalInputTokens": 0, "totalOutputTokens": 0 },
+        "totalCostUsd": 0,
+        "totalRuns": 0,
+        "createdAt": agent.created_at,
+        "updatedAt": agent.updated_at,
+    });
+    if !agent.system_prompt.is_empty() {
+        out["systemPrompt"] = json!(agent.system_prompt);
+    }
+    if let Some(project_id) = agent.project_id {
+        out["assignedProjectId"] = json!(project_id);
+    }
+    out
+}
+
+fn merged_agent_response(
+    agent: &AgentRegistration,
+    statuses: &std::collections::HashMap<String, String>,
+) -> Value {
+    let mut base = serde_json::to_value(agent).unwrap_or(Value::Null);
+    if let Some(object) = base.as_object_mut() {
+        object.insert("agent".to_string(), node_agent(agent, statuses));
+    }
+    base
 }
 
 #[utoipa::path(
     post,
     path = "/api/v1/agents",
     tag = "agents",
-    request_body = CreateAgentPayload,
+    request_body = serde_json::Value,
     responses(
-        (status = 200, description = "Agent registered", body = AgentRegistration),
+        (status = 200, description = "Agent registered (Rust-native shape)", body = serde_json::Value),
+        (status = 201, description = "Agent registered (Command Center shape)", body = serde_json::Value),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
         (status = 401, description = "Unauthorized", body = ApiError),
-        (status = 403, description = "Forbidden", body = ApiError),
-        (status = 422, description = "Validation error", body = ApiError)
+        (status = 403, description = "Forbidden", body = ApiError)
     )
 )]
 pub async fn create_agent(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(payload): Json<CreateAgentPayload>,
-) -> Result<Json<AgentRegistration>, ApiError> {
-    let context = if let Some(project_id) = payload.project_id {
-        guards::ensure_project_access(&state, &headers, project_id).await?
+    Json(body): Json<Value>,
+) -> Response {
+    let node_shaped = body.get("provider").is_some()
+        || body.get("type").is_some()
+        || body.get("endpointUrl").is_some()
+        || body.get("assignedProjectId").is_some();
+    if node_shaped {
+        return create_agent_node_shaped(state, headers, body).await;
+    }
+    let payload: CreateAgentPayload = match serde_json::from_value(body) {
+        Ok(payload) => payload,
+        Err(error) => return ApiError::validation(error.to_string()).into_response(),
+    };
+    match create_agent_rust(&state, &headers, payload).await {
+        Ok(agent) => {
+            let statuses = load_integration_statuses(&state, agent.organization_id).await;
+            Json(merged_agent_response(&agent, &statuses)).into_response()
+        }
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn create_agent_node_shaped(state: AppState, headers: HeaderMap, body: Value) -> Response {
+    let context = match crate::api::auth::require_auth(&state, &headers).await {
+        Ok(context) => context,
+        Err(_) => {
+            return crate::api::auth::node_error(
+                StatusCode::UNAUTHORIZED,
+                "Authentication required",
+            );
+        }
+    };
+    if !context.role.can_create_project() {
+        return crate::api::auth::node_error(
+            StatusCode::FORBIDDEN,
+            "Insufficient role permissions (runs:manage required)",
+        );
+    }
+    let str_field = |key: &str, max_chars: usize| -> String {
+        body.get(key)
+            .and_then(Value::as_str)
+            .map(|text| text.trim().chars().take(max_chars).collect())
+            .unwrap_or_default()
+    };
+    let name = str_field("name", 100);
+    if name.chars().count() < 2 {
+        return crate::api::auth::node_error(
+            StatusCode::BAD_REQUEST,
+            "Agent name must be at least 2 characters",
+        );
+    }
+    let provider = str_field("provider", 40);
+    let provider = if ["openhands", "herdr", "eros", "mcp", "claude_code", "codex"]
+        .contains(&provider.as_str())
+    {
+        provider
     } else {
-        guards::require_auth_context(&state, &headers).await?
+        "openhands".to_string()
+    };
+    let assigned_project_raw = str_field("assignedProjectId", 64);
+    let mut assigned_project: Option<Uuid> = None;
+    if !assigned_project_raw.is_empty() {
+        let parsed = assigned_project_raw.parse::<Uuid>().ok();
+        let allowed = match parsed {
+            Some(pid) => {
+                crate::governance::can_access_project_id(&state, &context, Some(pid)).await
+            }
+            None => false,
+        };
+        if !allowed {
+            return crate::api::auth::node_error(
+                StatusCode::FORBIDDEN,
+                "Access denied: you are not assigned to this project",
+            );
+        }
+        // Only an existing org project can be stored (Node kept the raw string).
+        assigned_project = parsed;
+        if let Some(pid) = assigned_project {
+            let exists: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM projects WHERE organization_id = $1 AND id = $2)",
+            )
+            .bind(context.organization.id)
+            .bind(pid)
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(false);
+            if !exists {
+                assigned_project = None;
+            }
+        }
+    }
+    let endpoint_raw = str_field("endpointUrl", 300);
+    if !endpoint_raw.is_empty() {
+        if let Err(message) = crate::store_core::urls::validate_external_url(
+            &endpoint_raw,
+            crate::store_core::urls::allow_private_from_env(),
+        ) {
+            return crate::api::auth::node_error(StatusCode::BAD_REQUEST, message);
+        }
+    }
+    let model = {
+        let value = str_field("model", 100);
+        if value.is_empty() {
+            "unspecified".to_string()
+        } else {
+            value
+        }
+    };
+    let strings_of = |key: &str, cap: usize| -> Vec<String> {
+        body.get(key)
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .take(cap)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let capabilities = strings_of("capabilities", 12);
+    let supported_tools = strings_of("supportedTools", 20);
+    let allowed_tools = if supported_tools.is_empty() && !capabilities.is_empty() {
+        capabilities.clone()
+    } else {
+        supported_tools.clone()
+    };
+    let system_prompt = str_field("systemPrompt", 4000);
+    let slug = {
+        let value = str_field("slug", 120);
+        if value.is_empty() {
+            None
+        } else {
+            Some(value)
+        }
+    };
+    if let Some(slug) = slug.as_deref() {
+        if !is_catalog_slug(slug) {
+            return crate::api::auth::node_error(
+                StatusCode::BAD_REQUEST,
+                "An agent slug must start with `catalog-` and use a-z, 0-9 or `-`",
+            );
+        }
+    }
+    if system_prompt.chars().count() > INSTRUCTIONS_MAX {
+        return crate::api::auth::node_error(
+            StatusCode::BAD_REQUEST,
+            "Agent instructions are longer than 40000 characters",
+        );
+    }
+    let (runtime, command) = match provider.as_str() {
+        "claude_code" => ("claude_code", "claude"),
+        "codex" => ("codex", "codex"),
+        "herdr" => ("opencode", "opencode"),
+        _ => ("generic_cli", provider.as_str()),
+    };
+    let org = context.organization.id;
+    if let Some(slug) = slug.as_deref() {
+        if let Ok(Some(existing)) = state.agents.get_by_slug(org, slug).await {
+            if let Err(error) = state
+                .agents
+                .set_instructions(existing.id, &system_prompt)
+                .await
+            {
+                return ApiError::internal(error).into_response();
+            }
+            let statuses = load_integration_statuses(&state, org).await;
+            let merged = merged_agent_response(
+                &AgentRegistration {
+                    system_prompt: system_prompt.clone(),
+                    ..existing
+                },
+                &statuses,
+            );
+            return (StatusCode::CREATED, Json(merged)).into_response();
+        }
+    }
+    let created = state
+        .agents
+        .create(
+            org,
+            assigned_project,
+            name.clone(),
+            runtime.to_string(),
+            command.to_string(),
+            Vec::new(),
+            BTreeMap::new(),
+            allowed_tools,
+            Vec::new(),
+            Some(model),
+            true,
+        )
+        .await;
+    let created = match created {
+        Ok(agent) => agent,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let agent = match state.agents.describe(created, slug, system_prompt).await {
+        Ok(agent) => agent,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let statuses = load_integration_statuses(&state, org).await;
+    let adapter = statuses
+        .get(&provider)
+        .cloned()
+        .unwrap_or_else(|| "unconfigured".to_string());
+    let verticals_in = strings_of("assignedVerticalIds", 12);
+    crate::audit::audit_best_effort(
+        &state.db,
+        org,
+        crate::audit::NewAudit {
+            actor_user_id: Some(context.user.id),
+            actor_email: context.user.email.clone(),
+            actor_role: context.role.as_str().to_string(),
+            action: "agent:register".to_string(),
+            resource_type: "agent".to_string(),
+            resource_id: Some(agent.id.to_string()),
+            outcome: "success",
+            details: format!(
+                "Registered agent \"{}\" (provider={}, adapterStatus={}, verticals={})",
+                agent.name,
+                provider,
+                adapter,
+                if verticals_in.is_empty() {
+                    "none".to_string()
+                } else {
+                    verticals_in.join(",")
+                }
+            ),
+        },
+    )
+    .await;
+    (
+        StatusCode::CREATED,
+        Json(merged_agent_response(&agent, &statuses)),
+    )
+        .into_response()
+}
+
+async fn create_agent_rust(
+    state: &AppState,
+    headers: &HeaderMap,
+    payload: CreateAgentPayload,
+) -> Result<AgentRegistration, ApiError> {
+    let context = if let Some(project_id) = payload.project_id {
+        guards::ensure_project_access(state, headers, project_id).await?
+    } else {
+        guards::require_auth_context(state, headers).await?
     };
 
     if !context.role.can_create_project() {
@@ -222,10 +628,10 @@ pub async fn create_agent(
                 .set_instructions(existing.id, &candidate.system_prompt)
                 .await
                 .map_err(ApiError::internal)?;
-            return Ok(Json(AgentRegistration {
+            return Ok(AgentRegistration {
                 system_prompt: candidate.system_prompt,
                 ..existing
-            }));
+            });
         }
     }
 
@@ -252,11 +658,9 @@ pub async fn create_agent(
         .await
         .map_err(ApiError::internal)?;
 
-    Ok(Json(agent))
+    Ok(agent)
 }
 
-/// The one default agent: the composer resolves its "Main Agent" to this id, and no fallback talks
-/// to a vertical behind the owner's back.
 #[utoipa::path(
     get,
     path = "/api/v1/agents/orchestrator",
@@ -288,7 +692,7 @@ pub async fn get_orchestrator(
     tag = "agents",
     params(("agent_id" = Uuid, Path, description = "Agent identifier")),
     responses(
-        (status = 200, description = "Agent retrieved", body = AgentRegistration),
+        (status = 200, description = "Agent retrieved", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
         (status = 422, description = "Agent not found", body = ApiError)
@@ -298,16 +702,17 @@ pub async fn get_agent(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(agent_id): Path<Uuid>,
-) -> Result<Json<AgentRegistration>, ApiError> {
-    guards::ensure_agent_access(&state, &headers, agent_id).await?;
-
-    state
-        .agents
-        .get(agent_id)
-        .await
-        .map_err(ApiError::internal)?
-        .map(Json)
-        .ok_or_else(|| ApiError::validation("Agent not found"))
+) -> Response {
+    if let Err(error) = guards::ensure_agent_access(&state, &headers, agent_id).await {
+        return error.into_response();
+    }
+    let agent = match state.agents.get(agent_id).await {
+        Ok(Some(agent)) => agent,
+        Ok(None) => return ApiError::validation("Agent not found").into_response(),
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let statuses = load_integration_statuses(&state, agent.organization_id).await;
+    Json(merged_agent_response(&agent, &statuses)).into_response()
 }
 
 #[utoipa::path(
@@ -315,9 +720,9 @@ pub async fn get_agent(
     path = "/api/v1/agents/{agent_id}",
     tag = "agents",
     params(("agent_id" = Uuid, Path, description = "Agent identifier")),
-    request_body = UpdateAgentPayload,
+    request_body = serde_json::Value,
     responses(
-        (status = 200, description = "Agent updated", body = AgentRegistration),
+        (status = 200, description = "Agent updated", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
         (status = 422, description = "Agent not found", body = ApiError)
@@ -327,9 +732,171 @@ pub async fn update_agent(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(agent_id): Path<Uuid>,
-    Json(payload): Json<UpdateAgentPayload>,
-) -> Result<Json<AgentRegistration>, ApiError> {
-    guards::ensure_agent_access(&state, &headers, agent_id).await?;
+    Json(body): Json<Value>,
+) -> Response {
+    let node_shaped = [
+        "systemPrompt",
+        "supportedTools",
+        "assignedVerticalIds",
+        "name",
+    ]
+    .iter()
+    .any(|key| body.get(key).is_some());
+    if node_shaped {
+        return update_agent_node_shaped(state, headers, agent_id, body).await;
+    }
+    let payload: UpdateAgentPayload = match serde_json::from_value(body) {
+        Ok(payload) => payload,
+        Err(error) => return ApiError::validation(error.to_string()).into_response(),
+    };
+    match update_agent_rust(&state, &headers, agent_id, payload).await {
+        Ok(agent) => {
+            let statuses = load_integration_statuses(&state, agent.organization_id).await;
+            Json(merged_agent_response(&agent, &statuses)).into_response()
+        }
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn update_agent_node_shaped(
+    state: AppState,
+    headers: HeaderMap,
+    agent_id: Uuid,
+    body: Value,
+) -> Response {
+    let context = match guards::require_auth_context(&state, &headers).await {
+        Ok(context) => context,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = guards::ensure_agent_access(&state, &headers, agent_id).await {
+        return error.into_response();
+    }
+    if !context.role.can_create_project() {
+        return crate::api::auth::node_error(
+            StatusCode::FORBIDDEN,
+            "Insufficient role permissions (runs:manage required)",
+        );
+    }
+    let current = match state.agents.get(agent_id).await {
+        Ok(Some(agent)) => agent,
+        Ok(None) => {
+            return crate::api::auth::node_error(StatusCode::NOT_FOUND, "Agent not found");
+        }
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if !crate::governance::can_access_project_id(&state, &context, current.project_id).await {
+        return crate::api::auth::node_error(
+            StatusCode::FORBIDDEN,
+            "Access denied: you are not assigned to this project",
+        );
+    }
+    let str_field = |key: &str, max_chars: usize| -> String {
+        body.get(key)
+            .and_then(Value::as_str)
+            .map(|text| text.trim().chars().take(max_chars).collect())
+            .unwrap_or_default()
+    };
+    let new_name = match body.get("name").and_then(Value::as_str) {
+        Some(raw) if raw.trim().chars().count() >= 2 => Some(str_field("name", 100)),
+        _ => None,
+    };
+    if let Some(name) = &new_name {
+        if let Err(error) = sqlx::query(
+            "UPDATE agent_registrations SET name = $2, updated_at = now() WHERE id = $1",
+        )
+        .bind(agent_id)
+        .bind(name)
+        .execute(&state.db)
+        .await
+        {
+            return ApiError::internal(error).into_response();
+        }
+    }
+    let new_model = match body.get("model").and_then(Value::as_str) {
+        Some(raw) if !raw.trim().is_empty() => Some(str_field("model", 100)),
+        _ => None,
+    };
+    let new_tools = body
+        .get("supportedTools")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .take(20)
+                .collect::<Vec<_>>()
+        });
+    if new_model.is_some() || new_tools.is_some() {
+        if let Err(error) = state
+            .agents
+            .update(
+                agent_id,
+                None,
+                None,
+                None,
+                new_tools.clone(),
+                None,
+                new_model.clone(),
+                None,
+            )
+            .await
+        {
+            return ApiError::internal(error).into_response();
+        }
+    }
+    if let Some(prompt) = body.get("systemPrompt").and_then(Value::as_str) {
+        let trimmed = prompt.trim().chars().take(4000).collect::<String>();
+        if let Err(error) = state.agents.set_instructions(agent_id, &trimmed).await {
+            return ApiError::internal(error).into_response();
+        }
+    }
+    let updated = match state.agents.get(agent_id).await {
+        Ok(Some(agent)) => agent,
+        Ok(None) => {
+            return crate::api::auth::node_error(StatusCode::NOT_FOUND, "Agent not found");
+        }
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let statuses = load_integration_statuses(&state, updated.organization_id).await;
+    let node = node_agent(&updated, &statuses);
+    crate::audit::audit_best_effort(
+        &state.db,
+        updated.organization_id,
+        crate::audit::NewAudit {
+            actor_user_id: Some(context.user.id),
+            actor_email: context.user.email.clone(),
+            actor_role: context.role.as_str().to_string(),
+            action: "agent:update".to_string(),
+            resource_type: "agent".to_string(),
+            resource_id: Some(agent_id.to_string()),
+            outcome: "success",
+            details: format!(
+                "Updated agent \"{}\" (verticals={}, availability={})",
+                updated.name,
+                node["assignedVerticalIds"]
+                    .as_array()
+                    .map(|items| items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(","))
+                    .unwrap_or_default(),
+                node["availability"].as_str().unwrap_or("offline")
+            ),
+        },
+    )
+    .await;
+    Json(merged_agent_response(&updated, &statuses)).into_response()
+}
+
+async fn update_agent_rust(
+    state: &AppState,
+    headers: &HeaderMap,
+    agent_id: Uuid,
+    payload: UpdateAgentPayload,
+) -> Result<AgentRegistration, ApiError> {
+    guards::ensure_agent_access(state, headers, agent_id).await?;
 
     let current = state
         .agents
@@ -394,7 +961,7 @@ pub async fn update_agent(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Agent not found"))?;
 
-    Ok(Json(agent))
+    Ok(agent)
 }
 
 #[utoipa::path(
@@ -403,7 +970,7 @@ pub async fn update_agent(
     tag = "agents",
     params(("agent_id" = Uuid, Path, description = "Agent identifier")),
     responses(
-        (status = 204, description = "Agent deleted"),
+        (status = 200, description = "Agent deleted", body = crate::api::auth::OkResponse),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
         (status = 422, description = "Agent not found", body = ApiError)
@@ -413,35 +980,56 @@ pub async fn delete_agent(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(agent_id): Path<Uuid>,
-) -> Result<axum::http::StatusCode, ApiError> {
-    guards::ensure_agent_access(&state, &headers, agent_id).await?;
-
-    let agent = state
-        .agents
-        .get(agent_id)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("Agent not found"))?;
+) -> Response {
+    let context = match guards::require_auth_context(&state, &headers).await {
+        Ok(context) => context,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = guards::ensure_agent_access(&state, &headers, agent_id).await {
+        return error.into_response();
+    }
+    let agent = match state.agents.get(agent_id).await {
+        Ok(agent) => agent,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let Some(agent) = agent else {
+        return ApiError::validation("Agent not found").into_response();
+    };
 
     // The default agent is the one the composer resolves to; deleting it would leave every
     // organization without a home. Disable it instead if it must not run.
     if agent.slug.as_deref() == Some(ORCHESTRATOR_SLUG) {
-        return Err(ApiError::forbidden(
-            "The orchestrator is the default agent and cannot be deleted",
-        ));
+        return ApiError::forbidden("The orchestrator is the default agent and cannot be deleted")
+            .into_response();
     }
 
-    let deleted = state
-        .agents
-        .delete(agent_id)
-        .await
-        .map_err(ApiError::internal)?;
-
-    if deleted {
-        Ok(axum::http::StatusCode::NO_CONTENT)
-    } else {
-        Err(ApiError::validation("Agent not found"))
+    let deleted = match state.agents.delete(agent_id).await {
+        Ok(deleted) => deleted,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if !deleted {
+        return ApiError::validation("Agent not found").into_response();
     }
+    crate::audit::audit_best_effort(
+        &state.db,
+        context.organization.id,
+        crate::audit::NewAudit {
+            actor_user_id: Some(context.user.id),
+            actor_email: context.user.email.clone(),
+            actor_role: context.role.as_str().to_string(),
+            action: "agent:delete".to_string(),
+            resource_type: "agent".to_string(),
+            resource_id: Some(agent_id.to_string()),
+            outcome: "success",
+            details: format!(
+                "Removed agent \"{}\" ({})",
+                agent.name,
+                node_provider(&agent.runtime)
+            ),
+        },
+    )
+    .await;
+    Json(crate::api::auth::OkResponse { ok: true }).into_response()
 }
 
 #[utoipa::path(

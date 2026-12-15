@@ -11731,3 +11731,136 @@ async fn repo_study_browser_inspect_and_run_stop() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test]
+async fn agents_dual_shape_list_create_patch_delete() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/agents", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/agents",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let agents = listed["agents"].as_array().expect("agents envelope");
+    let orchestrator = agents
+        .iter()
+        .find(|agent| agent["type"] == "orchestrator")
+        .expect("orchestrator in list");
+    assert_eq!(orchestrator["availability"], "available", "{listed}");
+
+    // Node-shaped create (Command Center register form).
+    let (status, created) = server
+        .post(
+            "/api/v1/agents",
+            &owner,
+            json!({
+                "name": "UI Bot",
+                "provider": "herdr",
+                "type": "coding",
+                "model": "sonnet",
+                "systemPrompt": "Be helpful",
+                "capabilities": ["review"],
+                "supportedTools": ["git", "files"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["agent"]["provider"], "herdr", "{created}");
+    assert_eq!(created["agent"]["name"], "UI Bot", "{created}");
+    assert_eq!(created["runtime"], "opencode", "{created}");
+    assert_eq!(created["id"], created["agent"]["id"], "{created}");
+    let ui_bot_id = text(&created["id"]);
+
+    let (status, value) = server
+        .post(
+            "/api/v1/agents",
+            &owner,
+            json!({ "name": "x", "provider": "herdr", "type": "coding" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Agent name must be at least 2 characters",
+        "{value}"
+    );
+
+    // Rust-native create keeps working and also carries the merged agent.
+    let (status, rust_created) = server
+        .post(
+            "/api/v1/agents",
+            &owner,
+            json!({
+                "name": "Rust Bot",
+                "runtime": "opencode",
+                "command": "opencode",
+                "system_prompt": "hi",
+                "allowed_tools": ["git"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rust_created}");
+    assert_eq!(rust_created["agent"]["name"], "Rust Bot", "{rust_created}");
+    assert_eq!(rust_created["runtime"], "opencode", "{rust_created}");
+
+    // Node-shaped patch.
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/agents/{ui_bot_id}"),
+            Some(&owner.token),
+            json!({ "name": "UI Bot Two", "systemPrompt": "New prompt", "supportedTools": ["git"] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["agent"]["name"], "UI Bot Two", "{patched}");
+    assert_eq!(patched["agent"]["systemPrompt"], "New prompt", "{patched}");
+    assert_eq!(patched["name"], "UI Bot Two", "{patched}");
+
+    // Rust-shaped patch (smoke-api style).
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/agents/{ui_bot_id}"),
+            Some(&owner.token),
+            json!({ "model": "m2" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["model"], "m2", "{patched}");
+    assert_eq!(patched["agent"]["model"], "m2", "{patched}");
+
+    let (status, single) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/agents/{ui_bot_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{single}");
+    assert_eq!(single["agent"]["id"], ui_bot_id, "{single}");
+
+    let (status, deleted) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/agents/{ui_bot_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert_eq!(deleted["ok"], true, "{deleted}");
+}
