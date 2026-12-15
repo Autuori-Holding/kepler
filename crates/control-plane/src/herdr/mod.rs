@@ -1,7 +1,10 @@
-//! Herdr fabric slice A1: the status, catalog, binding and routing surface of
-//! Node's `desktop/src/server/autonomous/herdrRouter.ts` (status, vertical
-//! binding, reconcile, register-cli and route-plan). Session lifecycle
-//! (spawn, send, keys, split, capture, stop) is slice A2 and is not here.
+//! Herdr fabric slices A1+A2/A3: the status, catalog, binding and routing
+//! surface of Node's `desktop/src/server/autonomous/herdrRouter.ts`
+//! (status, vertical binding, reconcile, register-cli and route-plan), plus
+//! the session lifecycle in `sessions` (spawn, send, keys, split,
+//! mcp-approval, capture, collect-evidence, diff, commit, apply-preview,
+//! apply, open-pr, stop, close-worktree). `route-plan` still only plans:
+//! `spawnSessions` is accepted for shape parity and creates nothing.
 //!
 //! Transport is socket-only, through `kepler-runner`'s Herdr client: the Node
 //! CLI fallback (`herdr` binary subprocesses) and its `simulated_fallback`
@@ -20,7 +23,10 @@
 //!   Node registers agents for CLIs that are not operational.
 //! - `POST .../route-plan` never contacts the socket and never spawns:
 //!   `spawnSessions` is accepted for shape parity and currently has no
-//!   effect, `createdSessions` is always empty, and spawning lands in A2.
+//!   effect and `createdSessions` is always empty. Single-session spawning
+//!   is the `sessions` surface; dispatching a whole plan from route-plan is
+//!   not ported. Session routes that cannot run without the socket answer
+//!   in the shapes documented on `sessions`.
 //!
 //! Machine defaults mirror Node's store exactly: there are none
 //! (`herdrMachines: []`), so `herdr_machines` starts empty per organization.
@@ -34,6 +40,7 @@
 //! strings in the refusal bodies.
 
 pub mod catalog;
+pub mod sessions;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -80,6 +87,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/autonomous/herdr/route-plan",
             post(route_herdr_plan),
         )
+        .merge(sessions::router())
 }
 
 /// Node's seeded `verticalCliBindings` (store.ts), in seed order.
@@ -568,8 +576,7 @@ pub struct HerdrArchitecture {
 pub struct HerdrStatusResponse {
     pub runtime: HerdrRuntimeStatus,
     pub catalog: Vec<HerdrCliProfile>,
-    /// Session rows land in slice A2; the field stays for shape parity.
-    pub sessions: Vec<Value>,
+    pub sessions: Vec<sessions::HerdrSessionRecord>,
     pub machines: Vec<HerdrMachineRecord>,
     #[serde(rename = "registeredAgents")]
     pub registered_agents: Vec<HerdrAgentRecord>,
@@ -610,7 +617,7 @@ pub struct HerdrReconcileResult {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HerdrReconcileResponse {
     pub result: HerdrReconcileResult,
-    pub sessions: Vec<Value>,
+    pub sessions: Vec<sessions::HerdrSessionRecord>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -647,7 +654,7 @@ pub struct RoutePlanResponse {
     pub plan_id: Uuid,
     pub recommendations: Vec<HerdrRoutingRecommendation>,
     #[serde(rename = "createdSessions")]
-    pub created_sessions: Vec<Value>,
+    pub created_sessions: Vec<sessions::HerdrSessionRecord>,
 }
 
 // ---------------------------------------------------------------------------
@@ -927,6 +934,10 @@ pub async fn herdr_status(State(state): State<AppState>, headers: HeaderMap) -> 
         Ok(agents) => agents,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    let visible_sessions = match sessions::load_visible_sessions(&state, &context).await {
+        Ok(sessions) => sessions,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
     let socket_path_text = probe.socket_path.display().to_string();
     let (detail, remediation_hint) = if probe.reachable {
         (
@@ -968,7 +979,7 @@ pub async fn herdr_status(State(state): State<AppState>, headers: HeaderMap) -> 
     Json(HerdrStatusResponse {
         runtime,
         catalog,
-        sessions: Vec::new(),
+        sessions: visible_sessions,
         machines,
         registered_agents,
         vertical_cli_bindings: bindings,
@@ -1179,11 +1190,31 @@ pub async fn reconcile_herdr(
         .await;
         return node_error(StatusCode::CONFLICT, message);
     }
-    let detail = format!(
-        "Herdr socket reachable at {} ({} pane(s) discovered); session reconciliation lands in slice A2.",
-        probe.socket_path.display(),
-        probe.active_panes
-    );
+    let checked_at = Utc::now();
+    let live_panes = Herdr::with_socket_path(probe.socket_path.clone())
+        .with_timeout(Duration::from_millis(2500))
+        .pane_list()
+        .await
+        .unwrap_or_default();
+    let live_ids: std::collections::BTreeSet<String> =
+        live_panes.iter().map(|pane| pane.pane_id.clone()).collect();
+    let outcome = match sessions::reconcile_persisted_sessions(
+        &state,
+        org,
+        machine.as_ref().map(|machine| machine.label.as_str()),
+        &live_ids,
+        checked_at,
+    )
+    .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let visible = match sessions::load_visible_sessions(&state, &context).await {
+        Ok(sessions) => sessions,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let detail = outcome.detail.clone();
     audit_herdr(
         &state,
         &context,
@@ -1196,16 +1227,16 @@ pub async fn reconcile_herdr(
     .await;
     Json(HerdrReconcileResponse {
         result: HerdrReconcileResult {
-            checked_at: Utc::now(),
-            discovered_panes: probe.active_panes,
-            reattached_count: 0,
+            checked_at,
+            discovered_panes: outcome.discovered_panes,
+            reattached_count: outcome.reattached_count,
             adopted_count: 0,
-            stopped_orphan_count: 0,
+            stopped_orphan_count: outcome.stopped_orphan_count,
             adopted_session_ids: Vec::new(),
-            stopped_session_ids: Vec::new(),
+            stopped_session_ids: outcome.stopped_session_ids,
             detail,
         },
-        sessions: Vec::new(),
+        sessions: visible,
     })
     .into_response()
 }
@@ -1359,7 +1390,7 @@ pub async fn route_herdr_plan(
     let org = context.organization.id;
     let plan_id_text = str_field(&body, "planId", 80);
     let machine_id = opt_str_field(&body, "machineId", 80);
-    // `spawnSessions` is planning-only in A1: accepted for parity, no panes
+    // `spawnSessions` stays planning-only: accepted for parity, no panes
     // are spawned and nothing is audited (Node audits only its spawn branch).
     let plan_uuid = plan_id_text.parse::<Uuid>().ok();
     let plan: Option<(Option<Uuid>, Value)> = match plan_uuid {

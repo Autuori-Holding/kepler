@@ -75,6 +75,8 @@ fn is_open_to_viewers(path: &str) -> bool {
             | "/api/v1/knowledge/cross-repo-impact"
     ) || (path.starts_with("/api/v1/agents/") && path.ends_with("/preview"))
         || (path.starts_with("/api/v1/runs/") && path.ends_with("/orders/validate"))
+        // Node's capture poll is a read (`read` permission) posted for the body.
+        || (path.starts_with("/api/v1/autonomous/herdr/sessions/") && path.ends_with("/capture"))
 }
 
 /// Refuses every change made with a viewer session. Handlers still authenticate and check

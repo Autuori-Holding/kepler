@@ -2313,6 +2313,1166 @@
         }
       }
     },
+    "/api/v1/autonomous/herdr/sessions": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "spawn_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Herdr session spawned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrSpawnResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported CLI or repository mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agent, machine, repository or plan not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Launch refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/apply": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "apply_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Branch applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrApplyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Confirmation needed or merge failed",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/apply-preview": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "apply_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Apply preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrApplyPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No tracked branch or comparison failed",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/capture": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "capture_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pane captured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrCaptureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "capture_session_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pane captured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrCaptureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/close-worktree": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "close_worktree",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Worktree closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrStopResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session not stopped or worktree not clean",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/collect-evidence": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "collect_evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Evidence collected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrCollectEvidenceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/commit": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "commit_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Worktree committed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrCommitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to commit or commit failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrCommitResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/diff": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "session_diff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mission worktree diff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrDiffResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Worktree directory unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/keys": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "send_session_keys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Key sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrKeysResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Key could not be sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrKeysResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/mcp-approval": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "mcp_approval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Approval answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrMcpApprovalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid mission tool approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Approval prompt changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/open-pr": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "open_pr",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pull request opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrOpenPrResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Push or PR creation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/send": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "send_session_prompt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Prompt dispatched (dispatch.ok carries the outcome)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrSendResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Prompt text is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session or review comment not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session closed or feedback already delivered elsewhere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/split": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "split_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pane split",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrSplitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pane could not be split",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrSplitResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/sessions/{id}/stop": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "stop_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Herdr session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session stopped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrStopResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pane could not be stopped",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/autonomous/herdr/status": {
       "get": {
         "tags": [
@@ -21172,6 +22332,75 @@
           }
         }
       },
+      "HerdrApplyPreview": {
+        "type": "object",
+        "required": [
+          "changes",
+          "removed",
+          "hash",
+          "summary"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrFileChange"
+            }
+          },
+          "hash": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "HerdrApplyPreviewResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "preview"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/HerdrApplyPreview"
+          }
+        }
+      },
+      "HerdrApplyResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "detail",
+          "session"
+        ],
+        "properties": {
+          "commitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
       "HerdrArchitecture": {
         "type": "object",
         "required": [
@@ -21191,6 +22420,25 @@
             "items": {
               "$ref": "#/components/schemas/HerdrFabricEntry"
             }
+          }
+        }
+      },
+      "HerdrCaptureResponse": {
+        "type": "object",
+        "required": [
+          "session",
+          "captureOk",
+          "notInstalled"
+        ],
+        "properties": {
+          "captureOk": {
+            "type": "boolean"
+          },
+          "notInstalled": {
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
           }
         }
       },
@@ -21266,6 +22514,149 @@
           }
         }
       },
+      "HerdrCollectEvidenceResponse": {
+        "type": "object",
+        "required": [
+          "session",
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/HerdrStructuredEvidence"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
+      "HerdrCommitResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "detail",
+          "session"
+        ],
+        "properties": {
+          "commitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
+      "HerdrDiffFileSummary": {
+        "type": "object",
+        "required": [
+          "path",
+          "status",
+          "additions",
+          "deletions"
+        ],
+        "properties": {
+          "additions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deletions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "HerdrDiffResponse": {
+        "type": "object",
+        "required": [
+          "diff"
+        ],
+        "properties": {
+          "diff": {
+            "$ref": "#/components/schemas/HerdrDiffSummary"
+          }
+        }
+      },
+      "HerdrDiffSummary": {
+        "type": "object",
+        "required": [
+          "clean",
+          "files",
+          "diffText"
+        ],
+        "properties": {
+          "baseCommitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branchName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clean": {
+            "type": "boolean"
+          },
+          "currentCommitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "diffText": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrDiffFileSummary"
+            }
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "HerdrDispatch": {
+        "type": "object",
+        "required": [
+          "ok",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "notInstalled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
       "HerdrFabricEntry": {
         "type": "object",
         "required": [
@@ -21286,6 +22677,76 @@
           },
           "role": {
             "type": "string"
+          }
+        }
+      },
+      "HerdrFileChange": {
+        "type": "object",
+        "required": [
+          "path",
+          "status"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "HerdrGitEvidence": {
+        "type": "object",
+        "required": [
+          "currentCommitSha",
+          "trackedDiff",
+          "status",
+          "diffCheckExitCode"
+        ],
+        "properties": {
+          "branchName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currentCommitSha": {
+            "type": "string"
+          },
+          "diffCheckExitCode": {},
+          "status": {
+            "type": "string"
+          },
+          "trackedDiff": {
+            "type": "string"
+          },
+          "untrackedFiles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HerdrKeysResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "session",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
           }
         }
       },
@@ -21385,6 +22846,43 @@
           }
         }
       },
+      "HerdrMcpApprovalResponse": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HerdrOpenPrResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "prUrl",
+          "session"
+        ],
+        "properties": {
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "prUrl": {
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
       "HerdrReconcileResponse": {
         "type": "object",
         "required": [
@@ -21397,7 +22895,9 @@
           },
           "sessions": {
             "type": "array",
-            "items": {}
+            "items": {
+              "$ref": "#/components/schemas/HerdrSessionRecord"
+            }
           }
         }
       },
@@ -21566,6 +23066,386 @@
           }
         }
       },
+      "HerdrSendResponse": {
+        "type": "object",
+        "required": [
+          "session",
+          "dispatch"
+        ],
+        "properties": {
+          "dispatch": {
+            "$ref": "#/components/schemas/HerdrDispatch"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
+      "HerdrSessionRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "paneId",
+          "cliId",
+          "cliName",
+          "title",
+          "workingDirectory",
+          "state",
+          "executionMode",
+          "terminalBuffer",
+          "activeSkillSlugs",
+          "activeMcpServerIds",
+          "activePluginIds",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "activeMcpServerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "activePluginIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "activeSkillSlugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "agentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseBranch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseCommitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brainSessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branchName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "briefPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budgetLimitUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cliBinary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cliId": {
+            "type": "string"
+          },
+          "cliName": {
+            "type": "string"
+          },
+          "costUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "executionMode": {
+            "type": "string"
+          },
+          "expectedLaunch": {},
+          "id": {
+            "type": "string"
+          },
+          "idleTimeoutMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "lastActivityAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastPrompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machineId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machineLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "missionMcpTools": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "modelMismatch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "nativePaneId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paneId": {
+            "type": "string"
+          },
+          "planId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prMerged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "prUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remoteProofLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repositoryFullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resumeSessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "splitPaneIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "stepId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stoppedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "streamSessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "structuredEvidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HerdrStructuredEvidence"
+              }
+            ]
+          },
+          "supportTier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terminalBuffer": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrTerminalLine"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HerdrUsageTelemetry"
+              }
+            ]
+          },
+          "verticalId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workflowId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workingDirectory": {
+            "type": "string"
+          },
+          "worktreeClosedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "worktreePath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "HerdrSpawnResponse": {
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
+      "HerdrSplitResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "session",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "newPaneId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
       "HerdrStatusResponse": {
         "type": "object",
         "required": [
@@ -21604,8 +23484,9 @@
           },
           "sessions": {
             "type": "array",
-            "items": {},
-            "description": "Session rows land in slice A2; the field stays for shape parity."
+            "items": {
+              "$ref": "#/components/schemas/HerdrSessionRecord"
+            }
           },
           "verticalCliBindings": {
             "type": "object",
@@ -21615,6 +23496,194 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "HerdrStopResponse": {
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/HerdrSessionRecord"
+          }
+        }
+      },
+      "HerdrStructuredEvidence": {
+        "type": "object",
+        "required": [
+          "summary",
+          "detectedFiles",
+          "detectedCommands",
+          "errorsDetected"
+        ],
+        "properties": {
+          "attachedEvidenceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attachedToPlanId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commandsExecuted": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "detectedCommands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "detectedFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "errorsDetected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "extractedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "filesModified": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "git": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HerdrGitEvidence"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "testsMentioned": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "testsRun": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HerdrTerminalLine": {
+        "type": "object",
+        "required": [
+          "timestamp",
+          "stream",
+          "text"
+        ],
+        "properties": {
+          "stream": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HerdrUsageTelemetry": {
+        "type": "object",
+        "required": [
+          "inputTokens",
+          "outputTokens",
+          "totalTokens",
+          "estimatedCostUsd"
+        ],
+        "properties": {
+          "costUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "estimatedCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastParsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalTokens": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -25643,7 +27712,9 @@
         "properties": {
           "createdSessions": {
             "type": "array",
-            "items": {}
+            "items": {
+              "$ref": "#/components/schemas/HerdrSessionRecord"
+            }
           },
           "planId": {
             "type": "string",

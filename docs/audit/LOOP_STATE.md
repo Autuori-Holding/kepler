@@ -376,6 +376,15 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   workflows. Proven by unit tests plus two guards HTTP tests over PostgreSQL 16
   (48 guards tests green after the rebase onto herdr, workspace green, contract regenerated).
 
+- 2026-12-15: R6 herdr sessions A2/A3 done (migration 0051). Session spawn (mission
+  worktree + agent start), send/keys/split/mcp-approval, capture, collect-evidence,
+  diff/commit/apply with hash confirmation, open-pr, stop and close-worktree are
+  answered by Rust over the runner socket client (new pane methods in kepler-runner).
+  Socket-only transport retained from A1; unreachable-socket spawns answer 409 and
+  persist nothing. Proven by unit tests plus a dedicated guards binary with a fake
+  herdr socket and real temp git repos over PostgreSQL 16 (full guards file green,
+  workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

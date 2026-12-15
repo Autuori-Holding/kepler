@@ -3019,7 +3019,7 @@ async fn list_git_worktrees(root: &Path) -> Vec<GitWorktreeEntry> {
     parse_worktree_porcelain(&raw, &root_canon, &container_canon)
 }
 
-fn confined_worktree(root: &Path, raw: &str) -> Option<PathBuf> {
+pub(crate) fn confined_worktree(root: &Path, raw: &str) -> Option<PathBuf> {
     if raw.is_empty() || raw.contains('\0') {
         return None;
     }
@@ -3035,7 +3035,10 @@ fn confined_worktree(root: &Path, raw: &str) -> Option<PathBuf> {
         .then_some(target_canon)
 }
 
-async fn create_isolated_worktree(root: &Path, raw_slug: &str) -> Result<GitWorktreeEntry, String> {
+pub(crate) async fn create_isolated_worktree(
+    root: &Path,
+    raw_slug: &str,
+) -> Result<GitWorktreeEntry, String> {
     let slug = sanitize_branch_slug(raw_slug).ok_or_else(|| {
         "Invalid branch slug (use 2-64 letters, numbers, dashes, or slashes).".to_string()
     })?;
@@ -3080,7 +3083,7 @@ async fn create_isolated_worktree(root: &Path, raw_slug: &str) -> Result<GitWork
         }))
 }
 
-async fn remove_isolated_worktree(root: &Path, raw: &str) -> Result<(), String> {
+pub(crate) async fn remove_isolated_worktree(root: &Path, raw: &str) -> Result<(), String> {
     let Some(target) = confined_worktree(root, raw) else {
         return Err(
             "Only Kepler-managed worktrees under .kepler-worktrees/ can be removed.".to_string(),
