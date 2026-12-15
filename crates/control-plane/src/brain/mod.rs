@@ -1,5 +1,6 @@
 pub mod api;
 pub mod bench;
+pub mod browser;
 pub mod checkpoints;
 pub mod governor;
 pub mod governor_seeds;
@@ -11,6 +12,7 @@ pub mod notes;
 pub mod plan_engine;
 pub mod plans;
 pub mod prompt;
+pub mod repo_study;
 pub mod scoped;
 pub mod scoped_api;
 pub mod store;

@@ -97,6 +97,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/runs", post(create_run).get(list_runs))
         .route("/api/v1/runs/{run_id}", get(get_run))
+        .route("/api/v1/runs/{run_id}/stop", post(stop_run))
         .route("/api/v1/runs/{run_id}/tasks", post(create_task))
         .route("/api/v1/runs/{run_id}/tasks/ready", get(ready_tasks))
         .route("/api/v1/tasks/{task_id}", get(get_task).patch(update_task))
@@ -224,6 +225,104 @@ pub async fn get_run(
         .map_err(ApiError::internal)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("Run not found"))
+}
+
+#[derive(Debug, serde::Serialize, ToSchema)]
+pub struct StopRunResponse {
+    pub run: Run,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/runs/{run_id}/stop",
+    tag = "runs",
+    params(("run_id" = Uuid, Path, description = "Run identifier")),
+    responses(
+        (status = 200, description = "Run stopped", body = StopRunResponse),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Forbidden", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Run not found", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn stop_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(run_id): Path<Uuid>,
+) -> Response {
+    let context = match crate::api::auth::require_auth(&state, &headers).await {
+        Ok(context) => context,
+        Err(_) => {
+            return crate::api::auth::node_error(
+                axum::http::StatusCode::UNAUTHORIZED,
+                "Authentication required",
+            );
+        }
+    };
+    if !context.role.can_create_project() {
+        return crate::api::auth::node_error(
+            axum::http::StatusCode::FORBIDDEN,
+            "Insufficient role permissions (runs:manage required)",
+        );
+    }
+    let run = match state.swarm.get_run(run_id).await {
+        Ok(run) => run,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let Some(run) = run else {
+        return crate::api::auth::node_error(axum::http::StatusCode::NOT_FOUND, "Run not found");
+    };
+    let project_org: Option<Uuid> =
+        sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
+            .bind(run.project_id)
+            .fetch_optional(&state.db)
+            .await
+            .unwrap_or(None);
+    if project_org != Some(context.organization.id)
+        || !crate::governance::can_access_project_id(&state, &context, Some(run.project_id)).await
+    {
+        return crate::api::auth::node_error(
+            axum::http::StatusCode::FORBIDDEN,
+            "Access denied: you are not assigned to this project",
+        );
+    }
+    // Rust runs are internal (no provider/external id), so the OpenHands stop
+    // branch of Node's handler has no counterpart here.
+    let updated = match state
+        .swarm
+        .update_run(run_id, "stopped".to_string(), run.current_round)
+        .await
+    {
+        Ok(updated) => updated,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let Some(updated) = updated else {
+        return crate::api::auth::node_error(axum::http::StatusCode::NOT_FOUND, "Run not found");
+    };
+    let _ = state
+        .swarm
+        .append_event(
+            run_id,
+            "kepler".to_string(),
+            "run_stopped".to_string(),
+            json!({ "run_id": run_id, "status": "stopped" }),
+        )
+        .await;
+    crate::audit::audit_best_effort(
+        &state.db,
+        context.organization.id,
+        crate::audit::NewAudit {
+            actor_user_id: Some(context.user.id),
+            actor_email: context.user.email.clone(),
+            actor_role: context.role.as_str().to_string(),
+            action: "run:stop".to_string(),
+            resource_type: "run".to_string(),
+            resource_id: Some(run_id.to_string()),
+            outcome: "success",
+            details: format!("Stopped agent run {run_id}"),
+        },
+    )
+    .await;
+    Json(StopRunResponse { run: updated }).into_response()
 }
 
 #[utoipa::path(

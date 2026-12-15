@@ -3891,7 +3891,7 @@ pub fn validate_git_clone_url(raw: &str) -> Result<CloneChecked, String> {
     })
 }
 
-fn clones_root() -> Result<PathBuf, String> {
+pub(crate) fn clones_root() -> Result<PathBuf, String> {
     let base = match std::env::var("KEPLER_CLONES_DIR") {
         Ok(value) if !value.trim().is_empty() => PathBuf::from(value.trim()),
         _ => workspace_root()?.join("data").join("workspaces"),

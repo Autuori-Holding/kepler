@@ -11408,3 +11408,326 @@ async fn visual_workflows_roles_and_cross_org_isolation() {
         "{value}"
     );
 }
+
+#[tokio::test]
+async fn repo_study_browser_inspect_and_run_stop() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let foreign = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Study Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    // --- repo study over a seeded temp checkout ---
+    let root = std::env::temp_dir().join(format!("kepler-study-test-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(root.join("src")).expect("study dirs");
+    std::fs::write(
+        root.join("package.json"),
+        r#"{"name":"study-fixture","scripts":{"test":"vitest run"},"dependencies":{"react":"^19","vitest":"^3"}}"#,
+    )
+    .expect("package.json");
+    std::fs::write(
+        root.join("tsconfig.json"),
+        r#"{"compilerOptions":{"strict":true}}"#,
+    )
+    .expect("tsconfig");
+    std::fs::write(
+        root.join("AGENTS.md"),
+        "# Fixture rules\nAlways run the tests first.\n",
+    )
+    .expect("agents md");
+    std::fs::write(root.join("src/main.rs"), "fn main() {}\n").expect("main.rs");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    assert!(git(&["init", "-q"]), "git init");
+    assert!(
+        git(&["config", "user.email", "test@kepler.invalid"]),
+        "git identity"
+    );
+    assert!(git(&["config", "user.name", "Test"]), "git identity");
+    assert!(git(&["add", "."]), "git add");
+    assert!(
+        git(&["commit", "-q", "-m", "feat: initial fixture"]),
+        "git commit"
+    );
+
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/brain/repo-study", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, studied) = server
+        .post(
+            "/api/v1/brain/repo-study",
+            &owner,
+            json!({ "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{studied}");
+    let report = &studied["report"];
+    let report_id = text(&report["id"]);
+    assert!(
+        report["scannedFiles"].as_i64().is_some_and(|n| n >= 4),
+        "{studied}"
+    );
+    assert_eq!(report["languages"]["Rust"], 1, "{studied}");
+    assert!(
+        report["stackSignals"]
+            .as_array()
+            .is_some_and(|signals| signals.iter().any(|s| s == "React")),
+        "{studied}"
+    );
+    let titles: Vec<String> = report["insights"]
+        .as_array()
+        .map(|items| items.iter().map(|ins| text(&ins["title"])).collect())
+        .unwrap_or_default();
+    assert!(
+        titles
+            .iter()
+            .any(|t| t.starts_with("Verification Gate Pipeline")),
+        "{studied}"
+    );
+    assert!(
+        titles
+            .iter()
+            .any(|t| t.starts_with("TypeScript Contract Discipline")),
+        "{studied}"
+    );
+    assert!(
+        titles
+            .iter()
+            .any(|t| t.starts_with("Security & Path Confinement")),
+        "{studied}"
+    );
+    assert_eq!(studied["ingestedMemories"], json!([]), "{studied}");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/repo-study",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["reports"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|r| r["id"] == report_id)),
+        "{listed}"
+    );
+
+    let first_insight = text(&report["insights"][0]["id"]);
+    let (status, ingested) = server
+        .post(
+            &format!("/api/v1/brain/repo-study/{report_id}/ingest"),
+            &owner,
+            json!({ "insightIds": [first_insight] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ingested}");
+    assert_eq!(
+        ingested["ingestedMemories"].as_array().map(Vec::len),
+        Some(1),
+        "{ingested}"
+    );
+    let memory_id = text(&ingested["ingestedMemories"][0]["id"]);
+
+    let (_status, again) = server
+        .post(
+            &format!("/api/v1/brain/repo-study/{report_id}/ingest"),
+            &owner,
+            json!({ "insightIds": [first_insight] }),
+        )
+        .await;
+    assert_eq!(again["ingestedMemories"], json!([]), "{again}");
+
+    let (status, memories) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/memory?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{memories}");
+    assert!(
+        memories["entries"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|m| m["id"] == memory_id)),
+        "{memories}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/repo-study/{report_id}/ingest"),
+            &foreign,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/brain/repo-study/{report_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/brain/repo-study/{report_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Repo study report not found",
+        "{value}"
+    );
+
+    // --- browser inspect against a local stub ---
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("stub bind");
+    let port = listener.local_addr().expect("stub addr").port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut buffer = [0u8; 4096];
+                let read = socket.read(&mut buffer).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]).to_lowercase();
+                let (status_line, body) = if request.contains("/robots.txt") {
+                    ("HTTP/1.1 200 OK", "User-agent: *\nAllow: /\n")
+                } else {
+                    (
+                        "HTTP/1.1 200 OK",
+                        "<html><head><title>Fixture Page</title><meta name=\"description\" content=\"A fixture description\"></head><body><h1>Hello</h1><img src=\"x.png\"></body></html>",
+                    )
+                };
+                let response = format!(
+                    "{status_line}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+            });
+        }
+    });
+
+    let (status, chrome) = server
+        .call(
+            Method::GET,
+            "/api/v1/browser/chrome-mcp-status",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{chrome}");
+    assert_eq!(chrome["chromeMcp"]["installed"], true, "{chrome}");
+    assert!(
+        text(&chrome["chromeMcp"]["command"]).contains("chrome-devtools-mcp"),
+        "{chrome}"
+    );
+
+    let (status, inspected) = server
+        .post(
+            "/api/v1/browser/inspect",
+            &owner,
+            json!({ "url": format!("http://127.0.0.1:{port}/page") }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inspected}");
+    let inspection = &inspected["inspection"];
+    assert_eq!(inspection["ok"], true, "{inspected}");
+    assert_eq!(inspection["title"], "Fixture Page", "{inspected}");
+    assert_eq!(
+        inspection["metaDescription"], "A fixture description",
+        "{inspected}"
+    );
+    assert_eq!(inspection["imageAudit"]["missingAlt"], 1, "{inspected}");
+    assert!(
+        inspection["issues"].as_array().is_some_and(|items| items
+            .iter()
+            .any(|issue| issue["message"] == "1 of 1 image(s) missing alt text.")),
+        "{inspected}"
+    );
+    assert!(
+        inspected["subagentSessionId"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("sub-browser-")),
+        "{inspected}"
+    );
+
+    let (status, value) = server
+        .post("/api/v1/browser/inspect", &owner, json!({ "url": "  " }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(text(&value["error"]), "Target URL is required.", "{value}");
+
+    // --- run stop ---
+    let run = server
+        .created(
+            "/api/v1/runs",
+            &owner,
+            json!({ "project_id": project_id, "goal": "stop me" }),
+        )
+        .await;
+    let run_id = text(&run["id"]);
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/runs/{run_id}/stop"),
+            Some(&foreign.token),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+
+    let (status, stopped) = server
+        .post(&format!("/api/v1/runs/{run_id}/stop"), &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stopped}");
+    assert_eq!(stopped["run"]["status"], "stopped", "{stopped}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/runs/{}/stop", Uuid::new_v4()),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Run not found", "{value}");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
