@@ -1630,6 +1630,95 @@
         }
       }
     },
+    "/api/v1/brain/bench": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "bench_board",
+        "responses": {
+          "200": {
+            "description": "Bench board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchBoardRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/context": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "brain_context",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "description": "Project identifier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project context bundle",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/entries": {
       "get": {
         "tags": [
@@ -2127,6 +2216,499 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/plans": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_plans",
+        "responses": {
+          "200": {
+            "description": "Orchestration plans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/plans/{plan_id}/complete": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "complete_plan",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "description": "Plan identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plan completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletePlanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Completion gate rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plan not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/plans/{plan_id}/evidence": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "attach_evidence",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "description": "Plan identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidencePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Evidence attached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plan or step not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/plans/{plan_id}/review-comments": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "add_review_comment",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "description": "Plan identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCommentPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Comment added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewCommentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plan not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or comment limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/sessions": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_sessions",
+        "responses": {
+          "200": {
+            "description": "Brain sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "create_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Session created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "delete_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/sessions/{session_id}/messages": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "send_message",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessagePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Plan created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendMessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
                 }
               }
             }
@@ -11561,6 +12143,201 @@
           }
         }
       },
+      "BenchBoardRecord": {
+        "type": "object",
+        "required": [
+          "tableFound",
+          "routes",
+          "models",
+          "engines"
+        ],
+        "properties": {
+          "engines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BenchEngineRecord"
+            }
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BenchLastRunRecord"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BenchModelRowRecord"
+            }
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BenchRouteRowRecord"
+            }
+          },
+          "tableCreatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tableFound": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BenchEngineRecord": {
+        "type": "object",
+        "required": [
+          "name",
+          "state"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "BenchEntryRecord": {
+        "type": "object",
+        "required": [
+          "agent",
+          "model",
+          "state"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "points": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "BenchLastRunRecord": {
+        "type": "object",
+        "required": [
+          "startedAt",
+          "finishedAt",
+          "durationMs",
+          "outputTail"
+        ],
+        "properties": {
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "exitCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "finishedAt": {
+            "type": "string"
+          },
+          "outputTail": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "BenchModelRowRecord": {
+        "type": "object",
+        "required": [
+          "agent",
+          "model",
+          "routes",
+          "state"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "averagePoints": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "averageSeconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "model": {
+            "type": "string"
+          },
+          "routes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "BenchRouteRowRecord": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "level",
+          "duration",
+          "entries"
+        ],
+        "properties": {
+          "duration": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BenchEntryRecord"
+            }
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          }
+        }
+      },
       "Board": {
         "type": "object",
         "required": [
@@ -11576,6 +12353,49 @@
             "type": "integer",
             "format": "int32",
             "description": "0 while nothing has been saved."
+          }
+        }
+      },
+      "BrainEventRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "timestamp",
+          "stepNumber",
+          "stage",
+          "status",
+          "title",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "stepNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "verticalId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -11833,6 +12653,13 @@
               "format": "uuid"
             }
           },
+          "planId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "priority": {
             "type": "string"
           },
@@ -11863,6 +12690,12 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "verticalId": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "workerName": {
             "type": [
@@ -12189,6 +13022,21 @@
           }
         }
       },
+      "CompletePlanResponse": {
+        "type": "object",
+        "required": [
+          "plan",
+          "memoryEntry"
+        ],
+        "properties": {
+          "memoryEntry": {
+            "$ref": "#/components/schemas/MemoryEntryRecord"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanRecord"
+          }
+        }
+      },
       "CompleteWorkflowPayload": {
         "type": "object",
         "required": [
@@ -12202,6 +13050,106 @@
             "minimum": 0
           },
           "result_summary": {
+            "type": "string"
+          }
+        }
+      },
+      "ContextPackageRecord": {
+        "type": "object",
+        "required": [
+          "stepId",
+          "verticalId",
+          "relevantArchitectureNodes",
+          "relevantFiles",
+          "constraints"
+        ],
+        "properties": {
+          "approvedDecisions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedOutput": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "indexedCommitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relevantArchitectureNodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "relevantFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "repositoryContext": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "securityPolicy": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "stepId": {
+            "type": "string"
+          },
+          "taskSpec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verticalId": {
             "type": "string"
           }
         }
@@ -13078,6 +14026,23 @@
           }
         }
       },
+      "CreateSessionPayload": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "CreateTaskPayload": {
         "type": "object",
         "required": [
@@ -13577,6 +14542,53 @@
           }
         }
       },
+      "EvidencePayload": {
+        "type": "object",
+        "properties": {
+          "commitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stepId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "EvidenceRecord": {
         "type": "object",
         "required": [
@@ -13634,6 +14646,19 @@
           },
           "test_report": {
             "type": "string"
+          }
+        }
+      },
+      "EvidenceResponse": {
+        "type": "object",
+        "required": [
+          "plan",
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {},
+          "plan": {
+            "$ref": "#/components/schemas/PlanRecord"
           }
         }
       },
@@ -15510,6 +16535,131 @@
           }
         }
       },
+      "PlanListResponse": {
+        "type": "object",
+        "required": [
+          "plans"
+        ],
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanRecord"
+            }
+          }
+        }
+      },
+      "PlanRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "title",
+          "objective",
+          "mode",
+          "stage",
+          "riskLevel",
+          "deliveryState",
+          "paused",
+          "involvedVerticalIds",
+          "securityPolicyGate",
+          "steps",
+          "evidence",
+          "reviewComments",
+          "estimatedCostUsd",
+          "actualCostUsd",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "actualCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deliveryState": {
+            "type": "string"
+          },
+          "estimatedCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {}
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "involvedVerticalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mode": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reviewComments": {
+            "type": "array",
+            "items": {}
+          },
+          "riskLevel": {
+            "type": "string"
+          },
+          "securityPolicyGate": {},
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepRecord"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PlannedOrder": {
         "type": "object",
         "description": "A plan entry, as it will be shown to the owner and (when the order is valid) dispatched.",
@@ -16218,6 +17368,44 @@
             "type": "integer",
             "format": "int64"
           }
+        }
+      },
+      "ReviewCommentPayload": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planRevision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReviewCommentResponse": {
+        "type": "object",
+        "required": [
+          "comment"
+        ],
+        "properties": {
+          "comment": {}
         }
       },
       "ReviewSkillPayload": {
@@ -16931,6 +18119,60 @@
           }
         }
       },
+      "SendMessagePayload": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createTasks": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "modeHint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SendMessageResponse": {
+        "type": "object",
+        "required": [
+          "session",
+          "plan",
+          "memoriesUsed",
+          "modelResolution"
+        ],
+        "properties": {
+          "approval": {},
+          "memoriesUsed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEntryRecord"
+            }
+          },
+          "modelResolution": {},
+          "plan": {
+            "$ref": "#/components/schemas/PlanRecord"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
+          }
+        }
+      },
       "SendSessionInputPayload": {
         "type": "object",
         "required": [
@@ -16951,8 +18193,81 @@
           "sessions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SessionSummaryRecord"
+              "$ref": "#/components/schemas/SessionRecord"
             }
+          }
+        }
+      },
+      "SessionRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "messages",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "activePlanId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdByUserId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "messages": {
+            "type": "array",
+            "items": {}
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SessionResponse": {
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionRecord"
           }
         }
       },
@@ -17192,6 +18507,179 @@
             "type": "boolean"
           },
           "working_directory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StepRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "order",
+          "title",
+          "verticalId",
+          "dependsOnStepIds",
+          "status",
+          "retryCount",
+          "evidence"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignedAgentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "contextPackage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContextPackageRecord"
+              }
+            ]
+          },
+          "dependsOnStepIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {}
+          },
+          "executionMode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lane": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "level": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxRetries": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "outputSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "riskLevel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepRouteRecord"
+              }
+            ]
+          },
+          "runId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "verticalId": {
+            "type": "string"
+          }
+        }
+      },
+      "StepRouteRecord": {
+        "type": "object",
+        "required": [
+          "agent",
+          "model"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "routeKey": {
             "type": [
               "string",
               "null"

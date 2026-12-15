@@ -11,7 +11,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
   done, R4b governance core done, R5.2 human memory done, R5.3 brain-stream checkpoints
-  done, R4c task cards and routines done. Next action: R5.5 plans. Still open: PTY WebSocket transport
+  done, R4c task cards and routines done, R5.5 plans core done. Next action: R5.5 launch,
+  then R6. Still open: PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
@@ -254,6 +255,15 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   translator already delegates to Rust chat. Proven by two guards HTTP tests over
   PostgreSQL 16 (20 guards tests green, workspace green, contract regenerated, paths
   registered; one query bug found and fixed: PostgreSQL has no MAX(uuid)).
+
+- 2026-12-15: R5.5 plans core done (migration 0040). Legacy brain sessions, the deterministic
+  plan engine (classification, project detection, scoped-memory scoring, parallel DAG,
+  route-table annotation), plans list/review-comments/evidence/complete, bench board and
+  project context are answered by Rust in Node shapes. Model resolution stays null with
+  Node's exact empty-registry reason until a model-routes store exists; verticals are the
+  12 core constants; classification and redaction are hand-rolled ports (no regex crate).
+  `POST /brain/launch` follows as its own slice. Proven by unit tests plus a guards HTTP
+  test over PostgreSQL 16 (22 guards tests green, workspace green, contract regenerated).
 
 ## Decisions
 
