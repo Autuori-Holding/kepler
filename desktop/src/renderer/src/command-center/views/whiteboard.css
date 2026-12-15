@@ -51,3 +51,10 @@
 .kp-wb-cursor { position: absolute; top: 0; left: 0; z-index: 20; transform-origin: 0 0; pointer-events: none; transition: transform 0.9s linear; }
 .kp-wb-cursor span { display: block; width: max-content; margin: -2px 0 0 14px; padding: 1px 6px; border-radius: 6px; color: #1e1e2e; font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .kp-wb-cursor { transition: none; } }
+
+.kp-wb-sep { align-self: stretch; width: 1px; margin: 4px 4px; background: var(--cc-border); }
+.kp-wb-bar button:disabled { opacity: 0.35; cursor: default; }
+.kp-wb .react-flow__minimap { background: var(--cc-surface); border: 1px solid var(--cc-border); border-radius: 8px; }
+.kp-wb-align { bottom: 64px; }
+.kp-wb { --xy-minimap-background-color: var(--cc-surface); --xy-minimap-mask-background-color: color-mix(in srgb, var(--cc-bg) 70%, transparent); --xy-minimap-node-background-color: var(--cc-text-3); }
+@media (max-width: 640px) { .kp-wb .react-flow__minimap { display: none; } }

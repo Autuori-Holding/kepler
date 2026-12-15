@@ -6,6 +6,7 @@ import {
   ConnectionMode,
   Controls,
   MarkerType,
+  MiniMap,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -16,11 +17,42 @@ import {
   type EdgeChange,
   type NodeChange,
 } from '@xyflow/react';
-import { Circle, Diamond, Frame, ImagePlus, MessageCircle, MousePointer2, Pencil, Square, StickyNote, Table2, Trash2, Type, Undo2 } from 'lucide-react';
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceBetween,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceBetween,
+  BringToFront,
+  Circle,
+  Copy,
+  Diamond,
+  Download,
+  Frame,
+  Grid3x3,
+  ImagePlus,
+  Map as MapIcon,
+  MessageCircle,
+  MousePointer2,
+  Pencil,
+  Redo2,
+  SendToBack,
+  Square,
+  StickyNote,
+  Table2,
+  Trash2,
+  Type,
+  Undo2,
+  Upload,
+} from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import './whiteboard.css';
 import { api } from '../apiClient';
 import { BOARD_COLORS, EMPTY_TABLE, FIRST_PAGE, SIZES, nextId, onPage, pagesOf, strokeFrom, without, type BoardColor, type BoardElement } from '../boardModel';
+import { align, distribute, duplicate, fromJson, nudge, reorder, toJson, type AlignMode } from '../boardEdit';
 import { exportPage, shrink } from '../boardFiles';
 import { useBoard } from '../useBoard';
 import { usePresence } from '../usePresence';
@@ -41,6 +73,15 @@ const TOOLS: ReadonlyArray<{ id: Tool; label: string; key: string; Icon: typeof 
   { id: 'pen', label: 'Pen', key: 'p', Icon: Pencil },
 ];
 
+const ALIGNS: ReadonlyArray<{ mode: AlignMode; label: string; Icon: typeof Square }> = [
+  { mode: 'left', label: 'Align left', Icon: AlignStartVertical },
+  { mode: 'centerX', label: 'Align centres across', Icon: AlignCenterVertical },
+  { mode: 'right', label: 'Align right', Icon: AlignEndVertical },
+  { mode: 'top', label: 'Align top', Icon: AlignStartHorizontal },
+  { mode: 'centerY', label: 'Align centres down', Icon: AlignCenterHorizontal },
+  { mode: 'bottom', label: 'Align bottom', Icon: AlignEndHorizontal },
+];
+
 /** The side of each block that faces the other, so an arrow takes the short way. */
 function sides(a: BoardElement, b: BoardElement): { sourceHandle: Position; targetHandle: Position } {
   const dx = b.x + b.w / 2 - (a.x + a.w / 2);
@@ -52,12 +93,15 @@ function sides(a: BoardElement, b: BoardElement): { sourceHandle: Position; targ
 }
 
 function Canvas({ projectId }: { projectId: string }): ReactElement {
-  const { elements, setElements, ready, error, remember, undo, catchUp } = useBoard(projectId);
+  const { elements, setElements, ready, error, remember, undo, redo, catchUp } = useBoard(projectId);
   const [tag] = useState(() => Math.random().toString(36).slice(2, 7));
   const [openPage, setOpenPage] = useState(FIRST_PAGE);
   const [me, setMe] = useState('');
   const [problem, setProblem] = useState('');
   const picker = useRef<HTMLInputElement>(null);
+  const jsonPicker = useRef<HTMLInputElement>(null);
+  const [snap, setSnap] = useState(false);
+  const [overview, setOverview] = useState(false);
   const pages = useMemo(() => pagesOf(elements), [elements]);
   // A page removed in another window sends this one back to the first.
   const page = pages.some((p) => p.id === openPage) ? openPage : FIRST_PAGE;
@@ -197,11 +241,13 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
   };
   const inserting = useRef(insert);
   inserting.current = insert;
+  const bringing = useRef<(text: string) => boolean>(() => false);
   useEffect(() => {
     const paste = (e: ClipboardEvent): void => {
       if ((e.target as HTMLElement).closest?.('input, textarea')) return;
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length) void inserting.current(files);
+      else if (bringing.current(e.clipboardData?.getData('text/plain') ?? '')) e.preventDefault();
     };
     document.addEventListener('paste', paste);
     return () => document.removeEventListener('paste', paste);
@@ -210,6 +256,56 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
     e.preventDefault();
     void insert([...e.dataTransfer.files], flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
   };
+
+  const movableSelected = useMemo(() => elements.filter((el) => selected.has(el.id) && el.type !== 'arrow' && el.type !== 'page' && el.type !== 'reply'), [elements, selected]);
+  const edit = (change_: (all: BoardElement[]) => BoardElement[]): void => {
+    remember();
+    setElements(change_);
+  };
+  const duplicateSelected = (): void => {
+    if (!movableSelected.length) return;
+    remember();
+    const made = duplicate(elements, selected, `-${tag}`);
+    setElements(made.elements);
+    setSelected(new Set(made.added));
+  };
+  const selectAll = (): void => setSelected(new Set(here.map((el) => el.id)));
+  const jsonOfSelection = (): string =>
+    toJson(
+      elements.filter((el) => selected.has(el.id) || (el.type === 'arrow' && selected.has(el.from!) && selected.has(el.to!))),
+      page,
+    );
+  const bringIn = (text: string): boolean => {
+    const made = fromJson(text, elements, page, `-${tag}`);
+    if (!made) return false;
+    remember();
+    setElements(made.elements);
+    setSelected(new Set(made.added));
+    return true;
+  };
+  bringing.current = bringIn;
+  const downloadJson = (): void => {
+    const name = pages.find((p) => p.id === page)?.name ?? 'whiteboard';
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([toJson(elements, page)], { type: 'application/json' }));
+    link.download = `${name}.kepler.json`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+  const readJsonFile = async (file: File): Promise<void> => {
+    setProblem('');
+    if (!bringIn(await file.text())) setProblem(`${file.name} is not a Kepler whiteboard file.`);
+  };
+  // Copy puts the selection on the system clipboard as the same JSON, so it pastes into another window.
+  useEffect(() => {
+    const copy = (e: ClipboardEvent): void => {
+      if ((e.target as HTMLElement).closest?.('input, textarea') || !movableSelected.length) return;
+      e.clipboardData?.setData('text/plain', jsonOfSelection());
+      e.preventDefault();
+    };
+    document.addEventListener('copy', copy);
+    return () => document.removeEventListener('copy', copy);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const paint = (next: BoardColor): void => {
     setColor(next);
@@ -266,10 +362,30 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
         onDrop={drop}
         onKeyDown={(e) => {
           if ((e.target as HTMLElement).closest('input, textarea')) return;
-          if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+          const mod = e.ctrlKey || e.metaKey;
+          const key = e.key.toLowerCase();
+          if (mod && key === 'z') {
             e.preventDefault();
-            undo();
-          } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (e.shiftKey) redo();
+            else undo();
+          } else if (mod && key === 'y') {
+            e.preventDefault();
+            redo();
+          } else if (mod && key === 'd') {
+            e.preventDefault();
+            duplicateSelected();
+          } else if (mod && key === 'a') {
+            e.preventDefault();
+            selectAll();
+          } else if (!mod && !e.altKey && e.key.startsWith('Arrow') && movableSelected.length) {
+            e.preventDefault();
+            const step = e.shiftKey ? 10 : 1;
+            const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+            const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+            edit((all) => nudge(all, selected, dx, dy));
+          } else if (!mod && !e.altKey && (e.key === ']' || e.key === '[') && selected.size) {
+            edit((all) => reorder(all, selected, e.key === ']' ? 'front' : 'back'));
+          } else if (!mod && !e.altKey) {
             const next = TOOLS.find((t) => t.key === e.key);
             if (next) setTool(next.id);
           }
@@ -291,11 +407,14 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           connectionMode={ConnectionMode.Loose}
           deleteKeyCode={['Backspace', 'Delete']}
           zoomOnDoubleClick={false}
+          snapToGrid={snap}
+          snapGrid={[20, 20]}
           minZoom={0.1}
           proOptions={{ hideAttribution: false }}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} />
           <Controls showInteractive={false} position="top-left" />
+          {overview && <MiniMap pannable zoomable position="bottom-right" ariaLabel="Map of the whiteboard" />}
           <ViewportPortal>
             {peers
               .filter((peer) => peer.page === page && peer.x !== null && peer.y !== null)
@@ -356,6 +475,22 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           </svg>
         )}
 
+        {movableSelected.length > 1 && (
+          <div className="kp-wb-bar kp-wb-align" role="toolbar" aria-label="Align and space">
+            {ALIGNS.map(({ mode, label, Icon }) => (
+              <button key={mode} type="button" aria-label={label} title={label} onClick={() => edit((all) => align(all, selected, mode))}>
+                <Icon size={16} aria-hidden="true" />
+              </button>
+            ))}
+            <button type="button" aria-label="Space evenly across" title="Space evenly across" disabled={movableSelected.length < 3} onClick={() => edit((all) => distribute(all, selected, 'x'))}>
+              <AlignHorizontalSpaceBetween size={16} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label="Space evenly down" title="Space evenly down" disabled={movableSelected.length < 3} onClick={() => edit((all) => distribute(all, selected, 'y'))}>
+              <AlignVerticalSpaceBetween size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         <div className="kp-wb-bar" role="toolbar" aria-label="Drawing tools">
           {TOOLS.map(({ id, label, key, Icon }) => (
             <button key={id} type="button" aria-label={label} title={`${label} (${key.toUpperCase()})`} aria-pressed={tool === id} onClick={() => setTool(id)}>
@@ -388,6 +523,44 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" onClick={undo}>
             <Undo2 size={16} aria-hidden="true" />
           </button>
+          <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" onClick={redo}>
+            <Redo2 size={16} aria-hidden="true" />
+          </button>
+          <span className="kp-wb-sep" role="separator" aria-hidden="true" />
+          <button type="button" aria-label="Duplicate" title="Duplicate (Ctrl+D)" disabled={!movableSelected.length} onClick={duplicateSelected}>
+            <Copy size={16} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Bring to front" title="Bring to front (])" disabled={!selected.size} onClick={() => edit((all) => reorder(all, selected, 'front'))}>
+            <BringToFront size={16} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Send to back" title="Send to back ([)" disabled={!selected.size} onClick={() => edit((all) => reorder(all, selected, 'back'))}>
+            <SendToBack size={16} aria-hidden="true" />
+          </button>
+          <span className="kp-wb-sep" role="separator" aria-hidden="true" />
+          <button type="button" aria-label="Snap to grid" title="Snap to grid" aria-pressed={snap} onClick={() => setSnap((on) => !on)}>
+            <Grid3x3 size={16} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Map" title="Show the map" aria-pressed={overview} onClick={() => setOverview((on) => !on)}>
+            <MapIcon size={16} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Export JSON" title="Save this page as a JSON file" onClick={downloadJson}>
+            <Download size={16} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Import JSON" title="Add a saved JSON page" onClick={() => jsonPicker.current?.click()}>
+            <Upload size={16} aria-hidden="true" />
+          </button>
+          <input
+            ref={jsonPicker}
+            type="file"
+            accept="application/json,.json"
+            aria-label="Whiteboard file"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void readJsonFile(file);
+              e.target.value = '';
+            }}
+          />
           <button type="button" aria-label="Delete" title="Delete" disabled={!selected.size} onClick={() => remove(selected)}>
             <Trash2 size={16} aria-hidden="true" />
           </button>
