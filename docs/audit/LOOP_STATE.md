@@ -294,6 +294,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   by a guards HTTP test over PostgreSQL 16 (26 guards tests green on this stack,
   workspace green, contract regenerated), including tamper detection naming the broken id.
 
+ 2026-12-15: R6/R7 quick wins done. Swarm boards are read from `KEPLER_SWARM_ROOT`
+  with Node's parsing rules (torn tail lines ignored, corrupt middle lines named),
+  `GET /events/stream` is a per-organization SSE broadcast fed by inbox and workspace
+  writes (lagging receivers get a resync frame), and `GET /storage/stats` answers from
+  PostgreSQL counts. Proven by three new guards HTTP tests plus the full suite over
+  PostgreSQL 16 (29 guards tests green after the rebase onto audit, workspace green, contract regenerated).
+>>>>>>> a6c4d78 (Serve swarm boards, realtime events and storage stats from Rust (R6/R7))
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

@@ -558,6 +558,12 @@ pub async fn save_file(
     if tokio::fs::write(&target, content.as_bytes()).await.is_err() {
         return node_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not save file.");
     }
+    state.realtime.publish_to(
+        context.organization.id,
+        "workspace:updated",
+        Some(rel.clone()),
+        None,
+    );
     Json(json!({
         "ok": true,
         "path": rel,
@@ -691,6 +697,12 @@ pub async fn apply_diff_hunk(
         .execute(&state.db)
         .await;
     }
+    state.realtime.publish_to(
+        context.organization.id,
+        "workspace:updated",
+        Some(file_path.clone()),
+        None,
+    );
     Json(json!({
         "ok": true,
         "filePath": file_path,

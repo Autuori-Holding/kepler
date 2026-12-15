@@ -156,7 +156,24 @@ pub(crate) async fn add_notification(
     .bind(organization_id)
     .execute(&state.db)
     .await?;
-    Ok(NotificationRecord::from(row))
+    let record = NotificationRecord::from(row);
+    // The generic reload signal Node's store publishes on any state change: the
+    // client debounces it into a refresh, which is how a new inbox row reaches
+    // an open panel. Scoped to this organization by the bus.
+    state.realtime.publish_to(
+        organization_id,
+        "workspace:updated",
+        Some(record.source.clone()),
+        Some(json!({
+            "notificationId": record.id,
+            "source": record.source,
+            "severity": record.severity,
+            "projectId": record.project_id,
+            "entityType": record.entity_type,
+            "entityId": record.entity_id,
+        })),
+    );
+    Ok(record)
 }
 
 #[derive(Debug, Serialize, ToSchema)]
