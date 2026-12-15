@@ -200,8 +200,15 @@ async fn authorize_target(
                 agent_id: Some(agent_id),
             })
         }
+        "organization" => Ok(BrainScopeTarget {
+            scope: "organization".to_string(),
+            owner_user_id: None,
+            team_id: None,
+            project_id: None,
+            agent_id: None,
+        }),
         _ => Err(ApiError::validation(
-            "Brain scope must be owner, team, project or agent.",
+            "Brain scope must be organization, owner, team, project or agent.",
         )),
     }
 }

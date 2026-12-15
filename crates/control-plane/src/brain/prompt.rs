@@ -64,11 +64,12 @@ pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Op
         "SELECT scope, kind, title, content FROM scoped_brain_entries \
          WHERE organization_id = (SELECT organization_id FROM projects WHERE id = $1) \
            AND status = 'active' \
-           AND (scope = 'owner' \
+           AND (scope = 'organization' \
+             OR scope = 'owner' \
              OR (scope = 'project' AND project_id = $1) \
              OR (scope = 'team' AND team_id = (SELECT id FROM project_teams WHERE project_id = $1)) \
              OR (scope = 'agent' AND agent_id = $2)) \
-         ORDER BY array_position(ARRAY['owner', 'project', 'team', 'agent'], scope), \
+         ORDER BY array_position(ARRAY['organization', 'owner', 'project', 'team', 'agent'], scope), \
                   updated_at DESC, id \
          LIMIT 100",
     )

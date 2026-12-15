@@ -2340,3 +2340,223 @@ async fn approvals_budgets_and_policies_flow() {
         "deleted seed stays deleted: {listed}"
     );
 }
+
+#[tokio::test]
+async fn human_memory_lifecycle_and_approved_immutability() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Mem" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/memory", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({ "title": "ab", "content": "short" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({
+                "title": "Deploy rule",
+                "content": "Always run the checks first",
+                "type": "best_practice",
+                "scope": "project",
+                "projectId": project_id,
+                "status": "approved_decision",
+                "evidenceRefs": ["pr-1", 42, "  "]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let entry = &created["entry"];
+    let approved_id = text(&entry["id"]);
+    assert_eq!(entry["status"], "approved_decision", "{created}");
+    assert_eq!(entry["type"], "best_practice", "{created}");
+    assert_eq!(entry["scope"], "project", "{created}");
+    assert_eq!(entry["version"], 1, "{created}");
+    assert_eq!(entry["evidenceRefs"], json!(["pr-1"]), "{created}");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/memory?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["entries"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|e| e["id"] == approved_id)),
+        "{listed}"
+    );
+
+    let (status, foreign) = server
+        .call(
+            Method::GET,
+            "/api/v1/memory",
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{foreign}");
+    assert!(
+        foreign["entries"]
+            .as_array()
+            .is_some_and(|items| items.iter().all(|e| e["id"] != approved_id)),
+        "{foreign}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/memory/{approved_id}"),
+            Some(&owner.token),
+            json!({ "content": "Changed without supersede" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+
+    let (status, superseded) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/memory/{approved_id}"),
+            Some(&owner.token),
+            json!({ "supersede": true, "title": "Deploy rule v2" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{superseded}");
+    assert_eq!(superseded["entry"]["version"], 2, "{superseded}");
+    assert_eq!(
+        superseded["entry"]["supersedesId"], approved_id,
+        "{superseded}"
+    );
+    assert_eq!(
+        superseded["supersededEntry"]["status"], "invalidated",
+        "{superseded}"
+    );
+    assert_eq!(
+        superseded["supersededEntry"]["supersededById"], superseded["entry"]["id"],
+        "{superseded}"
+    );
+
+    let (status, plain) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({ "title": "Org note", "content": "Remember the staging host", "type": "bogus" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{plain}");
+    assert_eq!(plain["entry"]["type"], "operational_knowledge", "{plain}");
+    assert_eq!(plain["entry"]["scope"], "organization", "{plain}");
+    let plain_id = text(&plain["entry"]["id"]);
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/memory/{plain_id}"),
+            Some(&owner.token),
+            json!({ "content": "Remember the production host" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["entry"]["version"], 2, "{patched}");
+
+    let (status, invalidated) = server
+        .post(
+            &format!("/api/v1/memory/{plain_id}/invalidate"),
+            &owner,
+            json!({ "reason": "obsolete now" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{invalidated}");
+    assert_eq!(
+        invalidated["entry"]["status"], "invalidated",
+        "{invalidated}"
+    );
+    assert_eq!(
+        invalidated["entry"]["invalidationReason"], "obsolete now",
+        "{invalidated}"
+    );
+
+    let (status, active_only) = server
+        .call(
+            Method::GET,
+            "/api/v1/memory",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{active_only}");
+    assert!(
+        active_only["entries"]
+            .as_array()
+            .is_some_and(|items| items.iter().all(|e| e["id"] != plain_id)),
+        "{active_only}"
+    );
+    let (status, with_invalidated) = server
+        .call(
+            Method::GET,
+            "/api/v1/memory?includeInvalidated=true",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{with_invalidated}");
+    assert!(
+        with_invalidated["entries"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|e| e["id"] == plain_id)),
+        "{with_invalidated}"
+    );
+
+    let (status, _) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/memory/{}", Uuid::new_v4()),
+            Some(&owner.token),
+            json!({ "content": "Nobody home here" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/memory",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({ "title": "Viewer note", "content": "Viewers cannot write this" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}
