@@ -1,11 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, audit, auth, automations, brain, creative, documents, domain, error, governance,
-    herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime, repositories,
-    research, routines, skills, store_core, swarm, swarm_boards, teams, workflow, workspace,
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
-    governance, inbox, integrations, knowledge, orchestrator, project_cards, realtime,
+    governance, herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime,
     repositories, research, routines, skills, store_core, swarm, swarm_boards, teams, workflow,
     workspace,
 };

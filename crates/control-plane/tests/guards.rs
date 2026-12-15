@@ -8290,7 +8290,6 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert!(body["extensions"].is_array(), "{body}");
 }
 
-
 #[tokio::test]
 async fn herdr_fabric_a1_status_binding_register_reconcile_and_route_plan() {
     let Some(server) = server().await else {
@@ -8799,6 +8798,14 @@ async fn herdr_fabric_a1_status_binding_register_reconcile_and_route_plan() {
     std::env::remove_var("HERDR_SOCKET_PATH");
 }
 
+fn err_of(value: &Value) -> String {
+    value
+        .get("error")
+        .or_else(|| value.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
 
 #[tokio::test]
 async fn autonomous_overview_probe_credentials_candidates_and_compare() {
