@@ -23,3 +23,4 @@ pub mod state;
 pub mod swarm;
 pub mod teams;
 pub mod workflow;
+pub mod workspace;

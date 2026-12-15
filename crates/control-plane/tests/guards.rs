@@ -809,6 +809,7 @@ async fn projects_carry_the_command_center_shape() {
 
 #[tokio::test]
 async fn repositories_attach_sync_and_index_from_rust() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     let Some(server) = server().await else {
         return;
     };
@@ -971,6 +972,217 @@ async fn repositories_attach_sync_and_index_from_rust() {
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     assert_eq!(value["ok"], true);
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn workspace_files_git_shell_and_plugins() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Workspace Host" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+
+    // An attached local git checkout is the workspace root.
+    let root = std::env::temp_dir().join(format!("kepler-ws-test-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&root).expect("temp workspace");
+    std::fs::write(root.join("main.rs"), "fn main() { println!(\"hi\"); }\n").expect("seed file");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    assert!(git(&["init", "-q"]), "git init");
+    assert!(
+        git(&["config", "user.email", "test@kepler.invalid"]),
+        "git identity"
+    );
+    assert!(git(&["config", "user.name", "Test"]), "git identity");
+    assert!(git(&["add", "."]), "git add");
+    assert!(git(&["commit", "-q", "-m", "initial"]), "git commit");
+
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/files?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["attached"], true);
+    assert!(listed["files"]
+        .as_array()
+        .is_some_and(|files| files.iter().any(|f| f["path"] == "main.rs")));
+
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workspace/file",
+            Some(&owner.token),
+            json!({ "path": "src/new.rs", "content": "pub fn added() {}\n", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    let (status, read) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/file?path=src/new.rs&projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert!(text(&read["content"]).contains("added"));
+
+    let (status, _) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/file?path=../escape.rs&projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "traversal stays inside the root"
+    );
+
+    let (status, _) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/file?path=.git/config&projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "sensitive segments are denied on read"
+    );
+
+    let (status, searched) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/search?q=added&projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{searched}");
+    assert!(searched["matches"]
+        .as_array()
+        .is_some_and(|matches| matches.iter().any(|m| m["path"] == "src/new.rs")));
+
+    let (status, diff) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workspace/git-diff?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{diff}");
+    assert_eq!(diff["attached"], true);
+    assert!(
+        text(&diff["status"]).contains("src/"),
+        "untracked dir in status: {diff}"
+    );
+
+    let (status, exec) = server
+        .post(
+            "/api/v1/workspace/shell/exec",
+            &owner,
+            json!({ "command": "pwd", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exec}");
+    assert_eq!(exec["ok"], true);
+    assert_eq!(text(&exec["command"]), "pwd");
+
+    let (status, refused) = server
+        .post(
+            "/api/v1/workspace/shell/exec",
+            &owner,
+            json!({ "command": "rm -rf /", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+
+    let (status, intel) = server
+        .post(
+            "/api/v1/workspace/code-intel",
+            &owner,
+            json!({ "projectId": project_id, "filePath": "main.rs", "line": 0, "column": 4 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{intel}");
+    assert_eq!(text(&intel["symbol"]), "main");
+    assert!(intel["definitions"]
+        .as_array()
+        .is_some_and(|defs| defs.iter().any(|d| d["path"] == "main.rs")));
+
+    let (status, lint) = server
+        .post(
+            "/api/v1/workspace/plugin-action",
+            &owner,
+            json!({ "action": "lint_file", "filePath": "src/new.rs", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{lint}");
+    assert_eq!(lint["ok"], true);
+    assert_eq!(
+        lint["findings"].as_array().map(|items| items.len()),
+        Some(0)
+    );
+
+    let (status, written) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workspace/file",
+            Some(&owner.token),
+            json!({ "path": "evil.js", "content": "eval(userInput);\n", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{written}");
+
+    let (status, scan) = server
+        .post(
+            "/api/v1/workspace/plugin-action",
+            &owner,
+            json!({ "action": "security_scan_file", "filePath": "evil.js", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{scan}");
+    assert_eq!(scan["ok"], false);
+    assert!(scan["findings"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|f| f["rule"] == "sast/no-eval")));
 
     let _ = std::fs::remove_dir_all(&root);
 }

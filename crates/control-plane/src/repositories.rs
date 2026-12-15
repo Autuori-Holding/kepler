@@ -142,14 +142,21 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-fn host_workspace_allowed() -> bool {
-    !matches!(
+/// Host-workspace surface is opt-in: an explicit allow env, or a loopback bind — the same
+/// polarity as the Node standalone server. A network-bound control plane stays closed.
+pub(crate) fn host_workspace_allowed() -> bool {
+    let opted_in = matches!(
         std::env::var("KEPLER_ALLOW_HOST_WORKSPACE").as_deref(),
-        Ok("0") | Ok("false")
-    )
+        Ok("true") | Ok("1")
+    );
+    let loopback = matches!(
+        std::env::var("KEPLER_HOST").as_deref(),
+        Ok("127.0.0.1") | Ok("localhost") | Ok("::1") | Ok("[::1]")
+    );
+    opted_in || loopback
 }
 
-fn host_gate() -> Result<(), Response> {
+pub(crate) fn host_gate() -> Result<(), Response> {
     if host_workspace_allowed() {
         Ok(())
     } else {
@@ -403,7 +410,7 @@ pub async fn create_repository(
     }
 }
 
-fn github_token() -> Option<String> {
+pub(crate) fn github_token() -> Option<String> {
     std::env::var("KEPLER_GITHUB_TOKEN")
         .ok()
         .filter(|value| !value.trim().is_empty())
@@ -426,7 +433,7 @@ struct GithubReply {
     error: Option<String>,
 }
 
-fn redact_token(message: &str, token: Option<&str>) -> String {
+pub(crate) fn redact_token(message: &str, token: Option<&str>) -> String {
     match token {
         Some(token) if !token.is_empty() => message.replace(token, "[redacted]"),
         _ => message.to_string(),
@@ -1345,6 +1352,9 @@ pub async fn index_repository(
         Err(error) => return error.into_response(),
     };
     if let Err(response) = require_writer(context.role, "repos:sync") {
+        return response;
+    }
+    if let Err(response) = host_gate() {
         return response;
     }
     let repository = match load_repository(&state, context.organization.id, repository_id).await {

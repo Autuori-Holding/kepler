@@ -2,7 +2,7 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, auth, automations, brain, creative, domain, error, knowledge, orchestrator,
-    repositories, research, skills, swarm, teams, workflow,
+    repositories, research, skills, swarm, teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -50,6 +50,14 @@ use crate::{
         repositories::list_folders_handler,
         repositories::attach_local,
         repositories::index_repository,
+        workspace::list_files,
+        workspace::read_file,
+        workspace::save_file,
+        workspace::search_files,
+        workspace::git_diff,
+        workspace::code_intel,
+        workspace::shell_exec,
+        workspace::plugin_action,
         swarm::api::create_run,
         swarm::api::list_runs,
         swarm::api::get_run,
