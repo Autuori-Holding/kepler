@@ -9,11 +9,12 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 and R1 done, F1-F6 fixed, R2 code complete. Next action: R3 (projects,
-  repositories, workspace families). Still open inside R2: deleting the Node auth handlers
-  and switching the Electron bridge to Rust for auth paths (R2b), then the live-instance
-  cutover on a supervised restart. L3, L4 and U1 stay blocked on the owner (shell removal,
-  client choice, new-dependency spike).
+- Phase: L2 and R1 done, F1-F6 fixed, R2 complete (code, bridge and fallback). Next action:
+  R3 (projects, repositories, workspace families). Still open inside R2: deleting the Node
+  auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
+  Node auth until the harness gains a Rust side), and the live-instance cutover on a
+  supervised restart. L3, L4 and U1 stay blocked on the owner (shell removal, client choice,
+  new-dependency spike).
   F7 stays as designed: the viewer middleware is the single control, documented in
   ARCHITECTURE.md, and the guards HTTP test proves viewers change nothing. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
@@ -149,6 +150,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   auth paths to Rust (R2b): deleting them now would break the live login on next restart,
   because the bridge forwards everything to the Node worker today. Client OIDC field fixed
   (`authorizationUrl`, was read as `authorizeUrl` and never worked).
+- 2026-12-15: R2b bridge switch done. With a control plane configured, the Electron bridge
+  sends auth paths straight to Rust; the Node authenticate gate accepts Rust-minted tokens
+  through a `/auth/me` resolver and mirrors the account into the local store on first sight
+  (random unusable password, Rust alone verifies credentials). Without a configured control
+  plane both sides behave exactly as before. Node auth handlers stay until R8: the desktop
+  suite boots Node without Rust, so deleting them now would break its login helpers, and the
+  live cutover remains a supervised restart.
 
 ## Decisions
 
