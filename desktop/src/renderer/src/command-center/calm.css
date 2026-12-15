@@ -247,6 +247,44 @@
 
 .kp-decision-ask input { flex: 1; min-width: 0; min-height: 40px; }
 
+/* A dispatched plan, read at a glance above its card. */
+.kp-task-progress { margin-top: 14px; }
+
+.kp-task-progress-track {
+  height: 4px;
+  background: var(--cc-border);
+}
+
+.kp-task-progress-track > span {
+  display: block;
+  height: 100%;
+  background: var(--cc-ok);
+}
+
+.kp-task-progress-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: var(--cc-space-2) var(--cc-space-3);
+  list-style: none;
+}
+
+.kp-task-progress-list > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--cc-text-2);
+}
+
+.kp-task-progress-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .kp-agents-nav {
   display: flex;
   flex-wrap: wrap;
