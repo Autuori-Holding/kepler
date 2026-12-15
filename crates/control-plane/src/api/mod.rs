@@ -12,7 +12,7 @@ use axum::{
     http::{header, HeaderValue, Method, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{delete, get, patch},
     Router,
 };
 
@@ -113,6 +113,18 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route(
             "/api/v1/projects",
             get(projects::list_projects).post(projects::create_project),
+        )
+        .route(
+            "/api/v1/projects/{project_id}",
+            patch(projects::update_project).delete(projects::delete_project),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/members",
+            axum::routing::post(projects::add_project_member),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/members/{user_id}",
+            delete(projects::remove_project_member),
         )
         .fallback(fallback::handle)
         .layer(middleware::from_fn_with_state(state, viewers_read_only))

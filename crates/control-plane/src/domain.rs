@@ -20,4 +20,35 @@ pub struct Project {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CreateProjectRequest {
     pub name: String,
+    /// Short uppercase handle, derived by the handler the way Node derives it when absent.
+    #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub environment: Option<String>,
+    #[serde(default)]
+    pub member_ids: Vec<Uuid>,
+}
+
+/// The project shape the Command Center renders (its `Project` type). The Rust API shape
+/// stays `Project` above; list and create responses carry both during the transition.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProjectRecord {
+    pub id: Uuid,
+    #[serde(rename = "organizationId")]
+    pub organization_id: Uuid,
+    pub key: String,
+    pub name: String,
+    pub description: String,
+    pub status: String,
+    pub environment: String,
+    #[serde(rename = "ownerId")]
+    pub owner_id: Option<Uuid>,
+    #[serde(rename = "memberIds")]
+    pub member_ids: Vec<Uuid>,
+    #[serde(rename = "createdAt")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: DateTime<Utc>,
 }
