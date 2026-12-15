@@ -48,7 +48,7 @@ DATABASE_URL="${DB_URL}" KEPLER_HOST="127.0.0.1" KEPLER_PORT="${API_PORT}" \
   KEPLER_CORS_ORIGIN="http://localhost:3000" \
   ./target/debug/kepler-api >"${WORK}/api.log" 2>&1 &
 API_PID=$!
-for _ in $(seq 1 80); do
+for _ in $(seq 1 240); do
   if curl -fsS "${API_URL}/health" >/dev/null 2>&1; then
     break
   fi

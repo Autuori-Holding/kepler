@@ -286,6 +286,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   `herdr` value). Proven by unit tests plus a guards HTTP test over PostgreSQL 16
   (25 guards tests green on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R7 audit log done (migration 0042). `audit_events` is a per-organization
+  SHA-256 hash chain using Node's canonical hash input byte for byte (field order,
+  undefined omission, GENESIS seed), appended under an advisory lock via the shared
+  `append_audit` helper and redacted like Node. `GET /audit-logs` and `/verify` answer
+  in Node shapes; the first producers wired are vertical create/update/delete. Proven
+  by a guards HTTP test over PostgreSQL 16 (26 guards tests green on this stack,
+  workspace green, contract regenerated), including tamper detection naming the broken id.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

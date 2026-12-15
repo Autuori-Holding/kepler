@@ -1,9 +1,9 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, auth, automations, brain, creative, documents, domain, error, governance, inbox,
-    knowledge, orchestrator, project_cards, repositories, research, routines, skills, swarm, teams,
-    workflow, workspace,
+    agents, api, audit, auth, automations, brain, creative, documents, domain, error, governance,
+    inbox, knowledge, orchestrator, project_cards, repositories, research, routines, skills, swarm,
+    teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -181,6 +181,8 @@ use crate::{
         agents::market::delete_team_agent,
         agents::market::export_agent_yaml,
         agents::market::import_agent_yaml,
+        audit::list_audit_logs,
+        audit::verify_audit_chain,
         crate::boards::read_board,
         crate::boards::save_board,
         crate::boards::board_presence,
@@ -356,6 +358,9 @@ use crate::{
         agents::market::TeamAgentIdResponse,
         agents::market::ExportYamlResponse,
         agents::market::ImportYamlPayload,
+        audit::AuditEventRecord,
+        audit::AuditListResponse,
+        audit::AuditVerifyResponse,
         brain::bench::BenchBoardRecord,
         brain::bench::BenchRouteRowRecord,
         brain::bench::BenchEntryRecord,

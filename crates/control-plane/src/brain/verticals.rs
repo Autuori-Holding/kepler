@@ -202,6 +202,30 @@ fn str_arr(value: Option<&Value>, max_items: usize, max_len: usize) -> Vec<Strin
     }
 }
 
+async fn audit_vertical(
+    state: &AppState,
+    context: &AuthContext,
+    action: &str,
+    vertical_id: &str,
+    details: String,
+) {
+    crate::audit::audit_best_effort(
+        &state.db,
+        context.organization.id,
+        crate::audit::NewAudit {
+            actor_user_id: Some(context.user.id),
+            actor_email: context.user.email.clone(),
+            actor_role: context.role.as_str().to_string(),
+            action: action.to_string(),
+            resource_type: "vertical".to_string(),
+            resource_id: Some(vertical_id.to_string()),
+            outcome: "success",
+            details,
+        },
+    )
+    .await;
+}
+
 fn short_id() -> String {
     Uuid::new_v4().simple().to_string()[..6].to_string()
 }
@@ -498,13 +522,25 @@ pub async fn create_vertical(
     .fetch_one(&state.db)
     .await;
     match inserted {
-        Ok(row) => (
-            StatusCode::CREATED,
-            Json(VerticalResponse {
-                vertical: row.into(),
-            }),
-        )
-            .into_response(),
+        Ok(row) => {
+            let record: VerticalRecord = row.into();
+            audit_vertical(
+                &state,
+                &context,
+                "vertical:create",
+                &record.id,
+                format!(
+                    "Registered custom engineering vertical {} ({})",
+                    record.code, record.name
+                ),
+            )
+            .await;
+            (
+                StatusCode::CREATED,
+                Json(VerticalResponse { vertical: record }),
+            )
+                .into_response()
+        }
         Err(error) => ApiError::internal(error).into_response(),
     }
 }
@@ -647,10 +683,21 @@ pub async fn patch_vertical(
     .fetch_one(&state.db)
     .await;
     match updated {
-        Ok(row) => Json(VerticalResponse {
-            vertical: row.into(),
-        })
-        .into_response(),
+        Ok(row) => {
+            let record: VerticalRecord = row.into();
+            audit_vertical(
+                &state,
+                &context,
+                "vertical:update",
+                &record.id,
+                format!(
+                    "Updated engineering vertical {} ({})",
+                    record.code, record.name
+                ),
+            )
+            .await;
+            Json(VerticalResponse { vertical: record }).into_response()
+        }
         Err(error) => ApiError::internal(error).into_response(),
     }
 }
@@ -700,7 +747,20 @@ pub async fn delete_vertical(
         .execute(&state.db)
         .await
     {
-        Ok(_) => Json(crate::api::auth::OkResponse { ok: true }).into_response(),
+        Ok(_) => {
+            audit_vertical(
+                &state,
+                &context,
+                "vertical:delete",
+                &existing.id,
+                format!(
+                    "Deleted custom engineering vertical {} ({})",
+                    existing.code, existing.name
+                ),
+            )
+            .await;
+            Json(crate::api::auth::OkResponse { ok: true }).into_response()
+        }
         Err(error) => ApiError::internal(error).into_response(),
     }
 }
