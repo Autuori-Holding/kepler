@@ -3,8 +3,8 @@ use utoipa::OpenApi;
 use crate::{
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
     governance, herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime,
-    repositories, research, routines, skills, store_core, swarm, swarm_boards, teams, workflow,
-    workspace,
+    repositories, research, routines, skills, store_core, swarm, swarm_boards, teams,
+    visual_workflows, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -126,6 +126,18 @@ use crate::{
         workflow::api::resume_workflow,
         workflow::api::approve_workflow,
         workflow::api::cancel_workflow,
+        visual_workflows::propose_handler,
+        visual_workflows::validate_handler,
+        visual_workflows::save_handler,
+        visual_workflows::publish_handler,
+        visual_workflows::schedule_handler,
+        visual_workflows::unschedule_handler,
+        visual_workflows::list_runs_handler,
+        visual_workflows::get_run_handler,
+        visual_workflows::create_run_handler,
+        visual_workflows::deliver_handler,
+        visual_workflows::cancel_handler,
+        visual_workflows::retry_handler,
         brain::api::create_decision,
         brain::api::list_decisions,
         brain::api::update_decision,

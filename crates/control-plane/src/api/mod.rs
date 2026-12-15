@@ -61,7 +61,7 @@ fn with_cors(mut response: Response) -> Response {
 }
 
 /// POST routes that only read, plus the ones that manage the caller's own session.
-fn is_open_to_viewers(path: &str) -> bool {
+fn is_open_to_viewers(method: &Method, path: &str) -> bool {
     matches!(
         path,
         "/api/v1/auth/register"
@@ -77,6 +77,23 @@ fn is_open_to_viewers(path: &str) -> bool {
         || (path.starts_with("/api/v1/runs/") && path.ends_with("/orders/validate"))
         // Node's capture poll is a read (`read` permission) posted for the body.
         || (path.starts_with("/api/v1/autonomous/herdr/sessions/") && path.ends_with("/capture"))
+        // Visual workflow routes carry Node's own permission words
+        // (projects:write / runs:manage, both mapped to can_create_project
+        // in their handlers). Letting a viewer reach the handler makes the
+        // refusal spell that word, as Node's does, instead of this layer's.
+        // Every such handler checks its permission before it mutates, and
+        // the swarm workflow routes match none of these shapes: swarm
+        // creation stays a POST on the bare path, swarm actions end in
+        // claim/complete/fail/pause/resume/approve/cancel with no /runs/
+        // segment, so they stay closed here.
+        || (method == Method::PUT && path == "/api/v1/workflows")
+        || (method == Method::POST && path == "/api/v1/workflows/propose")
+        || (method == Method::POST && path == "/api/v1/workflows/validate")
+        || (path.starts_with("/api/v1/workflows/")
+            && (path.ends_with("/publish")
+                || path.ends_with("/schedule")
+                || path.ends_with("/runs")
+                || path.contains("/runs/")))
 }
 
 /// Refuses every change made with a viewer session. Handlers still authenticate and check
@@ -87,7 +104,7 @@ async fn viewers_read_only(
     next: Next,
 ) -> Response {
     let reads = matches!(*request.method(), Method::GET | Method::HEAD);
-    if !reads && !is_open_to_viewers(request.uri().path()) {
+    if !reads && !is_open_to_viewers(request.method(), request.uri().path()) {
         if let Ok(context) = auth::require_auth(&state, request.headers()).await {
             if !context.role.can_create_project() {
                 return ApiError::forbidden("Viewers have read-only access").into_response();
@@ -130,6 +147,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::store_core::marketplace::router())
         .merge(crate::herdr::router())
         .merge(crate::autonomous::router())
+        .merge(crate::visual_workflows::router())
         .merge(crate::realtime::router())
         .merge(auth::router())
         .route(
