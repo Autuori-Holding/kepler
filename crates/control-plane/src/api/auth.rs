@@ -1,14 +1,22 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
 use axum::{
-    extract::State,
-    http::{HeaderMap, StatusCode},
-    routing::{get, post},
+    extract::{Path, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
     Json, Router,
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::{
-    auth::{AuthContext, Role},
+    auth::{AuthContext, ClaimError, InviteError, PublicUser, Role, TeamInvite},
     error::ApiError,
     state::AppState,
 };
@@ -35,9 +43,12 @@ pub struct AuthResponse {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CurrentUserResponse {
-    pub user: crate::auth::User,
+    pub user: PublicUser,
     pub organization: crate::auth::Organization,
     pub role: String,
+    /// Workspace teams belong to the Node store until their family moves; the Rust me
+    /// route answers an empty list instead of inventing memberships.
+    pub teams: Vec<Value>,
 }
 
 fn bearer_token(headers: &HeaderMap) -> Option<String> {
@@ -184,12 +195,61 @@ pub async fn me(
     headers: HeaderMap,
 ) -> Result<Json<CurrentUserResponse>, ApiError> {
     let context = require_auth(&state, &headers).await?;
+    let user = public_user_or_fallback(&state, &context).await?;
 
     Ok(Json(CurrentUserResponse {
-        user: context.user,
+        user,
         organization: context.organization,
         role: context.role.as_str().to_string(),
+        teams: Vec::new(),
     }))
+}
+
+/// The Command Center's public user for a resolved session, with a context-only fallback
+/// for the brief moment between membership creation and the identity row being readable.
+async fn public_user_or_fallback(
+    state: &AppState,
+    context: &AuthContext,
+) -> Result<PublicUser, ApiError> {
+    match state
+        .auth
+        .public_user(context.user.id)
+        .await
+        .map_err(ApiError::internal)?
+    {
+        Some(user) => Ok(user),
+        None => Ok(PublicUser {
+            id: context.user.id,
+            organization_id: context.organization.id,
+            email: context.user.email.clone(),
+            name: String::new(),
+            role: context.role.as_str().to_string(),
+            team_ids: Vec::new(),
+            status: "active".to_string(),
+            created_at: context.user.created_at,
+            created_at_camel: context.user.created_at,
+            last_login_at: None,
+        }),
+    }
+}
+
+/// The moved Command Center auth routes answer in the Node error shape (`{ "error": … }`),
+/// which is what its client reads.
+fn node_error(status: StatusCode, message: impl Into<String>) -> Response {
+    (status, Json(json!({ "error": message.into() }))).into_response()
+}
+
+async fn require_manager(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, Response> {
+    let context = require_auth(state, headers)
+        .await
+        .map_err(|_| node_error(StatusCode::UNAUTHORIZED, "Authentication required"))?;
+    if !context.role.can_manage_members() {
+        return Err(node_error(
+            StatusCode::FORBIDDEN,
+            "Insufficient role permissions (governance:write required)",
+        ));
+    }
+    Ok(context)
 }
 
 #[utoipa::path(
@@ -230,12 +290,550 @@ pub async fn desktop_session(
     }))
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NodeErrorBody {
+    pub error: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OidcProviderPublic {
+    pub id: String,
+    pub label: String,
+    pub configured: bool,
+    #[serde(rename = "issuerUrl", skip_serializing_if = "Option::is_none")]
+    pub issuer_url: Option<String>,
+    #[serde(rename = "clientId", skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+}
+
+fn oidc_providers() -> Vec<OidcProviderPublic> {
+    let env = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    let github = (
+        env("OIDC_GITHUB_CLIENT_ID"),
+        env("OIDC_GITHUB_CLIENT_SECRET"),
+    );
+    let google = (
+        env("OIDC_GOOGLE_CLIENT_ID"),
+        env("OIDC_GOOGLE_CLIENT_SECRET"),
+    );
+    let okta_issuer = env("OIDC_OKTA_ISSUER_URL");
+    let okta = (env("OIDC_OKTA_CLIENT_ID"), env("OIDC_OKTA_CLIENT_SECRET"));
+    vec![
+        OidcProviderPublic {
+            id: "github".to_string(),
+            label: "GitHub OAuth / OIDC".to_string(),
+            configured: github.0.is_some() && github.1.is_some(),
+            issuer_url: Some("https://github.com/login/oauth".to_string()),
+            client_id: github.0,
+        },
+        OidcProviderPublic {
+            id: "google".to_string(),
+            label: "Google Workspace OIDC".to_string(),
+            configured: google.0.is_some() && google.1.is_some(),
+            issuer_url: Some("https://accounts.google.com".to_string()),
+            client_id: google.0,
+        },
+        OidcProviderPublic {
+            id: "okta".to_string(),
+            label: "Okta Enterprise OIDC".to_string(),
+            configured: okta_issuer.is_some() && okta.0.is_some() && okta.1.is_some(),
+            issuer_url: okta_issuer,
+            client_id: okta.0,
+        },
+    ]
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AuthStatusResponse {
+    pub claimed: bool,
+    #[serde(rename = "passcodeEnabled")]
+    pub passcode_enabled: bool,
+    #[serde(rename = "organizationName")]
+    pub organization_name: String,
+    #[serde(rename = "erosConfigured")]
+    pub eros_configured: bool,
+    #[serde(rename = "ephemeralEncryptionKey")]
+    pub ephemeral_encryption_key: bool,
+    #[serde(rename = "oidcProviders")]
+    pub oidc_providers: Vec<OidcProviderPublic>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/status",
+    tag = "auth",
+    responses(
+        (status = 200, description = "Workspace auth status", body = AuthStatusResponse)
+    )
+)]
+pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResponse>, ApiError> {
+    let claimed = state.auth.user_count().await.map_err(ApiError::internal)? > 0;
+    let organization_name = state
+        .auth
+        .first_organization_name()
+        .await
+        .map_err(ApiError::internal)?
+        .unwrap_or_default();
+    Ok(Json(AuthStatusResponse {
+        claimed,
+        passcode_enabled: std::env::var("AUTCIR_ADMIN_PASSCODE")
+            .is_ok_and(|value| !value.trim().is_empty()),
+        organization_name,
+        eros_configured: false,
+        ephemeral_encryption_key: false,
+        oidc_providers: oidc_providers(),
+    }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ClaimPayload {
+    pub email: String,
+    pub name: String,
+    pub password: String,
+    #[serde(rename = "organizationName", default)]
+    pub organization_name: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ClaimResponse {
+    pub token: String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: DateTime<Utc>,
+    pub user: PublicUser,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/claim",
+    tag = "auth",
+    request_body = ClaimPayload,
+    responses(
+        (status = 201, description = "Workspace claimed by its first owner", body = ClaimResponse),
+        (status = 400, description = "Validation error", body = NodeErrorBody),
+        (status = 409, description = "Workspace already initialized", body = NodeErrorBody)
+    )
+)]
+pub async fn claim(State(state): State<AppState>, Json(payload): Json<ClaimPayload>) -> Response {
+    let email = payload.email.trim().to_lowercase();
+    if email.is_empty() || !email.contains('@') {
+        return node_error(StatusCode::BAD_REQUEST, "Valid work email is required");
+    }
+    if payload.name.trim().len() < 2 {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Full name must be at least 2 characters",
+        );
+    }
+    if payload.password.len() < 10 {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Password must be at least 10 characters",
+        );
+    }
+    match state
+        .auth
+        .claim(
+            &email,
+            &payload.name,
+            &payload.password,
+            payload.organization_name.as_deref().unwrap_or(""),
+        )
+        .await
+    {
+        Ok(Ok((context, token, expires_at))) => {
+            match public_user_or_fallback(&state, &context).await {
+                Ok(user) => (
+                    StatusCode::CREATED,
+                    Json(ClaimResponse {
+                        token,
+                        expires_at,
+                        user,
+                    }),
+                )
+                    .into_response(),
+                Err(error) => error.into_response(),
+            }
+        }
+        Ok(Err(ClaimError::AlreadyInitialized)) => node_error(
+            StatusCode::CONFLICT,
+            "Workspace has already been initialized. Sign in with your account.",
+        ),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+static OIDC_STATES: OnceLock<Mutex<HashMap<String, (String, Instant)>>> = OnceLock::new();
+
+fn oidc_states() -> &'static Mutex<HashMap<String, (String, Instant)>> {
+    OIDC_STATES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OidcStartResponse {
+    pub ok: bool,
+    pub provider: String,
+    #[serde(rename = "authorizationUrl")]
+    pub authorization_url: String,
+    pub state: String,
+}
+
+fn percent_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Starts an OIDC sign-in. The callback half never existed on the Node server either (the
+/// redirect is constructed here and nowhere received), so parity stops at the authorize URL.
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/oidc/start/{provider}",
+    tag = "auth",
+    params(("provider" = String, Path, description = "github, google or okta")),
+    responses(
+        (status = 200, description = "Authorization URL", body = OidcStartResponse),
+        (status = 404, description = "Unsupported provider", body = NodeErrorBody),
+        (status = 503, description = "Provider not configured", body = NodeErrorBody)
+    )
+)]
+pub async fn oidc_start(headers: HeaderMap, Path(provider): Path<String>) -> Response {
+    let providers = oidc_providers();
+    let Some(found) = providers.iter().find(|p| p.id == provider) else {
+        return node_error(StatusCode::NOT_FOUND, "Unsupported OIDC provider");
+    };
+    if !found.configured || found.client_id.is_none() {
+        let upper = provider.to_uppercase();
+        return node_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!(
+                "{} is not configured on this server. Export OIDC_{upper}_CLIENT_ID and OIDC_{upper}_CLIENT_SECRET.",
+                found.label
+            ),
+        );
+    }
+    let client_id = found
+        .client_id
+        .clone()
+        .expect("configured provider has a client id");
+    let state_token = Uuid::new_v4().simple().to_string();
+    {
+        let mut states = oidc_states().lock().expect("oidc states lock");
+        let cutoff = Instant::now() - Duration::from_secs(600);
+        states.retain(|_, (_, created)| *created >= cutoff);
+        states.insert(state_token.clone(), (provider.clone(), Instant::now()));
+    }
+    let secure = headers
+        .get("x-forwarded-proto")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"));
+    let host = headers
+        .get("x-forwarded-host")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.split(',').next().unwrap_or(value).trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            headers
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "localhost:3000".to_string());
+    let redirect_uri = format!(
+        "{}://{host}/api/v1/auth/oidc/callback/{provider}",
+        if secure { "https" } else { "http" }
+    );
+    let authorize_base = match provider.as_str() {
+        "github" => "https://github.com/login/oauth/authorize".to_string(),
+        "google" => "https://accounts.google.com/o/oauth2/v2/auth".to_string(),
+        _ => format!(
+            "{}/v1/authorize",
+            found
+                .issuer_url
+                .clone()
+                .unwrap_or_default()
+                .trim_end_matches('/')
+        ),
+    };
+    let scope = if provider == "github" {
+        "read:user user:email"
+    } else {
+        "openid email profile"
+    };
+    let authorization_url = format!(
+        "{authorize_base}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}",
+        percent_encode(&client_id),
+        percent_encode(&redirect_uri),
+        percent_encode(scope),
+        percent_encode(&state_token),
+    );
+    Json(OidcStartResponse {
+        ok: true,
+        provider,
+        authorization_url,
+        state: state_token,
+    })
+    .into_response()
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct InviteListResponse {
+    pub invites: Vec<TeamInvite>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateInvitePayload {
+    pub email: String,
+    pub role: String,
+    #[serde(default, alias = "ttlHours")]
+    pub expires_in_hours: Option<i64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CreateInviteResponse {
+    pub invite: TeamInvite,
+    #[serde(rename = "inviteToken")]
+    pub invite_token: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/invites",
+    tag = "auth",
+    responses(
+        (status = 200, description = "Team invites", body = InviteListResponse),
+        (status = 401, description = "Authentication required", body = NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = NodeErrorBody)
+    )
+)]
+pub async fn list_invites(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let context = match require_manager(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    match state.auth.list_invites(context.organization.id).await {
+        Ok(invites) => Json(InviteListResponse { invites }).into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/invites",
+    tag = "auth",
+    request_body = CreateInvitePayload,
+    responses(
+        (status = 201, description = "Invite created", body = CreateInviteResponse),
+        (status = 400, description = "Validation error", body = NodeErrorBody),
+        (status = 401, description = "Authentication required", body = NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = NodeErrorBody),
+        (status = 409, description = "Email already exists", body = NodeErrorBody)
+    )
+)]
+pub async fn create_invite(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateInvitePayload>,
+) -> Response {
+    let context = match require_manager(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    let email = payload.email.trim().to_lowercase();
+    if email.is_empty() || !email.contains('@') {
+        return node_error(StatusCode::BAD_REQUEST, "Valid work email is required");
+    }
+    let role = match payload.role.as_str() {
+        "admin" => Role::Admin,
+        "member" => Role::Member,
+        "viewer" => Role::Viewer,
+        _ => {
+            return node_error(
+                StatusCode::BAD_REQUEST,
+                "Valid non-owner role is required for team invites",
+            )
+        }
+    };
+    let existing: Option<Uuid> = match sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(&email)
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(existing) => existing,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if existing.is_some() {
+        return node_error(
+            StatusCode::CONFLICT,
+            "User with this email already exists in the workspace",
+        );
+    }
+    let ttl_hours = payload.expires_in_hours.unwrap_or(72).clamp(1, 168);
+    match state
+        .auth
+        .create_invite(
+            context.organization.id,
+            context.user.id,
+            &context.user.email,
+            &email,
+            role,
+            ttl_hours,
+        )
+        .await
+    {
+        Ok((invite, invite_token)) => (
+            StatusCode::CREATED,
+            Json(CreateInviteResponse {
+                invite,
+                invite_token,
+            }),
+        )
+            .into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OkResponse {
+    pub ok: bool,
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/auth/invites/{invite_id}",
+    tag = "auth",
+    params(("invite_id" = String, Path, description = "Invite identifier")),
+    responses(
+        (status = 200, description = "Invite revoked", body = OkResponse),
+        (status = 401, description = "Authentication required", body = NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = NodeErrorBody),
+        (status = 404, description = "Invite not found", body = NodeErrorBody)
+    )
+)]
+pub async fn revoke_invite(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(invite_id): Path<String>,
+) -> Response {
+    let context = match require_manager(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    let Ok(invite_uuid) = invite_id.parse::<Uuid>() else {
+        return node_error(StatusCode::NOT_FOUND, "Invite not found");
+    };
+    match state
+        .auth
+        .revoke_invite(context.organization.id, invite_uuid)
+        .await
+    {
+        Ok(true) => Json(OkResponse { ok: true }).into_response(),
+        Ok(false) => node_error(StatusCode::NOT_FOUND, "Invite not found"),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AcceptInvitePayload {
+    #[serde(default, rename = "inviteToken", alias = "invite_token")]
+    pub invite_token: Option<String>,
+    #[serde(default)]
+    pub token: Option<String>,
+    pub name: String,
+    pub password: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/accept-invite",
+    tag = "auth",
+    request_body = AcceptInvitePayload,
+    responses(
+        (status = 201, description = "Invite accepted, account created", body = ClaimResponse),
+        (status = 400, description = "Validation error", body = NodeErrorBody),
+        (status = 404, description = "Invalid invite token", body = NodeErrorBody),
+        (status = 409, description = "Email already exists", body = NodeErrorBody),
+        (status = 410, description = "Invite expired", body = NodeErrorBody)
+    )
+)]
+pub async fn accept_invite(
+    State(state): State<AppState>,
+    Json(payload): Json<AcceptInvitePayload>,
+) -> Response {
+    let token = payload
+        .invite_token
+        .filter(|value| !value.is_empty())
+        .or(payload.token);
+    let token =
+        match token {
+            Some(token) => token,
+            None => return node_error(
+                StatusCode::BAD_REQUEST,
+                "Invite token, full name (min 2 chars), and password (min 10 chars) are required",
+            ),
+        };
+    if payload.name.trim().len() < 2 || payload.password.len() < 10 {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Invite token, full name (min 2 chars), and password (min 10 chars) are required",
+        );
+    }
+    match state
+        .auth
+        .accept_invite(&token, &payload.name, &payload.password)
+        .await
+    {
+        Ok(Ok((context, session_token, expires_at))) => {
+            match public_user_or_fallback(&state, &context).await {
+                Ok(user) => (
+                    StatusCode::CREATED,
+                    Json(ClaimResponse {
+                        token: session_token,
+                        expires_at,
+                        user,
+                    }),
+                )
+                    .into_response(),
+                Err(error) => error.into_response(),
+            }
+        }
+        Ok(Err(InviteError::Invalid)) => node_error(
+            StatusCode::NOT_FOUND,
+            "Invite token is invalid or has already been used",
+        ),
+        Ok(Err(InviteError::Expired)) => node_error(
+            StatusCode::GONE,
+            "Invite token has expired. Request a new invite from your workspace admin.",
+        ),
+        Ok(Err(InviteError::EmailExists)) => node_error(
+            StatusCode::CONFLICT,
+            "An account with this email already exists. Sign in instead.",
+        ),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/auth/register", post(register))
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
         .route("/api/v1/auth/me", get(me))
+        .route("/api/v1/auth/status", get(status))
+        .route("/api/v1/auth/claim", post(claim))
+        .route("/api/v1/auth/oidc/start/{provider}", get(oidc_start))
+        .route(
+            "/api/v1/auth/invites",
+            get(list_invites).post(create_invite),
+        )
+        .route("/api/v1/auth/invites/{invite_id}", delete(revoke_invite))
+        .route("/api/v1/auth/accept-invite", post(accept_invite))
         .route("/api/v1/desktop/session", post(desktop_session))
 }
 

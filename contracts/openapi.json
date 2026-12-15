@@ -7591,7 +7591,8 @@
         "required": [
           "user",
           "organization",
-          "role"
+          "role",
+          "teams"
         ],
         "properties": {
           "organization": {
@@ -7600,8 +7601,13 @@
           "role": {
             "type": "string"
           },
+          "teams": {
+            "type": "array",
+            "items": {},
+            "description": "Workspace teams belong to the Node store until their family moves; the Rust me\nroute answers an empty list instead of inventing memberships."
+          },
           "user": {
-            "$ref": "#/components/schemas/User"
+            "$ref": "#/components/schemas/PublicUser"
           }
         }
       },
@@ -9267,6 +9273,64 @@
           },
           "target_scope": {
             "type": "string"
+          }
+        }
+      },
+      "PublicUser": {
+        "type": "object",
+        "description": "The user shape the Command Center renders. `created_at` rides along for the Rust API\nclients that already read it; both spellings carry the same instant during the transition.",
+        "required": [
+          "id",
+          "organizationId",
+          "email",
+          "name",
+          "role",
+          "teamIds",
+          "status",
+          "created_at",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastLoginAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "teamIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

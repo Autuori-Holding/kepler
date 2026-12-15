@@ -250,7 +250,7 @@ export const api = {
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   getMe: () => request<{ user: UserPublic; organization: Organization; teams: Team[] }>('/auth/me'),
   startOidcLogin: (provider: 'github' | 'google' | 'okta') =>
-    request<{ ok: boolean; provider: string; authorizeUrl: string; state: string }>(`/auth/oidc/start/${provider}`),
+    request<{ ok: boolean; provider: string; authorizationUrl: string; state: string }>(`/auth/oidc/start/${provider}`),
   listTeamInvites: () => request<{ invites: TeamInvite[] }>('/auth/invites'),
   createTeamInvite: (body: { email: string; role: Role; ttlHours?: number }) =>
     request<{ invite: TeamInvite; inviteToken: string }>('/auth/invites', {
