@@ -413,9 +413,6 @@ export function createGovernorRouter(store: CommandCenterStore, helpers: Governo
   // 2. CAPABILITY ECOSYSTEM — AGENT SKILLS CATALOG & PROMPT-INJECTION QUARANTINE
   // =========================================================================
 
-  router.get('/governor/skills', requirePerm('read', 'skill'), (_req, res) => {
-    res.json({ skills: store.getState().agentSkills });
-  });
 
   // Ingest external/remote MCP or SKILL.md candidate — ALWAYS scanned & NEVER auto-approved!
   router.post('/governor/skills/ingest', requirePerm('governance:write', 'skill'), (req: AuthedGovernorRequest, res) => {
@@ -627,9 +624,6 @@ export function createGovernorRouter(store: CommandCenterStore, helpers: Governo
   // 3. GOVERNED CAPABILITY REGISTRY (MCP & EXECUTION TOOLS)
   // =========================================================================
 
-  router.get('/governor/capabilities', requirePerm('read', 'capability'), (_req, res) => {
-    res.json({ capabilities: store.getState().capabilities });
-  });
 
   router.patch('/governor/capabilities/:id/tools/:toolName', requirePerm('governance:write', 'capability'), (req: AuthedGovernorRequest, res) => {
     const id = paramStr(req.params.id);
@@ -913,9 +907,6 @@ export function createGovernorRouter(store: CommandCenterStore, helpers: Governo
   // 6. OPENTELEMETRY-COMPATIBLE EXECUTION TRACES
   // =========================================================================
 
-  router.get('/governor/traces', requirePerm('read', 'telemetry'), (_req, res) => {
-    res.json({ spans: store.getState().telemetrySpans.slice(0, 120) });
-  });
 
   return router;
 }

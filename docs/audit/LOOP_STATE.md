@@ -9,9 +9,11 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 group A routes removed. Next action: L2 group B routes (21 with no client method),
-  minus the external-by-design four and the two documented Rust-contract paths, which wait for R1.
-  The three PTY routes stay: the WebSocket fallback reaches them from inside the client.
+- Phase: L2 complete. Next action: the F6 error-leak fix (small, pattern already in the code),
+  then R1. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
+  the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
+  4 external-by-design routes (health, both webhooks, workflow inbound), and `GET /runs/:id`
+  plus `GET /tasks/:id` (documented Rust-contract paths; their Node copies wait for R1).
 - Blockers: none. Items marked "needs owner" in RUST-ONLY-PLAN (L3, L4, U1) stay untouched.
 
 ## Baseline on 8990391 (all run locally, exact revision above)
@@ -98,6 +100,9 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   Tests that only exercised those routes were removed; the rest of each file stays. Desktop
   suite: 353 files, 3,413 passed, 4 skipped; web and Electron builds pass. Found debt, left for
   a later slice: nine imports in `brain/router.ts` that no code in the file uses.
+- 2026-12-15: L2c done. Removed the 15 group B routes with no client method, plus 3 shadowed
+  duplicate registrations in the web parity router (agents PATCH/DELETE, verticals DELETE)
+  that the earlier mounts always answered first. Kept on purpose: see the phase note above.
 
 ## Decisions
 

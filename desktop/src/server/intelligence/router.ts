@@ -843,33 +843,6 @@ export function createPhase9Router(store: CommandCenterStore, helpers: BrainRout
   });
 
   // Live OpenHands external run inspection (status + events)
-  router.get('/runs/:id/openhands-telemetry', requirePerm('read', 'run'), async (req: AuthedBrainRequest, res) => {
-    const user = req.autcirUser!;
-    const state = store.getState();
-    const run = state.runs.find((r) => r.id === paramStr(req.params.id));
-    if (!run) {
-      res.status(404).json({ error: 'Run not found' });
-      return;
-    }
-    if (!canAccessProjectId(user, run.projectId)) {
-      denyProjectAccess(user, res, 'run', run.id, run.projectId);
-      return;
-    }
-    const ohInt = state.integrations.find((i) => i.id === 'openhands');
-    if (run.provider !== 'openhands' || !run.externalRunId || !ohInt?.endpointUrl) {
-      res.json({ supported: false, error: 'Run is not linked to an active OpenHands server session' });
-      return;
-    }
-    const key = store.getIntegrationSecret('openhands');
-    const [statusRes, eventsRes] = await Promise.all([
-      getOpenHandsSessionStatus(ohInt.endpointUrl, key, run.externalRunId),
-      getOpenHandsEvents(ohInt.endpointUrl, key, run.externalRunId),
-    ]);
-    res.json({
-      status: statusRes,
-      events: eventsRes,
-    });
-  });
 
   // Structured Multi-Agent Collaboration Artifacts (handoff, finding, ADR, code_change, review_comment...)
   router.post('/brain/plans/:id/artifacts', requirePerm('tasks:write', 'orchestration_plan'), (req: AuthedBrainRequest, res) => {

@@ -381,19 +381,6 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
     res.status(201).json({ session });
   });
 
-  router.get('/brain/sessions/:id', requirePerm('read', 'brain'), (req: AuthedBrainRequest, res) => {
-    const id = paramStr(req.params.id);
-    const session = store.getState().brainSessions.find((s) => s.id === id);
-    if (!session) {
-      res.status(404).json({ error: 'Brain session not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, session.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'brain_session', session.id, session.projectId);
-      return;
-    }
-    res.json({ session });
-  });
 
   router.delete('/brain/sessions/:id', requirePerm('tasks:write', 'brain'), (req: AuthedBrainRequest, res) => {
     const id = paramStr(req.params.id);
@@ -423,43 +410,6 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
   });
 
   // Live SSE Event Stream for a Brain Session
-  router.get('/brain/sessions/:id/events', requirePerm('read', 'brain'), (req: AuthedBrainRequest, res) => {
-    const id = paramStr(req.params.id);
-    const session = store.getState().brainSessions.find((s) => s.id === id);
-    if (!session) {
-      res.status(404).json({ error: 'Brain session not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, session.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'brain_session', session.id, session.projectId);
-      return;
-    }
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders();
-    res.write(`event: connected\ndata: ${JSON.stringify({ sessionId: id, timestamp: nowIso() })}\n\n`);
-
-    let set = sseSubscribers.get(id);
-    if (!set) {
-      set = new Set();
-      sseSubscribers.set(id, set);
-    }
-    set.add(res);
-
-    const heartbeat = setInterval(() => {
-      try {
-        res.write(`: heartbeat ${nowIso()}\n\n`);
-      } catch {
-        clearInterval(heartbeat);
-      }
-    }, 25_000);
-
-    req.on('close', () => {
-      clearInterval(heartbeat);
-      sseSubscribers.get(id)?.delete(res);
-    });
-  });
 
   // Send a prompt to the Central Brain -> runs the 12-step orchestration workflow
   router.post('/brain/sessions/:id/messages', requirePerm('tasks:write', 'brain'), (req: AuthedBrainRequest, res) => {
@@ -726,19 +676,6 @@ export function createBrainRouter(store: CommandCenterStore, helpers: BrainRoute
     res.json({ plans });
   });
 
-  router.get('/brain/plans/:id', requirePerm('read', 'brain'), (req: AuthedBrainRequest, res) => {
-    const id = paramStr(req.params.id);
-    const plan = store.getState().orchestrationPlans.find((p) => p.id === id);
-    if (!plan) {
-      res.status(404).json({ error: 'Orchestration plan not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, plan.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'orchestration_plan', plan.id, plan.projectId);
-      return;
-    }
-    res.json({ plan });
-  });
 
   router.post('/brain/plans/:id/review-comments', requirePerm('read', 'orchestration_plan'), (req: AuthedBrainRequest, res) => {
     const user = req.autcirUser!;

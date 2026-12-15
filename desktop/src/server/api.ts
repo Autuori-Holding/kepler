@@ -960,19 +960,6 @@ export function createApiRouter(
     res.json({ projects: store.getState().projects.filter((p) => canAccessProject(user, p)) });
   });
 
-  router.get('/projects/:id', requirePerm('read', 'project'), (req: AuthedRequest, res) => {
-    const id = paramStr(req.params.id);
-    const project = store.getState().projects.find((p) => p.id === id);
-    if (!project) {
-      res.status(404).json({ error: 'Project not found' });
-      return;
-    }
-    if (!canAccessProject(req.autcirUser!, project)) {
-      denyProjectAccess(req.autcirUser!, res, 'project', project.id, project.id);
-      return;
-    }
-    res.json({ project });
-  });
 
   router.get('/projects/:projectId/team', requirePerm('read', 'project'), async (req: AuthedRequest, res) => {
     const projectId = paramStr(req.params.projectId);
@@ -1367,19 +1354,6 @@ export function createApiRouter(
     res.json({ repositories: store.getState().repositories.filter((r) => canAccessProjectId(user, r.projectId)) });
   });
 
-  router.get('/repositories/:id', requirePerm('read', 'repository'), (req: AuthedRequest, res) => {
-    const id = paramStr(req.params.id);
-    const repo = store.getState().repositories.find((r) => r.id === id);
-    if (!repo) {
-      res.status(404).json({ error: 'Repository not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, repo.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'repository', repo.id, repo.projectId);
-      return;
-    }
-    res.json({ repository: repo });
-  });
 
   router.post('/repositories', requirePerm('repos:write', 'repository'), async (req: AuthedRequest, res) => {
     const user = req.autcirUser!;
@@ -2189,38 +2163,6 @@ export function createApiRouter(
     res.json({ run });
   });
 
-  router.patch('/runs/:id', requirePerm('runs:manage', 'run'), (req: AuthedRequest, res) => {
-    const id = paramStr(req.params.id);
-    const run = store.getState().runs.find((r) => r.id === id);
-    if (!run) {
-      res.status(404).json({ error: 'Run not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, run.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'run', run.id, run.projectId);
-      return;
-    }
-    if (VALID_RUN_STATUSES.includes(req.body?.status)) {
-      run.status = req.body.status;
-      if (run.status === 'succeeded' || run.status === 'failed' || run.status === 'stopped') {
-        run.endedAt = nowIso();
-        run.durationMs = Math.max(0, new Date(run.endedAt).getTime() - new Date(run.startedAt).getTime());
-      }
-    }
-    if (typeof req.body?.prUrl === 'string') {
-      run.prUrl = sanitizeHttpUrl(req.body.prUrl);
-    }
-    if (typeof req.body?.note === 'string' && req.body.note.trim()) {
-      run.events.unshift({
-        id: `rev-${randomUUID().slice(0, 6)}`,
-        timestamp: nowIso(),
-        level: 'info',
-        message: redactSecrets(str(req.body.note, 500)),
-      });
-    }
-    store.save();
-    res.json({ run });
-  });
 
   // ---------------------------------------------------------------------------
   // Human-in-the-Loop Approvals (Backend RBAC + Project Scope Enforced)
@@ -2231,19 +2173,6 @@ export function createApiRouter(
     res.json({ approvals: store.getState().approvals.filter((a) => canAccessProjectId(user, a.projectId)) });
   });
 
-  router.get('/approvals/:id', requirePerm('read', 'approval'), (req: AuthedRequest, res) => {
-    const id = paramStr(req.params.id);
-    const approval = store.getState().approvals.find((a) => a.id === id);
-    if (!approval) {
-      res.status(404).json({ error: 'Approval request not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, approval.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'approval', approval.id, approval.projectId);
-      return;
-    }
-    res.json({ approval });
-  });
 
   router.post('/approvals', requirePerm('approvals:request', 'approval'), (req: AuthedRequest, res) => {
     const user = req.autcirUser!;
@@ -2377,19 +2306,6 @@ export function createApiRouter(
     res.json({ incidents: store.getState().incidents.filter((i) => canAccessProjectId(user, i.projectId)) });
   });
 
-  router.get('/incidents/:id', requirePerm('read', 'incident'), (req: AuthedRequest, res) => {
-    const id = paramStr(req.params.id);
-    const incident = store.getState().incidents.find((i) => i.id === id);
-    if (!incident) {
-      res.status(404).json({ error: 'Incident not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, incident.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'incident', incident.id, incident.projectId);
-      return;
-    }
-    res.json({ incident });
-  });
 
   router.post('/incidents', requirePerm('incidents:write', 'incident'), (req: AuthedRequest, res) => {
     const user = req.autcirUser!;
@@ -2531,19 +2447,6 @@ export function createApiRouter(
     res.json({ documents: store.getState().documents.filter((d) => canAccessProjectId(user, d.projectId)) });
   });
 
-  router.get('/documents/:id', requirePerm('read', 'document'), (req: AuthedRequest, res) => {
-    const id = paramStr(req.params.id);
-    const doc = store.getState().documents.find((d) => d.id === id);
-    if (!doc) {
-      res.status(404).json({ error: 'Document not found' });
-      return;
-    }
-    if (!canAccessProjectId(req.autcirUser!, doc.projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'document', doc.id, doc.projectId);
-      return;
-    }
-    res.json({ document: doc });
-  });
 
   router.post('/documents', requirePerm('docs:write', 'document'), (req: AuthedRequest, res) => {
     const user = req.autcirUser!;

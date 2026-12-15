@@ -363,11 +363,6 @@ export function createAutonomousRouter(
   // 3. PORTFOLIO AUTONOMOUS MONITORING — PERMANENT MANDATES
   // =========================================================================
 
-  router.get('/autonomous/mandates', requirePerm('read', 'autonomous_mandate'), (req: AuthedAutonomousRequest, res) => {
-    const user = req.autcirUser!;
-    const mandates = store.getState().autonomousMandates.filter((m) => canAccessProjectId(user, m.projectId));
-    res.json({ mandates });
-  });
 
   router.post('/autonomous/mandates', requirePerm('tasks:write', 'autonomous_mandate'), (req: AuthedAutonomousRequest, res) => {
     const user = req.autcirUser!;

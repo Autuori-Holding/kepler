@@ -929,9 +929,6 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
   );
 
   // 8D. Real Live Interactive Web Terminal (PTY / SSE Stream)
-  router.get('/workspace/pty/sessions', requireRead, (req: AuthedReq, res: Response) => {
-    res.json({ sessions: webPtyManager.listSessions(req.autcirUser!.id) });
-  });
 
   router.post(
     '/workspace/pty/sessions',
@@ -1087,101 +1084,7 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
     },
   );
 
-  // 11. Full Custom Agent CRUD (Update + Delete + Per-Agent Skills & MCP Assignment)
-  router.patch(
-    '/agents/:id',
-    requirePerm('runs:manage', 'agent'),
-    (req: AuthedReq, res: Response) => {
-      const user = req.autcirUser!;
-      const state = store.getState();
-      const agent = state.agents.find((a) => a.id === str(req.params.id, 80));
-      if (!agent) {
-        res.status(404).json({ error: 'Agent not found' });
-        return;
-      }
-      if (req.body?.name !== undefined) {
-        const name = str(req.body.name, 100);
-        if (name.length >= 2) agent.name = name;
-      }
-      if (req.body?.model !== undefined) {
-        const model = str(req.body.model, 120);
-        if (model) agent.model = model;
-      }
-      if (req.body?.systemPrompt !== undefined) {
-        agent.systemPrompt = str(req.body.systemPrompt, 4000);
-      }
-      if (Array.isArray(req.body?.assignedVerticalIds)) {
-        agent.assignedVerticalIds = strArray(req.body.assignedVerticalIds, 20, 60);
-      }
-      if (Array.isArray(req.body?.assignedSkillSlugs)) {
-        agent.assignedSkillSlugs = strArray(req.body.assignedSkillSlugs, 40, 80);
-      }
-      if (Array.isArray(req.body?.assignedMcpServerIds)) {
-        agent.assignedMcpServerIds = strArray(req.body.assignedMcpServerIds, 20, 80);
-      }
-      if (Array.isArray(req.body?.assignedPluginIds)) {
-        agent.assignedPluginIds = strArray(req.body.assignedPluginIds, 20, 80);
-      }
-      if (Array.isArray(req.body?.capabilities)) {
-        agent.capabilities = strArray(req.body.capabilities, 20, 80);
-      }
-      if (Array.isArray(req.body?.supportedTools)) {
-        agent.supportedTools = strArray(req.body.supportedTools, 30, 80);
-      }
-      if (Array.isArray(req.body?.projectPermissions)) {
-        agent.projectPermissions = strArray(req.body.projectPermissions, 30, 80);
-      }
-      if (req.body?.preferredCliId !== undefined) {
-        agent.preferredCliId = str(req.body.preferredCliId, 60) || undefined;
-      }
-      if (typeof req.body?.maxConcurrentRuns === 'number' && Number.isFinite(req.body.maxConcurrentRuns)) {
-        agent.maxConcurrentRuns = Math.max(1, Math.min(20, Math.round(req.body.maxConcurrentRuns)));
-      }
-      if (typeof req.body?.maxCostPerRunUsd === 'number' && Number.isFinite(req.body.maxCostPerRunUsd)) {
-        agent.maxCostPerRunUsd = Math.max(0.25, Math.min(200, Number(req.body.maxCostPerRunUsd.toFixed(2))));
-      }
-      store.save();
-      store.appendAudit({
-        actorUserId: user.id,
-        actorEmail: user.email,
-        actorRole: user.role,
-        action: 'agent:update',
-        resourceType: 'agent',
-        resourceId: agent.id,
-        outcome: 'success',
-        details: `Updated agent "${agent.name}" (skills: ${agent.assignedSkillSlugs?.length ?? 0}, mcp: ${agent.assignedMcpServerIds?.length ?? 0})`,
-      });
-      realtimeBus.publish('agent:updated', agent.id);
-      res.json({ agent });
-    },
-  );
 
-  router.delete(
-    '/agents/:id',
-    requirePerm('runs:manage', 'agent'),
-    (req: AuthedReq, res: Response) => {
-      const user = req.autcirUser!;
-      const state = store.getState();
-      const idx = state.agents.findIndex((a) => a.id === str(req.params.id, 80));
-      if (idx === -1) {
-        res.status(404).json({ error: 'Agent not found' });
-        return;
-      }
-      const [removed] = state.agents.splice(idx, 1);
-      store.appendAudit({
-        actorUserId: user.id,
-        actorEmail: user.email,
-        actorRole: user.role,
-        action: 'agent:delete',
-        resourceType: 'agent',
-        resourceId: removed.id,
-        outcome: 'success',
-        details: `Deleted agent "${removed.name}"`,
-      });
-      realtimeBus.publish('agent:updated', removed.id);
-      res.json({ ok: true, deletedId: removed.id });
-    },
-  );
 
   // 11B. Portable Open-Source Agent Personas (kepler.yaml Export / Import)
   router.get('/agents/:id/export-yaml', requireRead, (req: AuthedReq, res: Response) => {
@@ -1255,38 +1158,6 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
     },
   );
 
-  // 12. Delete Custom Vertical (non-core only)
-  router.delete(
-    '/verticals/:id',
-    requirePerm('governance:write', 'vertical'),
-    (req: AuthedReq, res: Response) => {
-      const user = req.autcirUser!;
-      const state = store.getState();
-      const idx = state.verticals.findIndex((v) => v.id === str(req.params.id, 80));
-      if (idx === -1) {
-        res.status(404).json({ error: 'Vertical not found' });
-        return;
-      }
-      const target = state.verticals[idx];
-      if (target.isCore) {
-        res.status(409).json({ error: 'Core engineering verticals cannot be deleted; pause or edit them instead.' });
-        return;
-      }
-      state.verticals.splice(idx, 1);
-      delete state.verticalCliBindings[target.id];
-      store.appendAudit({
-        actorUserId: user.id,
-        actorEmail: user.email,
-        actorRole: user.role,
-        action: 'vertical:delete',
-        resourceType: 'vertical',
-        resourceId: target.id,
-        outcome: 'success',
-        details: `Deleted custom vertical ${target.code} ${target.name}`,
-      });
-      res.json({ ok: true, deletedId: target.id });
-    },
-  );
 
   // 13. Active IDE Store Plugin Actions inside the Workspace Editor (strict allowlist + path confinement)
   router.post(
