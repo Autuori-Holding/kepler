@@ -13125,6 +13125,66 @@ async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_delive
     let _ = std::fs::remove_file(&socket_path);
 }
 
+// ---------------------------------------------------------------------------
+
+fn seed_step_json(id: &str, vertical: &str, status: &str, deps: &[&str]) -> Value {
+    json!({
+        "id": id, "order": 1, "title": format!("Step {id}"), "verticalId": vertical,
+        "dependsOnStepIds": deps, "status": status, "retryCount": 0, "maxRetries": 2,
+        "evidence": [],
+    })
+}
+
+async fn seed_brain_plan(
+    server: &Server,
+    org: Uuid,
+    project_id: Option<Uuid>,
+    title: &str,
+    gate: Value,
+    steps: Value,
+    evidence: Value,
+) -> String {
+    let session_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO brain_sessions (id, organization_id, project_id, title, created_by_name) \
+         VALUES ($1, $2, $3, $4, 'Guards')",
+    )
+    .bind(session_id)
+    .bind(org)
+    .bind(project_id)
+    .bind(title)
+    .execute(&server.state.db)
+    .await
+    .expect("seed session");
+    let plan_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO brain_plans (id, organization_id, session_id, project_id, title, objective, \
+         mode, stage, risk_level, involved_vertical_ids, security_gate, steps, evidence, created_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'system2_coordinated', 'planning', 'low', \
+         ARRAY['v02-backend'], $7, $8, $9, 'guards@example.com')",
+    )
+    .bind(plan_id)
+    .bind(org)
+    .bind(session_id)
+    .bind(project_id)
+    .bind(title)
+    .bind(title)
+    .bind(gate)
+    .bind(steps)
+    .bind(evidence)
+    .execute(&server.state.db)
+    .await
+    .expect("seed plan");
+    plan_id.to_string()
+}
+
+fn plan_step<'a>(plan: &'a Value, step_id: &str) -> &'a Value {
+    plan["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .find(|step| step["id"] == step_id)
+        .unwrap_or_else(|| panic!("step {step_id} in {plan}"))
 }
 
 #[tokio::test]

@@ -391,7 +391,7 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   answered by Rust; the shared GET /workflows dispatches on run_id presence so the
   swarm queue keeps its contract. n8n nodes/drafts, mission grants, inbound runs and
   the schedule due-tick remain follow-ups. Proven by unit tests plus two guards HTTP
-  tests over PostgreSQL 16 (full file green on this base, workspace green, contract regenerated).
+  tests over PostgreSQL 16 (56 guards tests green after the rebase onto n8n, workspace green, contract regenerated).
 
 - 2026-12-15: R7 repo-study, browser verifier and run stop done (migration 0053). The
   deterministic codebase study (languages, stack signals, insights), optional Gemini
@@ -413,7 +413,7 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   pause/resume/cancel, step retry with backoff, workspaces + diff, artifacts, automated
   review and decide, deliver with conflict gates) are answered by Rust over the R5.5 plan
   documents. Proven by unit tests plus three guards HTTP tests over PostgreSQL 16
-  (full file green on this base, workspace green, contract regenerated).
+  (56 guards tests green after the rebase onto n8n, workspace green, contract regenerated).
 
 ## Decisions
 
