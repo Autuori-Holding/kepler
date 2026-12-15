@@ -10,8 +10,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
-  done, R4b governance core done. Next action: R4c task cards and routines, then R5.2
-  memory. Still open: brain-stream checkpoints (R5), PTY WebSocket transport
+  done, R4b governance core done, R5.2 human memory done. Next action: R4c task cards and
+  routines, then R5.3 brain-stream checkpoints. Still open: brain-stream checkpoints (R5), PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
@@ -220,6 +220,16 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   permissions onto Rust roles: decide and governance:write are Owner/Admin only. Proven by
   a guards HTTP test over PostgreSQL 16 (17 guards tests green, workspace green, contract
   regenerated with paths registered). Task cards and routines are R4c.
+
+- 2026-12-15: R5.2 human memory done (migration 0037 extends the scoped store). Node-shaped
+  `/api/v1/memory` routes now live over `scoped_brain_entries`, the one store agents read in
+  prompts: the organization scope joins the exact-one-scope rule, memory columns arrive
+  (type, repository, vertical, source, confidence, evidence refs, supersede links,
+  `approved_decision`), approved decisions refuse silent overwrites with 409 and supersede
+  into a new versioned row, and invalidation maps to the archived status. Swarm memories stay
+  worker-internal and organization brain entries stay legacy. Proven by a guards HTTP test
+  over PostgreSQL 16 (18 guards tests green, workspace green, contract regenerated, paths
+  registered). If R4c lands first, renumber this migration after theirs.
 
 ## Decisions
 

@@ -118,7 +118,7 @@ fn require_permission(_role: Role, allowed: bool, permission: &str) -> Result<()
 /// Node's `canAccessProjectId`: privileged roles pass outright, org-wide items (no project)
 /// pass, otherwise the caller must own the project or be a project member. A missing or
 /// foreign project never passes for non-privileged callers.
-async fn can_access_project_id(
+pub(crate) async fn can_access_project_id(
     state: &AppState,
     context: &AuthContext,
     project_id: Option<Uuid>,

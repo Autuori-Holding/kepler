@@ -1,5 +1,6 @@
 pub mod api;
 pub mod lessons;
+pub mod memory;
 pub mod models;
 pub mod prompt;
 pub mod scoped;

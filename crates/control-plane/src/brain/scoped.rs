@@ -4,7 +4,7 @@ use sqlx::{PgPool, Row, Transaction};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-const ENTRY_COLUMNS: &str = "id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, kind, title, content, tags, status, version, source_entry_id, created_by, updated_by, created_at, updated_at";
+const ENTRY_COLUMNS: &str = "id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, kind, title, content, tags, status, version, source_entry_id, created_by, updated_by, created_at, updated_at, approved_decision";
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ScopedBrainEntry {
@@ -23,6 +23,7 @@ pub struct ScopedBrainEntry {
     pub updated_by: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub approved_decision: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -61,6 +62,7 @@ impl BrainScopeTarget {
                 | ("team", false, true, false, false)
                 | ("project", false, false, true, false)
                 | ("agent", false, false, false, true)
+                | ("organization", false, false, false, false)
         )
     }
 }
@@ -124,6 +126,84 @@ pub struct PromoteScopedBrainEntryPayload {
     /// Target team id for owner -> team, and target agent id for project -> agent.
     /// Team -> project resolves to the project's only project team.
     pub target_id: Option<Uuid>,
+}
+
+/// One row of the human-memory facade (R5.2): the scoped entry plus its memory fields.
+#[allow(dead_code)]
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct HumanMemoryRow {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub scope: String,
+    pub owner_user_id: Option<Uuid>,
+    pub team_id: Option<Uuid>,
+    pub project_id: Option<Uuid>,
+    pub agent_id: Option<Uuid>,
+    pub repository_id: Option<Uuid>,
+    pub vertical: Option<String>,
+    pub kind: String,
+    pub memory_type: Option<String>,
+    pub title: String,
+    pub content: String,
+    pub tags: serde_json::Value,
+    pub status: String,
+    pub version: i32,
+    pub source_entry_id: Option<Uuid>,
+    pub source: String,
+    pub author_name: String,
+    pub confidence: f64,
+    pub evidence_refs: Vec<String>,
+    pub supersedes_id: Option<Uuid>,
+    pub superseded_by_id: Option<Uuid>,
+    pub invalidation_reason: Option<String>,
+    pub approved_decision: bool,
+    pub legacy_id: Option<String>,
+    pub created_by: Option<Uuid>,
+    pub updated_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+pub(crate) const HUMAN_MEMORY_COLUMNS: &str = "id, organization_id, scope, owner_user_id, \
+    team_id, project_id, agent_id, repository_id, vertical, kind, memory_type, title, content, \
+    tags, status, version, source_entry_id, source, author_name, confidence, evidence_refs, \
+    supersedes_id, superseded_by_id, invalidation_reason, approved_decision, legacy_id, \
+    created_by, updated_by, created_at, updated_at";
+
+#[derive(Debug, Clone)]
+pub(crate) struct HumanMemoryDraft {
+    pub kind: String,
+    pub memory_type: String,
+    pub title: String,
+    pub content: String,
+    pub repository_id: Option<Uuid>,
+    pub vertical: Option<String>,
+    pub source: String,
+    pub author_name: String,
+    pub confidence: f64,
+    pub evidence_refs: Vec<String>,
+    pub approved_decision: bool,
+    pub actor_id: Uuid,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HumanMemoryPatch {
+    pub title: Option<String>,
+    pub content: Option<String>,
+    pub status_wire: Option<String>,
+    pub confidence: Option<f64>,
+    pub source: Option<String>,
+}
+
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum HumanPatchOutcome {
+    Updated(HumanMemoryRow),
+    Superseded {
+        fresh: HumanMemoryRow,
+        old: HumanMemoryRow,
+    },
+    ApprovedImmutable,
+    NotFound,
 }
 
 #[derive(Clone)]
@@ -221,7 +301,8 @@ impl ScopedBrainStore {
                AND (($2 = 'owner' AND owner_user_id = $3)
                  OR ($2 = 'team' AND team_id = $4)
                  OR ($2 = 'project' AND project_id = $5)
-                 OR ($2 = 'agent' AND agent_id = $6))
+                 OR ($2 = 'agent' AND agent_id = $6)
+                 OR $2 = 'organization')
                AND ($7::text IS NULL OR status = $7)
                AND ($8 = '%%' OR title ILIKE $8 OR content ILIKE $8 OR tags::text ILIKE $8)
              ORDER BY updated_at DESC, id DESC"
@@ -299,6 +380,11 @@ impl ScopedBrainStore {
                 || forbidden_status_change)
         {
             return Err(ScopedBrainEditForbidden.into());
+        }
+        if current.approved_decision && (title.is_some() || content.is_some()) {
+            anyhow::bail!(
+                "Approved engineering decisions cannot be silently overwritten. Pass supersede: true to create a new versioned entry."
+            );
         }
         let next_title = title.unwrap_or_else(|| current.title.clone());
         let next_content = content.unwrap_or_else(|| current.content.clone());
@@ -389,6 +475,354 @@ impl ScopedBrainStore {
         )
         .await
     }
+
+    /// Creates an active human-memory row (the facade never drafts, unlike native entries).
+    pub(crate) async fn create_human_memory(
+        &self,
+        organization_id: Uuid,
+        target: &BrainScopeTarget,
+        draft: HumanMemoryDraft,
+    ) -> anyhow::Result<HumanMemoryRow> {
+        if !target.is_valid() {
+            anyhow::bail!("Brain scope target is invalid");
+        }
+        let now = Utc::now();
+        let id = Uuid::new_v4();
+        let mut tx = self.pool.begin().await?;
+        let row = sqlx::query_as::<_, HumanMemoryRow>(
+            r#"
+            INSERT INTO scoped_brain_entries
+                (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
+                 repository_id, vertical, kind, memory_type, title, content, tags, status,
+                 version, source_entry_id, source, author_name, confidence, evidence_refs,
+                 approved_decision, created_by, updated_by, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, '[]'::jsonb,
+                    'active', 1, NULL, $14, $15, $16, $17, $18, $19, $19, $20, $20)
+            RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
+                      repository_id, vertical, kind, memory_type, title, content, tags, status,
+                      version, source_entry_id, source, author_name, confidence, evidence_refs,
+                      supersedes_id, superseded_by_id, invalidation_reason, approved_decision,
+                      legacy_id, created_by, updated_by, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(organization_id)
+        .bind(&target.scope)
+        .bind(target.owner_user_id)
+        .bind(target.team_id)
+        .bind(target.project_id)
+        .bind(target.agent_id)
+        .bind(draft.repository_id)
+        .bind(draft.vertical.as_deref())
+        .bind(&draft.kind)
+        .bind(&draft.memory_type)
+        .bind(&draft.title)
+        .bind(&draft.content)
+        .bind(&draft.source)
+        .bind(&draft.author_name)
+        .bind(draft.confidence)
+        .bind(&draft.evidence_refs)
+        .bind(draft.approved_decision)
+        .bind(draft.actor_id)
+        .bind(now)
+        .fetch_one(&mut *tx)
+        .await?;
+        let entry = ScopedBrainEntry {
+            id,
+            organization_id,
+            scope: target.scope.clone(),
+            scope_id: match target.scope.as_str() {
+                "owner" => target.owner_user_id,
+                "team" => target.team_id,
+                "project" => target.project_id,
+                "agent" => target.agent_id,
+                _ => Some(organization_id),
+            }
+            .expect("validated target carries its scope id"),
+            kind: draft.kind.clone(),
+            title: draft.title.clone(),
+            content: draft.content.clone(),
+            tags: Vec::new(),
+            status: "active".to_string(),
+            version: 1,
+            source_entry_id: None,
+            created_by: draft.actor_id,
+            updated_by: draft.actor_id,
+            created_at: now,
+            updated_at: now,
+            approved_decision: draft.approved_decision,
+        };
+        insert_version(&mut tx, &entry).await?;
+        tx.commit().await?;
+        Ok(row)
+    }
+
+    pub(crate) async fn list_human_memories(
+        &self,
+        organization_id: Uuid,
+        include_invalidated: bool,
+    ) -> anyhow::Result<Vec<HumanMemoryRow>> {
+        sqlx::query_as::<_, HumanMemoryRow>(&format!(
+            "SELECT {HUMAN_MEMORY_COLUMNS} FROM scoped_brain_entries \
+             WHERE organization_id = $1 AND status IN ('active', 'archived') \
+               AND ($2 OR status = 'active') \
+             ORDER BY created_at DESC, id DESC \
+             LIMIT 500"
+        ))
+        .bind(organization_id)
+        .bind(include_invalidated)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    pub(crate) async fn get_human_memory(
+        &self,
+        organization_id: Uuid,
+        entry_id: Uuid,
+    ) -> anyhow::Result<Option<HumanMemoryRow>> {
+        let row = sqlx::query_as::<_, HumanMemoryRow>(&format!(
+            "SELECT {HUMAN_MEMORY_COLUMNS} FROM scoped_brain_entries \
+             WHERE organization_id = $1 AND id = $2 AND status <> 'draft'"
+        ))
+        .bind(organization_id)
+        .bind(entry_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn patch_human_memory(
+        &self,
+        organization_id: Uuid,
+        entry_id: Uuid,
+        patch: HumanMemoryPatch,
+        actor_id: Uuid,
+        actor_name: &str,
+        actor_email: &str,
+        supersede: bool,
+    ) -> anyhow::Result<HumanPatchOutcome> {
+        let mut tx = self.pool.begin().await?;
+        let current = sqlx::query_as::<_, HumanMemoryRow>(&format!(
+            "SELECT {HUMAN_MEMORY_COLUMNS} FROM scoped_brain_entries \
+             WHERE organization_id = $1 AND id = $2 AND status <> 'draft' FOR UPDATE"
+        ))
+        .bind(organization_id)
+        .bind(entry_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(current) = current else {
+            return Ok(HumanPatchOutcome::NotFound);
+        };
+
+        let valid_title = patch.title.filter(|text| text.trim().chars().count() >= 3);
+        let valid_content = patch
+            .content
+            .filter(|text| text.trim().chars().count() >= 5);
+
+        if current.approved_decision && !supersede {
+            return Ok(HumanPatchOutcome::ApprovedImmutable);
+        }
+
+        if current.approved_decision && supersede {
+            let now = Utc::now();
+            let new_id = Uuid::new_v4();
+            let new_version = current.version + 1;
+            let (new_status, new_approved) = match patch.status_wire.as_deref() {
+                Some("active") => ("active", false),
+                Some("invalidated") => ("archived", false),
+                _ => ("active", true),
+            };
+            let source = patch
+                .source
+                .filter(|text| !text.trim().is_empty())
+                .unwrap_or_else(|| format!("supersede:{entry_id}"));
+            let inserted = sqlx::query_as::<_, HumanMemoryRow>(
+                r#"
+                INSERT INTO scoped_brain_entries
+                    (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
+                     repository_id, vertical, kind, memory_type, title, content, tags, status,
+                     version, source_entry_id, source, author_name, confidence, evidence_refs,
+                     supersedes_id, approved_decision, created_by, updated_by, created_at, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NULL, $17, $18, $19, $20, $21, $22, $23, $23, $24, $24)
+                RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
+                          repository_id, vertical, kind, memory_type, title, content, tags, status,
+                          version, source_entry_id, source, author_name, confidence, evidence_refs,
+                          supersedes_id, superseded_by_id, invalidation_reason, approved_decision,
+                          legacy_id, created_by, updated_by, created_at, updated_at
+                "#,
+            )
+            .bind(new_id)
+            .bind(organization_id)
+            .bind(&current.scope)
+            .bind(current.owner_user_id)
+            .bind(current.team_id)
+            .bind(current.project_id)
+            .bind(current.agent_id)
+            .bind(current.repository_id)
+            .bind(current.vertical.as_deref())
+            .bind(&current.kind)
+            .bind(current.memory_type.as_deref())
+            .bind(valid_title.as_deref().unwrap_or(&current.title))
+            .bind(valid_content.as_deref().unwrap_or(&current.content))
+            .bind(&current.tags)
+            .bind(new_status)
+            .bind(new_version)
+            .bind(&source)
+            .bind(actor_name)
+            .bind(patch.confidence.unwrap_or(current.confidence))
+            .bind(&current.evidence_refs)
+            .bind(entry_id)
+            .bind(new_approved)
+            .bind(actor_id)
+            .bind(now)
+            .fetch_one(&mut *tx)
+            .await?;
+            let entry = ScopedBrainEntry {
+                id: new_id,
+                organization_id,
+                scope: current.scope.clone(),
+                scope_id: match current.scope.as_str() {
+                    "owner" => current.owner_user_id,
+                    "team" => current.team_id,
+                    "project" => current.project_id,
+                    "agent" => current.agent_id,
+                    _ => Some(organization_id),
+                }
+                .expect("stored row carries its scope id"),
+                kind: current.kind.clone(),
+                title: inserted.title.clone(),
+                content: inserted.content.clone(),
+                tags: serde_json::from_value(current.tags.clone()).unwrap_or_default(),
+                status: new_status.to_string(),
+                version: new_version,
+                source_entry_id: None,
+                created_by: actor_id,
+                updated_by: actor_id,
+                created_at: now,
+                updated_at: now,
+                approved_decision: new_approved,
+            };
+            insert_version(&mut tx, &entry).await?;
+            let reason = format!("Superseded by {new_id} (v{new_version}) by {actor_email}");
+            sqlx::query(
+                "UPDATE scoped_brain_entries SET status = 'archived', superseded_by_id = $3, \
+                 invalidation_reason = $4, updated_at = $5 \
+                 WHERE id = $1 AND organization_id = $2",
+            )
+            .bind(entry_id)
+            .bind(organization_id)
+            .bind(new_id)
+            .bind(&reason)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            let fresh = self
+                .get_human_memory(organization_id, new_id)
+                .await?
+                .expect("fresh row readable");
+            let old = self
+                .get_human_memory(organization_id, entry_id)
+                .await?
+                .expect("old row readable");
+            return Ok(HumanPatchOutcome::Superseded { fresh, old });
+        }
+
+        let next_title = valid_title.unwrap_or_else(|| current.title.clone());
+        let next_content = valid_content.unwrap_or_else(|| current.content.clone());
+        let (next_status, next_approved) = match patch.status_wire.as_deref() {
+            Some("active") => ("active", false),
+            Some("approved_decision") => ("active", true),
+            _ => (current.status.as_str(), current.approved_decision),
+        };
+        let next_confidence = patch
+            .confidence
+            .filter(|value| value.is_finite())
+            .map(|value| value.clamp(0.0, 1.0))
+            .unwrap_or(current.confidence);
+        let next_version = current
+            .version
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("Brain entry version limit reached"))?;
+        let now = Utc::now();
+        sqlx::query(
+            "UPDATE scoped_brain_entries SET title = $3, content = $4, status = $5, \
+             approved_decision = $6, confidence = $7, version = $8, updated_by = $9, updated_at = $10 \
+             WHERE id = $1 AND organization_id = $2",
+        )
+        .bind(entry_id)
+        .bind(organization_id)
+        .bind(&next_title)
+        .bind(&next_content)
+        .bind(next_status)
+        .bind(next_approved)
+        .bind(next_confidence)
+        .bind(next_version)
+        .bind(actor_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        let entry = ScopedBrainEntry {
+            id: entry_id,
+            organization_id,
+            scope: current.scope.clone(),
+            scope_id: match current.scope.as_str() {
+                "owner" => current.owner_user_id,
+                "team" => current.team_id,
+                "project" => current.project_id,
+                "agent" => current.agent_id,
+                _ => Some(organization_id),
+            }
+            .expect("stored row carries its scope id"),
+            kind: current.kind.clone(),
+            title: next_title,
+            content: next_content,
+            tags: serde_json::from_value(current.tags.clone()).unwrap_or_default(),
+            status: next_status.to_string(),
+            version: next_version,
+            source_entry_id: current.source_entry_id,
+            created_by: current.created_by.unwrap_or(actor_id),
+            updated_by: actor_id,
+            created_at: current.created_at,
+            updated_at: now,
+            approved_decision: next_approved,
+        };
+        insert_version(&mut tx, &entry).await?;
+        tx.commit().await?;
+        let updated = self
+            .get_human_memory(organization_id, entry_id)
+            .await?
+            .expect("updated row readable");
+        Ok(HumanPatchOutcome::Updated(updated))
+    }
+
+    pub(crate) async fn invalidate_human_memory(
+        &self,
+        organization_id: Uuid,
+        entry_id: Uuid,
+        reason: &str,
+        actor_id: Uuid,
+    ) -> anyhow::Result<Option<HumanMemoryRow>> {
+        let row = sqlx::query_as::<_, HumanMemoryRow>(
+            "UPDATE scoped_brain_entries SET status = 'archived', invalidation_reason = $3, \
+             updated_by = $4, updated_at = now() \
+             WHERE id = $1 AND organization_id = $2 AND status <> 'draft' \
+             RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, \
+             repository_id, vertical, kind, memory_type, title, content, tags, status, version, \
+             source_entry_id, source, author_name, confidence, evidence_refs, supersedes_id, \
+             superseded_by_id, invalidation_reason, approved_decision, legacy_id, created_by, \
+             updated_by, created_at, updated_at",
+        )
+        .bind(entry_id)
+        .bind(organization_id)
+        .bind(reason)
+        .bind(actor_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row)
+    }
 }
 
 async fn insert_version(
@@ -435,11 +869,13 @@ fn map_entry(row: sqlx::postgres::PgRow) -> anyhow::Result<ScopedBrainEntry> {
     let team_id: Option<Uuid> = row.try_get(4)?;
     let project_id: Option<Uuid> = row.try_get(5)?;
     let agent_id: Option<Uuid> = row.try_get(6)?;
+    let organization_id: Uuid = row.try_get(1)?;
     let scope_id = match scope.as_str() {
         "owner" => owner_user_id,
         "team" => team_id,
         "project" => project_id,
         "agent" => agent_id,
+        "organization" => Some(organization_id),
         _ => None,
     }
     .ok_or_else(|| anyhow::anyhow!("persisted Brain entry has an invalid scope target"))?;
@@ -447,7 +883,7 @@ fn map_entry(row: sqlx::postgres::PgRow) -> anyhow::Result<ScopedBrainEntry> {
 
     Ok(ScopedBrainEntry {
         id: row.try_get(0)?,
-        organization_id: row.try_get(1)?,
+        organization_id,
         scope,
         scope_id,
         kind: row.try_get(7)?,
@@ -461,5 +897,6 @@ fn map_entry(row: sqlx::postgres::PgRow) -> anyhow::Result<ScopedBrainEntry> {
         updated_by: row.try_get(15)?,
         created_at: row.try_get(16)?,
         updated_at: row.try_get(17)?,
+        approved_decision: row.try_get(18)?,
     })
 }
