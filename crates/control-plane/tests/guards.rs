@@ -5203,3 +5203,173 @@ async fn model_routes_seed_crud_resolve_and_isolation() {
         "{value}"
     );
 }
+
+#[tokio::test]
+async fn team_members_roster_crud_and_suspension() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let foreign = server.register().await;
+    let org = org_of(&server, &owner).await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/team/members", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, roster) = server
+        .call(
+            Method::GET,
+            "/api/v1/team/members",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{roster}");
+    assert_eq!(roster["organization"]["id"], org.to_string(), "{roster}");
+    assert!(
+        !roster["organization"]["slug"]
+            .as_str()
+            .unwrap_or("")
+            .is_empty(),
+        "{roster}"
+    );
+    assert!(
+        roster["members"].as_array().is_some_and(|items| items
+            .iter()
+            .any(|member| member["id"] == owner.user_id.to_string())),
+        "{roster}"
+    );
+
+    let (status, foreign_roster) = server
+        .call(
+            Method::GET,
+            "/api/v1/team/members",
+            Some(&foreign.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{foreign_roster}");
+    assert!(
+        foreign_roster["members"]
+            .as_array()
+            .is_some_and(|items| items
+                .iter()
+                .all(|member| member["id"] != owner.user_id.to_string())),
+        "{foreign_roster}"
+    );
+
+    for (body, expected) in [
+        (
+            json!({ "email": "not-an-email", "name": "Valid Name", "password": "long-enough-pass", "role": "developer" }),
+            "Valid email is required",
+        ),
+        (
+            json!({ "email": "a@b.co", "name": "x", "password": "long-enough-pass", "role": "developer" }),
+            "Member name must be at least 2 characters",
+        ),
+        (
+            json!({ "email": "a@b.co", "name": "Valid Name", "password": "short", "role": "developer" }),
+            "Initial password must be at least 10 characters",
+        ),
+        (
+            json!({ "email": "a@b.co", "name": "Valid Name", "password": "long-enough-pass", "role": "wizard" }),
+            "Invalid RBAC role",
+        ),
+    ] {
+        let (status, value) = server.post("/api/v1/team/members", &owner, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(text(&value["error"]), expected, "{value}");
+    }
+
+    let email = format!("member-{}@example.com", Uuid::new_v4());
+    let (status, created) = server
+        .post(
+            "/api/v1/team/members",
+            &owner,
+            json!({ "email": email, "name": "New Member", "password": "long-enough-pass", "role": "developer" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let member = &created["member"];
+    let member_id = text(&member["id"]);
+    assert_eq!(member["role"], "member", "{created}");
+    assert_eq!(member["status"], "active", "{created}");
+    assert!(member.get("passwordHash").is_none(), "{created}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/team/members",
+            &owner,
+            json!({ "email": email, "name": "Dupe", "password": "long-enough-pass", "role": "viewer" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "A member with this email already exists",
+        "{value}"
+    );
+
+    // The new member can actually sign in with the initial password.
+    let (status, login) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            json!({ "email": email, "password": "long-enough-pass" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{login}");
+    let member_token = text(&login["token"]);
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/team/members/{member_id}"),
+            Some(&owner.token),
+            json!({ "role": "reviewer", "status": "suspended" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["member"]["status"], "suspended", "{patched}");
+
+    // Suspension revoked the session minted at login.
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/team/members",
+            Some(&member_token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/team/members/{}", Uuid::new_v4()),
+            Some(&owner.token),
+            json!({ "status": "active" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Member not found", "{value}");
+
+    let (status, logged) = server
+        .call(
+            Method::GET,
+            "/api/v1/audit-logs",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{logged}");
+    assert!(
+        logged["auditLogs"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|e| e["action"] == "team:member_add")),
+        "{logged}"
+    );
+}

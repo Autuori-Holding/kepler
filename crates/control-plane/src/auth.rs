@@ -312,6 +312,36 @@ impl AuthStore {
         .transpose()
     }
 
+    /// Every public user of one organization, for the team roster surface.
+    pub async fn list_public_users(
+        &self,
+        organization_id: Uuid,
+    ) -> anyhow::Result<Vec<PublicUser>> {
+        let rows = sqlx::query_as::<_, PublicUserRow>(
+            r#"
+            SELECT u.id, u.email, u.created_at, u.name, u.status, u.last_login_at,
+                   m.organization_id, m.role
+            FROM users u
+            JOIN memberships m ON m.user_id = u.id
+            WHERE m.organization_id = $1
+            ORDER BY u.created_at ASC, u.id ASC
+            "#,
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(PublicUserRow::into_public).collect())
+    }
+
+    /// Drops every session of a user (Node `revokeAllForUser` on suspension).
+    pub async fn revoke_user_sessions(&self, user_id: Uuid) -> anyhow::Result<()> {
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(user_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// First-run owner creation, the Node workspace claim: refused once any account exists.
     pub async fn claim(
         &self,
@@ -630,7 +660,7 @@ impl AuthStore {
     }
 }
 
-fn hash_password(password: &str) -> anyhow::Result<String> {
+pub(crate) fn hash_password(password: &str) -> anyhow::Result<String> {
     let salt = SaltString::generate(&mut rand::rngs::OsRng);
     let argon2 = Argon2::default();
 
