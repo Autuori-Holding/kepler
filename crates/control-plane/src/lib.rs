@@ -9,6 +9,7 @@ pub mod api;
 pub mod audit;
 pub mod auth;
 pub mod automations;
+pub mod autonomous;
 pub mod boards;
 pub mod brain;
 pub mod creative;

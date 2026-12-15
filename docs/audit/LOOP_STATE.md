@@ -369,6 +369,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   documented in the module. Session lifecycle (spawn/send/capture/stop) is A2.
   Proven by unit tests plus a guards HTTP test over PostgreSQL 16 (full file green
   on this base, workspace green, contract regenerated).
+- 2026-12-15: R6 autonomous done (migration 0050 after the rebase renumber).
+  Overview, capability probe/credentials (sealed), model candidates/compare, mandates
+  with closed-loop runs, authorize/retry, and the daemon control/recover surface are
+  answered by Rust; the 30s API loop now ticks mandates and recovers interrupted
+  workflows. Proven by unit tests plus two guards HTTP tests over PostgreSQL 16
+  (full file green on this base, workspace green, contract regenerated).
 
 ## Decisions
 

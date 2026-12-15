@@ -127,6 +127,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::store_core::router())
         .merge(crate::store_core::marketplace::router())
         .merge(crate::herdr::router())
+        .merge(crate::autonomous::router())
         .merge(crate::realtime::router())
         .merge(auth::router())
         .route(

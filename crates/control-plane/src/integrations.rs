@@ -206,27 +206,27 @@ async fn seed_defaults_if_empty(state: &AppState, organization_id: Uuid) -> anyh
 }
 
 #[derive(sqlx::FromRow)]
-struct IntegrationRow {
-    id: String,
-    name: String,
-    tier: String,
-    description: String,
-    status: String,
-    endpoint_url: Option<String>,
-    sealed_secret: Option<String>,
-    discovered_tools: Option<Value>,
-    last_checked_at: Option<DateTime<Utc>>,
-    last_latency_ms: Option<i64>,
-    last_error: Option<String>,
-    rate_limit_remaining: Option<i64>,
-    capabilities: Vec<String>,
+pub(crate) struct IntegrationRow {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) tier: String,
+    pub(crate) description: String,
+    pub(crate) status: String,
+    pub(crate) endpoint_url: Option<String>,
+    pub(crate) sealed_secret: Option<String>,
+    pub(crate) discovered_tools: Option<Value>,
+    pub(crate) last_checked_at: Option<DateTime<Utc>>,
+    pub(crate) last_latency_ms: Option<i64>,
+    pub(crate) last_error: Option<String>,
+    pub(crate) rate_limit_remaining: Option<i64>,
+    pub(crate) capabilities: Vec<String>,
 }
 
 const INTEGRATION_COLUMNS: &str = "id, name, tier, description, status, endpoint_url, \
     sealed_secret, discovered_tools, last_checked_at, last_latency_ms, last_error, \
     rate_limit_remaining, capabilities";
 
-fn env_secret_for(id: &str) -> Option<String> {
+pub(crate) fn env_secret_for(id: &str) -> Option<String> {
     match id {
         "eros" => env_trimmed("EROS_API_TOKEN"),
         "github" => env_trimmed("GITHUB_TOKEN"),
@@ -236,14 +236,14 @@ fn env_secret_for(id: &str) -> Option<String> {
     }
 }
 
-fn vault_secret(row: &IntegrationRow) -> Option<String> {
+pub(crate) fn vault_secret(row: &IntegrationRow) -> Option<String> {
     row.sealed_secret
         .as_deref()
         .and_then(|sealed| secrets::unseal_secret(sealed, &format!("integration:{}", row.id)))
         .filter(|secret| !secret.is_empty())
 }
 
-fn effective_secret(row: &IntegrationRow) -> Option<String> {
+pub(crate) fn effective_secret(row: &IntegrationRow) -> Option<String> {
     vault_secret(row).or_else(|| env_secret_for(&row.id))
 }
 
@@ -302,7 +302,7 @@ impl From<&IntegrationRow> for IntegrationRecord {
     }
 }
 
-async fn load_integration(
+pub(crate) async fn load_integration(
     state: &AppState,
     organization_id: Uuid,
     integration_id: &str,
@@ -524,15 +524,15 @@ pub async fn configure_integration(
     }
 }
 
-struct HealthOutcome {
-    ok: bool,
-    latency_ms: i64,
-    error: Option<String>,
-    rate_limit_remaining: Option<i64>,
-    discovered_tools: Option<Value>,
+pub(crate) struct HealthOutcome {
+    pub(crate) ok: bool,
+    pub(crate) latency_ms: i64,
+    pub(crate) error: Option<String>,
+    pub(crate) rate_limit_remaining: Option<i64>,
+    pub(crate) discovered_tools: Option<Value>,
 }
 
-async fn github_health(token: Option<&str>) -> HealthOutcome {
+pub(crate) async fn github_health(token: Option<&str>) -> HealthOutcome {
     let started = Instant::now();
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
@@ -622,7 +622,7 @@ async fn github_health(token: Option<&str>) -> HealthOutcome {
     }
 }
 
-async fn simple_health(
+pub(crate) async fn simple_health(
     url: &str,
     token: Option<&str>,
     timeout_secs: u64,

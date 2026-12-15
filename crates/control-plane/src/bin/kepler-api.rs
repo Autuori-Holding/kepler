@@ -56,6 +56,17 @@ async fn main() {
                 Err(error) => tracing::warn!(%error, "failed to claim the due automations"),
             }
 
+            // Autonomous daemon tick (R6-B): Node's interval floor is 15s;
+            // this 30s loop satisfies it, and per-mandate due times inside
+            // the tick still govern the real work. Advisory-locked per org.
+            match kepler_control_plane::autonomous::run_due_daemon_ticks(&recovery_state).await {
+                Ok(count) if count > 0 => {
+                    tracing::info!(count, "autonomous daemon ticks completed");
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "failed to run autonomous daemon ticks"),
+            }
+
             match kepler_control_plane::routines::claim_due_routines(
                 &recovery_state,
                 chrono::Utc::now(),
