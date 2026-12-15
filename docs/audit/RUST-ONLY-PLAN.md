@@ -20,7 +20,7 @@ Status: done, ready, needs owner, blocked.
 | L4 | Choose one web client: `web/` or the Command Center | 3,400 lines | one client left | needs owner |
 | R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | done |
 | R2 | One user store: sign-in, sessions, roles (`auth`) | 10 routes | one set of accounts, backup taken | blocked by R1 |
-| R3 | `projects` (done), then repositories and workspace as R3b | 44 routes | one project list | ready |
+| R3 | `projects` and repositories (done), workspace surface next as R3c | 44 routes | one project list | ready |
 | R4 | `tasks`, board, routines, `approvals`, `incidents`, `budgets`, `policies`, `notifications` | about 30 routes | board and routines answered by Rust | blocked by R3 |
 | R5 | `brain`, `memory`, `documents` | 48 routes | brain answered by Rust | blocked by R3 |
 | R6 | `autonomous` (herdr), `verticals`, `agents`, `agent-catalog` | about 50 routes | terminal panes driven by Rust | blocked by R3 |
