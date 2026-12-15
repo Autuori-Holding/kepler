@@ -3,6 +3,7 @@ pub mod bench;
 pub mod checkpoints;
 pub mod lessons;
 pub mod memory;
+pub mod model_routes;
 pub mod models;
 pub mod notes;
 pub mod plan_engine;

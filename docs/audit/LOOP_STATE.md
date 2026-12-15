@@ -295,7 +295,7 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   by a guards HTTP test over PostgreSQL 16 (26 guards tests green on this stack,
   workspace green, contract regenerated), including tamper detection naming the broken id.
 
- 2026-12-15: R6/R7 quick wins done. Swarm boards are read from `KEPLER_SWARM_ROOT`
+- 2026-12-15: R6/R7 quick wins done. Swarm boards are read from `KEPLER_SWARM_ROOT`
   with Node's parsing rules (torn tail lines ignored, corrupt middle lines named),
   `GET /events/stream` is a per-organization SSE broadcast fed by inbox and workspace
   writes (lagging receivers get a resync frame), and `GET /storage/stats` answers from
@@ -307,6 +307,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   gateway reachability rules and promote transitions; `GET /plan/tasks` answers card-first
   then swarm task statuses for the thread poller. Proven by a guards HTTP test over
   PostgreSQL 16 (30 guards tests green on this stack, workspace green, contract regenerated).
+
+- 2026-12-15: R7 model-routes done (migration 0043). The registry (seeded from Node's
+  default role routes on first list), CRUD with Node validation and clamps, and the
+  `selectModelRoute` resolution port are answered by Rust, with audit appends on
+  create/update/delete. `POST` configured defaults to false until the integrations
+  slice gives it a provider-status source. Proven by unit tests plus a guards HTTP
+  test over PostgreSQL 16 (31 guards tests green on this stack, workspace green,
+  contract regenerated).
 
 ## Decisions
 

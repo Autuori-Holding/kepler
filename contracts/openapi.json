@@ -5173,6 +5173,258 @@
         }
       }
     },
+    "/api/v1/model-routes": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_model_routes",
+        "responses": {
+          "200": {
+            "description": "Model routes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "create_model_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Model route created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/model-routes/resolve": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "resolve_model_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Model route resolution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteResolution"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/model-routes/{route_id}": {
+      "delete": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "delete_model_route",
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "description": "Model route identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Model route deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Model route not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "patch_model_route",
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "description": "Model route identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Model route updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Model route not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notifications": {
       "get": {
         "tags": [
@@ -17727,6 +17979,231 @@
           "source": {
             "type": "string",
             "description": "`claude` for the subscription, `endpoint` for the configured model server."
+          }
+        }
+      },
+      "ModelRouteListResponse": {
+        "type": "object",
+        "required": [
+          "routes"
+        ],
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelRouteRecord"
+            }
+          }
+        }
+      },
+      "ModelRouteRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "modelId",
+          "verticalIds",
+          "taskTypes",
+          "complexity",
+          "costTier",
+          "latencyTier",
+          "contextWindowTokens",
+          "supportsTools",
+          "enabled",
+          "priority",
+          "configured",
+          "totalRequests",
+          "totalTokens",
+          "totalCostUsd",
+          "updatedAt"
+        ],
+        "properties": {
+          "complexity": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "contextWindowTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costTier": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fallbackRouteId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latencyTier": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "safetyProfile": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelRouteSafetyProfile"
+              }
+            ]
+          },
+          "supportsTools": {
+            "type": "boolean"
+          },
+          "taskTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "toolCallParser": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalRequests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verticalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ModelRouteResolution": {
+        "type": "object",
+        "required": [
+          "fallbackChain",
+          "reason"
+        ],
+        "properties": {
+          "fallbackChain": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelRouteRecord"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "selected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelRouteRecord"
+              }
+            ]
+          }
+        }
+      },
+      "ModelRouteResponse": {
+        "type": "object",
+        "required": [
+          "route"
+        ],
+        "properties": {
+          "route": {
+            "$ref": "#/components/schemas/ModelRouteRecord"
+          }
+        }
+      },
+      "ModelRouteSafetyProfile": {
+        "type": "object",
+        "required": [
+          "requiresSandbox",
+          "confirmDestructiveOps",
+          "maxReasoningLoops",
+          "noDirectAdminAuthority",
+          "candidateStatus"
+        ],
+        "properties": {
+          "candidateStatus": {
+            "type": "string"
+          },
+          "confirmDestructiveOps": {
+            "type": "boolean"
+          },
+          "deploymentHint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxReasoningLoops": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noDirectAdminAuthority": {
+            "type": "boolean"
+          },
+          "requiresSandbox": {
+            "type": "boolean"
+          },
+          "vramRequirementGb": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
           }
         }
       },

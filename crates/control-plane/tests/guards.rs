@@ -4812,3 +4812,394 @@ async fn brain_notes_scopes_promote_and_plan_task_statuses() {
     assert_eq!(statuses["tasks"][0]["taskId"], card_id, "{statuses}");
     assert_eq!(statuses["tasks"][0]["status"], "todo", "{statuses}");
 }
+
+#[tokio::test]
+async fn model_routes_seed_crud_resolve_and_isolation() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/model-routes", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // First list seeds the six default role routes; a second list does not duplicate them.
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/model-routes",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let routes = listed["routes"].as_array().expect("routes");
+    assert_eq!(routes.len(), 6, "{listed}");
+    let chief = routes
+        .iter()
+        .find(|route| route["id"] == "mrt-chief-inkling-2-mini")
+        .expect("chief route seeded");
+    assert_eq!(chief["role"], "chief_intelligence", "{listed}");
+    assert_eq!(chief["toolCallParser"], "inkling", "{listed}");
+    assert_eq!(chief["safetyProfile"]["maxReasoningLoops"], 6, "{listed}");
+    assert_eq!(
+        chief["safetyProfile"]["candidateStatus"], "candidate",
+        "{listed}"
+    );
+    let vision = routes
+        .iter()
+        .find(|route| route["id"] == "mrt-vision-ui")
+        .expect("vision route seeded");
+    assert_eq!(vision["supportsTools"], false, "{listed}");
+    assert_eq!(vision["configured"], false, "{listed}");
+
+    let (_status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/model-routes",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        listed["routes"].as_array().map(Vec::len),
+        Some(6),
+        "{listed}"
+    );
+
+    // Node validation: name and model identifier need at least two chars each.
+    for body in [
+        json!({ "name": "x", "modelId": "model-x" }),
+        json!({ "name": "Good Name" }),
+    ] {
+        let (status, value) = server.post("/api/v1/model-routes", &owner, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(
+            text(&value["error"]),
+            "Route name and model identifier are required",
+            "{value}"
+        );
+    }
+
+    let (status, fallback) = server
+        .post(
+            "/api/v1/model-routes",
+            &owner,
+            json!({
+                "name": "Fallback Route",
+                "modelId": "fallback-model",
+                "configured": true,
+                "priority": 50
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{fallback}");
+    let fallback_route = &fallback["route"];
+    let fallback_id = text(&fallback_route["id"]);
+    assert!(fallback_id.starts_with("mrt-"), "{fallback}");
+    assert_eq!(fallback_route["provider"], "openhands", "{fallback}");
+    assert_eq!(fallback_route["contextWindowTokens"], 128_000, "{fallback}");
+    assert_eq!(fallback_route["complexity"], "any", "{fallback}");
+    assert_eq!(fallback_route["costTier"], "medium", "{fallback}");
+    assert_eq!(fallback_route["latencyTier"], "balanced", "{fallback}");
+    assert_eq!(fallback_route["supportsTools"], true, "{fallback}");
+    assert_eq!(fallback_route["enabled"], true, "{fallback}");
+    assert_eq!(fallback_route["totalRequests"], 0, "{fallback}");
+    assert_eq!(
+        fallback_route["totalCostUsd"].as_f64(),
+        Some(0.0),
+        "{fallback}"
+    );
+
+    let (status, primary) = server
+        .post(
+            "/api/v1/model-routes",
+            &owner,
+            json!({
+                "name": "Primary Route",
+                "modelId": "model-p",
+                "provider": "bogus",
+                "verticalIds": ["v04-security"],
+                "taskTypes": ["security_audit"],
+                "complexity": "high",
+                "costTier": "low",
+                "priority": 5,
+                "configured": true,
+                "fallbackRouteId": fallback_id
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{primary}");
+    let primary_id = text(&primary["route"]["id"]);
+    assert_eq!(primary["route"]["provider"], "openhands", "{primary}");
+    assert_eq!(
+        primary["route"]["fallbackRouteId"], fallback_id,
+        "{primary}"
+    );
+
+    // Clamps and the no-integrations default for `configured`.
+    let (status, clamped) = server
+        .post(
+            "/api/v1/model-routes",
+            &owner,
+            json!({
+                "name": "Clamp Route",
+                "modelId": "clamp-model",
+                "contextWindowTokens": 10,
+                "priority": 999
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{clamped}");
+    assert_eq!(clamped["route"]["contextWindowTokens"], 4096, "{clamped}");
+    assert_eq!(clamped["route"]["priority"], 100, "{clamped}");
+    assert_eq!(clamped["route"]["configured"], false, "{clamped}");
+
+    // Creates land in the audit log.
+    let organization_id: Uuid = sqlx::query_scalar(
+        "SELECT organization_id FROM model_routes WHERE name = 'Primary Route' LIMIT 1",
+    )
+    .fetch_one(&server.state.db)
+    .await
+    .expect("primary org");
+    let creates: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events \
+         WHERE organization_id = $1 AND action = 'model_route:create'",
+    )
+    .bind(organization_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("audit count");
+    assert!(creates >= 3, "creates: {creates}");
+
+    // Resolve picks the configured route matching every criterion and walks its fallback.
+    let (status, resolution) = server
+        .post(
+            "/api/v1/model-routes/resolve",
+            &owner,
+            json!({
+                "verticalIds": ["v04-security"],
+                "taskTypes": ["security_audit"],
+                "complexity": "high",
+                "requireTools": true,
+                "preferLowCost": true
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{resolution}");
+    assert_eq!(resolution["selected"]["id"], primary_id, "{resolution}");
+    assert_eq!(
+        resolution["fallbackChain"].as_array().map(Vec::len),
+        Some(1),
+        "{resolution}"
+    );
+    assert_eq!(
+        resolution["fallbackChain"][0]["id"], fallback_id,
+        "{resolution}"
+    );
+    assert_eq!(
+        text(&resolution["reason"]),
+        "Selected configured route \"Primary Route\" (openhands/model-p) matching complexity=high.",
+        "{resolution}"
+    );
+
+    // PATCH: present-field semantics (priority 0 falls back to 10, empty fallback clears).
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/model-routes/{primary_id}"),
+            Some(&owner.token),
+            json!({ "name": "Renamed Primary", "priority": 0, "fallbackRouteId": "" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["route"]["name"], "Renamed Primary", "{patched}");
+    assert_eq!(patched["route"]["priority"], 10, "{patched}");
+    assert!(
+        patched["route"].get("fallbackRouteId").is_none(),
+        "{patched}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/model-routes/nope",
+            Some(&owner.token),
+            json!({ "name": "Nope Route" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Model route not found", "{value}");
+
+    // Members cannot write the registry (governance:write).
+    sqlx::query("UPDATE memberships SET role = 'member' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote to member");
+    let (status, value) = server
+        .post(
+            "/api/v1/model-routes",
+            &owner,
+            json!({ "name": "Member Route", "modelId": "member-model" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Insufficient role permissions (governance:write required)",
+        "{value}"
+    );
+    sqlx::query("UPDATE memberships SET role = 'owner' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("restore owner");
+
+    // Another organization sees only its own seeds and cannot touch foreign ids.
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/model-routes",
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let foreign = listed["routes"].as_array().expect("routes");
+    assert_eq!(foreign.len(), 6, "{listed}");
+    assert!(
+        foreign
+            .iter()
+            .all(|route| route["name"] != "Renamed Primary"),
+        "{listed}"
+    );
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/model-routes/{primary_id}"),
+            Some(&other.token),
+            json!({ "name": "Hijacked Route" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Model route not found", "{value}");
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/model-routes/{primary_id}"),
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+
+    // Delete: happy path, then 404 on the second attempt.
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/model-routes/{primary_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true, "{value}");
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/model-routes/{primary_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Model route not found", "{value}");
+
+    // Empty the registry: resolve reports the honest empty reason (no reseeding).
+    let (_status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/model-routes",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    for route in listed["routes"].as_array().expect("routes").clone() {
+        let id = text(&route["id"]);
+        let (status, value) = server
+            .call(
+                Method::DELETE,
+                &format!("/api/v1/model-routes/{id}"),
+                Some(&owner.token),
+                Value::Null,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{id}: {value}");
+    }
+    let (status, resolution) = server
+        .post("/api/v1/model-routes/resolve", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{resolution}");
+    assert!(resolution["selected"].is_null(), "{resolution}");
+    assert_eq!(
+        resolution["fallbackChain"].as_array().map(Vec::len),
+        Some(0),
+        "{resolution}"
+    );
+    assert_eq!(
+        text(&resolution["reason"]),
+        "No configured & enabled model routes in Governance -> Model Router. Register and configure a real provider route first.",
+        "{resolution}"
+    );
+
+    // The next list reseeds (Node resurrection parity), then a viewer is read-only.
+    let (_status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/model-routes",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        listed["routes"].as_array().map(Vec::len),
+        Some(6),
+        "{listed}"
+    );
+
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote to viewer");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/model-routes",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = server
+        .post("/api/v1/model-routes/resolve", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .post(
+            "/api/v1/model-routes",
+            &owner,
+            json!({ "name": "Viewer Route", "modelId": "viewer-model" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["message"]),
+        "Viewers have read-only access",
+        "{value}"
+    );
+}
