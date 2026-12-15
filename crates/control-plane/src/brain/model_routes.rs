@@ -536,7 +536,7 @@ pub(crate) async fn seed_defaults_if_empty(
     Ok(())
 }
 
-async fn load_route(
+pub(crate) async fn load_route(
     state: &AppState,
     organization_id: Uuid,
     route_id: &str,
@@ -552,7 +552,7 @@ async fn load_route(
     Ok(row.map(ModelRouteRecord::from))
 }
 
-async fn load_all_routes(
+pub(crate) async fn load_all_routes(
     state: &AppState,
     organization_id: Uuid,
 ) -> anyhow::Result<Vec<ModelRouteRecord>> {

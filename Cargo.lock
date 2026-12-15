@@ -1166,6 +1166,7 @@ dependencies = [
  "kepler-swarm-engine",
  "kepler-terminal-engine",
  "rand",
+ "regex",
  "reqwest",
  "ring",
  "serde",
