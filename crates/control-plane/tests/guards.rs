@@ -4033,3 +4033,221 @@ async fn verticals_seed_crud_and_core_protection() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+
+#[tokio::test]
+async fn agent_market_catalog_yaml_and_team_agents() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let source_dir =
+        std::env::temp_dir().join(format!("kepler-catalog-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&source_dir).expect("catalog dir");
+    std::fs::write(
+        source_dir.join("reviewer.md"),
+        "---\nname: Reviewer Bot\ndescription: Reviews diffs carefully\n---\nYou review every diff.\n",
+    )
+    .expect("catalog file");
+    std::env::set_var(
+        "KEPLER_AGENT_SOURCES",
+        format!("TestLab={}", source_dir.display()),
+    );
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/agent-catalog", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/agent-catalog",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let entry = listed["agents"]
+        .as_array()
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|agent| agent["id"] == "catalog-testlab-reviewer")
+        })
+        .expect("catalog entry");
+    assert_eq!(entry["name"], "Reviewer Bot", "{listed}");
+    assert!(entry.get("instructions").is_none(), "{listed}");
+
+    let (status, single) = server
+        .call(
+            Method::GET,
+            "/api/v1/agent-catalog/catalog-testlab-reviewer",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{single}");
+    assert!(
+        text(&single["agent"]["instructions"]).contains("You review every diff."),
+        "{single}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            "/api/v1/agent-catalog/catalog-nope",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Agent not found", "{value}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/team-agents",
+            &owner,
+            json!({ "name": "Reviewer Bot", "slug": "not-a-catalog-slug", "instructions": "x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(text(&value["error"]), "name and slug required", "{value}");
+
+    let (status, installed) = server
+        .post(
+            "/api/v1/team-agents",
+            &owner,
+            json!({
+                "name": "Reviewer Bot",
+                "slug": "catalog-testlab-reviewer",
+                "instructions": "You review every diff."
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{installed}");
+    let agent_id = text(&installed["id"]);
+
+    let (status, again) = server
+        .post(
+            "/api/v1/team-agents",
+            &owner,
+            json!({
+                "name": "Reviewer Bot",
+                "slug": "catalog-testlab-reviewer",
+                "instructions": "Updated instructions."
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(text(&again["id"]), agent_id, "{again}");
+
+    let (status, team) = server
+        .call(
+            Method::GET,
+            "/api/v1/team-agents",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{team}");
+    assert!(
+        team["agents"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|agent| agent["id"] == agent_id)),
+        "{team}"
+    );
+
+    let (status, exported) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/agents/{agent_id}/export-yaml"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    assert_eq!(
+        text(&exported["filename"]),
+        "reviewer-bot.kepler.yaml",
+        "{exported}"
+    );
+    assert!(
+        text(&exported["yaml"]).contains("kind: AgentPersona"),
+        "{exported}"
+    );
+    assert!(
+        text(&exported["yaml"]).contains("Updated instructions."),
+        "{exported}"
+    );
+
+    let sample = "apiVersion: kepler.dev/v1\nkind: AgentPersona\nname: Imported Bot\ntype: reviewer\nmodel: sonnet\nsystemPrompt: |\n  Be precise.\n";
+    let (status, imported) = server
+        .post(
+            "/api/v1/agents/import-yaml",
+            &owner,
+            json!({ "yaml": sample }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(text(&imported["name"]), "Imported Bot", "{imported}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/agents/import-yaml",
+            &owner,
+            json!({ "yaml": "type: coding\n" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Missing required \"name\" field (minimum 2 characters).",
+        "{value}"
+    );
+
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/team-agents/{agent_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/team-agents/{agent_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/agent-catalog",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .post(
+            "/api/v1/team-agents",
+            &owner,
+            json!({ "name": "Viewer Bot", "slug": "catalog-x-y", "instructions": "no" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+
+    let _ = std::fs::remove_dir_all(&source_dir);
+    std::env::remove_var("KEPLER_AGENT_SOURCES");
+}

@@ -279,6 +279,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   not affect it yet. Proven by a guards HTTP test over PostgreSQL 16 (24 guards tests
   green on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R6 agent market done. The on-disk agent catalog scan (front-matter headers,
+  symlink-skipping), kepler.yaml export/import (hand-rolled port of Node's serializer,
+  no new dependency), and the team-agents adapter (same-slug upsert) are answered by
+  Rust. Imported personas land as `generic_cli` registrations (the runtime check has no
+  `herdr` value). Proven by unit tests plus a guards HTTP test over PostgreSQL 16
+  (25 guards tests green on this stack, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

@@ -1,4 +1,5 @@
 pub mod api;
+pub mod market;
 pub mod models;
 pub mod runtime;
 pub mod store;
