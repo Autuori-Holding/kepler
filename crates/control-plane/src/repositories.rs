@@ -67,8 +67,8 @@ pub struct RepositoryRecord {
 }
 
 #[derive(sqlx::FromRow)]
-struct RepositoryRow {
-    id: Uuid,
+pub(crate) struct RepositoryRow {
+    pub(crate) id: Uuid,
     project_id: Uuid,
     provider: String,
     owner: String,

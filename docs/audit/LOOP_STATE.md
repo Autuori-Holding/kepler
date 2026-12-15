@@ -9,9 +9,10 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects and repositories done, R3c
-  files done, R4a inbox done. Next action: R3c-2 (PTY sessions, worktrees,
-  attach-current/clone-github) and R4b (approvals, budgets, policies, task cards, routines).
+- Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 projects, repositories and workspace
+  done, R4a inbox done. Next action: R4b (approvals, budgets, policies, task cards,
+  routines), then R5. Still open: brain-stream checkpoints (R5), PTY WebSocket transport
+  (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
   auth handlers lands with R8 (the desktop suite boots Node alone, so its login helpers need
   Node auth until the harness gains a Rust side), and the live-instance cutover on a
@@ -194,6 +195,16 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   Proven by a new guards HTTP test over PostgreSQL 16 (13 guards tests green, workspace
   green, clippy/fmt clean, contract regenerated with the new paths registered this time).
   Approvals, budgets, policies, task cards and routines are R4b.
+- 2026-12-15: R3c-2 done (no migration). Rust answers isolated worktrees (list/create/remove/
+  diff/merge inside the canonical `.kepler-worktrees` container, slug rules and merge
+  dirty-checks mirroring Node, with merge abort-on-conflict and the container's own untracked
+  line excluded from the dirty check as documented deviations), attach-current against the
+  configured workspace root, HTTPS clone-github with Node's URL validation, and owner-scoped
+  PTY sessions (TerminalManager directly: per-user caps with own-LRU eviction, 15-minute idle
+  reap, redacted replay buffer, SSE ready/data/exit streams). The PTY WebSocket transport is
+  not registered: enabling axum's ws feature is a new transitive dependency for the owner to
+  approve, and the client already falls back to SSE. Proven by guards HTTP tests over
+  PostgreSQL 16 (15 guards tests green, workspace green, contract regenerated).
 
 ## Decisions
 

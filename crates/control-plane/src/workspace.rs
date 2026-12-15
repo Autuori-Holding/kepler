@@ -9,17 +9,24 @@
 //! alike, child processes run with a sanitised environment, and the host surface is closed
 //! unless the bind is loopback or `KEPLER_ALLOW_HOST_WORKSPACE` opts in.
 
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::{
-    extract::{Query, State},
+    extract::{Path as AxumPath, Query, State},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    response::{
+        sse::{Event as SseEvent, KeepAlive, Sse},
+        IntoResponse, Response,
+    },
     routing::{get, post},
     Json, Router,
 };
+use chrono::{DateTime, Utc};
+use kepler_terminal_engine::{TerminalManager, TerminalMode, TerminalSession, TerminalSpawnConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use utoipa::ToSchema;
@@ -57,6 +64,33 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/workspace/code-intel", post(code_intel))
         .route("/api/v1/workspace/shell/exec", post(shell_exec))
         .route("/api/v1/workspace/plugin-action", post(plugin_action))
+        .route("/api/v1/workspace/attach-current", post(attach_current))
+        .route("/api/v1/workspace/clone-github", post(clone_github))
+        .route(
+            "/api/v1/workspace/worktrees",
+            get(list_worktrees)
+                .post(create_worktree)
+                .delete(remove_worktree),
+        )
+        .route("/api/v1/workspace/worktrees/diff", get(worktree_diff))
+        .route("/api/v1/workspace/worktrees/merge", post(merge_worktree))
+        .route("/api/v1/workspace/pty/sessions", post(create_pty_session))
+        .route(
+            "/api/v1/workspace/pty/sessions/{session_id}/stream",
+            get(stream_pty_session),
+        )
+        .route(
+            "/api/v1/workspace/pty/sessions/{session_id}/input",
+            post(pty_input),
+        )
+        .route(
+            "/api/v1/workspace/pty/sessions/{session_id}/resize",
+            post(pty_resize),
+        )
+        .route(
+            "/api/v1/workspace/pty/sessions/{session_id}",
+            axum::routing::delete(pty_close),
+        )
 }
 
 struct Root {
@@ -1747,6 +1781,2093 @@ fn shell_true_present(line: &str) -> bool {
         from = start + "shell".len();
     }
     false
+}
+
+// ---------------------------------------------------------------------------
+// R3c-2: PTY sessions, isolated worktrees, attach-current and clone-github.
+// ---------------------------------------------------------------------------
+
+const PTY_MAX_PER_USER: usize = 4;
+const PTY_MAX_TOTAL: usize = 16;
+const PTY_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
+const PTY_REAP_INTERVAL: Duration = Duration::from_secs(60);
+const PTY_BUFFER_CHUNKS: usize = 300;
+const PTY_SUB_LIMIT: usize = 64;
+const PTY_INPUT_MAX: usize = 8192;
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PtyInfo {
+    pub id: Uuid,
+    #[serde(rename = "cwdLabel")]
+    pub cwd_label: String,
+    pub mode: String,
+    #[serde(rename = "createdAt")]
+    pub created_at: DateTime<Utc>,
+    pub closed: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum PtyEvent {
+    Data { chunk: String },
+    Exit { exit_code: i32 },
+}
+
+#[allow(dead_code)]
+pub struct PtySubscribe {
+    pub info: PtyInfo,
+    pub replay: String,
+    pub closed: bool,
+    pub exit_code: i32,
+    pub rx: tokio::sync::mpsc::Receiver<PtyEvent>,
+    /// Held for its Drop side effect: unsubscribes when the stream ends.
+    #[allow(dead_code)]
+    pub guard: PtySubGuard,
+}
+
+pub struct PtySubGuard {
+    registry: Option<WebPtyRegistry>,
+    session_id: Uuid,
+    sub_id: u64,
+}
+
+impl Drop for PtySubGuard {
+    fn drop(&mut self) {
+        if let Some(registry) = self.registry.take() {
+            registry.unsubscribe(self.session_id, self.sub_id);
+        }
+    }
+}
+
+struct ManagedPty {
+    id: Uuid,
+    owner_user_id: Uuid,
+    organization_id: Uuid,
+    cwd_label: String,
+    created_at: DateTime<Utc>,
+    terminal: TerminalSession,
+    last_activity: Mutex<Instant>,
+    buffer: Mutex<VecDeque<String>>,
+    subscribers: Mutex<HashMap<u64, tokio::sync::mpsc::Sender<PtyEvent>>>,
+    next_sub: Mutex<u64>,
+    closed: Mutex<bool>,
+    exit_code: Mutex<Option<i32>>,
+}
+
+impl ManagedPty {
+    fn info(&self) -> PtyInfo {
+        PtyInfo {
+            id: self.id,
+            cwd_label: self.cwd_label.clone(),
+            mode: "pty".to_string(),
+            created_at: self.created_at,
+            closed: *self.closed.lock().unwrap_or_else(|e| e.into_inner()),
+        }
+    }
+}
+
+fn broadcast_pty(rec: &ManagedPty, event: &PtyEvent) {
+    let mut subscribers = rec.subscribers.lock().unwrap_or_else(|e| e.into_inner());
+    subscribers.retain(|_, tx| tx.try_send(event.clone()).is_ok());
+}
+
+pub enum PtyCreateError {
+    Capacity,
+    Spawn(String),
+}
+
+#[derive(Clone)]
+pub struct WebPtyRegistry {
+    terminals: TerminalManager,
+    sessions: Arc<tokio::sync::RwLock<HashMap<Uuid, Arc<ManagedPty>>>>,
+}
+
+impl WebPtyRegistry {
+    pub fn new(terminals: TerminalManager) -> Self {
+        let registry = Self {
+            terminals,
+            sessions: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let reaper = registry.clone();
+            handle.spawn(async move {
+                loop {
+                    tokio::time::sleep(PTY_REAP_INTERVAL).await;
+                    reaper.reap_idle().await;
+                }
+            });
+        }
+        registry
+    }
+
+    pub async fn create(
+        &self,
+        user_id: Uuid,
+        organization_id: Uuid,
+        cwd: &Path,
+        cols: f64,
+        rows: f64,
+    ) -> Result<PtyInfo, PtyCreateError> {
+        self.reap_idle().await;
+        {
+            let sessions = self.sessions.read().await;
+            let mut mine: Vec<(Instant, Arc<ManagedPty>)> = sessions
+                .values()
+                .filter(|rec| {
+                    rec.owner_user_id == user_id
+                        && !*rec.closed.lock().unwrap_or_else(|e| e.into_inner())
+                })
+                .map(|rec| {
+                    (
+                        *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()),
+                        rec.clone(),
+                    )
+                })
+                .collect();
+            drop(sessions);
+            mine.sort_by_key(|(at, _)| *at);
+            if mine.len() >= PTY_MAX_PER_USER {
+                if let Some((_, victim)) = mine.first() {
+                    self.terminate_record(victim).await;
+                }
+            }
+        }
+        if self.sessions.read().await.len() >= PTY_MAX_TOTAL {
+            return Err(PtyCreateError::Capacity);
+        }
+        let (program, args) = shell_program();
+        let config = TerminalSpawnConfig {
+            program,
+            args,
+            working_directory: Some(cwd.to_path_buf()),
+            env: pty_child_env(),
+            inherit_env: false,
+            mode: TerminalMode::Pty {
+                rows: safe_rows(rows),
+                cols: safe_cols(cols),
+            },
+            close_stdin: false,
+        };
+        let terminal = self
+            .terminals
+            .spawn(config)
+            .await
+            .map_err(|error| PtyCreateError::Spawn(error.to_string()))?;
+        let id = terminal.id();
+        let rec = Arc::new(ManagedPty {
+            id,
+            owner_user_id: user_id,
+            organization_id,
+            cwd_label: cwd
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| cwd.display().to_string()),
+            created_at: Utc::now(),
+            terminal: terminal.clone(),
+            last_activity: Mutex::new(Instant::now()),
+            buffer: Mutex::new(VecDeque::new()),
+            subscribers: Mutex::new(HashMap::new()),
+            next_sub: Mutex::new(1),
+            closed: Mutex::new(false),
+            exit_code: Mutex::new(None),
+        });
+        {
+            let history = redact_secrets(&terminal.read_history());
+            if !history.is_empty() {
+                rec.buffer
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push_back(history);
+            }
+        }
+        self.sessions.write().await.insert(id, rec.clone());
+
+        let monitor_rec = rec.clone();
+        tokio::spawn(async move {
+            let mut rx = monitor_rec.terminal.subscribe();
+            loop {
+                match rx.recv().await {
+                    Ok(chunk) => {
+                        let text = redact_secrets(&chunk.data);
+                        {
+                            let mut buffer =
+                                monitor_rec.buffer.lock().unwrap_or_else(|e| e.into_inner());
+                            buffer.push_back(text.clone());
+                            while buffer.len() > PTY_BUFFER_CHUNKS {
+                                buffer.pop_front();
+                            }
+                        }
+                        *monitor_rec
+                            .last_activity
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner()) = Instant::now();
+                        broadcast_pty(&monitor_rec, &PtyEvent::Data { chunk: text });
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
+                }
+            }
+        });
+        let watch_rec = rec.clone();
+        tokio::spawn(async move {
+            loop {
+                let snapshot = watch_rec.terminal.snapshot().await;
+                let running = format!("{:?}", snapshot.state) == "Running";
+                if !running {
+                    let code = snapshot.exit_code.unwrap_or(0);
+                    *watch_rec
+                        .exit_code
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = Some(code);
+                    *watch_rec.closed.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                    broadcast_pty(&watch_rec, &PtyEvent::Exit { exit_code: code });
+                    watch_rec
+                        .subscribers
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clear();
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
+        Ok(rec.info())
+    }
+
+    async fn owned(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Option<Arc<ManagedPty>> {
+        let sessions = self.sessions.read().await;
+        let rec = sessions.get(&id)?;
+        (rec.owner_user_id == user_id && rec.organization_id == organization_id)
+            .then(|| rec.clone())
+    }
+
+    pub async fn write_input(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        organization_id: Uuid,
+        data: &str,
+    ) -> bool {
+        let Some(rec) = self.owned(id, user_id, organization_id).await else {
+            return false;
+        };
+        if *rec.closed.lock().unwrap_or_else(|e| e.into_inner()) {
+            return false;
+        }
+        let mut truncated = data.to_string();
+        while truncated.len() > PTY_INPUT_MAX {
+            truncated.pop();
+        }
+        let ok = rec.terminal.write_input(truncated.as_bytes()).await.is_ok();
+        if ok {
+            *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+        }
+        ok
+    }
+
+    pub async fn resize(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        organization_id: Uuid,
+        cols: f64,
+        rows: f64,
+    ) -> bool {
+        let Some(rec) = self.owned(id, user_id, organization_id).await else {
+            return false;
+        };
+        if *rec.closed.lock().unwrap_or_else(|e| e.into_inner()) {
+            return false;
+        }
+        rec.terminal
+            .resize(safe_rows(rows), safe_cols(cols))
+            .await
+            .is_ok()
+    }
+
+    pub async fn subscribe(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Option<PtySubscribe> {
+        let rec = self.owned(id, user_id, organization_id).await?;
+        let (tx, rx) = tokio::sync::mpsc::channel::<PtyEvent>(PTY_SUB_LIMIT);
+        let sub_id = {
+            let mut next = rec.next_sub.lock().unwrap_or_else(|e| e.into_inner());
+            let value = *next;
+            *next += 1;
+            value
+        };
+        rec.subscribers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(sub_id, tx);
+        let replay = rec
+            .buffer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("");
+        let closed_now = *rec.closed.lock().unwrap_or_else(|e| e.into_inner());
+        let exit_code_now = rec
+            .exit_code
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or(0);
+        Some(PtySubscribe {
+            info: rec.info(),
+            replay,
+            closed: closed_now,
+            exit_code: exit_code_now,
+            rx,
+            guard: PtySubGuard {
+                registry: Some(self.clone()),
+                session_id: id,
+                sub_id,
+            },
+        })
+    }
+
+    fn unsubscribe(&self, session_id: Uuid, sub_id: u64) {
+        if let Ok(sessions) = self.sessions.try_read() {
+            if let Some(rec) = sessions.get(&session_id) {
+                if let Ok(mut subscribers) = rec.subscribers.lock() {
+                    subscribers.remove(&sub_id);
+                }
+            }
+        }
+    }
+
+    pub async fn close(&self, id: Uuid, user_id: Uuid, organization_id: Uuid) -> bool {
+        let Some(rec) = self.owned(id, user_id, organization_id).await else {
+            return false;
+        };
+        self.terminate_record(&rec).await;
+        self.sessions.write().await.remove(&id);
+        let _ = self.terminals.remove(id).await;
+        true
+    }
+
+    pub async fn list(&self, user_id: Uuid) -> Vec<PtyInfo> {
+        let sessions = self.sessions.read().await;
+        sessions
+            .values()
+            .filter(|rec| rec.owner_user_id == user_id)
+            .map(|rec| rec.info())
+            .collect()
+    }
+
+    async fn reap_idle(&self) {
+        let stale: Vec<Arc<ManagedPty>> = {
+            let sessions = self.sessions.read().await;
+            let now = Instant::now();
+            sessions
+                .values()
+                .filter(|rec| {
+                    *rec.closed.lock().unwrap_or_else(|e| e.into_inner())
+                        || now.duration_since(
+                            *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()),
+                        ) > PTY_IDLE_TTL
+                })
+                .cloned()
+                .collect()
+        };
+        for rec in stale {
+            self.terminate_record(&rec).await;
+            self.sessions.write().await.remove(&rec.id);
+            let _ = self.terminals.remove(rec.id).await;
+        }
+    }
+
+    async fn terminate_record(&self, rec: &ManagedPty) {
+        let _ = rec.terminal.terminate().await;
+        let stored = *rec.exit_code.lock().unwrap_or_else(|e| e.into_inner());
+        let snapshot = rec.terminal.snapshot().await;
+        let code = stored.or(snapshot.exit_code).unwrap_or(0);
+        *rec.exit_code.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
+        let was_closed = *rec.closed.lock().unwrap_or_else(|e| e.into_inner());
+        *rec.closed.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        if !was_closed {
+            broadcast_pty(rec, &PtyEvent::Exit { exit_code: code });
+        }
+        rec.subscribers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+}
+
+fn shell_program() -> (String, Vec<String>) {
+    #[cfg(windows)]
+    {
+        ("powershell.exe".to_string(), Vec::new())
+    }
+    #[cfg(not(windows))]
+    {
+        let program = if Path::new("/bin/bash").exists() {
+            "/bin/bash"
+        } else {
+            "/bin/sh"
+        };
+        (
+            program.to_string(),
+            vec!["--norc".to_string(), "--noprofile".to_string()],
+        )
+    }
+}
+
+fn pty_child_env() -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    match std::env::var("PATH") {
+        Ok(path) if !path.is_empty() => {
+            env.insert("PATH".to_string(), path);
+        }
+        _ => {
+            env.insert(
+                "PATH".to_string(),
+                "/usr/local/bin:/usr/bin:/bin".to_string(),
+            );
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        env.insert("HOME".to_string(), home);
+    }
+    env.insert("LANG".to_string(), "C".to_string());
+    env.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
+    env.insert("TERM".to_string(), "xterm-256color".to_string());
+    env.insert("PS1".to_string(), "\\w $ ".to_string());
+    env
+}
+
+fn safe_cols(value: f64) -> u16 {
+    if !value.is_finite() || value <= 0.0 {
+        return 100;
+    }
+    (value.floor() as i64).clamp(40, 240) as u16
+}
+
+fn safe_rows(value: f64) -> u16 {
+    if !value.is_finite() || value <= 0.0 {
+        return 24;
+    }
+    (value.floor() as i64).clamp(10, 80) as u16
+}
+
+/// Node's regex secret redaction, hand-rolled (no regex crate): env-value redaction via
+/// `sanitize_output` plus well-known token prefixes with long token bodies.
+fn redact_secrets(text: &str) -> String {
+    let scrubbed = sanitize_output(text);
+    const PREFIXES: &[&str] = &[
+        "sk_live_", "rk_test_", "sk-", "AIza", "AKIA", "ASIA", "xoxb-", "xoxp-",
+    ];
+    let mut out = String::with_capacity(scrubbed.len());
+    let mut rest = scrubbed.as_str();
+    while !rest.is_empty() {
+        let mut next_at = usize::MAX;
+        let mut next_prefix = "";
+        for prefix in PREFIXES {
+            if let Some(pos) = rest.find(prefix) {
+                if pos < next_at {
+                    next_at = pos;
+                    next_prefix = prefix;
+                }
+            }
+        }
+        if next_at == usize::MAX {
+            out.push_str(rest);
+            break;
+        }
+        out.push_str(&rest[..next_at]);
+        let after = &rest[next_at + next_prefix.len()..];
+        let run: usize = after
+            .chars()
+            .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-')
+            .map(|ch| ch.len_utf8())
+            .sum();
+        if run >= 10 {
+            out.push_str("[REDACTED]");
+            rest = &after[run..];
+        } else {
+            out.push_str(&rest[next_at..next_at + next_prefix.len()]);
+            rest = &rest[next_at + next_prefix.len()..];
+        }
+    }
+    out
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreatePtyPayload {
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub cols: Option<f64>,
+    #[serde(default)]
+    pub rows: Option<f64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PtySessionResponse {
+    pub ok: bool,
+    pub session: PtyInfo,
+}
+
+fn pty_host_gate() -> Result<(), Response> {
+    if host_workspace_allowed() {
+        Ok(())
+    } else {
+        Err(node_error(
+            StatusCode::FORBIDDEN,
+            "Host workspace terminal disabled.",
+        ))
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/pty/sessions",
+    tag = "workspace-pty",
+    request_body = CreatePtyPayload,
+    responses(
+        (status = 201, description = "Terminal session started", body = PtySessionResponse),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "No local checkout attached", body = crate::api::auth::NodeErrorBody),
+        (status = 429, description = "Terminal capacity reached", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn create_pty_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreatePtyPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = pty_host_gate() {
+        return response;
+    }
+    let project_id = parse_uuid(payload.project_id.as_ref());
+    if let Some(project_id) = project_id {
+        if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+            return response;
+        }
+    }
+    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root else {
+        return node_error(
+            StatusCode::CONFLICT,
+            "Attach a local checkout before opening a terminal.",
+        );
+    };
+    match state
+        .pty
+        .create(
+            context.user.id,
+            context.organization.id,
+            &root.path,
+            payload.cols.unwrap_or(100.0),
+            payload.rows.unwrap_or(24.0),
+        )
+        .await
+    {
+        Ok(info) => (
+            StatusCode::CREATED,
+            Json(PtySessionResponse {
+                ok: true,
+                session: info,
+            }),
+        )
+            .into_response(),
+        Err(PtyCreateError::Capacity) => node_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Terminal capacity reached. Close a session and retry.",
+        ),
+        Err(PtyCreateError::Spawn(error)) => {
+            tracing::error!(%error, "pty spawn failed");
+            node_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to start terminal.",
+            )
+        }
+    }
+}
+
+#[allow(dead_code)]
+struct PtyStreamState {
+    guard: Option<PtySubGuard>,
+    initial: std::collections::VecDeque<SseEvent>,
+    rx: Option<tokio::sync::mpsc::Receiver<PtyEvent>>,
+    finished: bool,
+}
+
+fn sse_json_event(name: &str, payload: serde_json::Value) -> SseEvent {
+    SseEvent::default().event(name).data(payload.to_string())
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspace/pty/sessions/{session_id}/stream",
+    tag = "workspace-pty",
+    params(("session_id" = Uuid, Path, description = "Terminal session identifier")),
+    responses(
+        (status = 200, description = "Terminal stream (SSE)", body = String),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Host workspace terminal disabled", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Terminal session not found", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn stream_pty_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(session_id): AxumPath<Uuid>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = pty_host_gate() {
+        return response;
+    }
+    let Some(subscription) = state
+        .pty
+        .subscribe(session_id, context.user.id, context.organization.id)
+        .await
+    else {
+        return node_error(StatusCode::NOT_FOUND, "Terminal session not found.");
+    };
+    let info = subscription.info.clone();
+    let mut initial: std::collections::VecDeque<SseEvent> = std::collections::VecDeque::new();
+    initial.push_back(sse_json_event(
+        "ready",
+        json!({
+            "id": info.id,
+            "cwdLabel": info.cwd_label,
+            "mode": info.mode,
+            "closed": subscription.closed,
+        }),
+    ));
+    if !subscription.replay.is_empty() {
+        initial.push_back(sse_json_event(
+            "data",
+            json!({ "chunk": subscription.replay }),
+        ));
+    }
+    let finished = subscription.closed;
+    if finished {
+        initial.push_back(sse_json_event(
+            "exit",
+            json!({ "exitCode": subscription.exit_code }),
+        ));
+    }
+    let state_stream = PtyStreamState {
+        guard: Some(subscription.guard),
+        initial,
+        rx: Some(subscription.rx),
+        finished,
+    };
+    let stream = futures::stream::unfold(state_stream, |mut st| async move {
+        if let Some(event) = st.initial.pop_front() {
+            return Some((Ok::<SseEvent, std::io::Error>(event), st));
+        }
+        if st.finished {
+            return None;
+        }
+        let rx = st.rx.as_mut().expect("receiver present until finished");
+        match rx.recv().await {
+            Some(PtyEvent::Data { chunk }) => {
+                let event = sse_json_event("data", json!({ "chunk": chunk }));
+                Some((Ok(event), st))
+            }
+            Some(PtyEvent::Exit { exit_code }) => {
+                st.finished = true;
+                let event = sse_json_event("exit", json!({ "exitCode": exit_code }));
+                Some((Ok(event), st))
+            }
+            None => None,
+        }
+    });
+    let mut response = Sse::new(stream)
+        .keep_alive(
+            KeepAlive::new()
+                .interval(Duration::from_secs(20))
+                .text("ping"),
+        )
+        .into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache, no-transform"),
+    );
+    response.headers_mut().insert(
+        "x-accel-buffering",
+        axum::http::HeaderValue::from_static("no"),
+    );
+    response
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PtyInputPayload {
+    #[serde(default)]
+    pub data: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/pty/sessions/{session_id}/input",
+    tag = "workspace-pty",
+    params(("session_id" = Uuid, Path, description = "Terminal session identifier")),
+    request_body = PtyInputPayload,
+    responses(
+        (status = 200, description = "Input written", body = serde_json::Value),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Terminal session is closed or not found", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn pty_input(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(session_id): AxumPath<Uuid>,
+    Json(payload): Json<PtyInputPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = pty_host_gate() {
+        return response;
+    }
+    let data = payload.data.unwrap_or_default();
+    if state
+        .pty
+        .write_input(session_id, context.user.id, context.organization.id, &data)
+        .await
+    {
+        Json(json!({ "ok": true })).into_response()
+    } else {
+        node_error(
+            StatusCode::NOT_FOUND,
+            "Terminal session is closed or not found.",
+        )
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ResizePtyPayload {
+    #[serde(default)]
+    pub cols: Option<f64>,
+    #[serde(default)]
+    pub rows: Option<f64>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/pty/sessions/{session_id}/resize",
+    tag = "workspace-pty",
+    params(("session_id" = Uuid, Path, description = "Terminal session identifier")),
+    request_body = ResizePtyPayload,
+    responses(
+        (status = 200, description = "Resize acknowledged", body = serde_json::Value),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn pty_resize(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(session_id): AxumPath<Uuid>,
+    Json(payload): Json<ResizePtyPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = pty_host_gate() {
+        return response;
+    }
+    let _ = state
+        .pty
+        .resize(
+            session_id,
+            context.user.id,
+            context.organization.id,
+            payload.cols.unwrap_or(100.0),
+            payload.rows.unwrap_or(24.0),
+        )
+        .await;
+    Json(json!({ "ok": true })).into_response()
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/workspace/pty/sessions/{session_id}",
+    tag = "workspace-pty",
+    params(("session_id" = Uuid, Path, description = "Terminal session identifier")),
+    responses(
+        (status = 200, description = "Terminal closed", body = serde_json::Value),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn pty_close(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(session_id): AxumPath<Uuid>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = pty_host_gate() {
+        return response;
+    }
+    let _ = state
+        .pty
+        .close(session_id, context.user.id, context.organization.id)
+        .await;
+    Json(json!({ "ok": true })).into_response()
+}
+
+// --- Worktrees, attach-current, clone-github ---
+
+pub fn sanitize_branch_slug(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('-')
+        || trimmed.contains("..")
+        || trimmed.contains("@{")
+    {
+        return None;
+    }
+    let mut cleaned = String::new();
+    let mut last_dash = false;
+    for ch in trimmed.to_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/') {
+            cleaned.push(ch);
+            last_dash = false;
+        } else if !last_dash {
+            cleaned.push('-');
+            last_dash = true;
+        }
+    }
+    let mut collapsed = String::new();
+    let mut last_slash = false;
+    for ch in cleaned.chars() {
+        if ch == '/' {
+            if last_slash {
+                continue;
+            }
+            last_slash = true;
+        } else {
+            last_slash = false;
+        }
+        collapsed.push(ch);
+    }
+    let cleaned = collapsed.trim_matches(|c| c == '-' || c == '/');
+    if cleaned.len() < 2 || cleaned.len() > 64 {
+        return None;
+    }
+    if cleaned.contains("..") || cleaned.starts_with('-') || cleaned.contains("@{") {
+        return None;
+    }
+    let mut chars = cleaned.chars();
+    let first = chars.next()?;
+    if !first.is_ascii_alphanumeric() {
+        return None;
+    }
+    if !chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/')) {
+        return None;
+    }
+    Some(cleaned.to_string())
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct GitWorktreeEntry {
+    pub path: String,
+    pub head: String,
+    pub branch: String,
+    #[serde(rename = "isMain")]
+    pub is_main: bool,
+    #[serde(rename = "isKeplerManaged")]
+    pub is_kepler_managed: bool,
+}
+
+fn parse_worktree_porcelain(
+    raw: &str,
+    root_canon: &Path,
+    container_canon: &Path,
+) -> Vec<GitWorktreeEntry> {
+    let mut entries = Vec::new();
+    for (idx, block) in raw
+        .trim()
+        .split("\n\n")
+        .filter(|b| !b.trim().is_empty())
+        .enumerate()
+    {
+        let mut wt_path = String::new();
+        let mut head = String::new();
+        let mut branch = "detached".to_string();
+        for line in block.lines() {
+            if let Some(rest) = line.strip_prefix("worktree ") {
+                wt_path = rest.trim().to_string();
+            } else if let Some(rest) = line.strip_prefix("HEAD ") {
+                head = rest.trim().chars().take(10).collect();
+            } else if let Some(rest) = line.strip_prefix("branch ") {
+                branch = rest
+                    .trim()
+                    .strip_prefix("refs/heads/")
+                    .unwrap_or(rest.trim())
+                    .to_string();
+            }
+        }
+        if wt_path.is_empty() {
+            continue;
+        }
+        let raw_path = PathBuf::from(&wt_path);
+        let canon = std::fs::canonicalize(&raw_path).unwrap_or(raw_path);
+        let is_main = idx == 0 || canon == root_canon;
+        let is_kepler_managed = canon != container_canon && canon.starts_with(container_canon);
+        entries.push(GitWorktreeEntry {
+            path: canon.display().to_string(),
+            head,
+            branch,
+            is_main,
+            is_kepler_managed,
+        });
+    }
+    entries
+}
+
+async fn list_git_worktrees(root: &Path) -> Vec<GitWorktreeEntry> {
+    let Ok(raw) = git_output(root, &["worktree", "list", "--porcelain"], 3).await else {
+        return Vec::new();
+    };
+    let root_canon = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let container = root_canon.join(".kepler-worktrees");
+    let container_canon = std::fs::canonicalize(&container).unwrap_or(container);
+    parse_worktree_porcelain(&raw, &root_canon, &container_canon)
+}
+
+fn confined_worktree(root: &Path, raw: &str) -> Option<PathBuf> {
+    if raw.is_empty() || raw.contains('\0') {
+        return None;
+    }
+    let root_canon = std::fs::canonicalize(root).ok()?;
+    let container_canon = std::fs::canonicalize(root_canon.join(".kepler-worktrees")).ok()?;
+    let target = if Path::new(raw).is_absolute() {
+        PathBuf::from(raw)
+    } else {
+        root_canon.join(raw)
+    };
+    let target_canon = std::fs::canonicalize(&target).ok()?;
+    (target_canon.starts_with(&container_canon) && target_canon != container_canon)
+        .then_some(target_canon)
+}
+
+async fn create_isolated_worktree(root: &Path, raw_slug: &str) -> Result<GitWorktreeEntry, String> {
+    let slug = sanitize_branch_slug(raw_slug).ok_or_else(|| {
+        "Invalid branch slug (use 2-64 letters, numbers, dashes, or slashes).".to_string()
+    })?;
+    let container = root.join(".kepler-worktrees");
+    let dir_name = slug.replace('/', "--");
+    let target = container.join(&dir_name);
+    if !target.starts_with(&container) || target == container {
+        return Err("Worktree path escaped isolation root.".to_string());
+    }
+    if target.exists() {
+        return Err(format!(
+            "Worktree already exists at .kepler-worktrees/{dir_name}"
+        ));
+    }
+    std::fs::create_dir_all(&container)
+        .map_err(|error| truncate_chars(&sanitize_output(&error.to_string()), 240))?;
+    let branch = if slug.starts_with("kepler/") {
+        slug.clone()
+    } else {
+        format!("kepler/{slug}")
+    };
+    let target_text = target.display().to_string();
+    if git_output(root, &["worktree", "add", "-b", &branch, &target_text], 8)
+        .await
+        .is_err()
+    {
+        git_output(root, &["worktree", "add", &target_text, &branch], 8)
+            .await
+            .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
+    }
+    let target_canon = std::fs::canonicalize(&target).unwrap_or(target.clone());
+    let entries = list_git_worktrees(root).await;
+    Ok(entries
+        .into_iter()
+        .find(|entry| entry.path == target_canon.display().to_string())
+        .unwrap_or(GitWorktreeEntry {
+            path: target_canon.display().to_string(),
+            head: "HEAD".to_string(),
+            branch,
+            is_main: false,
+            is_kepler_managed: true,
+        }))
+}
+
+async fn remove_isolated_worktree(root: &Path, raw: &str) -> Result<(), String> {
+    let Some(target) = confined_worktree(root, raw) else {
+        return Err(
+            "Only Kepler-managed worktrees under .kepler-worktrees/ can be removed.".to_string(),
+        );
+    };
+    git_output(
+        root,
+        &[
+            "worktree",
+            "remove",
+            "--force",
+            &target.display().to_string(),
+        ],
+        8,
+    )
+    .await
+    .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
+    if target.exists() {
+        let _ = tokio::fs::remove_dir_all(&target).await;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WorktreeDiff {
+    pub ok: bool,
+    pub branch: String,
+    #[serde(rename = "mainBranch")]
+    pub main_branch: String,
+    pub status: String,
+    pub diff: String,
+    #[serde(rename = "commitCount")]
+    pub commit_count: i64,
+}
+
+async fn isolated_worktree_diff(root: &Path, raw: &str) -> Result<WorktreeDiff, String> {
+    let Some(target) = confined_worktree(root, raw) else {
+        return Err(
+            "Worktree must reside inside .kepler-worktrees/ and exist on disk.".to_string(),
+        );
+    };
+    let fail = |error: String| truncate_chars(&sanitize_output(&error), 240);
+    let main_branch = git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+        .await
+        .map(|text| text.trim().to_string())
+        .unwrap_or_default();
+    let main_branch = if main_branch.is_empty() {
+        "main".to_string()
+    } else {
+        main_branch
+    };
+    let branch_raw = git_output(&target, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+        .await
+        .map_err(fail)?;
+    let branch = {
+        let trimmed = branch_raw.trim();
+        if trimmed.is_empty() {
+            "HEAD".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    let status = git_output(&target, &["status", "--short"], 3)
+        .await
+        .map_err(fail)?;
+    let uncommitted = git_output(&target, &["diff", "HEAD"], 4)
+        .await
+        .map_err(fail)?;
+    let mut commit_count: i64 = 0;
+    let mut branch_diff = String::new();
+    if let Ok(count_raw) = git_output(
+        root,
+        &["rev-list", "--count", &format!("{main_branch}..{branch}")],
+        3,
+    )
+    .await
+    {
+        commit_count = count_raw.trim().parse::<i64>().unwrap_or(0);
+        if commit_count > 0 {
+            if let Ok(diff) =
+                git_output(root, &["diff", &format!("{main_branch}...{branch}")], 4).await
+            {
+                branch_diff = diff;
+            }
+        }
+    }
+    let combined = [branch_diff.trim(), uncommitted.trim()]
+        .iter()
+        .filter(|part| !part.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    Ok(WorktreeDiff {
+        ok: true,
+        branch,
+        main_branch,
+        status: status.trim().to_string(),
+        diff: truncate_chars(&combined, 80_000),
+        commit_count,
+    })
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MergeOutcome {
+    pub ok: bool,
+    #[serde(rename = "mergedBranch")]
+    pub merged_branch: String,
+    #[serde(rename = "mainBranch")]
+    pub main_branch: String,
+    pub output: String,
+}
+
+async fn merge_isolated_worktree(
+    root: &Path,
+    raw: &str,
+    commit_message: Option<&str>,
+) -> Result<MergeOutcome, String> {
+    let Some(target) = confined_worktree(root, raw) else {
+        return Err(
+            "Only Kepler-managed worktrees under .kepler-worktrees/ can be merged.".to_string(),
+        );
+    };
+    let fail = |error: String| truncate_chars(&sanitize_output(&error), 240);
+    let main_status = git_output(root, &["status", "--short"], 3)
+        .await
+        .map_err(fail)?;
+    // The managed container itself is untracked by construction; Node's check trips on it
+    // and refuses every merge. Ignore exactly that line, nothing else.
+    let main_dirty = main_status
+        .lines()
+        .any(|line| !line.trim().is_empty() && !line.starts_with("?? .kepler-worktrees"));
+    if main_dirty {
+        return Err(
+            "Main checkout has uncommitted changes. Commit or stash before merging worktree."
+                .to_string(),
+        );
+    }
+    let wt_status = git_output(&target, &["status", "--short"], 3)
+        .await
+        .map_err(fail)?;
+    if !wt_status.trim().is_empty() {
+        git_output(&target, &["add", "-A"], 5).await.map_err(fail)?;
+        let message = commit_message
+            .map(|text| text.trim().to_string())
+            .filter(|text| !text.is_empty())
+            .map(|text| truncate_chars(&text, 120))
+            .unwrap_or_else(|| "chore(kepler): checkpoint isolated worktree changes".to_string());
+        git_output(
+            &target,
+            &["-c", "commit.gpgsign=false", "commit", "-m", &message],
+            5,
+        )
+        .await
+        .map_err(fail)?;
+    }
+    let main_branch_raw = git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+        .await
+        .map_err(fail)?;
+    let main_branch = {
+        let trimmed = main_branch_raw.trim();
+        if trimmed.is_empty() {
+            "main".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    let branch_raw = git_output(&target, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+        .await
+        .map_err(fail)?;
+    let branch = branch_raw.trim().to_string();
+    if branch.is_empty() || branch == "HEAD" || branch == main_branch {
+        return Err(
+            "Worktree must be on a named feature branch distinct from main checkout.".to_string(),
+        );
+    }
+    let merge_message = format!("Merge isolated worktree branch {branch}");
+    match git_output(
+        root,
+        &["merge", "--no-ff", &branch, "-m", &merge_message],
+        8,
+    )
+    .await
+    {
+        Ok(output) => Ok(MergeOutcome {
+            ok: true,
+            merged_branch: branch.clone(),
+            main_branch: main_branch.clone(),
+            output: {
+                let trimmed = output.trim().to_string();
+                if trimmed.is_empty() {
+                    format!("Merged {branch} into {main_branch}")
+                } else {
+                    trimmed
+                }
+            },
+        }),
+        Err(error) => {
+            // Hardening deviation from Node: never leave the main checkout mid-merge.
+            let _ = git_output(root, &["merge", "--abort"], 3).await;
+            Err(fail(error))
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WorktreeEntryResponse {
+    pub ok: bool,
+    pub worktree: GitWorktreeEntry,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspace/worktrees",
+    tag = "workspace-worktrees",
+    params(("projectId" = Option<String>, Query, description = "Project identifier")),
+    responses(
+        (status = 200, description = "Worktree listing", body = serde_json::Value),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Host workspace access disabled", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn list_worktrees(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<WorkspaceQuery>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = host_gate("Host workspace access disabled.") {
+        return response;
+    }
+    let project_id = parse_uuid(query.project_id.as_ref());
+    if let Some(project_id) = project_id {
+        if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+            return response;
+        }
+    }
+    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root else {
+        return Json(json!({ "attached": false, "worktrees": [] })).into_response();
+    };
+    let worktrees = list_git_worktrees(&root.path).await;
+    Json(json!({
+        "attached": true,
+        "repoFullName": root.full_name,
+        "worktrees": worktrees,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateWorktreePayload {
+    pub branch: String,
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/worktrees",
+    tag = "workspace-worktrees",
+    request_body = CreateWorktreePayload,
+    responses(
+        (status = 201, description = "Worktree created", body = WorktreeEntryResponse),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "No local checkout attached", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn create_worktree(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateWorktreePayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = host_gate("Host workspace edits disabled.") {
+        return response;
+    }
+    let project_id = parse_uuid(payload.project_id.as_ref());
+    if let Some(project_id) = project_id {
+        if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+            return response;
+        }
+    }
+    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root else {
+        return node_error(
+            StatusCode::CONFLICT,
+            "Attach a local git checkout before creating isolated worktrees.",
+        );
+    };
+    let branch: String = payload.branch.chars().take(80).collect();
+    match create_isolated_worktree(&root.path, &branch).await {
+        Ok(worktree) => (
+            StatusCode::CREATED,
+            Json(WorktreeEntryResponse { ok: true, worktree }),
+        )
+            .into_response(),
+        Err(error) => node_error(StatusCode::BAD_REQUEST, error),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct WorktreePathQuery {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default, ToSchema)]
+pub struct WorktreePathPayload {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/workspace/worktrees",
+    tag = "workspace-worktrees",
+    params(
+        ("path" = Option<String>, Query, description = "Worktree path"),
+        ("projectId" = Option<String>, Query, description = "Project identifier")
+    ),
+    request_body = WorktreePathPayload,
+    responses(
+        (status = 200, description = "Worktree removed", body = serde_json::Value),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn remove_worktree(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<WorktreePathQuery>,
+    body: Option<Json<WorktreePathPayload>>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = host_gate("Host workspace edits disabled.") {
+        return response;
+    }
+    let worktree_path = body
+        .as_ref()
+        .and_then(|b| b.path.clone())
+        .or_else(|| query.path.clone())
+        .unwrap_or_default();
+    let raw_project = body
+        .as_ref()
+        .and_then(|b| b.project_id.clone())
+        .or_else(|| query.project_id.clone());
+    let project_id = parse_uuid(raw_project.as_ref());
+    if let Some(project_id) = project_id {
+        if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+            return response;
+        }
+    }
+    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root.filter(|_| !worktree_path.is_empty()) else {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Valid project checkout and worktree path are required.",
+        );
+    };
+    match remove_isolated_worktree(&root.path, &worktree_path).await {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(error) => node_error(StatusCode::BAD_REQUEST, error),
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspace/worktrees/diff",
+    tag = "workspace-worktrees",
+    params(
+        ("path" = String, Query, description = "Worktree path"),
+        ("projectId" = Option<String>, Query, description = "Project identifier")
+    ),
+    responses(
+        (status = 200, description = "Worktree diff", body = WorktreeDiff),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Host workspace access disabled", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn worktree_diff(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<WorktreePathQuery>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = host_gate("Host workspace access disabled.") {
+        return response;
+    }
+    let project_id = parse_uuid(query.project_id.as_ref());
+    if let Some(project_id) = project_id {
+        if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+            return response;
+        }
+    }
+    let worktree_path = query.path.clone().unwrap_or_default();
+    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root.filter(|_| !worktree_path.is_empty()) else {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Valid project checkout and worktree path are required.",
+        );
+    };
+    match isolated_worktree_diff(&root.path, &worktree_path).await {
+        Ok(diff) => Json(diff).into_response(),
+        Err(error) => node_error(StatusCode::BAD_REQUEST, error),
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MergeWorktreePayload {
+    pub path: String,
+    #[serde(default, rename = "commitMessage")]
+    pub commit_message: Option<String>,
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/worktrees/merge",
+    tag = "workspace-worktrees",
+    request_body = MergeWorktreePayload,
+    responses(
+        (status = 200, description = "Worktree merged", body = MergeOutcome),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "Merge refused", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn merge_worktree(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<MergeWorktreePayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if let Err(response) = host_gate("Host workspace edits disabled.") {
+        return response;
+    }
+    let project_id = parse_uuid(payload.project_id.as_ref());
+    if let Some(project_id) = project_id {
+        if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+            return response;
+        }
+    }
+    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root.filter(|_| !payload.path.is_empty()) else {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Valid project checkout and worktree path are required.",
+        );
+    };
+    match merge_isolated_worktree(&root.path, &payload.path, payload.commit_message.as_deref())
+        .await
+    {
+        Ok(outcome) => Json(outcome).into_response(),
+        Err(error) => node_error(StatusCode::CONFLICT, error),
+    }
+}
+
+pub(crate) fn workspace_root() -> Result<PathBuf, String> {
+    if let Ok(value) = std::env::var("KEPLER_HOST_WORKSPACE_ROOT") {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            return std::fs::canonicalize(trimmed)
+                .map_err(|_| format!("Local directory does not exist: {trimmed}"));
+        }
+    }
+    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
+    std::fs::canonicalize(&cwd).map_err(|error| error.to_string())
+}
+
+fn resolve_attach_target(raw: Option<&str>) -> Result<PathBuf, String> {
+    let root = workspace_root()?;
+    let trimmed = raw.unwrap_or_default().trim();
+    if trimmed.is_empty() || trimmed == "." {
+        return Ok(root);
+    }
+    let joined = if Path::new(trimmed).is_absolute() {
+        PathBuf::from(trimmed)
+    } else {
+        root.join(trimmed)
+    };
+    let canon = std::fs::canonicalize(&joined)
+        .map_err(|_| format!("Local directory does not exist: {}", joined.display()))?;
+    if !canon.is_dir() {
+        return Err(format!(
+            "Local directory does not exist: {}",
+            canon.display()
+        ));
+    }
+    if std::env::var_os("KEPLER_HOST_WORKSPACE_ROOT").is_some_and(|v| !v.is_empty())
+        && !canon.starts_with(&root)
+    {
+        return Err("Local path is outside the configured workspace root.".to_string());
+    }
+    Ok(canon)
+}
+
+const REPO_RETURNING: &str = "id, project_id, provider, owner, name, full_name, default_branch, \
+    visibility, url, local_path, sync_status, last_synced_at, last_sync_error, \
+    rate_limit_remaining, index_status, last_indexed_at, indexed_commit_sha, \
+    snapshot, created_at, updated_at";
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AttachCurrentPayload {
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+    #[serde(default, rename = "localPath")]
+    pub local_path: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AttachCurrentResponse {
+    pub repository: crate::repositories::RepositoryRecord,
+    pub attached: bool,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/attach-current",
+    tag = "workspace-worktrees",
+    request_body = AttachCurrentPayload,
+    responses(
+        (status = 201, description = "Checkout attached", body = AttachCurrentResponse),
+        (status = 200, description = "Checkout already attached", body = AttachCurrentResponse),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "Attached to another project", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn attach_current(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<AttachCurrentPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "projects:write") {
+        return response;
+    }
+    if let Err(response) = host_gate("Host workspace attach is available on local Kepler server.") {
+        return response;
+    }
+    let Some(project_id) = parse_uuid(payload.project_id.as_ref()) else {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Create or select a project before attaching a local checkout.",
+        );
+    };
+    if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+        return response;
+    }
+    let target = match resolve_attach_target(payload.local_path.as_deref()) {
+        Ok(target) => target,
+        Err(message) => return node_error(StatusCode::BAD_REQUEST, message),
+    };
+    let target_text = target.display().to_string();
+    let default_branch = git_output(&target, &["rev-parse", "--abbrev-ref", "HEAD"], 2)
+        .await
+        .map(|text| {
+            let trimmed = text.trim().to_string();
+            if trimmed.is_empty() {
+                "main".to_string()
+            } else {
+                trimmed
+            }
+        })
+        .unwrap_or_else(|_| "main".to_string());
+
+    let folder = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .map(|name| {
+            name.chars()
+                .map(|ch| {
+                    if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+                        ch
+                    } else {
+                        '-'
+                    }
+                })
+                .collect::<String>()
+        })
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "workspace".to_string());
+    let full_name = format!("local/{folder}");
+
+    let existing =
+        match sqlx::query_as::<_, crate::repositories::RepositoryRow>(CONFLICT_FREE_SELECT)
+            .bind(context.organization.id)
+            .bind(project_id)
+            .bind(&target_text)
+            .bind(&full_name)
+            .fetch_optional(&state.db)
+            .await
+        {
+            Ok(existing) => existing,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+    if let Some(row) = existing {
+        let updated = sqlx::query_as::<_, crate::repositories::RepositoryRow>(&format!(
+            "UPDATE repositories SET local_path = $3, default_branch = $4, \
+             sync_status = 'synced', last_synced_at = now(), updated_at = now() \
+             WHERE id = $1 AND organization_id = $2 \
+             RETURNING {REPO_RETURNING}"
+        ))
+        .bind(row.id)
+        .bind(context.organization.id)
+        .bind(&target_text)
+        .bind(&default_branch)
+        .fetch_one(&state.db)
+        .await;
+        return match updated {
+            Ok(row) => Json(AttachCurrentResponse {
+                repository: crate::repositories::RepositoryRecord::from(row),
+                attached: true,
+            })
+            .into_response(),
+            Err(error) => ApiError::internal(error).into_response(),
+        };
+    }
+
+    let collision: Option<Uuid> = match sqlx::query_scalar(
+        "SELECT id FROM repositories WHERE organization_id = $1 AND lower(full_name) = lower($2) \
+         AND project_id <> $3",
+    )
+    .bind(context.organization.id)
+    .bind(&full_name)
+    .bind(project_id)
+    .fetch_optional(&state.db)
+    .await
+    {
+        Ok(collision) => collision,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if collision.is_some() {
+        return node_error(
+            StatusCode::CONFLICT,
+            "Repository already attached to another project.",
+        );
+    }
+
+    let now = Utc::now();
+    let inserted = sqlx::query_as::<_, crate::repositories::RepositoryRow>(
+        r#"
+        INSERT INTO repositories
+            (organization_id, project_id, provider, owner, name, full_name, default_branch,
+             visibility, url, local_path, sync_status, last_synced_at, index_status, snapshot,
+             created_at, updated_at)
+        VALUES ($1, $2, 'local', 'local', $3, $4, $5, 'private', $6, $7, 'synced', $8, 'not_indexed', NULL, $8, $8)
+        RETURNING id, project_id, provider, owner, name, full_name, default_branch, visibility,
+                  url, local_path, sync_status, last_synced_at, last_sync_error,
+                  rate_limit_remaining, index_status, last_indexed_at, indexed_commit_sha,
+                  snapshot, created_at, updated_at
+        "#,
+    )
+    .bind(context.organization.id)
+    .bind(project_id)
+    .bind(&folder)
+    .bind(&full_name)
+    .bind(&default_branch)
+    .bind(format!("file://{target_text}"))
+    .bind(&target_text)
+    .bind(now)
+    .fetch_one(&state.db)
+    .await;
+    match inserted {
+        Ok(row) => (
+            StatusCode::CREATED,
+            Json(AttachCurrentResponse {
+                repository: crate::repositories::RepositoryRecord::from(row),
+                attached: true,
+            }),
+        )
+            .into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+const CONFLICT_FREE_SELECT: &str = "SELECT id, project_id, provider, owner, name, full_name, \
+    default_branch, visibility, url, local_path, sync_status, last_synced_at, last_sync_error, \
+    rate_limit_remaining, index_status, last_indexed_at, indexed_commit_sha, snapshot, \
+    created_at, updated_at \
+    FROM repositories \
+    WHERE organization_id = $1 AND project_id = $2 AND (local_path = $3 OR full_name = $4) \
+    ORDER BY created_at DESC LIMIT 1";
+
+pub struct CloneChecked {
+    pub clone_url: String,
+    pub host: String,
+    pub owner: String,
+    pub repo_name: String,
+    pub full_name: String,
+}
+
+pub fn validate_git_clone_url(raw: &str) -> Result<CloneChecked, String> {
+    let trimmed = raw.trim();
+    let valid_part = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 100
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    };
+    let shorthand: Option<(String, String)> = {
+        let parts: Vec<&str> = trimmed.split('/').collect();
+        if parts.len() == 2 && valid_part(parts[0]) && valid_part(parts[1]) {
+            Some((parts[0].to_string(), parts[1].to_string()))
+        } else {
+            None
+        }
+    };
+    let candidate = match &shorthand {
+        Some((owner, repo)) => format!("https://github.com/{owner}/{repo}.git"),
+        None => trimmed.to_string(),
+    };
+    let parsed = reqwest::Url::parse(&candidate).map_err(|_| {
+        "Enter a valid HTTPS GitHub/GitLab URL or owner/repo shorthand.".to_string()
+    })?;
+    if parsed.scheme() != "https" {
+        return Err("Only HTTPS repository URLs are permitted for cloning.".to_string());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Do not embed credentials directly in the clone URL.".to_string());
+    }
+    let host = parsed.host_str().unwrap_or_default().to_lowercase();
+    if !matches!(host.as_str(), "github.com" | "gitlab.com" | "bitbucket.org") {
+        return Err("Cloning is limited to github.com, gitlab.com, and bitbucket.org.".to_string());
+    }
+    let mut path = parsed.path().trim_matches('/').to_string();
+    if let Some(stripped) = path.strip_suffix(".git") {
+        path = stripped.to_string();
+    } else if let Some(stripped) = path.strip_suffix(".GIT") {
+        path = stripped.to_string();
+    }
+    let segments: Vec<&str> = path.split('/').filter(|seg| !seg.is_empty()).collect();
+    if segments.len() != 2 {
+        return Err("Repository URL must specify owner/repository.".to_string());
+    }
+    let owner = segments[0];
+    let repo_name = segments[1];
+    if !valid_part(owner) || !valid_part(repo_name) {
+        return Err("Repository owner or name contains unsupported characters.".to_string());
+    }
+    if owner == "." || owner == ".." || repo_name == "." || repo_name == ".." {
+        return Err("Invalid repository path.".to_string());
+    }
+    Ok(CloneChecked {
+        clone_url: format!("https://{host}/{owner}/{repo_name}.git"),
+        host,
+        owner: owner.to_string(),
+        repo_name: repo_name.to_string(),
+        full_name: format!("{owner}/{repo_name}"),
+    })
+}
+
+fn clones_root() -> Result<PathBuf, String> {
+    let base = match std::env::var("KEPLER_CLONES_DIR") {
+        Ok(value) if !value.trim().is_empty() => PathBuf::from(value.trim()),
+        _ => workspace_root()?.join("data").join("workspaces"),
+    };
+    std::fs::create_dir_all(&base).map_err(|error| error.to_string())?;
+    std::fs::canonicalize(&base).map_err(|error| error.to_string())
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CloneGithubPayload {
+    pub url: String,
+    #[serde(default, rename = "projectId")]
+    pub project_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CloneGithubResponse {
+    pub ok: bool,
+    pub repository: crate::repositories::RepositoryRecord,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspace/clone-github",
+    tag = "workspace-worktrees",
+    request_body = CloneGithubPayload,
+    responses(
+        (status = 201, description = "Repository cloned and attached", body = CloneGithubResponse),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "Attached to another project", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn clone_github(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CloneGithubPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "projects:write") {
+        return response;
+    }
+    if let Err(response) = host_gate("Host workspace cloning disabled.") {
+        return response;
+    }
+    let Some(project_id) = parse_uuid(payload.project_id.as_ref()) else {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Create or select a workspace project first.",
+        );
+    };
+    if let Err(response) = project_access(&state, &headers, Some(project_id)).await {
+        return response;
+    }
+    let checked = match validate_git_clone_url(&payload.url) {
+        Ok(checked) => checked,
+        Err(message) => return node_error(StatusCode::BAD_REQUEST, message),
+    };
+    let base = match clones_root() {
+        Ok(base) => base,
+        Err(message) => return node_error(StatusCode::BAD_REQUEST, message),
+    };
+    let folder: String = format!("{}--{}", checked.owner, checked.repo_name)
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let target = base.join(&folder);
+    if !target.starts_with(&base) || target == base {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Clone destination escaped confined workspace root.",
+        );
+    }
+    let target_text = target.display().to_string();
+    if !target.exists() {
+        if let Err(error) = git_output(
+            &base,
+            &[
+                "clone",
+                "--depth",
+                "1",
+                "--",
+                &checked.clone_url,
+                &target_text,
+            ],
+            45,
+        )
+        .await
+        {
+            return node_error(
+                StatusCode::BAD_REQUEST,
+                truncate_chars(&sanitize_output(&error), 240),
+            );
+        }
+    } else if git_output(&target, &["rev-parse", "--git-dir"], 3)
+        .await
+        .is_err()
+    {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Clone destination already exists and is not a git repository.",
+        );
+    }
+    let default_branch = git_output(&target, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+        .await
+        .map(|text| {
+            let trimmed = text.trim().to_string();
+            if trimmed.is_empty() {
+                "main".to_string()
+            } else {
+                trimmed
+            }
+        })
+        .unwrap_or_else(|_| "main".to_string());
+
+    let existing =
+        match sqlx::query_as::<_, crate::repositories::RepositoryRow>(CONFLICT_FREE_SELECT)
+            .bind(context.organization.id)
+            .bind(project_id)
+            .bind(&target_text)
+            .bind(&checked.full_name)
+            .fetch_optional(&state.db)
+            .await
+        {
+            Ok(existing) => existing,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+    if let Some(row) = existing {
+        let updated = sqlx::query_as::<_, crate::repositories::RepositoryRow>(&format!(
+            "UPDATE repositories SET local_path = $3, default_branch = $4, \
+             sync_status = 'synced', last_synced_at = now(), updated_at = now() \
+             WHERE id = $1 AND organization_id = $2 \
+             RETURNING {REPO_RETURNING}"
+        ))
+        .bind(row.id)
+        .bind(context.organization.id)
+        .bind(&target_text)
+        .bind(&default_branch)
+        .fetch_one(&state.db)
+        .await;
+        return match updated {
+            Ok(row) => (
+                StatusCode::CREATED,
+                Json(CloneGithubResponse {
+                    ok: true,
+                    repository: crate::repositories::RepositoryRecord::from(row),
+                }),
+            )
+                .into_response(),
+            Err(error) => ApiError::internal(error).into_response(),
+        };
+    }
+    let collision: Option<Uuid> = match sqlx::query_scalar(
+        "SELECT id FROM repositories WHERE organization_id = $1 AND lower(full_name) = lower($2) \
+         AND project_id <> $3",
+    )
+    .bind(context.organization.id)
+    .bind(&checked.full_name)
+    .bind(project_id)
+    .fetch_optional(&state.db)
+    .await
+    {
+        Ok(collision) => collision,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if collision.is_some() {
+        return node_error(
+            StatusCode::CONFLICT,
+            "Repository already attached to another project.",
+        );
+    }
+    let provider = if checked.host == "github.com" {
+        "github"
+    } else {
+        "local"
+    };
+    let url = format!(
+        "https://{}/{}/{}",
+        checked.host, checked.owner, checked.repo_name
+    );
+    let now = Utc::now();
+    let inserted = sqlx::query_as::<_, crate::repositories::RepositoryRow>(
+        r#"
+        INSERT INTO repositories
+            (organization_id, project_id, provider, owner, name, full_name, default_branch,
+             visibility, url, local_path, sync_status, last_synced_at, index_status, snapshot,
+             created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, 'public', $8, $9, 'synced', $10, 'not_indexed', NULL, $10, $10)
+        RETURNING id, project_id, provider, owner, name, full_name, default_branch, visibility,
+                  url, local_path, sync_status, last_synced_at, last_sync_error,
+                  rate_limit_remaining, index_status, last_indexed_at, indexed_commit_sha,
+                  snapshot, created_at, updated_at
+        "#,
+    )
+    .bind(context.organization.id)
+    .bind(project_id)
+    .bind(provider)
+    .bind(&checked.owner)
+    .bind(&checked.repo_name)
+    .bind(&checked.full_name)
+    .bind(&default_branch)
+    .bind(&url)
+    .bind(&target_text)
+    .bind(now)
+    .fetch_one(&state.db)
+    .await;
+    match inserted {
+        Ok(row) => (
+            StatusCode::CREATED,
+            Json(CloneGithubResponse {
+                ok: true,
+                repository: crate::repositories::RepositoryRecord::from(row),
+            }),
+        )
+            .into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
 }
 
 #[cfg(test)]
