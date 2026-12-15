@@ -308,6 +308,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   then swarm task statuses for the thread poller. Proven by a guards HTTP test over
   PostgreSQL 16 (30 guards tests green on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R7 brain-notes and plan/tasks adapters done. The four scoped Brains of a
+  project (owner, team, project, agents) are served directly over the scoped store with
+  gateway reachability rules and promote transitions; `GET /plan/tasks` answers card-first
+  then swarm task statuses for the thread poller. Proven by a guards HTTP test over
+  PostgreSQL 16 (30 guards tests green on this stack, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
