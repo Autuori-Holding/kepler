@@ -443,6 +443,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   and bridge tests, a full electron-vite build (no worker bundle emitted), and
   `check-repo` clean.
 
+- 2026-12-15: R8.5 bridge remnants removed. The per-family forwarding predicates
+  (`isAuthPath`, `isTasksOrRoutinesPath`, `isStorePath`) and their tests are deleted:
+  with R8.0 they have no callers left. The runtime-credential adoption for local
+  launches stays. Proven by the remaining bridge predicate tests (10 passed) and
+  `check-repo` clean.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
