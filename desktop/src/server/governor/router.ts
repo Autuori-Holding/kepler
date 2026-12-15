@@ -70,69 +70,6 @@ export function createGovernorRouter(store: CommandCenterStore, helpers: Governo
     });
   });
 
-  // Pure OPA-compatible policy dry-run evaluation
-  router.post('/governor/policy/evaluate', requirePerm('read', 'policy'), (req: AuthedGovernorRequest, res) => {
-    const started = Date.now();
-    const state = store.getState();
-    const actorType = (['human', 'brain', 'model', 'agent', 'continuous_engineering'].includes(String(req.body?.actorType))
-      ? String(req.body.actorType)
-      : 'model') as 'human' | 'brain' | 'model' | 'agent' | 'continuous_engineering';
-    const responsibility = VALID_RESPONSIBILITIES.includes(req.body?.responsibility)
-      ? (req.body.responsibility as BrainResponsibility)
-      : 'COMMAND';
-    const riskLevel = VALID_RISKS.includes(req.body?.riskLevel) ? (req.body.riskLevel as RiskLevel) : 'medium';
-    const actionType = str(req.body?.actionType, 120) || 'engineering_action';
-    const destructive = Boolean(req.body?.destructive);
-    const budgetLimitUsd = Math.max(0, Number(req.body?.budgetLimitUsd ?? 0) || 0);
-    const requestedTools = Array.isArray(req.body?.requestedTools)
-      ? req.body.requestedTools.map((t: unknown) => str(t, 120)).filter(Boolean)
-      : [];
-    const requestedSkillSlugs = Array.isArray(req.body?.requestedSkillSlugs)
-      ? req.body.requestedSkillSlugs.map((s: unknown) => str(s, 120)).filter(Boolean)
-      : [];
-    const projectId = str(req.body?.projectId, 80) || undefined;
-
-    if (projectId && !canAccessProjectId(req.autcirUser!, projectId)) {
-      denyProjectAccess(req.autcirUser!, res, 'policy', projectId, projectId);
-      return;
-    }
-
-    const evaluation = evaluateGovernanceProposal(
-      {
-        actorType,
-        responsibility,
-        riskLevel,
-        actionType,
-        destructive,
-        budgetLimitUsd,
-        requestedTools,
-        requestedSkillSlugs,
-        projectId,
-      },
-      {
-        policies: state.policies,
-        budgets: state.budgets,
-        capabilities: state.capabilities,
-        skills: state.agentSkills,
-      },
-    );
-
-    recordSpan({
-      name: `policy.evaluate:${actionType}`,
-      component: 'policy_engine',
-      status: evaluation.verdict === 'deny' ? 'blocked' : 'ok',
-      startedAtMs: started,
-      attributes: {
-        verdict: evaluation.verdict,
-        actorType,
-        riskLevel,
-        destructive,
-        rulesMatched: evaluation.matchedRules.length,
-      },
-    });
-
-    res.json({ evaluation });
-  });
 
   // Create a persistent Governance Decision (runs server-side Policy Engine first — non-bypassable)
   router.post('/governor/decisions', requirePerm('tasks:write', 'governor_decision'), (req: AuthedGovernorRequest, res) => {
@@ -476,9 +413,6 @@ export function createGovernorRouter(store: CommandCenterStore, helpers: Governo
   // 2. CAPABILITY ECOSYSTEM — AGENT SKILLS CATALOG & PROMPT-INJECTION QUARANTINE
   // =========================================================================
 
-  router.get('/governor/skills', requirePerm('read', 'skill'), (_req, res) => {
-    res.json({ skills: store.getState().agentSkills });
-  });
 
   // Ingest external/remote MCP or SKILL.md candidate — ALWAYS scanned & NEVER auto-approved!
   router.post('/governor/skills/ingest', requirePerm('governance:write', 'skill'), (req: AuthedGovernorRequest, res) => {
@@ -690,9 +624,6 @@ export function createGovernorRouter(store: CommandCenterStore, helpers: Governo
   // 3. GOVERNED CAPABILITY REGISTRY (MCP & EXECUTION TOOLS)
   // =========================================================================
 
-  router.get('/governor/capabilities', requirePerm('read', 'capability'), (_req, res) => {
-    res.json({ capabilities: store.getState().capabilities });
-  });
 
   router.patch('/governor/capabilities/:id/tools/:toolName', requirePerm('governance:write', 'capability'), (req: AuthedGovernorRequest, res) => {
     const id = paramStr(req.params.id);
@@ -976,9 +907,6 @@ export function createGovernorRouter(store: CommandCenterStore, helpers: Governo
   // 6. OPENTELEMETRY-COMPATIBLE EXECUTION TRACES
   // =========================================================================
 
-  router.get('/governor/traces', requirePerm('read', 'telemetry'), (_req, res) => {
-    res.json({ spans: store.getState().telemetrySpans.slice(0, 120) });
-  });
 
   return router;
 }

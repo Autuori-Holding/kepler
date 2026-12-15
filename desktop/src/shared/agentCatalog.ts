@@ -15,7 +15,3 @@ export interface CatalogAgent extends CatalogEntry {
   instructions: string;
 }
 
-export interface TeamSuggestion {
-  id: string;
-  reason: string;
-}

@@ -57,6 +57,15 @@ impl ApiError {
         }
     }
 
+    /// A store failure. Database errors stay generic, like `internal`: the caller never sees
+    /// SQL or driver text. Domain errors (a bail in the store) keep their message.
+    pub fn from_store_error(error: anyhow::Error) -> Self {
+        match error.downcast_ref::<sqlx::Error>() {
+            Some(_) => Self::internal(error),
+            None => Self::validation(error.to_string()),
+        }
+    }
+
     /// The server is well but the feature is not configured. 501, not 500: nothing is broken, and
     /// nothing is invented to fill the gap.
     pub fn not_configured(message: impl Into<String>) -> Self {
@@ -80,5 +89,24 @@ impl IntoResponse for ApiError {
         };
 
         (status, Json(self)).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ApiError;
+
+    #[test]
+    fn store_database_errors_stay_generic() {
+        let error = ApiError::from_store_error(anyhow::Error::from(sqlx::Error::PoolClosed));
+        assert_eq!(error.code, "internal_error");
+        assert_eq!(error.message, "Internal server error");
+    }
+
+    #[test]
+    fn store_domain_errors_keep_their_message() {
+        let error = ApiError::from_store_error(anyhow::anyhow!("invalid memory status: bogus"));
+        assert_eq!(error.code, "validation_error");
+        assert_eq!(error.message, "invalid memory status: bogus");
     }
 }

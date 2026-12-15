@@ -301,11 +301,7 @@ describe('Phase 10 — Engineering Governor, Policy Authority, Agent Skills, SBO
     expect(bm.policyComplianceRate).toBe(100);
     expect(bm.recommendation).toBe('endpoint_required_for_model_promotion');
 
-    // 9. OpenTelemetry spans recorded & Audit log hash chain intact
-    const tracesRes = await jsonReq(baseUrl, '/governor/traces', { token: ownerToken });
-    expect(tracesRes.status).toBe(200);
-    expect((tracesRes.data.spans as unknown[]).length).toBeGreaterThanOrEqual(4);
-
+    // 9. Audit log hash chain intact
     const auditVerify = await jsonReq(baseUrl, '/audit-logs/verify', { token: ownerToken });
     expect(auditVerify.status).toBe(200);
     expect(auditVerify.data.valid).toBe(true);

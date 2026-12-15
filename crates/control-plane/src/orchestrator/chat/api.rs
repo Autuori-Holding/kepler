@@ -180,6 +180,17 @@ pub async fn send_message(
     if let Some(run_id) = payload.run_id {
         guards::ensure_run_access(&state, &headers, run_id).await?;
     }
+    if let (Some(project_id), Some(run_id)) = (payload.project_id, payload.run_id) {
+        let run_project_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT project_id FROM runs WHERE id = $1")
+                .bind(run_id)
+                .fetch_optional(&state.db)
+                .await
+                .map_err(ApiError::internal)?;
+        if run_project_id != Some(project_id) {
+            return Err(ApiError::validation("Run does not belong to the project."));
+        }
+    }
 
     let agent = state
         .agents
@@ -189,6 +200,13 @@ pub async fn send_message(
         .ok_or_else(|| ApiError::validation("Agent not found"))?;
     if !agent.enabled {
         return Err(ApiError::forbidden("This agent is disabled."));
+    }
+    if let (Some(agent_project_id), Some(project_id)) = (agent.project_id, payload.project_id) {
+        if agent_project_id != project_id {
+            return Err(ApiError::validation(
+                "Agent belongs to a different project.",
+            ));
+        }
     }
 
     let user_turn = store::create_turn(

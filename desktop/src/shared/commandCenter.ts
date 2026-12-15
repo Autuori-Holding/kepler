@@ -556,29 +556,6 @@ export interface AuditVerifyResult {
   reason?: string;
 }
 
-export interface OverviewSummary {
-  counts: {
-    activeProjects: number;
-    connectedRepositories: number;
-    openTasks: number;
-    blockedTasks: number;
-    activeRuns: number;
-    failedRuns: number;
-    pendingApprovals: number;
-    openPullRequests: number;
-    failedWorkflows: number;
-    activeIncidents: number;
-    unreadNotifications: number;
-  };
-  integrations: IntegrationPublic[];
-  pendingApprovals: Approval[];
-  activeIncidents: Incident[];
-  recentRuns: AgentRun[];
-  blockedTasks: Task[];
-  openPullRequests: Array<GitPullRequestSummary & { repoFullName: string; repositoryId: string }>;
-  recentDeployments: Array<GitWorkflowRunSummary & { repoFullName: string; repositoryId: string }>;
-  recentAudit: AuditEvent[];
-}
 
 // ============================================================================
 // Brain, Verticals, Orchestration & Memory
@@ -2071,40 +2048,6 @@ export interface HerdrRoutingRecommendation {
  * (`GET /api/v1/projects/{project_id}/brain/search`, `crates/control-plane/src/brain/models.rs`).
  * snake_case on purpose: the desktop renders what Rust serialized, it does not rename the fields.
  */
-export interface ProjectBrainDecision {
-  id: string;
-  project_id: string;
-  title: string;
-  status: string;
-  context: string;
-  decision: string;
-  consequences: string;
-  alternatives: string;
-  created_by: string;
-  version: number;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProjectBrainLesson {
-  id: string;
-  project_id: string;
-  statement: string;
-  evidence: string;
-  root_cause: string;
-  remediation: string;
-  regression_test: string | null;
-  status: string;
-  version: number;
-  reviewer: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProjectBrainSearchResult {
-  decisions: ProjectBrainDecision[];
-  lessons: ProjectBrainLesson[];
-}
 
 /** What the chat composer may offer, from `GET /api/v1/orchestrator/options`. */
 export interface ChatOptions {

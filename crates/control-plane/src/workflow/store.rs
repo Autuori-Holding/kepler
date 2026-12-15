@@ -32,10 +32,7 @@ impl WorkflowStore {
             anyhow::bail!("an approval needs a stated reason, and a reason needs an approval");
         }
         if let Some(key) = &idempotency_key {
-            if let Some(existing) = self.get_by_idempotency_key(key).await? {
-                if existing.run_id != run_id {
-                    anyhow::bail!("idempotency key is already in use");
-                }
+            if let Some(existing) = self.get_by_idempotency_key(run_id, key).await? {
                 return Ok(existing);
             }
         }
@@ -60,7 +57,7 @@ impl WorkflowStore {
             updated_at: now,
         };
 
-        sqlx::query(
+        let insert = sqlx::query(
             "INSERT INTO workflow_executions (id, run_id, task_id, workflow_type, status, attempt, max_attempts, timeout_seconds, next_run_at, approval_required, approved_by, last_error, idempotency_key, created_at, updated_at, approval_reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         )
         .bind(workflow.id)
@@ -80,17 +77,38 @@ impl WorkflowStore {
         .bind(workflow.updated_at)
         .bind(&workflow.approval_reason)
         .execute(&self.pool)
-        .await?;
+        .await;
 
-        Ok(workflow)
+        match insert {
+            Ok(_) => Ok(workflow),
+            Err(error) => {
+                // Two retries raced past the lookup above. The per-run unique index picked the
+                // winner; return its row instead of failing the loser.
+                let lost_race = error
+                    .as_database_error()
+                    .is_some_and(|db| db.code().as_deref() == Some("23505"));
+                if lost_race {
+                    if let Some(key) = &workflow.idempotency_key {
+                        if let Some(existing) = self.get_by_idempotency_key(run_id, key).await? {
+                            return Ok(existing);
+                        }
+                    }
+                }
+                Err(error.into())
+            }
+        }
     }
 
     pub async fn get_by_idempotency_key(
         &self,
+        run_id: Uuid,
         idempotency_key: &str,
     ) -> anyhow::Result<Option<WorkflowExecution>> {
-        let sql = format!("SELECT {COLUMNS} FROM workflow_executions WHERE idempotency_key = $1");
+        let sql = format!(
+            "SELECT {COLUMNS} FROM workflow_executions WHERE run_id = $1 AND idempotency_key = $2"
+        );
         let row = sqlx::query(&sql)
+            .bind(run_id)
             .bind(idempotency_key)
             .fetch_optional(&self.pool)
             .await?;

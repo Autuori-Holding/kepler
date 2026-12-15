@@ -2,9 +2,10 @@
 
 The decision is [0022](../decisions/0022-rust-only.md). This file says where the work is.
 
-## State on 2026-12-14
+## State on 2026-12-15
 
-- Base: `main` at `f728d72`. Working branch: `lavoro/pulizia`.
+- Base: `main` at `8990391` (`lavoro/pulizia` is merged). Working branch: `lavoro/ablativo`.
+  Program state and the local baseline live in [LOOP_STATE.md](LOOP_STATE.md).
 - Next action: L2, then R1.
 
 ## Backlog
@@ -14,10 +15,10 @@ Status: done, ready, needs owner, blocked.
 | ID | Work | Size | Done when | Status |
 |---|---|---|---|---|
 | L1 | Remove screens no entry point reaches, their tests, `post/` | 32,000 lines | typecheck, tests, web and Electron builds, screens opened | done |
-| L2 | Remove Node routes no screen calls (22) and client methods never used (17) | small | consumers checked one by one, tests | ready |
+| L2 | Remove client methods never used (19) and Node routes no screen calls (32 of 41 traced removed; 9 stay on purpose, see LOOP_STATE.md) | small | consumers checked one by one, tests | done |
 | L3 | Remove the Electron shell, tray and quick window, `convex/`, release and open-source export scripts | about 65,000 lines | CI without the desktop job, web unchanged | needs owner |
 | L4 | Choose one web client: `web/` or the Command Center | 3,400 lines | one client left | needs owner |
-| R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | ready |
+| R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | done |
 | R2 | One user store: sign-in, sessions, roles (`auth`) | 10 routes | one set of accounts, backup taken | blocked by R1 |
 | R3 | `projects`, `repositories`, `workspace` | 44 routes | one project list | blocked by R2 |
 | R4 | `tasks`, board, routines, `approvals`, `incidents`, `budgets`, `policies`, `notifications` | about 30 routes | board and routines answered by Rust | blocked by R3 |

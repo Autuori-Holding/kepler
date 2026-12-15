@@ -59,9 +59,7 @@ pub async fn ensure_project_access(
 
     match organization_id {
         Some(organization_id) if organization_id == context.organization.id => Ok(context),
-        Some(_) => Err(ApiError::forbidden(
-            "Project belongs to another organization",
-        )),
+        Some(_) => Err(ApiError::validation("Project not found")),
         None => Err(ApiError::validation("Project not found")),
     }
 }
@@ -142,7 +140,7 @@ pub async fn ensure_agent_access(
     let project_id: Option<Uuid> = agent.try_get("project_id").map_err(ApiError::internal)?;
 
     if organization_id != context.organization.id {
-        return Err(ApiError::forbidden("Agent belongs to another organization"));
+        return Err(ApiError::validation("Agent not found"));
     }
 
     if let Some(project_id) = project_id {

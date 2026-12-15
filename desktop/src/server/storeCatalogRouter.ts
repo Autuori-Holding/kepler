@@ -149,9 +149,6 @@ export function createStoreCatalogRouter(deps: StoreCatalogRouterDeps): Router {
     });
   });
 
-  router.get('/store/mcp/pool', requireRead, (_req, res) => {
-    res.json(getMcpStdioPoolStats());
-  });
 
   /**
    * A stdio server is a command this host runs on probe and on tool calls, and `node` or `python3`

@@ -8,7 +8,6 @@ import type {
   BrainSession,
   EngineeringVertical,
   HerdrControlKey,
-  HerdrMachine,
   HerdrSession,
   MemoryEntry,
   OrchestrationPlan,
@@ -31,11 +30,8 @@ import {
   getHerdrCliDefinition,
   herdrAcceptsModel,
   herdrModelArgs,
-  probeHerdrMachine,
   probeHerdrRuntime,
-  registerHerdrMachineCli,
   respondToMissionMcpPrompt,
-  SAFE_MACHINE_LABEL_REGEX,
   sendKeysToHerdrPane,
   sendPromptToHerdrPane,
   spawnHerdrPane,
@@ -467,104 +463,9 @@ export function createHerdrFabricRouter(store: CommandCenterStore, helpers: Herd
     res.json({ result, sessions: store.getState().herdrSessions.filter((s) => canAccessProjectId(user, s.projectId)) });
   });
 
-  // 1d. Multi-Machine / Remote SSH Runner Registry (`herdr --machine <label>`)
-  router.get('/autonomous/herdr/machines', requirePerm('read', 'herdr_fabric'), (_req, res) => {
-    res.json({ machines: store.getState().herdrMachines });
-  });
 
-  router.post('/autonomous/herdr/machines', requirePerm('runs:manage', 'herdr_fabric'), async (req: AuthedHerdrRequest, res) => {
-    const user = req.autcirUser!;
-    const label = str(req.body?.label, 48);
-    const sshHost = str(req.body?.sshHost, 128);
-    const sshUser = str(req.body?.sshUser, 48) || undefined;
-    const portRaw = Number(req.body?.port);
-    const port = Number.isInteger(portRaw) && portRaw > 0 && portRaw < 65536 ? portRaw : undefined;
-    const notes = str(req.body?.notes, 240) || undefined;
 
-    if (!SAFE_MACHINE_LABEL_REGEX.test(label) || label.toLowerCase() === 'local') {
-      res.status(400).json({ error: 'Machine label must be 1–48 chars (letters, digits, dot, dash, underscore) and not "local".' });
-      return;
-    }
-    if (!/^[a-zA-Z0-9._:@-]{2,128}$/.test(sshHost)) {
-      res.status(400).json({ error: 'Provide a valid SSH hostname or user@host target.' });
-      return;
-    }
 
-    const state = store.getState();
-    const existing = state.herdrMachines.find((m) => m.label.toLowerCase() === label.toLowerCase());
-    if (existing) {
-      res.status(409).json({ error: `A Herdr machine with label "${label}" already exists.` });
-      return;
-    }
-
-    const cliRes = await registerHerdrMachineCli({ label, sshHost, sshUser, port });
-    const ts = nowIso();
-    const machine: HerdrMachine = {
-      id: `hmach-${randomUUID().slice(0, 8)}`,
-      label,
-      sshHost,
-      sshUser,
-      port,
-      status: cliRes.ok ? 'connected' : 'unverified',
-      lastCheckedAt: ts,
-      lastError: cliRes.ok ? undefined : cliRes.detail,
-      notes,
-      createdAt: ts,
-      updatedAt: ts,
-    };
-    store.upsertHerdrMachine(machine);
-    store.appendAudit({
-      actorUserId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'herdr:machine_add',
-      resourceType: 'herdr_machine',
-      resourceId: machine.id,
-      outcome: 'success',
-      details: `Added Herdr remote machine "${machine.label}" (${sshHost}) — ${cliRes.detail}`,
-    });
-    res.status(201).json({ machine, cliDetail: cliRes.detail });
-  });
-
-  router.post('/autonomous/herdr/machines/:id/probe', requirePerm('runs:manage', 'herdr_fabric'), async (req: AuthedHerdrRequest, res) => {
-    const id = paramStr(req.params.id);
-    const machine = store.getState().herdrMachines.find((m) => m.id === id);
-    if (!machine) {
-      res.status(404).json({ error: 'Herdr machine not found.' });
-      return;
-    }
-    const probe = await probeHerdrMachine(machine.label);
-    const ts = nowIso();
-    machine.status = probe.ok ? 'connected' : 'unreachable';
-    machine.lastCheckedAt = ts;
-    machine.lastError = probe.ok ? undefined : probe.detail;
-    machine.updatedAt = ts;
-    store.upsertHerdrMachine(machine);
-    store.save();
-    res.json({ ok: probe.ok, machine, detail: probe.detail });
-  });
-
-  router.delete('/autonomous/herdr/machines/:id', requirePerm('runs:manage', 'herdr_fabric'), (req: AuthedHerdrRequest, res) => {
-    const user = req.autcirUser!;
-    const id = paramStr(req.params.id);
-    const machine = store.getState().herdrMachines.find((m) => m.id === id);
-    if (!machine) {
-      res.status(404).json({ error: 'Herdr machine not found.' });
-      return;
-    }
-    store.deleteHerdrMachine(id);
-    store.appendAudit({
-      actorUserId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'herdr:machine_remove',
-      resourceType: 'herdr_machine',
-      resourceId: id,
-      outcome: 'success',
-      details: `Removed Herdr remote machine "${machine.label}"`,
-    });
-    res.json({ ok: true });
-  });
 
   // 2. Register a Herdr CLI into the Unified Agent Registry
   router.post('/autonomous/herdr/register-cli', requirePerm('runs:manage', 'agent'), async (req: AuthedHerdrRequest, res) => {

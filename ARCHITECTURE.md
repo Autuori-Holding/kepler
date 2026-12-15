@@ -56,6 +56,13 @@ setup; direct API access is still possible with an allowlisted origin.
 | `brain` | Decisions, lessons, organization brain entries and version history |
 | `agents` | Agent registry, runtime definitions, invocation preview |
 | `orchestrator` | Planning endpoint that turns a run into tasks |
+| `automations` | Scheduled orders: cron definitions, runs and local agent scan |
+| `boards` | Whiteboard pages with version-checked saves |
+| `creative` | Design briefs and visual QA reports |
+| `knowledge` | Code-graph indexing, query, explain and impact |
+| `research` | Experiments and research reports |
+| `skills` | Skills registry: import, review and selection |
+| `teams` | Project team roster and its versions |
 | `state` | Pool, stores and migration bootstrap |
 | `error` | One JSON error shape for the whole API |
 | `openapi` | The generated OpenAPI document |
@@ -137,6 +144,12 @@ forward-only; a released migration is never edited.
 - `db`: PostgreSQL 16 with a named volume and a health check.
 - `api`: the release binary, migrations applied on startup, health check on `/health`.
 - `web`: nginx with the static build, security headers, SPA fallback and `/api/` proxy.
+
+The control plane can also be the one origin in development and during the Rust-only move
+([decision 0022](docs/decisions/0022-rust-only.md), step 2): with `KEPLER_WEB_DIR` set it serves
+the built Command Center, and with `KEPLER_NODE_FALLBACK_URL` set it forwards every `/api/v1`
+route it does not own yet to the Node interface server. A route family moves exactly once: when
+its Rust handler lands, the router matches it first and the fallback never sees it again.
 
 The database port is published on `127.0.0.1` only and defaults to `5433` to avoid collisions.
 

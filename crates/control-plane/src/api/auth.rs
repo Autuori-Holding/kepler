@@ -87,10 +87,7 @@ pub async fn register(
         .auth
         .register(&payload.email, &payload.password)
         .await
-        .map_err(|error| match error.downcast_ref::<sqlx::Error>() {
-            Some(_) => ApiError::internal(error),
-            None => ApiError::validation(error.to_string()),
-        })?;
+        .map_err(ApiError::from_store_error)?;
 
     let token = state
         .auth

@@ -122,7 +122,7 @@ async fn team_project(
     let project_id: Uuid = row.try_get("project_id").map_err(ApiError::internal)?;
 
     if organization_id != context.organization.id {
-        return Err(ApiError::forbidden("Team belongs to another organization."));
+        return Err(ApiError::validation("Team not found."));
     }
     let project_organization: Option<Uuid> =
         sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
@@ -131,9 +131,7 @@ async fn team_project(
             .await
             .map_err(ApiError::internal)?;
     if project_organization != Some(context.organization.id) {
-        return Err(ApiError::forbidden(
-            "Team project belongs to another organization.",
-        ));
+        return Err(ApiError::validation("Team project not found."));
     }
     Ok(project_id)
 }
@@ -215,9 +213,7 @@ async fn authorize_entry(
     entry: &ScopedBrainEntry,
 ) -> Result<(), ApiError> {
     if entry.organization_id != context.organization.id {
-        return Err(ApiError::forbidden(
-            "Brain entry belongs to another organization.",
-        ));
+        return Err(ApiError::validation("Brain entry not found."));
     }
     let target =
         authorize_target(state, headers, context, &entry.scope, Some(entry.scope_id)).await?;
@@ -605,9 +601,7 @@ pub async fn promote_entry(
             let agent_project: Option<Uuid> =
                 row.try_get("project_id").map_err(ApiError::internal)?;
             if organization_id != context.organization.id {
-                return Err(ApiError::forbidden(
-                    "Agent belongs to another organization.",
-                ));
+                return Err(ApiError::validation("Agent not found."));
             }
             if agent_project != Some(source.scope_id) {
                 return Err(ApiError::forbidden(

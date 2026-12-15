@@ -392,33 +392,6 @@ export function createPhase9Router(store: CommandCenterStore, helpers: BrainRout
     });
   });
 
-  router.patch('/brain/scheduler', requirePerm('governance:write', 'brain'), (req: AuthedBrainRequest, res) => {
-    const user = req.autcirUser!;
-    const cfg = store.getState().schedulerConfig;
-    if (req.body?.maxConcurrentAgents !== undefined) {
-      cfg.maxConcurrentAgents = Math.min(12, Math.max(1, Number(req.body.maxConcurrentAgents) || 3));
-    }
-    if (req.body?.defaultTimeoutMs !== undefined) {
-      cfg.defaultTimeoutMs = Math.min(600_000, Math.max(5_000, Number(req.body.defaultTimeoutMs) || 120_000));
-    }
-    if (req.body?.maxRetries !== undefined) {
-      cfg.maxRetries = Math.min(5, Math.max(0, Number(req.body.maxRetries) || 2));
-    }
-    if (req.body?.backoffBaseMs !== undefined) {
-      cfg.backoffBaseMs = Math.min(30_000, Math.max(500, Number(req.body.backoffBaseMs) || 2_000));
-    }
-    store.appendAudit({
-      actorUserId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'scheduler:update',
-      resourceType: 'scheduler',
-      resourceId: 'global',
-      outcome: 'success',
-      details: `Updated scheduler config: maxConcurrentAgents=${cfg.maxConcurrentAgents}, maxRetries=${cfg.maxRetries}`,
-    });
-    res.json({ config: cfg });
-  });
 
   // Schedule all ready DAG steps in parallel up to maxConcurrentAgents + provision isolated workspaces + ContextPackages
   router.post('/brain/plans/:id/schedule', requirePerm('runs:manage', 'orchestration_plan'), async (req: AuthedBrainRequest, res) => {
@@ -870,33 +843,6 @@ export function createPhase9Router(store: CommandCenterStore, helpers: BrainRout
   });
 
   // Live OpenHands external run inspection (status + events)
-  router.get('/runs/:id/openhands-telemetry', requirePerm('read', 'run'), async (req: AuthedBrainRequest, res) => {
-    const user = req.autcirUser!;
-    const state = store.getState();
-    const run = state.runs.find((r) => r.id === paramStr(req.params.id));
-    if (!run) {
-      res.status(404).json({ error: 'Run not found' });
-      return;
-    }
-    if (!canAccessProjectId(user, run.projectId)) {
-      denyProjectAccess(user, res, 'run', run.id, run.projectId);
-      return;
-    }
-    const ohInt = state.integrations.find((i) => i.id === 'openhands');
-    if (run.provider !== 'openhands' || !run.externalRunId || !ohInt?.endpointUrl) {
-      res.json({ supported: false, error: 'Run is not linked to an active OpenHands server session' });
-      return;
-    }
-    const key = store.getIntegrationSecret('openhands');
-    const [statusRes, eventsRes] = await Promise.all([
-      getOpenHandsSessionStatus(ohInt.endpointUrl, key, run.externalRunId),
-      getOpenHandsEvents(ohInt.endpointUrl, key, run.externalRunId),
-    ]);
-    res.json({
-      status: statusRes,
-      events: eventsRes,
-    });
-  });
 
   // Structured Multi-Agent Collaboration Artifacts (handoff, finding, ADR, code_change, review_comment...)
   router.post('/brain/plans/:id/artifacts', requirePerm('tasks:write', 'orchestration_plan'), (req: AuthedBrainRequest, res) => {

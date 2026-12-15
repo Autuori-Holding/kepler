@@ -24,7 +24,6 @@ struct Work {
     run: String,
     task: String,
     workflow: String,
-    key: String,
 }
 
 impl Server {
@@ -109,7 +108,6 @@ impl Server {
             run,
             task,
             workflow: text(&workflow["id"]),
-            key,
         }
     }
 }
@@ -189,11 +187,6 @@ async fn an_id_in_the_body_cannot_reach_another_organization() {
     let cases = [
         (
             "/api/v1/workflows".to_string(),
-            json!({ "run_id": mine.run, "workflow_type": "t", "idempotency_key": theirs.key }),
-            StatusCode::UNPROCESSABLE_ENTITY,
-        ),
-        (
-            "/api/v1/workflows".to_string(),
             json!({ "run_id": mine.run, "task_id": theirs.task, "workflow_type": "t" }),
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
@@ -205,17 +198,17 @@ async fn an_id_in_the_body_cannot_reach_another_organization() {
         (
             "/api/v1/creative/briefs".to_string(),
             json!({ "project_id": theirs.project, "title": "t", "art_direction": "a", "target_routes": ["/"] }),
-            StatusCode::FORBIDDEN,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
             "/api/v1/research/reports".to_string(),
             json!({ "project_id": theirs.project, "topic": "t" }),
-            StatusCode::FORBIDDEN,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
             "/api/v1/automations".to_string(),
             json!({ "project_id": theirs.project, "name": "n", "kind": "daily_self_evolve", "cron_expression": "0 6 * * *", "prompt": "" }),
-            StatusCode::FORBIDDEN,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
     ];
     for (path, body, expected) in cases {
@@ -300,4 +293,105 @@ async fn the_desktop_owner_domain_cannot_be_registered() {
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+}
+
+#[tokio::test]
+async fn spawn_rejects_ids_that_do_not_pair() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let work = server.work(&owner).await;
+    let second = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Second" }))
+        .await;
+    let second_project = text(&second["id"]);
+
+    // The run belongs to the first project, not to the second one named in the body.
+    let (status, value) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "command": "true",
+                "prompt": "pairing check",
+                "project_id": second_project,
+                "run_id": work.run,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+
+    // A task id that is not in the named run is refused before anything spawns.
+    let (status, value) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "command": "true",
+                "prompt": "pairing check",
+                "project_id": work.project,
+                "run_id": work.run,
+                "task_id": Uuid::new_v4().to_string(),
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+
+    // A run id that does not exist answers like any other missing run.
+    let (status, value) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "command": "true",
+                "prompt": "pairing check",
+                "project_id": work.project,
+                "run_id": Uuid::new_v4().to_string(),
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+}
+
+#[tokio::test]
+async fn idempotency_keys_are_scoped_to_the_run() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let mine = server.work(&owner).await;
+    let theirs = server.work(&other).await;
+    let key = Uuid::new_v4().to_string();
+
+    let first = server
+        .created(
+            "/api/v1/workflows",
+            &owner,
+            json!({ "run_id": mine.run, "workflow_type": "t", "idempotency_key": key }),
+        )
+        .await;
+    let retry = server
+        .created(
+            "/api/v1/workflows",
+            &owner,
+            json!({ "run_id": mine.run, "workflow_type": "t", "idempotency_key": key }),
+        )
+        .await;
+    assert_eq!(
+        text(&retry["id"]),
+        text(&first["id"]),
+        "a retry in one run returns the same workflow"
+    );
+
+    // The same key in another organization's run is an independent workflow, not a collision.
+    let foreign = server
+        .created(
+            "/api/v1/workflows",
+            &other,
+            json!({ "run_id": theirs.run, "workflow_type": "t", "idempotency_key": key }),
+        )
+        .await;
+    assert_ne!(text(&foreign["id"]), text(&first["id"]));
 }

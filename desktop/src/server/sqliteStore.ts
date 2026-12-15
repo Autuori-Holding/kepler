@@ -789,39 +789,6 @@ export class KeplerSqliteAdapter {
     return copied;
   }
 
-  searchBrainConversations(query: string, limit = 25): BrainSessionSummary[] {
-    if (!this.db) return [];
-    const q = query.trim();
-    if (!q) return this.listBrainSessionIds(limit);
-    const pattern = `%${q.replace(/[%_]/g, '')}%`;
-    const rows = this.db
-      .prepare(
-        `SELECT b1.session_id,
-                MAX(b1.created_at) as last_at,
-                COUNT(*) as cnt,
-                MAX(b1.project_id) as project_id,
-                m.title as custom_title,
-                COALESCE(m.pinned, 0) as pinned,
-                (SELECT content FROM brain_stream_turns b2 WHERE b2.session_id = b1.session_id AND b2.role = 'user' ORDER BY created_at ASC LIMIT 1) as first_prompt
-         FROM brain_stream_turns b1
-         LEFT JOIN conversation_meta m ON m.session_id = b1.session_id
-         WHERE COALESCE(m.archived, 0) = 0
-           AND (b1.content LIKE ? OR COALESCE(m.title, '') LIKE ?)
-         GROUP BY b1.session_id
-         ORDER BY pinned DESC, last_at DESC
-         LIMIT ?`,
-      )
-      .all(pattern, pattern, limit);
-    return rows.map((r) => ({
-      sessionId: String(r.session_id),
-      lastTurnAt: String(r.last_at ?? ''),
-      turnCount: Number(r.cnt ?? 0),
-      preview: typeof r.first_prompt === 'string' ? r.first_prompt.slice(0, 120) : '',
-      title: typeof r.custom_title === 'string' && r.custom_title.trim() ? r.custom_title.trim() : undefined,
-      pinned: Number(r.pinned ?? 0) === 1,
-      projectId: typeof r.project_id === 'string' ? r.project_id : undefined,
-    }));
-  }
 
   listBrainSessionIds(limit = 40): BrainSessionSummary[] {
     if (!this.db) return [];

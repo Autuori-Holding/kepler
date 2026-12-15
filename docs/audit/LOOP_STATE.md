@@ -1,0 +1,141 @@
+# Ablative engineering program: loop state
+
+One state file for the program. The backlog of record for the Rust-only move stays in
+[RUST-ONLY-PLAN.md](RUST-ONLY-PLAN.md) and architecture decisions stay in
+[../decisions/README.md](../decisions/README.md), so this file links instead of duplicating them.
+
+## Current state
+
+- Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
+- Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
+  `~/.cache/kepler-ablativo/`.
+- Phase: L2 complete, F6/F1/F3/F4/F2/F5 fixed, doc drift corrected, R1 done. Next action:
+  R2 (one user store) in its own slice; L3, L4 and U1 stay blocked on the owner (shell
+  removal, client choice, new-dependency spike).
+  F7 stays as designed: the viewer middleware is the single control, documented in
+  ARCHITECTURE.md, and the guards HTTP test proves viewers change nothing. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
+  the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
+  4 external-by-design routes (health, both webhooks, workflow inbound), and `GET /runs/:id`
+  plus `GET /tasks/:id` (documented Rust-contract paths; their Node copies wait for R1).
+- Blockers: none. Items marked "needs owner" in RUST-ONLY-PLAN (L3, L4, U1) stay untouched.
+
+## Baseline on 8990391 (all run locally, exact revision above)
+
+| Check | Result |
+|---|---|
+| `node scripts/check-repo.mjs` | pass, 1,550 tracked files |
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | pass |
+| `cargo test --workspace` | pass, 35 test binaries, exit 0 |
+| Contract: generated OpenAPI diffed against `contracts/openapi.json` | identical |
+| Web (root): `pnpm install --frozen-lockfile`, `typecheck`, `build` | pass |
+| Desktop: `pnpm install --frozen-lockfile`, `typecheck` | pass |
+| Desktop: `pnpm exec vitest run` | pass, 354 files, 3,425 passed, 4 skipped |
+| Desktop: `pnpm build`, `node ../scripts/check-budgets.mjs` | pass |
+
+Not run locally: the PostgreSQL gates (`scripts/verify-m3.sh`, `scripts/verify-k12-k20.sh`, the
+`guards` HTTP tests). They need Docker PostgreSQL 16 and `KEPLER_TEST_DATABASE_URL`; without it
+the Rust tests skip database work. CI runs them in the `postgres` job. Treat DB-backed behavior
+as unverified until that job or a local run covers it.
+
+Environment note: in this shell the default `pnpm` shim errors (the active Node 26.15 toolchain
+ships no pnpm). The runs above used the existing Node 26.14.0 `bin` directory first in `PATH`
+(pnpm 12.26.0, the version CI pins). Nothing was installed.
+
+## Inventory (tracked files, code lines excluding tests)
+
+| Area | Files | Code lines |
+|---|---:|---:|
+| `desktop/src/renderer` | 336 | 83,907 |
+| `desktop/src/server` (Node interface server) | 164 | 41,909 |
+| `desktop/src/main` + `preload` + `shared` | 386 | 39,259 |
+| `crates/control-plane` | 63 | 20,123 |
+| `desktop/convex` | 144 | 15,286 |
+| other `crates/` (12 crates) | 53 | 12,802 |
+| `web/` (second client) | 58 | 5,208 |
+| `migrations/` | 29 | 776 |
+
+Findings from the crate trace: no crate is dead (every crate has a dependent or a binary), and the
+control plane registers 110 method routes over 109 documented paths. One drift: the module table
+in `ARCHITECTURE.md` omits seven route families that exist in code (`automations`, `boards`,
+`creative`, `knowledge`, `research`, `skills`, `teams`). Doc fix queued, not mixed into code slices.
+
+## Security and tenancy findings (Rust control plane)
+
+Verified directly against the source at the base revision unless marked reported.
+
+| ID | Finding | Evidence | Priority |
+|---|---|---|---|
+| F1 | ~~Existence oracle~~ Fixed 2026-12-15: all eight cross-organization guard branches now return the same validation "not found" as a missing resource, as ARCHITECTURE promises. The three old 403 expectations in the guards HTTP test became 422 and pass against real PostgreSQL 16 | `api/guards.rs`, `brain/api.rs`, `brain/scoped_api.rs` | done |
+| F2 | ~~`spawn_agent_session` passes body `run_id`/`task_id` unchecked~~ Fixed 2026-12-15: run access, run-to-project pairing, task-in-run (or task access without a run) and agent-to-project pairing are all checked before anything spawns; a new guards HTTP test proves mismatched pairs answer 422 against PostgreSQL 16. Still by design, recorded here: a writer role may name a command when no agent is given (that is the agent runtime's purpose), and the process starts before its session row because the row stores the runtime's session id | `agents/api.rs` spawn handler | done (pairing) |
+| F3 | ~~Chat send ensures project/run separately~~ Fixed 2026-12-15: the send handler now checks run-to-project pairing and agent-to-project pairing when both ids are present | `orchestrator/chat/api.rs` | done |
+| F4 | ~~Org-brain list/search accept an unensured query `project_id`~~ Fixed 2026-12-15: both handlers ensure the project when the parameter is present, so a foreign id answers not-found instead of silently widening | `brain/api.rs` list/search handlers | done |
+| F5 | ~~Idempotency keys are a global namespace~~ Fixed 2026-12-15 by migration 0030: uniqueness is now per `(run_id, idempotency_key)`, the store lookup is scoped to the run, and an insert race lost to a concurrent retry returns the winner's row. No existing row can violate the new index (the old one forbade every duplicate). Proven by a guards HTTP test over PostgreSQL 16: same-run retry returns the same workflow, same key in another organization creates its own | migration 0030, `workflow/store.rs` | done |
+| F6 | ~~Six handlers stringify any store error into a validation response~~ Fixed 2026-12-15: one `ApiError::from_store_error` helper (sqlx downcast to generic internal, domain messages kept) used by all eight store-error sites, with unit tests proven red against a mutated helper | `error.rs` `from_store_error` | done |
+| F7 | Viewer exclusion rests on one middleware list; most mutating handlers do not re-check role (reported) | `api/mod.rs` `viewers_read_only` | P3 hardening |
+
+Positive observations: handler guard coverage is complete today (only health and the
+register/login/logout/desktop-session endpoints are unguarded, by design), and no
+`unwrap`/`expect` on request data exists in non-test control-plane code.
+
+## Audit log
+
+- 2026-12-15: baseline above run green on `8990391`. RUST-ONLY-PLAN header was stale (base
+  `f728d72`, branch `lavoro/pulizia`); that branch is fully merged into `main`, so the next items
+  are L2 then R1 as the plan says. No open pull requests at baseline time.
+- 2026-12-15: L2 consumer trace complete. Client side confirmed: 17 desktop methods never used
+  (plus 2 web methods, `spawnAgentSession` and `interruptAgentSession`); 3 desktop methods are
+  internal-only (`writeWebPtyInput`, `resizeWebPtySession`, `connectWebPtyStream`) and stay.
+  Node side corrects the plan: 292 distinct routes, 251 with a screen caller, 41 without
+  (20 whose client method existed unused, 21 with no client method at all), not 22. Four are
+  external by design and stay regardless: `GET /health`, `POST /webhooks/github`,
+  `POST /webhooks/eros`, `POST /workflows/:id/inbound`. Ten of the 41 are covered only by
+  server tests, which must be removed or rewritten with their routes.
+- 2026-12-15: L2a done. Removed the 19 never-used client methods (17 desktop, 2 web) and their
+  now-orphaned imports; server routes untouched. Web and desktop typecheck, builds, budgets and
+  the full desktop suite (354 files) pass.
+- 2026-12-15: L2b done. Removed the 17 group A node routes and everything only they reached:
+  the two agent-market project routes (with `suggestTeam` and its helpers), the herdr machine
+  registry routes (with `probeHerdrMachine` and `registerHerdrMachineCli`; the persisted
+  machine state stays), `POST /brain/plans/:id/execute` (with `selectEligibleSteps`), the
+  `GET /brain/project/:id` proxy (with `searchProjectBrain`), `searchBrainConversations`, and
+  the shared types only those paths used (`OverviewSummary`, `ProjectBrain*`, `TeamSuggestion`).
+  Tests that only exercised those routes were removed; the rest of each file stays. Desktop
+  suite: 353 files, 3,413 passed, 4 skipped; web and Electron builds pass. Found debt, left for
+  a later slice: nine imports in `brain/router.ts` that no code in the file uses.
+- 2026-12-15: L2c done. Removed the 15 group B routes with no client method, plus 3 shadowed
+  duplicate registrations in the web parity router (agents PATCH/DELETE, verticals DELETE)
+  that the earlier mounts always answered first. Kept on purpose: see the phase note above.
+- 2026-12-15: F6 fixed. `ApiError::from_store_error` now owns the sqlx-downcast mapping; the
+  four brain sites, two swarm sites and the two pre-existing inline copies all use it. The two
+  new unit tests pass, the workspace suite passes, and breaking the mapping on purpose makes
+  the database-error test fail (checked, then restored and re-verified green).
+- 2026-12-15: F1/F3/F4 fixed. Cross-organization guard answers are uniform not-found in
+  `api/guards.rs`, `brain/api.rs` and `brain/scoped_api.rs`; org-brain list/search ensure a
+  supplied project; chat send checks run/project and agent/project pairing. Verified against
+  an ephemeral PostgreSQL 16: guards HTTP tests (4) and the full workspace suite pass with
+  `KEPLER_TEST_DATABASE_URL` set; fmt and clippy clean.
+- 2026-12-15: F2 pairing fixed. `spawn_agent_session` ensures the run, the run-to-project pair,
+  the task-to-run pair (or the task alone) and the agent-to-project pair before spawning; new
+  guards test `spawn_rejects_ids_that_do_not_pair` replays three mismatches over HTTP against
+  PostgreSQL 16 (5 guards tests pass, workspace green, fmt/clippy clean).
+- 2026-12-15: F5 fixed by migration 0030 (per-run idempotency uniqueness, data-preserving).
+  Store lookup scoped to the run; insert race returns the winner. New guards test proves
+  same-run retry and cross-organization independence over PostgreSQL 16 (6 guards tests pass).
+- 2026-12-15: doc drift corrected. ARCHITECTURE.md module table gained the seven missing route
+  families (automations, boards, creative, knowledge, research, skills, teams); ROADMAP.md
+  counts and job/port claims updated to the measured state; the nine dead imports in
+  `brain/router.ts` noted under L2b are removed (desktop typecheck passes).
+- 2026-12-15: R1 done. The control plane serves the built Command Center from
+  `KEPLER_WEB_DIR` (SPA fallback, traversal refused) and forwards unmatched `/api/v1` routes
+  to `KEPLER_NODE_FALLBACK_URL` with headers and body intact, streaming included; without the
+  fallback URL an unowned route answers 501. No new dependency (reqwest was already linked).
+  Proven end to end over one origin: static shell, SPA route, proxied GET and POST with body
+  and authorization forwarded, an owned Rust route answered by Rust (401), missing asset 404
+  and traversal refusal. Contract unchanged (the fallback adds no documented route).
+
+## Decisions
+
+- One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
+  owns decisions, so extra copies would drift. Recorded here per the skill's conflict rule.
+- No PostgreSQL gate claimed locally: database behavior stays "not verified here" until run.

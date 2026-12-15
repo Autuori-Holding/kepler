@@ -1002,49 +1002,6 @@ export async function listHerdrPanesAndAgents(machineLabel?: string): Promise<{
 
   return { ok: true, panes };
 }
-
-export async function probeHerdrMachine(machineLabel: string): Promise<{ ok: boolean; detail: string; notInstalled?: boolean }> {
-  const safe = sanitizeMachineLabel(machineLabel);
-  if (!safe) return { ok: false, detail: 'Invalid machine label.' };
-  const res = await runHerdrCliCommandAsync(['status', 'server', '--json'], 6000, safe);
-  if (res.notInstalled) {
-    return { ok: false, notInstalled: true, detail: 'Local Herdr CLI binary is required to connect to remote SSH machines.' };
-  }
-  return {
-    ok: res.ok,
-    detail: res.ok ? `Remote Herdr runner "${safe}" is reachable.` : res.stderr || `Unable to reach "${safe}"`,
-  };
-}
-
-export async function registerHerdrMachineCli(input: {
-  label: string;
-  sshHost: string;
-  sshUser?: string;
-  port?: number;
-}): Promise<{ ok: boolean; notInstalled?: boolean; detail: string }> {
-  const safeLabel = sanitizeMachineLabel(input.label);
-  if (!safeLabel) return { ok: false, detail: 'Invalid machine label.' };
-  const host = input.sshHost.trim();
-  if (!/^[a-zA-Z0-9._:@-]{2,128}$/.test(host)) {
-    return { ok: false, detail: 'Invalid SSH host format.' };
-  }
-  const target = input.sshUser && /^[a-zA-Z0-9._-]{1,48}$/.test(input.sshUser) && !host.includes('@')
-    ? `${input.sshUser}@${host}`
-    : host;
-  const args = ['machine', 'add', safeLabel, target];
-  if (input.port && Number.isInteger(input.port) && input.port > 0 && input.port < 65536) {
-    args.push('--port', String(input.port));
-  }
-  const res = await runHerdrCliCommandAsync(args, 8000);
-  if (res.notInstalled) {
-    return { ok: false, notInstalled: true, detail: 'Saved in Kepler machine registry (Herdr CLI not installed locally yet).' };
-  }
-  return {
-    ok: res.ok,
-    detail: res.ok ? `Registered Herdr SSH machine "${safeLabel}" (${target})` : res.stderr || 'Failed to register machine in Herdr CLI',
-  };
-}
-
 export async function stopHerdrPane(
   paneId: string,
   machineLabel?: string,

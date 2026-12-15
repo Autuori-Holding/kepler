@@ -89,10 +89,7 @@ pub async fn create_workflow(
             payload.idempotency_key,
         )
         .await
-        .map_err(|error| match error.downcast_ref::<sqlx::Error>() {
-            Some(_) => ApiError::internal(error),
-            None => ApiError::validation(error.to_string()),
-        })?;
+        .map_err(ApiError::from_store_error)?;
 
     Ok(Json(workflow))
 }

@@ -593,6 +593,29 @@ pub async fn spawn_agent_session(
         return Err(ApiError::forbidden("Viewers cannot spawn agent sessions"));
     }
 
+    if let Some(run_id) = payload.run_id {
+        guards::ensure_run_access(&state, &headers, run_id).await?;
+    }
+    if let (Some(project_id), Some(run_id)) = (payload.project_id, payload.run_id) {
+        let run_project_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT project_id FROM runs WHERE id = $1")
+                .bind(run_id)
+                .fetch_optional(&state.db)
+                .await
+                .map_err(ApiError::internal)?;
+        if run_project_id != Some(project_id) {
+            return Err(ApiError::validation("Run does not belong to the project"));
+        }
+    }
+    if let Some(task_id) = payload.task_id {
+        match payload.run_id {
+            Some(run_id) => guards::ensure_task_in_run(&state, task_id, run_id).await?,
+            None => {
+                guards::ensure_task_access(&state, &headers, task_id).await?;
+            }
+        }
+    }
+
     let (runtime_id, command, base_args, env, allowed_tools, disallowed_tools, model) =
         if let Some(agent_id) = payload.agent_id {
             guards::ensure_agent_access(&state, &headers, agent_id).await?;
@@ -602,6 +625,12 @@ pub async fn spawn_agent_session(
                 .await
                 .map_err(ApiError::internal)?
                 .ok_or_else(|| ApiError::validation("Agent not found"))?;
+            if let (Some(agent_project_id), Some(project_id)) = (reg.project_id, payload.project_id)
+            {
+                if agent_project_id != project_id {
+                    return Err(ApiError::validation("Agent belongs to a different project"));
+                }
+            }
             (
                 reg.runtime,
                 reg.command,

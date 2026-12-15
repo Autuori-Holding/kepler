@@ -59,9 +59,7 @@ async fn ensure_organization_access(
     let context = guards::require_auth_context(state, headers).await?;
 
     if context.organization.id != organization_id {
-        return Err(ApiError::forbidden(
-            "Organization brain belongs to another organization",
-        ));
+        return Err(ApiError::validation("Organization not found"));
     }
 
     Ok(context)
@@ -83,9 +81,7 @@ async fn ensure_organization_entry_access(
 
     match organization_id {
         Some(organization_id) if organization_id == context.organization.id => Ok(context),
-        Some(_) => Err(ApiError::forbidden(
-            "Organization brain entry belongs to another organization",
-        )),
+        Some(_) => Err(ApiError::validation("Organization brain entry not found")),
         None => Err(ApiError::validation("Organization brain entry not found")),
     }
 }
@@ -191,7 +187,7 @@ pub async fn update_decision(
         .brain
         .update_decision_status(decision_id, payload.status)
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?
+        .map_err(ApiError::from_store_error)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("Decision not found"))
 }
@@ -293,7 +289,7 @@ pub async fn update_lesson(
         .brain
         .update_lesson_status(lesson_id, payload.status, payload.reviewer)
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?
+        .map_err(ApiError::from_store_error)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("Lesson not found"))
 }
@@ -402,7 +398,7 @@ pub async fn create_organization_entry(
             context.user.id,
         )
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?;
+        .map_err(ApiError::from_store_error)?;
 
     Ok(Json(entry))
 }
@@ -428,6 +424,9 @@ pub async fn list_organization_entries(
     Query(params): Query<OrganizationBrainSearchParams>,
 ) -> Result<Json<Vec<OrganizationBrainEntry>>, ApiError> {
     ensure_organization_access(&state, &headers, organization_id).await?;
+    if let Some(project_id) = params.project_id {
+        guards::ensure_project_access(&state, &headers, project_id).await?;
+    }
 
     let entries = state
         .brain
@@ -464,6 +463,9 @@ pub async fn search_organization_brain(
     Query(params): Query<OrganizationBrainSearchParams>,
 ) -> Result<Json<OrganizationBrainSearchResult>, ApiError> {
     ensure_organization_access(&state, &headers, organization_id).await?;
+    if let Some(project_id) = params.project_id {
+        guards::ensure_project_access(&state, &headers, project_id).await?;
+    }
 
     let result = state
         .brain
@@ -547,7 +549,7 @@ pub async fn update_organization_entry(
             context.user.id,
         )
         .await
-        .map_err(|error| ApiError::validation(error.to_string()))?
+        .map_err(ApiError::from_store_error)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("Organization brain entry not found"))
 }

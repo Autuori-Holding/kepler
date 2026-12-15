@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod fallback;
 pub mod guards;
 pub mod health;
 pub mod projects;
@@ -113,6 +114,7 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/api/v1/projects",
             get(projects::list_projects).post(projects::create_project),
         )
+        .fallback(fallback::handle)
         .layer(middleware::from_fn_with_state(state, viewers_read_only))
         .layer(middleware::from_fn(cors))
 }
