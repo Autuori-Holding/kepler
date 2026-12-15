@@ -94,6 +94,18 @@ fn is_open_to_viewers(method: &Method, path: &str) -> bool {
                 || path.ends_with("/schedule")
                 || path.ends_with("/runs")
                 || path.contains("/runs/")))
+        // The n8n follow-up routes follow the same rule: their handlers
+        // check `integrations:write` / `runs:manage` before any mutation,
+        // so a viewer reaches the handler's Node permission word.
+        || (path.starts_with("/api/v1/workflows/n8n/")
+            && (path.ends_with("/draft")
+                || path.ends_with("/sample")
+                || path.ends_with("/test")
+                || path.ends_with("/publish")))
+        || (path.starts_with("/api/v1/workflows/")
+            && (path.ends_with("/inbound")
+                || path.ends_with("/mission-grants")
+                || path.contains("/mission-grants/")))
 }
 
 /// Refuses every change made with a viewer session. Handlers still authenticate and check

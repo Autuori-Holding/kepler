@@ -11864,3 +11864,1219 @@ async fn agents_dual_shape_list_create_patch_delete() {
     assert_eq!(status, StatusCode::OK, "{deleted}");
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
+
+/// Minimal fake Herdr socket server: answers every agent.prompt with ok
+/// and records the prompt texts.
+async fn vw_fake_herdr(socket_path: &Path) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::UnixListener;
+    let _ = std::fs::remove_file(socket_path);
+    let listener = UnixListener::bind(socket_path).expect("bind fake herdr socket");
+    let prompts: std::sync::Arc<std::sync::Mutex<Vec<String>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = prompts.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else {
+                return;
+            };
+            let recorded = recorded.clone();
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let Ok(request) = serde_json::from_str::<Value>(&line) else {
+                    return;
+                };
+                if request.get("method").and_then(Value::as_str) == Some("agent.prompt") {
+                    let text = request
+                        .get("params")
+                        .and_then(|params| params.get("text"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    recorded.lock().expect("prompts lock").push(text);
+                }
+                let id = request.get("id").cloned().unwrap_or(Value::Null);
+                let response = json!({ "id": id, "result": { "ok": true } }).to_string();
+                let writer = reader.get_mut();
+                let _ = writer.write_all(response.as_bytes()).await;
+                let _ = writer.write_all(b"\n").await;
+                let _ = writer.flush().await;
+            });
+        }
+    });
+    prompts
+}
+
+/// Minimal HTTP stub for the n8n webhook: answers every POST with a fixed
+/// JSON body and records the raw requests.
+async fn vw_hook_stub() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind hook stub");
+    let port = listener.local_addr().expect("hook stub addr").port();
+    let seen: std::sync::Arc<std::sync::Mutex<Vec<String>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = seen.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                return;
+            };
+            let recorded = recorded.clone();
+            tokio::spawn(async move {
+                let mut buffer: Vec<u8> = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let header_end = loop {
+                    if let Some(position) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break position + 4;
+                    }
+                    match stream.read(&mut chunk).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+                    }
+                };
+                let head = String::from_utf8_lossy(&buffer[..header_end]).into_owned();
+                let content_length: usize = head
+                    .lines()
+                    .find_map(|line| {
+                        line.to_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|value| value.trim().parse().unwrap_or(0))
+                    })
+                    .unwrap_or(0);
+                while buffer.len() < header_end + content_length {
+                    match stream.read(&mut chunk).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+                    }
+                }
+                recorded.lock().expect("seen lock").push(format!(
+                    "{head}{}",
+                    String::from_utf8_lossy(&buffer[header_end..])
+                ));
+                let payload = r#"{"answer":123}"#;
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    payload.len(),
+                    payload
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.flush().await;
+            });
+        }
+    });
+    (port, seen)
+}
+
+async fn vw_wait_grant_result(path: &Path, label: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    let mut last = Value::Null;
+    for _ in 0..240 {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                last = value.clone();
+                if ok(&value) {
+                    return value;
+                }
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("grant result {label} never matched: {last}");
+}
+
+#[tokio::test]
+async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_deliver() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let outsider = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "N8N Follow Up" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+    let project_uuid: Uuid = project_id.parse().expect("project uuid");
+    let org8 = &org.to_string()[..8];
+
+    // --- n8n drafts against the env-unset editor (Node degraded shapes) ---
+    std::env::remove_var("KEPLER_N8N_AUTHORING");
+    std::env::remove_var("KEPLER_N8N_WEBHOOKS");
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/n8n/{project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert!(
+        value["bindings"]
+            .as_array()
+            .is_some_and(|items| items.is_empty()),
+        "{value}"
+    );
+    assert_eq!(value["authoring"], false, "{value}");
+    assert_eq!(value["generation"], false, "{value}");
+    assert!(
+        value["drafts"]
+            .as_array()
+            .is_some_and(|items| items.is_empty()),
+        "{value}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/n8n/{}", Uuid::new_v4()),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Project unavailable.", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft"),
+            &owner,
+            json!({ "name": "Nightly check" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "n8n draft authoring is unavailable for this project.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft"),
+            &owner,
+            json!({ "name": "ab" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Enter a name between 3 and 80 characters and a brief of up to 1500 characters.",
+        "{value}"
+    );
+
+    // A seeded inactive draft: sample JSON validation, then the editor
+    // refusal (no authoring config resolves for its project).
+    let draft_id = Uuid::new_v4().to_string();
+    let webhook_path = format!("kepler-{}", Uuid::new_v4());
+    let draft = json!({
+        "id": draft_id,
+        "projectId": project_id,
+        "name": "Seeded draft",
+        "externalId": "ext-seeded",
+        "editorUrl": "http://127.0.0.1:9/workflow/ext-seeded",
+        "webhookPath": webhook_path,
+    });
+    vw_seed_n8n_draft(&server, org, project_uuid, draft.clone()).await;
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/n8n/{project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["drafts"][0]["id"], draft_id, "{listed}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft/{draft_id}/sample"),
+            &owner,
+            json!({ "input": "not json" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(text(&value["error"]), "Enter valid sample JSON.", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft/{draft_id}/sample"),
+            &owner,
+            json!({ "input": "{\"a\":1}" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "n8n could not confirm a test run. Check its executions before retrying.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft/{draft_id}/test"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Verify an execution and approve that reviewed version before publishing.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft/{draft_id}/test"),
+            &owner,
+            json!({ "executionId": "exec-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "n8n could not confirm the requested version and state. Check the execution ID and review the current draft.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft/{draft_id}/publish"),
+            &owner,
+            json!({ "versionId": "ver-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Verify an execution and approve that reviewed version before publishing.",
+        "{value}"
+    );
+
+    // With authoring configured, a published seeded draft hydrates into
+    // the bindings list as its managed `draft-<id>` binding.
+    std::env::set_var("KEPLER_N8N_API_GUARD", "guard-editor-key");
+    std::env::set_var(
+        "KEPLER_N8N_AUTHORING",
+        json!([{
+            "projectId": project_id,
+            "baseUrl": "http://127.0.0.1:9",
+            "apiKeyEnv": "KEPLER_N8N_API_GUARD",
+            "credentialId": "cred-1",
+            "webhookTokenEnv": "KEPLER_N8N_TOKEN_GUARD",
+        }])
+        .to_string(),
+    );
+    let published_id = Uuid::new_v4().to_string();
+    let published_path = format!("kepler-{}", Uuid::new_v4());
+    let mut published_draft = draft.clone();
+    published_draft["id"] = json!(published_id);
+    published_draft["name"] = json!("Published seeded");
+    published_draft["externalId"] = json!("ext-published");
+    published_draft["editorUrl"] = json!("http://127.0.0.1:9/workflow/ext-published");
+    published_draft["webhookPath"] = json!(published_path);
+    published_draft["publishedAt"] = json!("2026-01-01T00:00:00.000Z");
+    vw_seed_n8n_draft(&server, org, project_uuid, published_draft).await;
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/n8n/{project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["authoring"], true, "{listed}");
+    let bindings = listed["bindings"].as_array().expect("bindings");
+    assert!(
+        bindings.iter().any(|binding| {
+            binding["key"] == format!("draft-{published_id}")
+                && binding["label"] == "Published seeded"
+                && binding["testAvailable"] == false
+        }),
+        "managed binding hydrates: {listed}"
+    );
+    assert!(
+        !bindings
+            .iter()
+            .any(|binding| binding["key"] == format!("draft-{draft_id}")),
+        "the unpublished draft stays unbound: {listed}"
+    );
+    std::env::remove_var("KEPLER_N8N_AUTHORING");
+
+    // --- manual graph workflow: inbound and mission runs ---
+    let (_manual_id, field_id, _output_id, graph) = vw_field_graph();
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "Answer flow", "graph": graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let workflow_id = text(&saved["workflow"]["id"]);
+    let (status, published) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/publish"),
+            &owner,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{published}");
+
+    // Inbound executes the published graph end to end, replays idempotently
+    // on the same run id + digest, and refuses conflicts and bad shapes.
+    let inbound_run = Uuid::new_v4().to_string();
+    let inbound_body = json!({
+        "revision": 1, "runId": inbound_run, "input": { "answer": 7 },
+    });
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/inbound"),
+            &owner,
+            inbound_body.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    assert_eq!(text(&accepted["run"]["trigger"]), "inbound", "{accepted}");
+    assert_eq!(accepted["run"]["version"], 1, "{accepted}");
+    let inbound_finished = vw_wait_run(&server, &owner, &workflow_id, &inbound_run).await;
+    assert_eq!(
+        text(&inbound_finished["status"]),
+        "succeeded",
+        "{inbound_finished}"
+    );
+    assert_eq!(
+        vw_event(&inbound_finished, &field_id, "succeeded")["output"],
+        json!(7),
+        "{inbound_finished}"
+    );
+
+    let (status, replayed) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/inbound"),
+            &owner,
+            inbound_body,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(text(&replayed["run"]["id"]), inbound_run, "{replayed}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/inbound"),
+            &owner,
+            json!({ "revision": 1, "runId": inbound_run, "input": { "answer": 8 } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Run identifier is already in use.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/inbound"),
+            &owner,
+            json!({ "revision": 1, "runId": Uuid::new_v4() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Invalid workflow run request.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/inbound"),
+            &owner,
+            json!({
+                "revision": 1, "runId": Uuid::new_v4(),
+                "input": "x".repeat(8001),
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Invalid workflow run request.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{}/inbound", Uuid::new_v4()),
+            &owner,
+            json!({ "revision": 1, "runId": Uuid::new_v4(), "input": {} }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workflow unavailable.", "{value}");
+
+    // Mission-session runs resolve against herdr_sessions.
+    vw_seed_herdr_session(
+        &server,
+        org,
+        "hs-mission1",
+        project_uuid,
+        "wTest01:p1",
+        "idle",
+    )
+    .await;
+    vw_seed_herdr_session(
+        &server,
+        org,
+        "hs-stopped1",
+        project_uuid,
+        "wTest02:p1",
+        "stopped",
+    )
+    .await;
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "published",
+                "runId": Uuid::new_v4().to_string(), "input": "{\"answer\":1}",
+                "missionSessionId": "hs-nope",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Mission unavailable in this project.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "test",
+                "runId": Uuid::new_v4().to_string(), "input": "{\"answer\":1}",
+                "missionSessionId": "hs-mission1",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Link a published run to an active mission.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "published",
+                "runId": Uuid::new_v4().to_string(), "input": "{\"answer\":1}",
+                "missionSessionId": "hs-stopped1",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Link a published run to an active mission.",
+        "{value}"
+    );
+
+    let mission_run = Uuid::new_v4().to_string();
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "published",
+                "runId": mission_run, "input": "{\"answer\":3}",
+                "missionSessionId": "hs-mission1",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    assert_eq!(
+        text(&accepted["run"]["missionSessionId"]),
+        "hs-mission1",
+        "{accepted}"
+    );
+    let mission_finished = vw_wait_run(&server, &owner, &workflow_id, &mission_run).await;
+    assert_eq!(
+        text(&mission_finished["status"]),
+        "succeeded",
+        "{mission_finished}"
+    );
+
+    // --- deliver + grants against a fake Herdr socket ---
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    std::env::remove_var("KEPLER_HOST");
+    let socket_path =
+        std::env::temp_dir().join(format!("kepler-vw-fake-{}.sock", Uuid::new_v4().simple()));
+    let prompts = vw_fake_herdr(&socket_path).await;
+    std::env::set_var("HERDR_SOCKET_PATH", socket_path.display().to_string());
+
+    let (status, delivered) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{mission_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{delivered}");
+    assert_eq!(
+        text(&delivered["run"]["missionDelivery"]["paneId"]),
+        "wTest01:p1",
+        "{delivered}"
+    );
+    assert!(
+        !text(&delivered["run"]["missionDelivery"]["acknowledgedAt"]).is_empty(),
+        "{delivered}"
+    );
+    {
+        let sent = prompts.lock().expect("prompts").clone();
+        assert!(
+            sent.iter()
+                .any(|prompt| { prompt.contains("completed") && prompt.contains("[3]") }),
+            "deliver dispatched the output excerpt: {sent:?}"
+        );
+    }
+    let prompt_count = prompts.lock().expect("prompts").len();
+    let (status, again) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{mission_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(
+        prompts.lock().expect("prompts").len(),
+        prompt_count,
+        "an already-delivered run does not dispatch twice"
+    );
+
+    // Deliver refusals keep Node's strings: a linked mission that no longer
+    // resolves, a failed run, and a draft (version null) run.
+    let gone_run = Uuid::new_v4().to_string();
+    vw_seed_run(
+        &server,
+        org,
+        &workflow_id,
+        json!({
+            "id": gone_run, "workflowId": workflow_id,
+            "actorId": owner.user_id.to_string(), "revision": 1,
+            "version": 1, "trigger": "manual", "status": "succeeded",
+            "missionSessionId": "hs-gone",
+            "input": { "answer": 1 },
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z", "events": [],
+        }),
+    )
+    .await;
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{gone_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "The linked mission is closed or unavailable.",
+        "{value}"
+    );
+
+    let failed_mission_run = Uuid::new_v4().to_string();
+    vw_seed_run(
+        &server,
+        org,
+        &workflow_id,
+        json!({
+            "id": failed_mission_run, "workflowId": workflow_id,
+            "actorId": owner.user_id.to_string(), "revision": 1,
+            "version": 1, "trigger": "manual", "status": "failed",
+            "missionSessionId": "hs-mission1",
+            "input": { "answer": 1 },
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z", "events": [],
+        }),
+    )
+    .await;
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{failed_mission_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Only completed published runs can be delivered.",
+        "{value}"
+    );
+
+    let draft_mission_run = Uuid::new_v4().to_string();
+    vw_seed_run(
+        &server,
+        org,
+        &workflow_id,
+        json!({
+            "id": draft_mission_run, "workflowId": workflow_id,
+            "actorId": owner.user_id.to_string(), "revision": 1,
+            "version": Value::Null, "trigger": "manual", "status": "succeeded",
+            "missionSessionId": "hs-mission1",
+            "input": { "answer": 1 },
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z", "events": [],
+        }),
+    )
+    .await;
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{draft_mission_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Only completed published runs can be delivered.",
+        "{value}"
+    );
+
+    // Grant create: refusals first, then the mailbox round-trip.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Workflow or mission not available.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            &owner,
+            json!({ "missionId": "hs-nope" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Select an active mission in this project.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            &owner,
+            json!({ "missionId": "hs-stopped1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Select an active mission in this project.",
+        "{value}"
+    );
+
+    // An unpublished workflow cannot be granted yet.
+    let (_m, _f, _o, draft_only_graph) = vw_field_graph();
+    let (status, saved_draft) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "Unpublished", "graph": draft_only_graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved_draft}");
+    let unpublished_id = text(&saved_draft["workflow"]["id"]);
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{unpublished_id}/mission-grants"),
+            &owner,
+            json!({ "missionId": "hs-mission1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Publish a workflow version before granting it.",
+        "{value}"
+    );
+
+    let (status, granted) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            &owner,
+            json!({ "missionId": "hs-mission1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{granted}");
+    let grant_id = text(&granted["grant"]["id"]);
+    assert_eq!(
+        text(&granted["grant"]["missionId"]),
+        "hs-mission1",
+        "{granted}"
+    );
+    assert_eq!(text(&granted["grant"]["paneId"]), "wTest01:p1", "{granted}");
+    {
+        let sent = prompts.lock().expect("prompts").clone();
+        assert!(
+            sent.iter()
+                .any(|prompt| { prompt.contains("input.json") && prompt.contains("result.json") }),
+            "the grant dispatch names the mailbox files: {sent:?}"
+        );
+    }
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            &owner,
+            json!({ "missionId": "hs-mission1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Revoke the existing grant for this workflow and mission first.",
+        "{value}"
+    );
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["grants"]
+            .as_array()
+            .is_some_and(|grants| grants.iter().any(|grant| grant["id"] == grant_id)),
+        "{listed}"
+    );
+
+    let mailbox = std::env::temp_dir()
+        .join("kepler-mission-grants")
+        .join(org8)
+        .join(&grant_id);
+    let input_path = mailbox.join("input.json");
+    let result_path = mailbox.join("result.json");
+    let initial = vw_wait_grant_result(&result_path, "awaiting_input", |value| {
+        value.get("status").and_then(Value::as_str) == Some("awaiting_input")
+    })
+    .await;
+    assert_eq!(initial["status"], "awaiting_input", "{initial}");
+
+    // A malformed submission is refused into result.json, Node's string.
+    std::fs::write(&input_path, "not json").expect("write bad input");
+    let refused = vw_wait_grant_result(&result_path, "input refused", |value| {
+        value.get("error").and_then(Value::as_str) == Some("Workflow input must be JSON.")
+    })
+    .await;
+    assert_eq!(
+        text(&refused["error"]),
+        "Workflow input must be JSON.",
+        "{refused}"
+    );
+
+    // A valid pane-style submission (temp file + rename) starts the single
+    // mission run and reports through result.json to success.
+    let staging = mailbox.join(format!("pane-{}", Uuid::new_v4().simple()));
+    std::fs::write(&staging, r#"{"answer":99}"#).expect("stage input");
+    std::fs::rename(&staging, &input_path).expect("submit input");
+    let started = vw_wait_grant_result(&result_path, "grant started", |value| {
+        value.get("runId").is_some()
+    })
+    .await;
+    let grant_run = text(&started["runId"]);
+    assert!(!grant_run.is_empty(), "{started}");
+    let succeeded = vw_wait_grant_result(&result_path, "grant succeeded", |value| {
+        value.get("status").and_then(Value::as_str) == Some("succeeded")
+    })
+    .await;
+    assert!(
+        succeeded["events"]
+            .as_array()
+            .is_some_and(|events| events.iter().any(|event| event["output"] == json!(99))),
+        "{succeeded}"
+    );
+    let grant_finished = vw_wait_run(&server, &owner, &workflow_id, &grant_run).await;
+    assert_eq!(
+        text(&grant_finished["status"]),
+        "succeeded",
+        "{grant_finished}"
+    );
+    assert_eq!(
+        text(&grant_finished["trigger"]),
+        "mission",
+        "{grant_finished}"
+    );
+    assert_eq!(
+        vw_event(&grant_finished, &field_id, "succeeded")["output"],
+        json!(99),
+        "{grant_finished}"
+    );
+
+    // Delivering the grant's run works with result.json present.
+    let (status, delivered) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{grant_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{delivered}");
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants/{grant_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true, "{value}");
+    assert!(!mailbox.exists(), "revoke removes the mailbox directory");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["grants"]
+            .as_array()
+            .is_some_and(|grants| grants.iter().all(|grant| grant["id"] != grant_id)),
+        "{listed}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants/{grant_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Grant unavailable.", "{value}");
+
+    // --- the n8n-workflow node against a local stub webhook ---
+    let (hook_port, hook_seen) = vw_hook_stub().await;
+    std::env::set_var("KEPLER_N8N_TOKEN_GUARD", "guard-secret");
+    std::env::set_var(
+        "KEPLER_N8N_WEBHOOKS",
+        json!([{
+            "projectId": project_id,
+            "key": "qa-check",
+            "url": format!("http://127.0.0.1:{hook_port}/hook"),
+            "tokenEnv": "KEPLER_N8N_TOKEN_GUARD",
+        }])
+        .to_string(),
+    );
+    let (listed_status, listed) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/n8n/{project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(listed_status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["bindings"]
+            .as_array()
+            .is_some_and(|bindings| bindings
+                .iter()
+                .any(|binding| binding["key"] == "qa-check" && binding["testAvailable"] == false)),
+        "{listed}"
+    );
+
+    let n8n_manual = Uuid::new_v4().to_string();
+    let n8n_node = Uuid::new_v4().to_string();
+    let n8n_output = Uuid::new_v4().to_string();
+    let n8n_graph = json!({
+        "nodes": [
+            vw_node(&n8n_manual, "manual", json!({}), 30),
+            vw_node(&n8n_node, "n8n-workflow", json!({ "binding": "qa-check" }), 270),
+            vw_node(&n8n_output, "output", json!({}), 510),
+        ],
+        "edges": [
+            { "source": n8n_manual, "target": n8n_node },
+            { "source": n8n_node, "target": n8n_output },
+        ],
+    });
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "N8N flow", "graph": n8n_graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let n8n_workflow = text(&saved["workflow"]["id"]);
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{n8n_workflow}/publish"),
+            &owner,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let n8n_run = Uuid::new_v4().to_string();
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{n8n_workflow}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "published",
+                "runId": n8n_run, "input": "{\"ping\":1}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    let n8n_finished = vw_wait_run(&server, &owner, &n8n_workflow, &n8n_run).await;
+    assert_eq!(text(&n8n_finished["status"]), "succeeded", "{n8n_finished}");
+    assert_eq!(
+        vw_event(&n8n_finished, &n8n_node, "succeeded")["output"],
+        json!({ "answer": 123 }),
+        "{n8n_finished}"
+    );
+    {
+        let requests = hook_seen.lock().expect("hook seen").join("\n");
+        let lower = requests.to_lowercase();
+        assert!(
+            lower.contains("authorization: bearer guard-secret"),
+            "{requests}"
+        );
+        assert!(
+            lower.contains(&format!("idempotency-key: {n8n_run}:{n8n_node}")),
+            "execution key rides the webhook: {requests}"
+        );
+        assert!(
+            requests.contains("{\"ping\":1}"),
+            "node input forwarded: {requests}"
+        );
+    }
+
+    // A draft test run uses the (absent) test webhook and fails the node
+    // with the generic per-node string.
+    let n8n_test_run = Uuid::new_v4().to_string();
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{n8n_workflow}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "test",
+                "runId": n8n_test_run, "input": "{\"ping\":2}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let n8n_test_finished = vw_wait_run(&server, &owner, &n8n_workflow, &n8n_test_run).await;
+    assert_eq!(
+        text(&n8n_test_finished["status"]),
+        "failed",
+        "{n8n_test_finished}"
+    );
+    assert_eq!(
+        text(&vw_event(&n8n_test_finished, &n8n_node, "failed")["error"]),
+        "Run an n8n workflow could not process its input.",
+        "{n8n_test_finished}"
+    );
+
+    // --- cross-organization isolation ---
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/n8n/{project_id}"),
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Project unavailable.", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/n8n/{project_id}/draft"),
+            &outsider,
+            json!({ "name": "Hijacked draft" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Project unavailable.", "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workflow unavailable.", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/inbound"),
+            &outsider,
+            json!({ "revision": 1, "runId": Uuid::new_v4(), "input": {} }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workflow unavailable.", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{mission_run}/deliver"),
+            &outsider,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Mission workflow run unavailable.",
+        "{value}"
+    );
+
+    // --- viewer role refusals (reads pass, writes carry Node perm words) ---
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote to viewer");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/n8n/{project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    let viewer_cases: Vec<(Method, String, Value, &str, &str)> = vec![
+        (
+            Method::POST,
+            format!("/api/v1/workflows/n8n/{project_id}/draft"),
+            json!({ "name": "Viewer draft" }),
+            "integrations:write",
+            "create draft",
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/workflows/n8n/{project_id}/draft/{draft_id}/sample"),
+            json!({ "input": "{}" }),
+            "integrations:write",
+            "sample",
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/workflows/n8n/{project_id}/draft/{draft_id}/test"),
+            json!({ "executionId": "exec-1" }),
+            "integrations:write",
+            "test",
+        ),
+        (
+            Method::GET,
+            format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            Value::Null,
+            "runs:manage",
+            "list grants",
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/workflows/{workflow_id}/mission-grants"),
+            json!({ "missionId": "hs-mission1" }),
+            "runs:manage",
+            "create grant",
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/workflows/{workflow_id}/inbound"),
+            json!({ "revision": 1, "runId": Uuid::new_v4(), "input": {} }),
+            "runs:manage",
+            "inbound",
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/workflows/{workflow_id}/runs/{mission_run}/deliver"),
+            Value::Null,
+            "runs:manage",
+            "deliver",
+        ),
+    ];
+    for (method, path, body, permission, label) in viewer_cases {
+        let (status, value) = server.call(method, &path, Some(&owner.token), body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{label}: {value}");
+        assert_eq!(
+            text(&value["error"]),
+            format!("Insufficient role permissions ({permission} required)"),
+            "{label}: {value}"
+        );
+    }
+
+    std::env::remove_var("HERDR_SOCKET_PATH");
+    std::env::remove_var("KEPLER_ALLOW_HOST_WORKSPACE");
+    std::env::remove_var("KEPLER_N8N_WEBHOOKS");
+    std::env::remove_var("KEPLER_N8N_TOKEN_GUARD");
+    std::env::remove_var("KEPLER_N8N_API_GUARD");
+    let _ = std::fs::remove_file(&socket_path);
+}

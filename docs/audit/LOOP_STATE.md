@@ -401,6 +401,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   PostgreSQL 16 with a real temp git repo and a local stub server (51 guards tests
   green on this stack, workspace green, contract regenerated).
 
+- 2026-12-15: R7 workflows follow-up done (migration 0053 on this branch, renumbered at
+  rebase). n8n drafts (editor REST + model blueprint authoring), mission grants with the
+  /tmp mailbox poll loop, inbound runs, the wired n8n-workflow node, and mission-session
+  runs/deliver over herdr sessions are answered by Rust. Proven by unit tests plus a
+  guards HTTP test over PostgreSQL 16 (full file green on this base, workspace green,
+  contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
