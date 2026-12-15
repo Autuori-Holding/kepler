@@ -374,7 +374,7 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   with closed-loop runs, authorize/retry, and the daemon control/recover surface are
   answered by Rust; the 30s API loop now ticks mandates and recovers interrupted
   workflows. Proven by unit tests plus two guards HTTP tests over PostgreSQL 16
-  (full file green on this base, workspace green, contract regenerated).
+  (48 guards tests green after the rebase onto herdr, workspace green, contract regenerated).
 
 ## Decisions
 
