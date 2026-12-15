@@ -806,3 +806,171 @@ async fn projects_carry_the_command_center_shape() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn repositories_attach_sync_and_index_from_rust() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Repo Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    // Slug validation mirrors Node: owner/repo only.
+    let (status, value) = server
+        .post(
+            "/api/v1/repositories",
+            &owner,
+            json!({ "fullName": "not-a-slug", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, _) = server
+        .post(
+            "/api/v1/repositories",
+            &owner,
+            json!({ "fullName": "octocat/Hello-World", "projectId": Uuid::new_v4().to_string() }),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "unknown project must be refused"
+    );
+
+    let (status, created) = server
+        .post(
+            "/api/v1/repositories",
+            &owner,
+            json!({ "fullName": "octocat/Hello-World", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let repo_id = text(&created["repository"]["id"]);
+    assert_eq!(
+        text(&created["repository"]["fullName"]),
+        "octocat/Hello-World"
+    );
+    assert_eq!(text(&created["repository"]["provider"]), "github");
+
+    let (status, _) = server
+        .post(
+            "/api/v1/repositories",
+            &owner,
+            json!({ "fullName": "Octocat/Hello-World", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "duplicate connect is refused case-insensitively"
+    );
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/repositories",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["repositories"]
+        .as_array()
+        .is_some_and(|repos| repos.iter().any(|r| r["id"] == repo_id)));
+
+    let (status, synced) = server
+        .post(
+            &format!("/api/v1/repositories/{repo_id}/sync"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{synced}");
+    assert_eq!(text(&synced["repository"]["id"]), repo_id);
+
+    // Another organization cannot see or touch this repository.
+    let outsider = server.register().await;
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/repositories",
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["repositories"]
+        .as_array()
+        .is_some_and(|repos| repos.iter().all(|r| r["id"] != repo_id)));
+
+    // Local attach: a tiny git repository under the test's control.
+    let root = std::env::temp_dir().join(format!("kepler-repo-test-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&root).expect("temp repo dir");
+    std::fs::write(root.join("main.rs"), "fn main() {}\n").expect("source file");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    assert!(git(&["init", "-q"]), "git init");
+    assert!(
+        git(&["config", "user.email", "test@kepler.invalid"]),
+        "git identity"
+    );
+    assert!(git(&["config", "user.name", "Test"]), "git identity");
+    assert!(git(&["add", "."]), "git add");
+    assert!(git(&["commit", "-q", "-m", "initial"]), "git commit");
+
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+    let local_id = text(&attached["repository"]["id"]);
+    assert_eq!(text(&attached["repository"]["provider"]), "local");
+
+    let (status, again) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["alreadyAttached"], true);
+    assert_eq!(text(&again["repository"]["id"]), local_id);
+
+    let (status, indexed) = server
+        .post(
+            &format!("/api/v1/repositories/{local_id}/index"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{indexed}");
+    assert_eq!(text(&indexed["repository"]["indexStatus"]), "indexed");
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/repositories/{repo_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

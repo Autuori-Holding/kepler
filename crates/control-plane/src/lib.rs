@@ -16,6 +16,7 @@ pub mod error;
 pub mod knowledge;
 pub mod openapi;
 pub mod orchestrator;
+pub mod repositories;
 pub mod research;
 pub mod skills;
 pub mod state;
