@@ -10,7 +10,7 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
 - Phase: L2 and R1 done, F1-F6 fixed, R2 complete, R3 done, R4a inbox done, R5.1 documents
-  done. Next action: R4b (approvals, budgets, policies, task cards, routines), then R5.2
+  done, R4b governance core done. Next action: R4c task cards and routines, then R5.2
   memory. Still open: brain-stream checkpoints (R5), PTY WebSocket transport
   (needs the axum ws feature, owner-approved dependency).
   Still open inside R2: deleting the Node
@@ -212,6 +212,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   PostgreSQL 16 (16 guards tests green, workspace green, contract regenerated, paths
   registered). Memory unification is next in R5 (R5.2): the R5 inventory mapped three
   competing memory models and recommends one canonical store decision before coding.
+- 2026-12-15: R4b governance core done (migration 0036). Rust answers approvals (list with
+  project-membership visibility, create with the approval notification, decide with Node's
+  exact validation order and self-approval rule), budgets (cents inside, USD numbers on the
+  wire, status computed at creation) and policies (seeded per organization at migration,
+  registration, claim and import; deletable without resurrection). Gates map Node
+  permissions onto Rust roles: decide and governance:write are Owner/Admin only. Proven by
+  a guards HTTP test over PostgreSQL 16 (17 guards tests green, workspace green, contract
+  regenerated with paths registered). Task cards and routines are R4c.
 
 ## Decisions
 

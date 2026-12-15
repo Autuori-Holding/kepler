@@ -113,6 +113,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::workspace::router())
         .merge(crate::inbox::router())
         .merge(crate::documents::router())
+        .merge(crate::governance::router())
         .merge(auth::router())
         .route(
             "/api/v1/projects",

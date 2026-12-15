@@ -1980,3 +1980,363 @@ async fn notifications_and_incidents_flow() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// A second account inside the owner's organization, with a chosen role, signed in for real:
+/// the password hash is copied from the owner's row, so the shared test password works.
+async fn same_org_user(
+    server: &Server,
+    organization_id: Uuid,
+    owner_id: Uuid,
+    role: &str,
+) -> (Uuid, String) {
+    let email = format!("member-{}@example.com", Uuid::new_v4());
+    let user_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (email, password_hash, name, status) \
+         SELECT $1, password_hash, 'Second Member', 'active' FROM users WHERE id = $2 \
+         RETURNING id",
+    )
+    .bind(&email)
+    .bind(owner_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("second user");
+    sqlx::query("INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3)")
+        .bind(organization_id)
+        .bind(user_id)
+        .bind(role)
+        .execute(&server.state.db)
+        .await
+        .expect("membership");
+    let (status, value) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            json!({ "email": email, "password": "kepler-test-pass" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    (user_id, text(&value["token"]))
+}
+
+#[tokio::test]
+async fn approvals_budgets_and_policies_flow() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Governance Host" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+    let organization_id: Uuid = text(&project["project"]["organizationId"])
+        .parse()
+        .expect("org id");
+    let (member_id, member_token) =
+        same_org_user(&server, organization_id, owner.user_id, "member").await;
+
+    // Validation: title/resource are required.
+    let member = Account {
+        user_id: member_id,
+        token: member_token.clone(),
+    };
+    let (status, value) = server
+        .post("/api/v1/approvals", &member, json!({ "title": "ab" }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Title and target resource are required"
+    );
+
+    // Not a project member yet: creating an approval on the project is refused.
+    let approval_body = json!({
+        "title": "Deploy billing",
+        "resource": "billing-svc",
+        "type": "deployment",
+        "riskLevel": "high",
+        "projectId": project_id,
+        "context": "ctx",
+        "rationale": "why",
+        "evidence": ["ev1", 42, "ev2"]
+    });
+    let (status, value) = server
+        .post("/api/v1/approvals", &member, approval_body.clone())
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert!(text(&value["error"]).contains("Access denied"));
+
+    sqlx::query("INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)")
+        .bind(project_id.parse::<Uuid>().expect("project uuid"))
+        .bind(member_id)
+        .execute(&server.state.db)
+        .await
+        .expect("project membership");
+
+    // As a project member the same request succeeds; evidence keeps strings only.
+    let (status, created) = server
+        .post("/api/v1/approvals", &member, approval_body)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let approval_id = text(&created["approval"]["id"]);
+    assert_eq!(text(&created["approval"]["status"]), "pending");
+    assert_eq!(
+        text(&created["approval"]["requesterUserId"]),
+        member_id.to_string()
+    );
+    assert_eq!(created["approval"]["evidence"], json!(["ev1", "ev2"]));
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/approvals",
+            Some(&member_token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["approvals"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item["id"] == approval_id)),
+        "project member now sees it: {listed}"
+    );
+
+    // Self-approval is blocked while the owner (another approver) exists; a member also
+    // lacks the decide gate entirely.
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/approvals/{approval_id}/decide"),
+            Some(&member_token),
+            json!({ "decision": "approved" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert!(text(&value["error"]).contains("approvals:decide"));
+
+    // A second owner requests an approval: deciding their own is blocked while the
+    // first owner exists as another approver, and garbage decisions validate last.
+    let (owner2_id, owner2_token) =
+        same_org_user(&server, organization_id, owner.user_id, "owner").await;
+    let owner2 = Account {
+        user_id: owner2_id,
+        token: owner2_token.clone(),
+    };
+    let (status, bogus) = server
+        .post(
+            "/api/v1/approvals",
+            &owner2,
+            json!({ "title": "Second gate", "resource": "svc-b", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{bogus}");
+    let second_id = text(&bogus["approval"]["id"]);
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/approvals/{second_id}/decide"),
+            Some(&owner2_token),
+            json!({ "decision": "approved" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert!(text(&value["error"]).contains("Self-approval is blocked"));
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/approvals/{second_id}/decide"),
+            Some(&owner.token),
+            json!({ "decision": "maybe" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Decision must be \"approved\" or \"rejected\""
+    );
+
+    // Owner self-approval is allowed when no other approver exists in a fresh org is
+    // covered by the dedicated check below via decidedBy on the member-created approval:
+    // the owner is not the requester, so the decide goes through.
+    let (status, decided) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/approvals/{approval_id}/decide"),
+            Some(&owner.token),
+            json!({ "decision": "approved", "note": "ship it" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_eq!(text(&decided["approval"]["status"]), "approved");
+    assert_eq!(
+        text(&decided["approval"]["decidedByUserId"]),
+        owner.user_id.to_string()
+    );
+    assert_eq!(text(&decided["approval"]["decisionNote"]), "ship it");
+    assert!(!decided["approval"]["decidedAt"].is_null());
+
+    let (status, value) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/approvals/{approval_id}/decide"),
+            Some(&owner.token),
+            json!({ "decision": "rejected" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Approval already finalized (approved)"
+    );
+
+    // The incident notification producer and approval notification share the inbox: the
+    // member's request must have produced one.
+    let (status, inbox) = server
+        .call(
+            Method::GET,
+            "/api/v1/notifications",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inbox}");
+    assert!(inbox["notifications"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|item| item["entityId"] == approval_id)));
+
+    // Budgets: member cannot create; owner can, with status computed at creation.
+    let (status, _) = server
+        .post(
+            "/api/v1/budgets",
+            &member,
+            json!({ "scopeName": "Org burn", "monthlyLimitUsd": 1000 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, warning) = server
+        .post(
+            "/api/v1/budgets",
+            &owner,
+            json!({ "scopeName": "Org burn", "monthlyLimitUsd": 1000, "spentUsd": 850 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{warning}");
+    assert_eq!(text(&warning["budget"]["status"]), "warning");
+    assert_eq!(warning["budget"]["monthlyLimitUsd"], 1000.0);
+    assert_eq!(warning["budget"]["spentUsd"], 850.0);
+    let warning_id = text(&warning["budget"]["id"]);
+
+    let (status, exceeded) = server
+        .post(
+            "/api/v1/budgets",
+            &owner,
+            json!({ "scopeName": "Blown", "monthlyLimitUsd": 100, "spentUsd": 100 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{exceeded}");
+    assert_eq!(text(&exceeded["budget"]["status"]), "exceeded");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/budgets",
+            &owner,
+            json!({ "scopeName": "Zero", "monthlyLimitUsd": 0 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Valid budget scope name and positive monthly USD limit are required"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/budgets/{warning_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true);
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/budgets/{warning_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Policies: seeded at registration, deletable, never resurrected by listing.
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/policies",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let names: Vec<String> = listed["policies"]
+        .as_array()
+        .expect("policies array")
+        .iter()
+        .map(|policy| text(&policy["name"]))
+        .collect();
+    assert!(
+        names
+            .iter()
+            .any(|name| name.contains("Production Deployment")),
+        "{names:?}"
+    );
+    assert!(names.iter().any(|name| name.contains("RBAC")), "{names:?}");
+    let seed_id = text(&listed["policies"][0]["id"]);
+
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/policies/{seed_id}"),
+            Some(&member_token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "members cannot delete policies"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/policies/{seed_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/policies",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["policies"]
+            .as_array()
+            .is_some_and(|items| items.iter().all(|item| item["id"] != seed_id)),
+        "deleted seed stays deleted: {listed}"
+    );
+}

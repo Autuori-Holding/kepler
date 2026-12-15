@@ -205,6 +205,8 @@ impl AuthStore {
         .execute(&mut *transaction)
         .await?;
 
+        crate::governance::seed_policies_tx(&mut transaction, organization.id).await?;
+
         transaction.commit().await?;
 
         Ok((user, organization))
@@ -361,6 +363,7 @@ impl AuthStore {
         .bind(user.id)
         .execute(&mut *transaction)
         .await?;
+        crate::governance::seed_policies_tx(&mut transaction, organization.id).await?;
         transaction.commit().await?;
 
         let (token, expires_at) = self.create_session(user.id).await?;

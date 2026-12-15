@@ -35,6 +35,11 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or("Imported workspace")
         .to_string();
     let organization_id = find_or_create_organization(&pool, &organization_name).await?;
+    {
+        let mut tx = pool.begin().await?;
+        kepler_control_plane::governance::seed_policies_tx(&mut tx, organization_id).await?;
+        tx.commit().await?;
+    }
 
     let mut counts = Imported {
         imported: 0,
