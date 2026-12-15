@@ -9,8 +9,9 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 complete, F6/F1/F3/F4/F2/F5 fixed, doc drift corrected. Next action: R1
-  (control plane serves the built interface and forwards unported routes to Node).
+- Phase: L2 complete, F6/F1/F3/F4/F2/F5 fixed, doc drift corrected, R1 done. Next action:
+  R2 (one user store) in its own slice; L3, L4 and U1 stay blocked on the owner (shell
+  removal, client choice, new-dependency spike).
   F7 stays as designed: the viewer middleware is the single control, documented in
   ARCHITECTURE.md, and the guards HTTP test proves viewers change nothing. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
@@ -125,6 +126,13 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   families (automations, boards, creative, knowledge, research, skills, teams); ROADMAP.md
   counts and job/port claims updated to the measured state; the nine dead imports in
   `brain/router.ts` noted under L2b are removed (desktop typecheck passes).
+- 2026-12-15: R1 done. The control plane serves the built Command Center from
+  `KEPLER_WEB_DIR` (SPA fallback, traversal refused) and forwards unmatched `/api/v1` routes
+  to `KEPLER_NODE_FALLBACK_URL` with headers and body intact, streaming included; without the
+  fallback URL an unowned route answers 501. No new dependency (reqwest was already linked).
+  Proven end to end over one origin: static shell, SPA route, proxied GET and POST with body
+  and authorization forwarded, an owned Rust route answered by Rust (401), missing asset 404
+  and traversal refusal. Contract unchanged (the fallback adds no documented route).
 
 ## Decisions
 

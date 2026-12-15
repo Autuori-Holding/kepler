@@ -18,7 +18,7 @@ Status: done, ready, needs owner, blocked.
 | L2 | Remove client methods never used (19) and Node routes no screen calls (32 of 41 traced removed; 9 stay on purpose, see LOOP_STATE.md) | small | consumers checked one by one, tests | done |
 | L3 | Remove the Electron shell, tray and quick window, `convex/`, release and open-source export scripts | about 65,000 lines | CI without the desktop job, web unchanged | needs owner |
 | L4 | Choose one web client: `web/` or the Command Center | 3,400 lines | one client left | needs owner |
-| R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | ready |
+| R1 | Control plane serves the built interface and forwards unported routes to Node | one origin | the Command Center works through Rust only | done |
 | R2 | One user store: sign-in, sessions, roles (`auth`) | 10 routes | one set of accounts, backup taken | blocked by R1 |
 | R3 | `projects`, `repositories`, `workspace` | 44 routes | one project list | blocked by R2 |
 | R4 | `tasks`, board, routines, `approvals`, `incidents`, `budgets`, `policies`, `notifications` | about 30 routes | board and routines answered by Rust | blocked by R3 |
