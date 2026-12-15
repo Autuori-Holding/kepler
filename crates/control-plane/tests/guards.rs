@@ -205,17 +205,17 @@ async fn an_id_in_the_body_cannot_reach_another_organization() {
         (
             "/api/v1/creative/briefs".to_string(),
             json!({ "project_id": theirs.project, "title": "t", "art_direction": "a", "target_routes": ["/"] }),
-            StatusCode::FORBIDDEN,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
             "/api/v1/research/reports".to_string(),
             json!({ "project_id": theirs.project, "topic": "t" }),
-            StatusCode::FORBIDDEN,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
             "/api/v1/automations".to_string(),
             json!({ "project_id": theirs.project, "name": "n", "kind": "daily_self_evolve", "cron_expression": "0 6 * * *", "prompt": "" }),
-            StatusCode::FORBIDDEN,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
     ];
     for (path, body, expected) in cases {

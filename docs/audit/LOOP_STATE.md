@@ -9,8 +9,8 @@ One state file for the program. The backlog of record for the Rust-only move sta
 - Date: 2026-12-15. Base: `main` at `899039166e550b1867bb9187e122370325236bd9`, clean tree.
 - Program branch: `lavoro/ablativo`, worktree outside the main checkout, target directory under
   `~/.cache/kepler-ablativo/`.
-- Phase: L2 complete, F6 fixed. Next action: R1 (control plane serves the built interface and
-  forwards unported routes to Node), or the F1/F2/F5 fixes if R1 sequencing prefers them first. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
+- Phase: L2 complete, F6/F1/F3/F4 fixed. Next action: F2 (unchecked run/task ids in agent
+  session spawn), then F5 (idempotency namespace, needs a migration), then R1. Of the 41 traced routes with no screen caller, 32 are removed and 9 stay on purpose:
   the 3 PTY fallback routes (the WebSocket fallback reaches them from inside the client), the
   4 external-by-design routes (health, both webhooks, workflow inbound), and `GET /runs/:id`
   plus `GET /tasks/:id` (documented Rust-contract paths; their Node copies wait for R1).
@@ -63,10 +63,10 @@ Verified directly against the source at the base revision unless marked reported
 
 | ID | Finding | Evidence | Priority |
 |---|---|---|---|
-| F1 | Existence oracle: a foreign organization's project returns 403 "belongs to another organization" while a missing one returns a validation error, contradicting `ARCHITECTURE.md` ("both reported as unavailable") | `api/guards.rs:60-65`, `135-145` | P2 |
+| F1 | ~~Existence oracle~~ Fixed 2026-12-15: all eight cross-organization guard branches now return the same validation "not found" as a missing resource, as ARCHITECTURE promises. The three old 403 expectations in the guards HTTP test became 422 and pass against real PostgreSQL 16 | `api/guards.rs`, `brain/api.rs`, `brain/scoped_api.rs` | done |
 | F2 | `spawn_agent_session` passes body `run_id`/`task_id` to the store unchecked (project and agent are ensured, run/task pairing is not), and spawns the process before the session row exists | `agents/api.rs` spawn handler, `create_session` call | P1, decide intended boundary |
-| F3 | Chat send ensures `project_id` and `run_id` separately, never that the run belongs to the project | `orchestrator/chat/api.rs` send handler | P3 |
-| F4 | Org-brain list/search accept an unensured query `project_id`; the store still scopes by organization, so a foreign id silently widens to org-wide entries instead of erroring | `brain/api.rs` list/search handlers | P3 |
+| F3 | ~~Chat send ensures project/run separately~~ Fixed 2026-12-15: the send handler now checks run-to-project pairing and agent-to-project pairing when both ids are present | `orchestrator/chat/api.rs` | done |
+| F4 | ~~Org-brain list/search accept an unensured query `project_id`~~ Fixed 2026-12-15: both handlers ensure the project when the parameter is present, so a foreign id answers not-found instead of silently widening | `brain/api.rs` list/search handlers | done |
 | F5 | Idempotency keys are a global namespace: another organization's key yields "already in use", an existence oracle and collision denial | `workflow/store.rs` `get_by_idempotency_key`, migration 0002 unique index | P2 |
 | F6 | ~~Six handlers stringify any store error into a validation response~~ Fixed 2026-12-15: one `ApiError::from_store_error` helper (sqlx downcast to generic internal, domain messages kept) used by all eight store-error sites, with unit tests proven red against a mutated helper | `error.rs` `from_store_error` | done |
 | F7 | Viewer exclusion rests on one middleware list; most mutating handlers do not re-check role (reported) | `api/mod.rs` `viewers_read_only` | P3 hardening |
@@ -107,6 +107,11 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   four brain sites, two swarm sites and the two pre-existing inline copies all use it. The two
   new unit tests pass, the workspace suite passes, and breaking the mapping on purpose makes
   the database-error test fail (checked, then restored and re-verified green).
+- 2026-12-15: F1/F3/F4 fixed. Cross-organization guard answers are uniform not-found in
+  `api/guards.rs`, `brain/api.rs` and `brain/scoped_api.rs`; org-brain list/search ensure a
+  supplied project; chat send checks run/project and agent/project pairing. Verified against
+  an ephemeral PostgreSQL 16: guards HTTP tests (4) and the full workspace suite pass with
+  `KEPLER_TEST_DATABASE_URL` set; fmt and clippy clean.
 
 ## Decisions
 
