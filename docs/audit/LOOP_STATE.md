@@ -449,6 +449,19 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   launches stays. Proven by the remaining bridge predicate tests (10 passed) and
   `check-repo` clean.
 
+- 2026-12-16: manipulator core landed (Freefall, Dexter-1 and hey-jarvis patterns,
+  clean-room). `orchestrator/manipulator.rs` splits the work three ways: the planner
+  writes short steps, a manipulator turns one instruction plus fresh frames into the
+  next screen action with a done or impossible status, and a decider answers bounded
+  questions (for-me, done, risky, stale) with strict yes/no parsing and an `Unknown`
+  that escalates to the planner and never widens permissions. The instant command
+  grammar runs short phrases with no model call, and every action passes the safety
+  gate (dry-run, guide, background, drive) before the executor. A non-streaming
+  `model::complete` now backs the model decider. Not in this slice: the Dexter wire
+  adapter (WebSocket client, owner-gated with axum `ws`), a desktop or browser
+  executor, and voice session routing. Proven by 10 new manipulator tests, the full
+  control-plane lib suite (280 passed), clippy `-D warnings`, and `check-repo` clean.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

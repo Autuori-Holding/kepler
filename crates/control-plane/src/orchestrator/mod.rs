@@ -1,6 +1,7 @@
 pub mod api;
 pub mod chat;
 pub mod dispatch;
+pub mod manipulator;
 pub mod orders;
 pub mod review;
 
