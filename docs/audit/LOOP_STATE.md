@@ -239,9 +239,9 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   hold plans for a human unless auto-launch is on, and launch through the existing
   dispatch path. The API binary claims due routines in its recovery loop, and the
   Electron bridge forwards `/tasks` and `/routines` to the control plane when one is
-  configured. Proven by a guards HTTP test over PostgreSQL 16 (19 guards tests green
-  after the rebase onto the R5.2 main line, workspace green, contract regenerated, paths
-  registered; the bridge predicate test runs in the desktop CI job).
+  configured. Proven by a guards HTTP test over PostgreSQL 16 (21 guards tests green
+  after the rebase onto the merged R5.2/R5.3 main line, workspace green, contract
+  regenerated, paths registered; the bridge predicate test runs in the desktop CI job).
 
 - 2026-12-15: R5.3 brain-stream checkpoints done (migration 0038). The stream thread reads
   (sessions, turns, telemetry) are synthesized from `orchestrator_turns`/`orchestrator_events`
