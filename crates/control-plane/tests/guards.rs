@@ -11864,3 +11864,132 @@ async fn agents_dual_shape_list_create_patch_delete() {
     assert_eq!(status, StatusCode::OK, "{deleted}");
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
+
+#[tokio::test]
+async fn brain_stream_translator_streams_chat_turn_in_node_frames() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // Local OpenAI-compatible SSE stub for the chat model endpoint.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("model stub bind");
+    let model_port = listener.local_addr().expect("model stub addr").port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut buffer = [0u8; 8192];
+                let _ = socket.read(&mut buffer).await;
+                let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\n\ndata: [DONE]\n\n";
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+            });
+        }
+    });
+    std::env::set_var(
+        "KEPLER_MODEL_BASE_URL",
+        format!("http://127.0.0.1:{model_port}"),
+    );
+    std::env::set_var("KEPLER_MODEL", "test-model");
+
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+
+    let (status, _) = server
+        .call(
+            Method::POST,
+            "/api/v1/brain/stream",
+            None,
+            json!({ "prompt": "hi" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server
+        .post("/api/v1/brain/stream", &owner, json!({ "prompt": "  " }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(text(&value["error"]), "Prompt is required.", "{value}");
+
+    let response = server
+        .http
+        .post(format!("{}/api/v1/brain/stream", server.url))
+        .bearer_auth(&owner.token)
+        .json(&json!({ "prompt": "Say hello", "sessionId": "sess-stream-1" }))
+        .send()
+        .await
+        .expect("stream request");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.contains("text/event-stream"))
+            .unwrap_or(false),
+        "content-type: {:?}",
+        response.headers().get("content-type")
+    );
+    let body_text = response.text().await.expect("stream body");
+    assert!(body_text.contains("event: turn_start"), "{body_text}");
+    assert!(
+        body_text.contains("\"sessionId\":\"sess-stream-1\""),
+        "{body_text}"
+    );
+    assert!(body_text.contains("event: delta"), "{body_text}");
+    assert!(body_text.contains("Hello "), "{body_text}");
+    assert!(body_text.contains("world"), "{body_text}");
+    assert!(body_text.contains("event: done"), "{body_text}");
+    assert!(
+        body_text.contains("\"provider\":\"control-plane\""),
+        "{body_text}"
+    );
+    assert!(
+        body_text.contains("\"content\":\"Hello world\""),
+        "{body_text}"
+    );
+
+    // The turn persists in the chat store the stream reads back.
+    let (status, thread) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions/sess-stream-1/turns",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    assert_eq!(
+        thread["turns"].as_array().map(Vec::len),
+        Some(2),
+        "{thread}"
+    );
+
+    // Viewers may stream (read-only POST allowlist), like Node's read gate.
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let response = server
+        .http
+        .post(format!("{}/api/v1/brain/stream", server.url))
+        .bearer_auth(&owner.token)
+        .json(&json!({ "prompt": "Say hello again", "sessionId": "sess-stream-1" }))
+        .send()
+        .await
+        .expect("viewer stream request");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body_text = response.text().await.expect("viewer stream body");
+    assert!(body_text.contains("event: delta"), "{body_text}");
+
+    std::env::remove_var("KEPLER_MODEL_BASE_URL");
+    std::env::remove_var("KEPLER_MODEL");
+}
