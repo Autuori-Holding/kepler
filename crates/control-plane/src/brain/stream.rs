@@ -1,0 +1,1121 @@
+//! Brain stream thread reads (R5.3): sessions, turns, checkpoints and hunk state in
+//! the Node shapes the renderer already speaks. Turns are synthesized from the chat
+//! store (`orchestrator_turns`/`orchestrator_events`): tool traces and diff artifacts
+//! from the old local loop are not in PostgreSQL and do not appear here.
+
+use std::collections::HashMap;
+
+use axum::{
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::{
+    api::auth::node_error,
+    auth::AuthContext,
+    brain::checkpoints::{self, CheckpointRecord},
+    error::ApiError,
+    state::AppState,
+};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/brain/stream/sessions", get(list_stream_sessions))
+        .route(
+            "/api/v1/brain/stream/sessions/{session_id}/turns",
+            get(list_stream_turns),
+        )
+        .route(
+            "/api/v1/brain/stream/sessions/{session_id}",
+            axum::routing::patch(patch_stream_session).delete(delete_stream_session),
+        )
+        .route(
+            "/api/v1/brain/stream/sessions/{session_id}/fork",
+            post(fork_stream_session),
+        )
+        .route(
+            "/api/v1/brain/stream/sessions/{session_id}/checkpoints",
+            get(list_session_checkpoints),
+        )
+        .route(
+            "/api/v1/brain/stream/checkpoints/{checkpoint_id}/restore",
+            post(restore_checkpoint_handler),
+        )
+        .route(
+            "/api/v1/brain/stream/artifacts/hunk-status",
+            post(update_hunk_status),
+        )
+}
+
+async fn auth_or_node_error(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AuthContext, Response> {
+    crate::api::auth::require_auth(state, headers)
+        .await
+        .map_err(|_| node_error(StatusCode::UNAUTHORIZED, "Authentication required"))
+}
+
+fn require_writer_node(role: crate::auth::Role, permission: &str) -> Result<(), Response> {
+    if role.can_create_project() {
+        Ok(())
+    } else {
+        Err(node_error(
+            StatusCode::FORBIDDEN,
+            format!("Insufficient role permissions ({permission} required)"),
+        ))
+    }
+}
+
+fn session_id_of(raw: &str) -> Option<String> {
+    let trimmed: String = raw.trim().chars().take(80).collect();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SessionSummaryRecord {
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    #[serde(rename = "lastTurnAt")]
+    pub last_turn_at: DateTime<Utc>,
+    #[serde(rename = "turnCount")]
+    pub turn_count: i64,
+    pub preview: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub pinned: bool,
+    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SessionListResponse {
+    pub sessions: Vec<SessionSummaryRecord>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/brain/stream/sessions",
+    tag = "brain",
+    responses(
+        (status = 200, description = "Stream sessions", body = SessionListResponse),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn list_stream_sessions(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        session_id: String,
+        last_at: DateTime<Utc>,
+        cnt: i64,
+        project_id: Option<Uuid>,
+        custom_title: Option<String>,
+        pinned: Option<bool>,
+        first_prompt: Option<String>,
+    }
+    let rows = sqlx::query_as::<_, Row>(
+        r#"
+        SELECT t.conversation_id AS session_id,
+               MAX(t.created_at) AS last_at,
+               COUNT(*) AS cnt,
+               (array_agg(t.project_id ORDER BY t.created_at DESC))[1] AS project_id,
+               m.title AS custom_title,
+               m.pinned AS pinned,
+               (SELECT t2.content FROM orchestrator_turns t2
+                 WHERE t2.organization_id = $1 AND t2.conversation_id = t.conversation_id
+                   AND t2.role = 'user'
+                 ORDER BY t2.created_at ASC, t2.id ASC LIMIT 1) AS first_prompt
+        FROM orchestrator_turns t
+        LEFT JOIN brain_conversations m
+          ON m.organization_id = t.organization_id AND m.session_id = t.conversation_id
+        WHERE t.organization_id = $1
+          AND t.conversation_id IS NOT NULL
+          AND NOT COALESCE(m.archived, false)
+        GROUP BY t.conversation_id, m.title, m.pinned
+        ORDER BY m.pinned DESC NULLS LAST, last_at DESC
+        LIMIT 60
+        "#,
+    )
+    .bind(context.organization.id)
+    .fetch_all(&state.db)
+    .await;
+    match rows {
+        Ok(rows) => Json(SessionListResponse {
+            sessions: rows
+                .into_iter()
+                .map(|row| SessionSummaryRecord {
+                    session_id: row.session_id,
+                    last_turn_at: row.last_at,
+                    turn_count: row.cnt,
+                    preview: row
+                        .first_prompt
+                        .unwrap_or_default()
+                        .chars()
+                        .take(120)
+                        .collect(),
+                    title: row
+                        .custom_title
+                        .filter(|title| !title.trim().is_empty())
+                        .map(|title| title.trim().to_string()),
+                    pinned: row.pinned.unwrap_or(false),
+                    project_id: row.project_id,
+                })
+                .collect(),
+        })
+        .into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct RichBrainTurnRecord {
+    pub id: String,
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<Uuid>,
+    pub role: String,
+    pub content: String,
+    #[serde(rename = "toolCalls")]
+    pub tool_calls: Vec<Value>,
+    pub artifacts: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<Value>,
+    #[serde(rename = "createdAt")]
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SessionTelemetryRecord {
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    #[serde(rename = "turnCount")]
+    pub turn_count: usize,
+    #[serde(rename = "toolCallCount")]
+    pub tool_call_count: usize,
+    #[serde(rename = "totalInputTokens")]
+    pub total_input_tokens: i64,
+    #[serde(rename = "totalOutputTokens")]
+    pub total_output_tokens: i64,
+    #[serde(rename = "totalDurationMs")]
+    pub total_duration_ms: i64,
+    pub providers: Vec<String>,
+    #[serde(rename = "estimatedCostUsd")]
+    pub estimated_cost_usd: f64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct StreamTurnsResponse {
+    pub turns: Vec<RichBrainTurnRecord>,
+    pub checkpoints: Vec<CheckpointRecord>,
+    pub telemetry: SessionTelemetryRecord,
+}
+
+struct StoredEvent {
+    kind: String,
+    payload: Value,
+    created_at: DateTime<Utc>,
+}
+
+/// One plan artifact from a `plan` event payload, with the turn's `dispatch`
+/// event folded in when present. The id is deterministic per turn so re-reads
+/// of the thread do not churn artifact identities.
+fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&Value>) -> Value {
+    let orders = plan_payload
+        .get("orders")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let valid = plan_payload
+        .get("valid")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let refused: Vec<String> = orders
+        .iter()
+        .flat_map(|order| {
+            order
+                .get("violations")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter_map(|violation| {
+            violation
+                .get("message")
+                .and_then(Value::as_str)
+                .or_else(|| violation.get("code").and_then(Value::as_str))
+                .map(str::to_string)
+        })
+        .collect();
+    let mut artifact = json!({
+        "id": format!("art-{turn_id}"),
+        "kind": "plan",
+        "title": if orders.len() == 1 {
+            "Plan · 1 order".to_string()
+        } else {
+            format!("Plan · {} orders", orders.len())
+        },
+        "summary": if valid {
+            let dispatched = dispatch_payload.is_some();
+            format!(
+                "Every order respects the dispatcher rules.{}",
+                if dispatched {
+                    " Dispatch started."
+                } else {
+                    " Nothing runs until you launch it."
+                }
+            )
+        } else if refused.is_empty() {
+            "Rejected: an order is not valid".to_string()
+        } else {
+            format!("Rejected: {}", refused.iter().take(4).cloned().collect::<Vec<_>>().join("; "))
+        },
+        "steps": orders.iter().enumerate().map(|(index, order)| {
+            let goal = order.get("goal").and_then(Value::as_str).unwrap_or("").trim();
+            let text = order.get("text").and_then(Value::as_str).unwrap_or("").trim();
+            let title = if !goal.is_empty() {
+                goal.to_string()
+            } else if !text.is_empty() {
+                text.chars().take(120).collect::<String>()
+            } else {
+                format!("Order {}", index + 1)
+            };
+            let files = order
+                .get("files")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .unwrap_or_default();
+            json!({
+                "id": format!("step-{}", index + 1),
+                "title": title,
+                "comment": if files.is_empty() { Value::Null } else { Value::String(files) },
+                "status": if order.get("valid").and_then(Value::as_bool).unwrap_or(false) {
+                    "approved"
+                } else {
+                    "pending"
+                },
+            })
+        }).collect::<Vec<_>>(),
+    });
+    if valid {
+        artifact["orders"] = json!(orders
+            .iter()
+            .filter_map(|order| order.get("text").and_then(Value::as_str))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>());
+    }
+    if let Some(dispatch) = dispatch_payload {
+        if let Some(run_id) = dispatch.get("run_id").and_then(Value::as_str) {
+            artifact["runId"] = json!(run_id);
+        }
+        if let Some(tasks) = dispatch.get("tasks").and_then(Value::as_array) {
+            artifact["tasks"] = json!(tasks
+                .iter()
+                .map(|task| json!({
+                    "taskId": task.get("task_id").and_then(Value::as_str).unwrap_or(""),
+                    "title": task.get("title").and_then(Value::as_str).unwrap_or(""),
+                }))
+                .collect::<Vec<_>>());
+        }
+    }
+    artifact
+}
+
+fn telemetry_for(session_id: &str, turns: &[RichBrainTurnRecord]) -> SessionTelemetryRecord {
+    let mut total_duration_ms: i64 = 0;
+    let mut providers: Vec<String> = Vec::new();
+    for turn in turns {
+        if let Some(metrics) = &turn.metrics {
+            total_duration_ms += metrics
+                .get("durationMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            if let Some(provider) = metrics.get("provider").and_then(Value::as_str) {
+                if !providers.iter().any(|p| p == provider) {
+                    providers.push(provider.to_string());
+                }
+            }
+        }
+    }
+    SessionTelemetryRecord {
+        session_id: session_id.to_string(),
+        turn_count: turns.len(),
+        tool_call_count: 0,
+        total_input_tokens: 0,
+        total_output_tokens: 0,
+        total_duration_ms,
+        providers,
+        estimated_cost_usd: 0.0,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/brain/stream/sessions/{session_id}/turns",
+    tag = "brain",
+    params(("session_id" = String, Path, description = "Stream session identifier")),
+    responses(
+        (status = 200, description = "Turns, checkpoints and telemetry", body = StreamTurnsResponse),
+        (status = 400, description = "Invalid sessionId", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn list_stream_turns(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    let Some(session_id) = session_id_of(&session_id) else {
+        return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
+    };
+    #[derive(sqlx::FromRow)]
+    struct TurnRow {
+        id: Uuid,
+        project_id: Option<Uuid>,
+        role: String,
+        content: String,
+        created_at: DateTime<Utc>,
+    }
+    #[derive(sqlx::FromRow)]
+    struct EventRow {
+        turn_id: Uuid,
+        kind: String,
+        payload: Value,
+        created_at: DateTime<Utc>,
+    }
+    let turn_rows = match sqlx::query_as::<_, TurnRow>(
+        "SELECT id, project_id, role, content, created_at FROM orchestrator_turns \
+         WHERE organization_id = $1 AND conversation_id = $2 \
+         ORDER BY created_at ASC, id ASC LIMIT 200",
+    )
+    .bind(context.organization.id)
+    .bind(&session_id)
+    .fetch_all(&state.db)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let turn_ids: Vec<Uuid> = turn_rows.iter().map(|row| row.id).collect();
+    let event_rows = if turn_ids.is_empty() {
+        Vec::new()
+    } else {
+        match sqlx::query_as::<_, EventRow>(
+            "SELECT turn_id, kind, payload, created_at FROM orchestrator_events \
+             WHERE turn_id = ANY($1) ORDER BY turn_id, id",
+        )
+        .bind(&turn_ids)
+        .fetch_all(&state.db)
+        .await
+        {
+            Ok(rows) => rows,
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    };
+    let mut events_by_turn: HashMap<Uuid, Vec<StoredEvent>> = HashMap::new();
+    for row in event_rows {
+        events_by_turn
+            .entry(row.turn_id)
+            .or_default()
+            .push(StoredEvent {
+                kind: row.kind,
+                payload: row.payload,
+                created_at: row.created_at,
+            });
+    }
+
+    let mut turns: Vec<RichBrainTurnRecord> = Vec::with_capacity(turn_rows.len());
+    for row in &turn_rows {
+        let events = events_by_turn.get(&row.id);
+        let mut model: Option<String> = None;
+        let mut metrics: Option<Value> = None;
+        let mut artifacts: Vec<Value> = Vec::new();
+        if let Some(events) = events {
+            let dispatch = events.iter().find(|e| e.kind == "dispatch");
+            for event in events {
+                match event.kind.as_str() {
+                    "plan" => artifacts.push(plan_artifact(
+                        row.id,
+                        &event.payload,
+                        dispatch.map(|d| &d.payload),
+                    )),
+                    "done" => {
+                        model = event
+                            .payload
+                            .get("model")
+                            .and_then(Value::as_str)
+                            .map(str::to_string);
+                    }
+                    _ => {}
+                }
+            }
+            if row.role == "assistant" {
+                let last_at = events.iter().map(|e| e.created_at).max();
+                let duration_ms = last_at
+                    .map(|at| (at - row.created_at).num_milliseconds().max(0))
+                    .unwrap_or(0);
+                metrics = if events.iter().any(|e| e.kind == "done") {
+                    Some(json!({ "provider": "control-plane", "durationMs": duration_ms }))
+                } else {
+                    None
+                };
+            }
+        }
+        turns.push(RichBrainTurnRecord {
+            id: row.id.to_string(),
+            session_id: session_id.clone(),
+            project_id: row.project_id,
+            role: row.role.clone(),
+            content: row.content.clone(),
+            tool_calls: Vec::new(),
+            artifacts,
+            model,
+            metrics,
+            created_at: row.created_at,
+        });
+    }
+
+    let checkpoint_list = match checkpoints::list_checkpoints(
+        &state.db,
+        context.organization.id,
+        &session_id,
+    )
+    .await
+    {
+        Ok(list) => list,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let telemetry = telemetry_for(&session_id, &turns);
+    Json(StreamTurnsResponse {
+        turns,
+        checkpoints: checkpoint_list,
+        telemetry,
+    })
+    .into_response()
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PatchStreamSessionPayload {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub pinned: Option<bool>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/brain/stream/sessions/{session_id}",
+    tag = "brain",
+    params(("session_id" = String, Path, description = "Stream session identifier")),
+    request_body = PatchStreamSessionPayload,
+    responses(
+        (status = 200, description = "Session meta updated", body = serde_json::Value),
+        (status = 400, description = "Invalid sessionId", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn patch_stream_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Json(body): Json<PatchStreamSessionPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "docs:write") {
+        return response;
+    }
+    let Some(session_id) = session_id_of(&session_id) else {
+        return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
+    };
+    let title: Option<String> = body
+        .title
+        .as_ref()
+        .map(|t| t.trim().chars().take(120).collect());
+    let result = sqlx::query(
+        r#"
+        INSERT INTO brain_conversations (organization_id, session_id, title, pinned, archived)
+        VALUES ($1, $2, $3, COALESCE($4, false), COALESCE($5, false))
+        ON CONFLICT (organization_id, session_id) DO UPDATE SET
+            title = COALESCE(EXCLUDED.title, brain_conversations.title),
+            pinned = CASE WHEN $4 IS NULL THEN brain_conversations.pinned ELSE EXCLUDED.pinned END,
+            archived = CASE WHEN $5 IS NULL THEN brain_conversations.archived ELSE EXCLUDED.archived END,
+            updated_at = now()
+        "#,
+    )
+    .bind(context.organization.id)
+    .bind(&session_id)
+    .bind(title.as_deref())
+    .bind(body.pinned)
+    .bind(body.archived)
+    .execute(&state.db)
+    .await;
+    match result {
+        Ok(_) => {
+            let mut response = json!({ "ok": true, "sessionId": session_id });
+            if let Some(title) = &title {
+                response["title"] = json!(title);
+            }
+            if let Some(pinned) = body.pinned {
+                response["pinned"] = json!(pinned);
+            }
+            if let Some(archived) = body.archived {
+                response["archived"] = json!(archived);
+            }
+            Json(response).into_response()
+        }
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/brain/stream/sessions/{session_id}",
+    tag = "brain",
+    params(("session_id" = String, Path, description = "Stream session identifier")),
+    responses(
+        (status = 200, description = "Session deleted", body = serde_json::Value),
+        (status = 400, description = "Invalid sessionId", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn delete_stream_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "docs:write") {
+        return response;
+    }
+    let Some(session_id) = session_id_of(&session_id) else {
+        return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
+    };
+    let mut tx = match state.db.begin().await {
+        Ok(tx) => tx,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let org = context.organization.id;
+    let deletes = [
+        (
+            "DELETE FROM orchestrator_turns WHERE organization_id = $1 AND conversation_id = $2",
+            true,
+        ),
+        (
+            "DELETE FROM brain_checkpoints WHERE organization_id = $1 AND session_id = $2",
+            false,
+        ),
+        (
+            "DELETE FROM brain_conversations WHERE organization_id = $1 AND session_id = $2",
+            false,
+        ),
+        (
+            "DELETE FROM brain_hunk_statuses WHERE organization_id = $1 AND session_id = $2",
+            false,
+        ),
+    ];
+    for (sql, _) in deletes {
+        if let Err(error) = sqlx::query(sql)
+            .bind(org)
+            .bind(&session_id)
+            .execute(&mut *tx)
+            .await
+        {
+            return ApiError::internal(error).into_response();
+        }
+    }
+    if let Err(error) = tx.commit().await {
+        return ApiError::internal(error).into_response();
+    }
+    Json(json!({ "ok": true, "deletedSessionId": session_id })).into_response()
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ForkStreamSessionPayload {
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/stream/sessions/{session_id}/fork",
+    tag = "brain",
+    params(("session_id" = String, Path, description = "Stream session identifier")),
+    request_body = ForkStreamSessionPayload,
+    responses(
+        (status = 201, description = "Session forked", body = serde_json::Value),
+        (status = 400, description = "Invalid sessionId", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn fork_stream_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Json(body): Json<ForkStreamSessionPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "docs:write") {
+        return response;
+    }
+    let Some(source_id) = session_id_of(&session_id) else {
+        return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
+    };
+    let new_session_id = format!(
+        "stream-{}",
+        Uuid::new_v4()
+            .simple()
+            .to_string()
+            .chars()
+            .take(8)
+            .collect::<String>()
+    );
+    let title: String = body
+        .title
+        .as_deref()
+        .map(|t| t.trim().chars().take(120).collect::<String>())
+        .filter(|t: &String| !t.is_empty())
+        .unwrap_or_else(|| "Forked conversation".to_string());
+    let org = context.organization.id;
+
+    #[derive(sqlx::FromRow)]
+    struct ForkTurnRow {
+        id: Uuid,
+        project_id: Option<Uuid>,
+        agent_id: Uuid,
+        role: String,
+        content: String,
+        created_at: DateTime<Utc>,
+    }
+    #[derive(sqlx::FromRow)]
+    struct ForkEventRow {
+        turn_id: Uuid,
+        kind: String,
+        payload: Value,
+    }
+    let mut tx = match state.db.begin().await {
+        Ok(tx) => tx,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let source_turns = match sqlx::query_as::<_, ForkTurnRow>(
+        "SELECT id, project_id, agent_id, role, content, created_at FROM orchestrator_turns \
+         WHERE organization_id = $1 AND conversation_id = $2 \
+         ORDER BY created_at ASC, id ASC LIMIT 200 FOR UPDATE",
+    )
+    .bind(org)
+    .bind(&source_id)
+    .fetch_all(&mut *tx)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let source_ids: Vec<Uuid> = source_turns.iter().map(|t| t.id).collect();
+    let source_events = if source_ids.is_empty() {
+        Vec::new()
+    } else {
+        match sqlx::query_as::<_, ForkEventRow>(
+            "SELECT turn_id, kind, payload FROM orchestrator_events \
+             WHERE turn_id = ANY($1) ORDER BY turn_id, id",
+        )
+        .bind(&source_ids)
+        .fetch_all(&mut *tx)
+        .await
+        {
+            Ok(rows) => rows,
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    };
+    let mut id_map: HashMap<Uuid, Uuid> = HashMap::new();
+    for turn in &source_turns {
+        let new_id = Uuid::new_v4();
+        id_map.insert(turn.id, new_id);
+        if let Err(error) = sqlx::query(
+            "INSERT INTO orchestrator_turns \
+                (id, organization_id, project_id, run_id, agent_id, role, content, conversation_id, created_at) \
+             VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8)",
+        )
+        .bind(new_id)
+        .bind(org)
+        .bind(turn.project_id)
+        .bind(turn.agent_id)
+        .bind(&turn.role)
+        .bind(&turn.content)
+        .bind(&new_session_id)
+        .bind(turn.created_at)
+        .execute(&mut *tx)
+        .await
+        {
+            return ApiError::internal(error).into_response();
+        }
+    }
+    for event in &source_events {
+        let Some(new_turn_id) = id_map.get(&event.turn_id) else {
+            continue;
+        };
+        let mut payload = event.payload.clone();
+        if let Some(object) = payload.as_object_mut() {
+            object.insert("turn_id".to_string(), json!(new_turn_id.to_string()));
+        }
+        if let Err(error) = sqlx::query(
+            "INSERT INTO orchestrator_events (turn_id, kind, payload) VALUES ($1, $2, $3)",
+        )
+        .bind(*new_turn_id)
+        .bind(&event.kind)
+        .bind(payload)
+        .execute(&mut *tx)
+        .await
+        {
+            return ApiError::internal(error).into_response();
+        }
+    }
+    let first_project = source_turns.first().and_then(|t| t.project_id);
+    if let Err(error) = sqlx::query(
+        "INSERT INTO brain_conversations (organization_id, session_id, title, project_id) \
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(org)
+    .bind(&new_session_id)
+    .bind(&title)
+    .bind(first_project)
+    .execute(&mut *tx)
+    .await
+    {
+        return ApiError::internal(error).into_response();
+    }
+    if let Err(error) = tx.commit().await {
+        return ApiError::internal(error).into_response();
+    }
+    let copied = source_turns.len();
+    (
+        StatusCode::CREATED,
+        Json(json!({
+            "ok": true,
+            "sessionId": new_session_id,
+            "title": title,
+            "copiedTurns": copied,
+        })),
+    )
+        .into_response()
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CheckpointsResponse {
+    pub checkpoints: Vec<CheckpointRecord>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/brain/stream/sessions/{session_id}/checkpoints",
+    tag = "brain",
+    params(("session_id" = String, Path, description = "Stream session identifier")),
+    responses(
+        (status = 200, description = "Session checkpoints", body = CheckpointsResponse),
+        (status = 400, description = "Invalid sessionId", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn list_session_checkpoints(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    let Some(session_id) = session_id_of(&session_id) else {
+        return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
+    };
+    match checkpoints::list_checkpoints(&state.db, context.organization.id, &session_id).await {
+        Ok(list) => Json(CheckpointsResponse { checkpoints: list }).into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct HunkStatusPayload {
+    #[serde(rename = "hunkId", default)]
+    pub hunk_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(rename = "sessionId", default)]
+    pub session_id: Option<String>,
+    #[serde(rename = "turnId", default)]
+    pub turn_id: Option<String>,
+    #[serde(rename = "artifactId", default)]
+    pub artifact_id: Option<String>,
+    #[serde(rename = "checkpointId", default)]
+    pub checkpoint_id: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/stream/artifacts/hunk-status",
+    tag = "brain",
+    request_body = HunkStatusPayload,
+    responses(
+        (status = 200, description = "Hunk status recorded", body = serde_json::Value),
+        (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn update_hunk_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<HunkStatusPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    let hunk_id = body
+        .hunk_id
+        .as_deref()
+        .map(|value| value.trim().chars().take(80).collect::<String>())
+        .unwrap_or_default();
+    let status = body.status.as_deref().unwrap_or("");
+    if hunk_id.is_empty() || !matches!(status, "pending" | "accepted" | "rejected") {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "Valid hunkId and status (pending | accepted | rejected) are required.",
+        );
+    }
+    let session_filter = body
+        .session_id
+        .as_deref()
+        .map(|value| value.trim().chars().take(80).collect::<String>())
+        .filter(|value| !value.is_empty());
+    let turn_filter = body
+        .turn_id
+        .as_deref()
+        .map(|value| value.trim().chars().take(80).collect::<String>())
+        .filter(|value| !value.is_empty());
+    // Update-only, Node parity: a hunk the thread never recorded reports
+    // updated=false instead of inventing a status row for it.
+    let updated = sqlx::query(
+        r#"
+        UPDATE brain_hunk_statuses
+        SET status = $5,
+            checkpoint_id = COALESCE($6, checkpoint_id),
+            artifact_id = COALESCE($7, artifact_id),
+            updated_at = now()
+        WHERE organization_id = $1 AND hunk_id = $2
+          AND ($3 IS NULL OR session_id = $3)
+          AND ($4 IS NULL OR turn_id = $4)
+        "#,
+    )
+    .bind(context.organization.id)
+    .bind(&hunk_id)
+    .bind(session_filter.as_deref())
+    .bind(turn_filter.as_deref())
+    .bind(status)
+    .bind(body.checkpoint_id.as_deref())
+    .bind(body.artifact_id.as_deref())
+    .execute(&state.db)
+    .await;
+    match updated {
+        Ok(result) => Json(json!({
+            "ok": true,
+            "updated": result.rows_affected() > 0,
+            "hunkId": hunk_id,
+            "status": status,
+        }))
+        .into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RestoreCheckpointPayload {
+    #[serde(rename = "projectId", default)]
+    pub project_id: Option<String>,
+    #[serde(rename = "truncateThread", default)]
+    pub truncate_thread: Option<bool>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RestoreCheckpointResponse {
+    pub ok: bool,
+    #[serde(rename = "restoredFiles")]
+    pub restored_files: Vec<String>,
+    #[serde(rename = "truncatedTurns")]
+    pub truncated_turns: i64,
+    pub checkpoint: CheckpointRecord,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/stream/checkpoints/{checkpoint_id}/restore",
+    tag = "brain",
+    params(("checkpoint_id" = String, Path, description = "Checkpoint identifier")),
+    request_body = RestoreCheckpointPayload,
+    responses(
+        (status = 200, description = "Checkpoint restored", body = RestoreCheckpointResponse),
+        (status = 400, description = "Invalid session", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Checkpoint not found", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "No local checkout attached", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn restore_checkpoint_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(checkpoint_id): Path<String>,
+    Json(body): Json<RestoreCheckpointPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "runs:manage") {
+        return response;
+    }
+    if !crate::repositories::host_workspace_allowed() {
+        return node_error(StatusCode::FORBIDDEN, "Host workspace rewind disabled.");
+    }
+    let checkpoint_id: String = checkpoint_id.trim().chars().take(80).collect();
+    let org = context.organization.id;
+    let loaded = match checkpoints::get_checkpoint(&state.db, org, &checkpoint_id).await {
+        Ok(row) => row,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let Some(checkpoint) = loaded else {
+        return node_error(StatusCode::NOT_FOUND, "Checkpoint not found.");
+    };
+    let requested_project = body
+        .project_id
+        .as_deref()
+        .and_then(|value| value.trim().parse::<Uuid>().ok());
+    let root = match crate::workspace::resolve_root(
+        &state,
+        org,
+        requested_project.or(checkpoint.project_id),
+        None,
+    )
+    .await
+    {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
+    let Some(root) = root else {
+        return node_error(
+            StatusCode::CONFLICT,
+            "Attach a local checkout before restoring checkpoints.",
+        );
+    };
+    match checkpoints::restore_checkpoint(
+        &state.db,
+        org,
+        &root.path,
+        &checkpoint_id,
+        body.truncate_thread.unwrap_or(false),
+    )
+    .await
+    {
+        Ok(outcome) => Json(RestoreCheckpointResponse {
+            ok: true,
+            restored_files: outcome.restored_files,
+            truncated_turns: outcome.truncated_turns,
+            checkpoint: outcome.checkpoint,
+        })
+        .into_response(),
+        Err((status, message)) => node_error(status, message),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn turn_uuid() -> Uuid {
+        Uuid::parse_str("11111111-2222-3333-4444-555555555555").expect("uuid")
+    }
+
+    #[test]
+    fn plan_artifact_is_stable_and_carries_dispatch() {
+        let turn_id = turn_uuid();
+        let plan = json!({
+            "valid": true,
+            "orders": [{
+                "index": 1, "text": "Do the thing", "valid": true,
+                "goal": "Thing goal", "files": ["src/a.rs"], "violations": []
+            }]
+        });
+        let dispatch = json!({
+            "run_id": "run-1",
+            "tasks": [{ "task_id": "t-1", "title": "Do the thing", "agent": "dev" }]
+        });
+        let first = plan_artifact(turn_id, &plan, Some(&dispatch));
+        let second = plan_artifact(turn_id, &plan, Some(&dispatch));
+        assert_eq!(first, second);
+        assert_eq!(first["id"], format!("art-{turn_id}"));
+        assert_eq!(first["orders"], json!(["Do the thing"]));
+        assert_eq!(first["runId"], "run-1");
+        assert_eq!(first["tasks"][0]["taskId"], "t-1");
+        assert_eq!(first["steps"][0]["status"], "approved");
+    }
+
+    #[test]
+    fn plan_artifact_refusal_lists_reasons_without_orders() {
+        let plan = json!({
+            "valid": false,
+            "orders": [{
+                "index": 1, "text": "Bad order", "valid": false,
+                "goal": "", "files": [],
+                "violations": [{ "code": "no_files", "message": "name a file" }]
+            }]
+        });
+        let artifact = plan_artifact(turn_uuid(), &plan, None);
+        assert!(artifact.get("orders").is_none(), "{artifact}");
+        assert_eq!(artifact["summary"], "Rejected: name a file");
+        assert_eq!(artifact["steps"][0]["status"], "pending");
+    }
+}

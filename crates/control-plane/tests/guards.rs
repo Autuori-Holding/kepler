@@ -2560,3 +2560,481 @@ async fn human_memory_lifecycle_and_approved_immutability() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+
+async fn org_of(server: &Server, who: &Account) -> Uuid {
+    sqlx::query_scalar::<_, Uuid>("SELECT organization_id FROM memberships WHERE user_id = $1")
+        .bind(who.user_id)
+        .fetch_one(&server.state.db)
+        .await
+        .expect("org")
+}
+
+async fn seed_agent(server: &Server, org: Uuid) -> Uuid {
+    let agent_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_registrations (id, organization_id, name, runtime, command) \
+         VALUES ($1, $2, 'Thread agent', 'codex', '')",
+    )
+    .bind(agent_id)
+    .bind(org)
+    .execute(&server.state.db)
+    .await
+    .expect("agent");
+    agent_id
+}
+
+#[tokio::test]
+async fn brain_stream_sessions_turns_fork_delete_and_hunk_status() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let agent_id = seed_agent(&server, org).await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Stream" }))
+        .await;
+    let project_id: Uuid = text(&project["id"]).parse().expect("project id");
+
+    let user_turn = Uuid::new_v4();
+    let assistant_turn = Uuid::new_v4();
+    for (id, role, content, ago) in [
+        (user_turn, "user", "First prompt here", "30 seconds"),
+        (
+            assistant_turn,
+            "assistant",
+            "Here is the plan.",
+            "20 seconds",
+        ),
+    ] {
+        sqlx::query(&format!(
+            "INSERT INTO orchestrator_turns \
+                 (id, organization_id, project_id, agent_id, role, content, conversation_id, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, 'sess-a', now() - interval '{ago}')"
+        ))
+        .bind(id)
+        .bind(org)
+        .bind(project_id)
+        .bind(agent_id)
+        .bind(role)
+        .bind(content)
+        .execute(&server.state.db)
+        .await
+        .expect("turn");
+    }
+    sqlx::query(
+        "INSERT INTO orchestrator_events (turn_id, kind, payload, created_at) \
+         VALUES ($1, 'plan', $2, now() - interval '19 seconds'), \
+                ($1, 'done', $3, now() - interval '18 seconds')",
+    )
+    .bind(assistant_turn)
+    .bind(json!({
+        "turn_id": assistant_turn.to_string(),
+        "valid": true,
+        "orders": [{ "index": 1, "text": "Do the thing", "valid": true, "goal": "Thing goal", "files": ["a.rs"], "violations": [] }]
+    }))
+    .bind(json!({ "turn_id": assistant_turn.to_string(), "model": "test-model", "plan": true, "orders": 1, "dispatched": 0 }))
+    .execute(&server.state.db)
+    .await
+    .expect("events");
+
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions",
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let summary = listed["sessions"]
+        .as_array()
+        .and_then(|items| items.iter().find(|s| s["sessionId"] == "sess-a"))
+        .expect("sess-a listed");
+    assert_eq!(summary["turnCount"], 2, "{listed}");
+    assert_eq!(summary["preview"], "First prompt here", "{listed}");
+
+    let (status, foreign) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions",
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{foreign}");
+    assert!(
+        foreign["sessions"]
+            .as_array()
+            .is_some_and(|items| items.iter().all(|s| s["sessionId"] != "sess-a")),
+        "{foreign}"
+    );
+
+    let (status, thread) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions/sess-a/turns",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    let turns = thread["turns"].as_array().expect("turns");
+    assert_eq!(turns.len(), 2, "{thread}");
+    assert_eq!(
+        turns[1]["artifacts"][0]["orders"],
+        json!(["Do the thing"]),
+        "{thread}"
+    );
+    assert_eq!(turns[1]["model"], "test-model", "{thread}");
+    assert_eq!(turns[1]["metrics"]["provider"], "control-plane", "{thread}");
+    assert_eq!(thread["telemetry"]["turnCount"], 2, "{thread}");
+    assert_eq!(
+        thread["telemetry"]["providers"],
+        json!(["control-plane"]),
+        "{thread}"
+    );
+
+    let (status, empty) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions/nope/turns",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{empty}");
+    assert_eq!(empty["turns"], json!([]), "{empty}");
+    assert_eq!(empty["telemetry"]["turnCount"], 0, "{empty}");
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/brain/stream/sessions/sess-a",
+            Some(&owner.token),
+            json!({ "title": "My thread", "pinned": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["title"], "My thread", "{patched}");
+    assert_eq!(patched["pinned"], true, "{patched}");
+
+    let (status, forked) = server
+        .post(
+            "/api/v1/brain/stream/sessions/sess-a/fork",
+            &owner,
+            json!({ "title": "Fork copy" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{forked}");
+    let fork_id = text(&forked["sessionId"]);
+    assert!(fork_id.starts_with("stream-"), "{forked}");
+    assert_eq!(forked["copiedTurns"], 2, "{forked}");
+    let (status, fork_thread) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/stream/sessions/{fork_id}/turns"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{fork_thread}");
+    assert_eq!(
+        fork_thread["turns"].as_array().map(Vec::len),
+        Some(2),
+        "{fork_thread}"
+    );
+    assert_eq!(fork_thread["checkpoints"], json!([]), "{fork_thread}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/stream/artifacts/hunk-status",
+            &owner,
+            json!({ "hunkId": "h-1", "status": "banana" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        value["error"], "Valid hunkId and status (pending | accepted | rejected) are required.",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/stream/artifacts/hunk-status",
+            &owner,
+            json!({ "hunkId": "h-1", "status": "accepted", "sessionId": "sess-a" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["updated"], false, "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            "/api/v1/brain/stream/sessions/sess-a",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["deletedSessionId"], "sess-a", "{value}");
+    let (_status, thread) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions/sess-a/turns",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(thread["turns"], json!([]), "{thread}");
+
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/brain/stream/sessions/{fork_id}"),
+            Some(&owner.token),
+            json!({ "pinned": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+}
+
+#[tokio::test]
+async fn checkpoints_apply_diff_save_restore_and_truncate() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let agent_id = seed_agent(&server, org).await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Checkpoint Host" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+
+    let root = std::env::temp_dir().join(format!("kepler-cp-test-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&root).expect("temp workspace");
+    std::fs::write(root.join("file.txt"), "alpha\nbeta\n").expect("seed file");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    };
+    assert!(git(&["init", "-q"]), "git init");
+    assert!(
+        git(&["config", "user.email", "test@kepler.invalid"]),
+        "git identity"
+    );
+    assert!(git(&["config", "user.name", "Test"]), "git identity");
+    assert!(git(&["add", "."]), "git add");
+    assert!(git(&["commit", "-q", "-m", "initial"]), "git commit");
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+
+    // Three thread turns so a restore can truncate the one after the checkpoint's.
+    let keep_turn = Uuid::new_v4();
+    for (id, ago) in [
+        (Uuid::new_v4(), "30 seconds"),
+        (keep_turn, "20 seconds"),
+        (Uuid::new_v4(), "10 seconds"),
+    ] {
+        sqlx::query(&format!(
+            "INSERT INTO orchestrator_turns \
+                 (id, organization_id, project_id, agent_id, role, content, conversation_id, created_at) \
+             VALUES ($1, $2, $3, $4, 'user', 'turn', 'sess-cp', now() - interval '{ago}')"
+        ))
+        .bind(id)
+        .bind(org)
+        .bind(project_id.parse::<Uuid>().expect("project uuid"))
+        .bind(agent_id)
+        .execute(&server.state.db)
+        .await
+        .expect("turn");
+    }
+
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workspace/file",
+            Some(&owner.token),
+            json!({
+                "path": "file.txt",
+                "content": "alpha\nbeta\ngamma\n",
+                "projectId": project_id,
+                "sessionId": "sess-cp"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let first_cp = text(&saved["checkpointId"]);
+    assert!(first_cp.starts_with("cp-"), "{saved}");
+
+    let (status, applied) = server
+        .post(
+            "/api/v1/workspace/file/apply-diff",
+            &owner,
+            json!({
+                "filePath": "file.txt",
+                "before": "beta",
+                "after": "BETA",
+                "projectId": project_id,
+                "sessionId": "sess-cp",
+                "turnId": keep_turn.to_string(),
+                "hunkId": "hunk-1"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let second_cp = text(&applied["checkpointId"]);
+    assert_ne!(second_cp, first_cp, "{applied}");
+    assert_eq!(
+        std::fs::read_to_string(root.join("file.txt")).expect("read back"),
+        "alpha\nBETA\ngamma\n"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/stream/artifacts/hunk-status",
+            &owner,
+            json!({
+                "hunkId": "hunk-1",
+                "status": "accepted",
+                "sessionId": "sess-cp",
+                "turnId": keep_turn.to_string()
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["updated"], true, "{value}");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/stream/sessions/sess-cp/checkpoints",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let cps = listed["checkpoints"].as_array().expect("checkpoints");
+    assert_eq!(cps.len(), 2, "{listed}");
+    assert_eq!(cps[1]["files"][0]["content"], "alpha\nbeta\n", "{listed}");
+    assert_eq!(cps[1]["files"][0]["existed"], true, "{listed}");
+
+    let (status, restored) = server
+        .post(
+            &format!("/api/v1/brain/stream/checkpoints/{second_cp}/restore"),
+            &owner,
+            json!({ "projectId": project_id, "truncateThread": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(restored["restoredFiles"], json!(["file.txt"]), "{restored}");
+    assert_eq!(restored["truncatedTurns"], 1, "{restored}");
+    assert_eq!(
+        std::fs::read_to_string(root.join("file.txt")).expect("read back"),
+        "alpha\nbeta\ngamma\n"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/stream/checkpoints/cp-nope/restore",
+            &owner,
+            json!({ "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(value["error"], "Checkpoint not found.", "{value}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workspace/file/apply-diff",
+            &owner,
+            json!({ "filePath": "file.txt", "before": "zzz", "after": "q", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        value["error"], "Target hunk no longer matches file content on disk.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workspace/file/apply-diff",
+            &owner,
+            json!({ "filePath": ".env", "before": "", "after": "x", "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        value["error"], "Target path is restricted or escaped attached repository boundary.",
+        "{value}"
+    );
+
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workspace/file",
+            Some(&owner.token),
+            json!({ "path": "fresh.txt", "content": "new\n", "projectId": project_id, "sessionId": "sess-cp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let fresh_cp = text(&saved["checkpointId"]);
+    assert!(root.join("fresh.txt").exists(), "fresh file written");
+    let (status, restored) = server
+        .post(
+            &format!("/api/v1/brain/stream/checkpoints/{fresh_cp}/restore"),
+            &owner,
+            json!({ "projectId": project_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert!(
+        !root.join("fresh.txt").exists(),
+        "restore deletes the created file"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
