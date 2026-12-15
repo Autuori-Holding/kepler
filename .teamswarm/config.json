@@ -1,0 +1,8 @@
+{
+  "descrizione": "Kepler: a Rust control plane and an Electron desktop (TypeScript, React, Vitest)",
+  "giri": "docs/squadra",
+  "cancello": [
+    {"nome": "vitest", "quando": "\\.test\\.ts$", "comando": ["{repo}/desktop/node_modules/.bin/vitest", "run", "--root", "{copia}/desktop", "{files}"], "secondi": 120}
+  ],
+  "sandbox": {"lettura": ["/home/autcir/Projects/kepler/desktop/node_modules"]}
+}
