@@ -2,7 +2,7 @@ import { BorderBeam } from 'border-beam';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
-import type { Agent, Project, Task, TaskStatus } from '../../../../shared/commandCenter';
+import type { Agent, Project, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { AgentFace } from '../components/AgentFace';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
 import { BOARD_COLUMNS, buildLanes, filterBoard, nextStatus, type LaneBy } from '../hyperBoard';
@@ -14,6 +14,7 @@ interface HyperBoardProps {
   tasks: Task[];
   projects: Project[];
   agents: Agent[];
+  members: UserPublic[];
   /** The project chosen in the header: the board opens on it. */
   projectId?: string;
   onMove: (taskId: string, status: TaskStatus) => Promise<void>;
@@ -49,10 +50,11 @@ function useNow(running: boolean): number {
   return now;
 }
 
-export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreate, onUpdate, onDelete }: HyperBoardProps): ReactElement {
+export function HyperBoard({ tasks, projects, agents, members, projectId, onMove, onCreate, onUpdate, onDelete }: HyperBoardProps): ReactElement {
   const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
   const [laneBy, setLaneBy] = useState<LaneBy>(projectId ? 'agent' : 'project');
   const [project, setProject] = useState(projectId ?? '');
+  const [newProject, setNewProject] = useState(projectId ?? projects[0]?.id ?? '');
   const [query, setQuery] = useState('');
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -60,7 +62,14 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => setProject(projectId ?? ''), [projectId]);
+  useEffect(() => {
+    setProject(projectId ?? '');
+    if (projectId) setNewProject(projectId);
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!newProject || !projects.some((p) => p.id === newProject)) setNewProject(projects[0]?.id ?? '');
+  }, [projects, newProject]);
 
   const shown = useMemo(() => filterBoard(tasks, { projectId: project || undefined, query }), [tasks, project, query]);
   const lanes = useMemo(() => buildLanes(shown, laneBy, { agents, projects }), [shown, laneBy, agents, projects]);
@@ -78,9 +87,10 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
   };
   const create = (): void => {
     const title = draft.trim();
-    if (!title || !project) return;
+    const target = newProject || project;
+    if (!title || !target) return;
     setDraft('');
-    attempt(onCreate(project, title).then(setOpenId));
+    attempt(onCreate(target, title).then(setOpenId));
   };
 
   const card = (task: Task): ReactElement => {
@@ -152,7 +162,15 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
           </button>
           <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => { setView('whiteboard'); setProject(project || projects[0]?.id || ''); }}>Whiteboard</button>
         </div>
-        <select className="cc-input" aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
+        <select
+          className="cc-input"
+          aria-label="Filter by project"
+          value={project}
+          onChange={(e) => {
+            setProject(e.target.value);
+            if (e.target.value) setNewProject(e.target.value);
+          }}
+        >
           {view !== 'whiteboard' && <option value="">All projects</option>}
           {projects.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
@@ -169,8 +187,21 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
           <>
             <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder="Search key or title" value={query} onChange={(e) => setQuery(e.target.value)} />
             <form className="kp-hb-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
-              <input className="cc-input" aria-label="New task title" placeholder={project ? `New task in ${projectName(project)}` : 'Pick a project to add a task'} value={draft} disabled={!project} onChange={(e) => setDraft(e.target.value)} />
-              <button type="submit" className="kp-hb-btn" disabled={!project || !draft.trim()}>
+              <select className="cc-input" aria-label="New task project" value={newProject} onChange={(e) => setNewProject(e.target.value)}>
+                {!newProject && <option value="">Pick a project</option>}
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+              <input
+                className="cc-input"
+                aria-label="New task title"
+                placeholder={newProject ? `New task in ${projectName(newProject)}` : 'Add a project to create a task'}
+                value={draft}
+                disabled={!newProject}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <button type="submit" className="kp-hb-btn" disabled={!newProject || !draft.trim()}>
                 <Plus size={14} aria-hidden="true" /> Add
               </button>
             </form>
@@ -273,6 +304,7 @@ export function HyperBoard({ tasks, projects, agents, projectId, onMove, onCreat
           task={open}
           tasks={tasks}
           agents={agents}
+          members={members}
           projectName={projectName(open.projectId)}
           age={(from) => elapsed(from, now)}
           onUpdate={onUpdate}

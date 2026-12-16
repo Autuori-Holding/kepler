@@ -453,8 +453,8 @@ export function KeplerLeftSidebar({
             type="button"
             className={`kp-nav-item ${isNavActive('board') ? 'active' : ''}`}
             onClick={() => onSetCenterMode('board')}
-            aria-label="Board"
-            title="Board"
+            aria-label="Task board"
+            title="Task board"
           >
             <Columns3 size={16} aria-hidden="true" />
           </button>
@@ -618,11 +618,11 @@ export function KeplerLeftSidebar({
             type="button"
             className={`kp-ag-nav-row ${isNavActive('board') ? 'active' : ''}`}
             onClick={() => onSetCenterMode('board')}
-            title="Board: the tasks of every project and team"
+            title="Task board: kanban cards for every project and team"
           >
             <span className="kp-ag-nav-row-left">
               <Columns3 size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Board</span>
+              <span className="kp-ag-nav-row-label">Task board</span>
             </span>
           </button>
           <button
