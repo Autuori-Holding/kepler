@@ -156,7 +156,7 @@ jobs:
           docker rm -f "$name" >/dev/null 2>&1 || true
           docker run -d --name "$name" \
             -e POSTGRES_USER=kepler -e POSTGRES_PASSWORD=kepler -e POSTGRES_DB=kepler \
-            -p 127.0.0.1::5432 postgres:16-alpine >/dev/null
+            -p 127.0.0.1::5432 mirror.gcr.io/library/postgres:16-alpine >/dev/null
           echo "KEPLER_CI_PG=$name" >> "$GITHUB_ENV"
           port="$(docker port "$name" 5432/tcp | head -1 | sed 's/.*://')"
           test -n "$port"
