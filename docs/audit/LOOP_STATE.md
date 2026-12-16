@@ -449,6 +449,82 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   unchanged. `KEPLER_NODE_FALLBACK_URL` is gone from code, scripts and architecture docs.
   Proven by a guards test for the 404 and the full suite (56 guards tests green).
 
+- 2026-12-15: R8.4 server tree deleted. `desktop/src/server/**` (164 files) and the
+  herdr live script are gone; `verticalSkills.json` moved to `desktop/scripts/` for
+  er0sSetup, the tsconfig.node include shrank to the shared files it covered before,
+  and the server-only dependencies (`@google/genai`, `tsx`) left package.json
+  (`express` stays: the main-process tools server uses it). Proven by the release
+  and bridge tests, a full electron-vite build (no worker bundle emitted), and
+  `check-repo` clean.
+
+- 2026-12-15: R8.5 bridge remnants removed. The per-family forwarding predicates
+  (`isAuthPath`, `isTasksOrRoutinesPath`, `isStorePath`) and their tests are deleted:
+  with R8.0 they have no callers left. The runtime-credential adoption for local
+  launches stays. Proven by the remaining bridge predicate tests (10 passed) and
+  `check-repo` clean.
+
+- 2026-12-16: manipulator core landed (Freefall, Dexter-1 and hey-jarvis patterns,
+  clean-room). `orchestrator/manipulator.rs` splits the work three ways: the planner
+  writes short steps, a manipulator turns one instruction plus fresh frames into the
+  next screen action with a done or impossible status, and a decider answers bounded
+  questions (for-me, done, risky, stale) with strict yes/no parsing and an `Unknown`
+  that escalates to the planner and never widens permissions. The instant command
+  grammar runs short phrases with no model call, and every action passes the safety
+  gate (dry-run, guide, background, drive) before the executor. A non-streaming
+  `model::complete` now backs the model decider. Not in this slice: the Dexter wire
+  adapter (WebSocket client, owner-gated with axum `ws`), a desktop or browser
+  executor, and voice session routing. Proven by 10 new manipulator tests, the full
+  control-plane lib suite (280 passed), clippy `-D warnings`, and `check-repo` clean.
+
+- 2026-12-16: Dexter wire client landed (owner go-ahead for the WebSocket client in
+  chat). `orchestrator/dexter.rs` speaks the public Dexter-1 protocol clean-room:
+  binary MessagePack over WebSocket, `config` handshake at protocol 106, `view` fixing
+  the capture rectangle, `warmup` at exactly that size, then instruction sessions
+  streaming `obs` (JPEG plus five-float mouse state, normalised 0..1) and reading
+  `actions` rows back into `ScreenAction` coordinates (0..1000) with the step status
+  mapped to done, impossible, or in progress. One new dependency,
+  `tokio-tungstenite 0.29` (plus its transitive `tungstenite`, `sha1`, `rand` family);
+  the MessagePack codec is hand-written for the message subset. `DexterManipulator`
+  adapts a session to the manipulator trait; frame bytes now ride on
+  `FrameRef::jpeg` (skipped in JSON) and `StepRequest::frame_jpeg`. Not in this
+  slice: a capture source that fills those bytes, the live GPU server proof (gated
+  test on `KEPLER_DEXTER_LIVE_URL`), and playing rows on a real screen. Proven by
+  8 new dexter tests (codec round trips and rejections, handshake shapes, server
+  config checks, actions parsing, gesture mapping), the full lib suite (288 passed),
+  clippy `-D warnings`, and `check-repo` clean.
+
+- 2026-12-16: browser executor landed. `orchestrator/browser_executor.rs` keeps one
+  persistent `chrome-devtools-mcp` stdio session (the seeded store server; the probe
+  path's command parsing and sanitised environment are reused) and plays
+  `ScreenAction`s on a real Chrome: `Open` navigates, coordinate actions run through
+  `evaluate_script` with `elementFromPoint`, `Type` uses `type_text`, `Press` uses
+  `press_key`, `Wait` and `Say` never reach the browser. The page tools require a
+  numeric `pageId`; the client resolves the selected page from `list_pages` at
+  connect and injects it into every call. `BrowserFrameSource` feeds the loop from
+  `take_snapshot` text hashes, so a screen that stops changing still stops the task.
+  Proven live against the real server on this machine (navigate and scroll on a real
+  page, env-gated test `KEPLER_BROWSER_EXECUTOR_LIVE=1`), plus 6 unit tests, the full
+  lib suite (294 passed), clippy `-D warnings`, and `check-repo` clean. No new
+  dependency: the MCP server is the one already seeded in the store catalog.
+
+- 2026-12-16: CLI picker landed (owner asked why only Claude was offered). Root
+  cause: `chat_options` served only the three hardcoded Claude families plus the
+  env-configured endpoint, and the turn backend knew only Claude CLI and that
+  endpoint; every other CLI lived only in worker dispatch and Herdr terminal
+  sessions. Now: the Herdr catalog carries per-CLI efforts (Claude and Codex), the
+  options answer adds `clis` (all 24 catalog CLIs with install state, models, and
+  efforts), two new chat backends spawn `codex exec --json` (ephemeral, read-only
+  sandbox, effort via `model_reasoning_effort`) and `opencode run --format json`
+  (archived, effort as `#variant`), both proven live with a one-word prompt before
+  writing, and `Backend::choose` accepts `codex:<model>`, `opencode:<provider/model>`,
+  or the bare CLI name for its own default. The desktop ModelMenu is now a cascade:
+  CLI first (chat-capable ones selectable, the rest shown disabled with the reason),
+  then its models, then the effort row when that CLI takes one; the single-agent
+  CliMenu gained the same effort step. `brain/stream` encodes a bare model plus
+  `cliId` into the same spelling, so saved choices survive reloads. Proven by 301
+  lib tests, clippy `-D warnings`, contract check, desktop typecheck, 6 helper
+  tests, and a full electron-vite build.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

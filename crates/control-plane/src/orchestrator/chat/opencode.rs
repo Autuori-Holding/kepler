@@ -1,0 +1,211 @@
+//! OpenCode CLI as a chat model: the conversation goes to `opencode run` on standard
+//! input, in JSON event mode, archived so the turn never shows in session lists.
+//!
+//! The process runs outside any project with no auto-approval, so it can read and
+//! answer but permission prompts stay closed; text read from a project can reach the
+//! model here, and it must not be able to act.
+
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use futures::stream::Stream;
+use serde_json::Value;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio::time::Instant;
+
+use super::{claude, ChatMessage};
+
+const TURN_LIMIT: Duration = Duration::from_secs(600);
+
+/// The CLI to run: `KEPLER_OPENCODE_BIN`, else the first `opencode` on the path.
+pub fn binary() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("KEPLER_OPENCODE_BIN").map(PathBuf::from) {
+        return path.is_file().then_some(path);
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|directory| directory.join("opencode"))
+        .find(|candidate| candidate.is_file())
+}
+
+/// The model spec for `-m`: `provider/model`, with the effort as a `#variant` suffix
+/// when the model does not already carry one.
+fn model_spec(model: &str, effort: Option<&str>) -> String {
+    match effort.filter(|effort| !effort.trim().is_empty()) {
+        Some(effort) if !model.contains('#') => format!("{}#{}", model.trim(), effort.trim()),
+        _ => model.trim().to_string(),
+    }
+}
+
+fn arguments(model: Option<&str>, effort: Option<&str>) -> Vec<String> {
+    let mut arguments: Vec<String> = ["run", "--format", "json", "--archived"]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    if let Some(model) = model.filter(|model| !model.trim().is_empty()) {
+        arguments.extend(["-m".to_string(), model_spec(model, effort)]);
+    }
+    arguments
+}
+
+/// What one line of the CLI's output means for the chat.
+#[derive(Debug, PartialEq)]
+enum Line {
+    Text(String),
+    Finished(Result<(), String>),
+    Other,
+}
+
+fn read_line(line: &str) -> Line {
+    let Ok(event) = serde_json::from_str::<Value>(line) else {
+        return Line::Other;
+    };
+    match event["type"].as_str() {
+        Some("text") if event["part"]["type"] == "text" => event["part"]["text"]
+            .as_str()
+            .map_or(Line::Other, |text| Line::Text(text.to_string())),
+        Some("step_finish") if event["part"]["reason"] == "stop" => Line::Finished(Ok(())),
+        Some("error") => Line::Finished(Err(event["error"]["data"]["message"]
+            .as_str()
+            .or_else(|| event["error"]["message"].as_str())
+            .unwrap_or("OpenCode returned an error.")
+            .to_string())),
+        _ => Line::Other,
+    }
+}
+
+struct Turn {
+    child: Child,
+    lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+    deadline: Instant,
+    wrote_text: bool,
+    done: bool,
+}
+
+/// Starts a turn. Text parts stream as they arrive; a finished step with reason
+/// `stop` ends the turn.
+pub async fn open_stream(
+    model: Option<&str>,
+    effort: Option<&str>,
+    system_prompt: &str,
+    history: &[ChatMessage],
+) -> Result<impl Stream<Item = Result<String, String>>, String> {
+    let binary = binary().ok_or("OpenCode is not installed on this machine.")?;
+    let mut command = Command::new(binary);
+    command
+        .args(arguments(model, effort))
+        // Outside any project, so no repository instruction file is picked up.
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("OpenCode could not start: {error}"))?;
+
+    let mut stdin = child.stdin.take().ok_or("OpenCode has no input")?;
+    let prompt = format!("{system_prompt}\n\n{}", claude::transcript(history));
+    tokio::spawn(async move {
+        let _ = stdin.write_all(prompt.as_bytes()).await;
+    });
+    let stdout = child.stdout.take().ok_or("OpenCode has no output")?;
+
+    let turn = Turn {
+        child,
+        lines: BufReader::new(stdout).lines(),
+        deadline: Instant::now() + TURN_LIMIT,
+        wrote_text: false,
+        done: false,
+    };
+
+    Ok(futures::stream::unfold(turn, |mut turn| async move {
+        while !turn.done {
+            let next = tokio::time::timeout_at(turn.deadline, turn.lines.next_line()).await;
+            let line = match next {
+                Err(_) => {
+                    turn.done = true;
+                    return Some((Err("OpenCode did not finish in ten minutes.".into()), turn));
+                }
+                Ok(Err(error)) => {
+                    turn.done = true;
+                    return Some((Err(format!("OpenCode stopped: {error}")), turn));
+                }
+                Ok(Ok(None)) => {
+                    turn.done = true;
+                    if turn.wrote_text {
+                        break;
+                    }
+                    let mut stderr = String::new();
+                    if let Some(mut pipe) = turn.child.stderr.take() {
+                        let _ = pipe.read_to_string(&mut stderr).await;
+                    }
+                    let reason = stderr
+                        .lines()
+                        .map(str::trim)
+                        .find(|line| !line.is_empty())
+                        .unwrap_or("OpenCode ended without an answer.");
+                    return Some((Err(reason.to_string()), turn));
+                }
+                Ok(Ok(Some(line))) => line,
+            };
+            match read_line(&line) {
+                Line::Text(text) => {
+                    turn.wrote_text = true;
+                    return Some((Ok(text), turn));
+                }
+                Line::Finished(result) => {
+                    turn.done = true;
+                    if let Err(error) = result {
+                        return Some((Err(error), turn));
+                    }
+                }
+                Line::Other => {}
+            }
+        }
+        None
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_carry_the_model_and_variant() {
+        let args = arguments(Some("opencode/gpt-5-codex"), Some("high"));
+        assert!(args.contains(&"--format".to_string()));
+        assert!(args.contains(&"json".to_string()));
+        assert!(args.contains(&"--archived".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["-m", "opencode/gpt-5-codex#high"]));
+        let own_default = arguments(None, Some("high"));
+        assert!(
+            !own_default.iter().any(|arg| arg == "-m"),
+            "no model, no flag"
+        );
+        let already_variant = arguments(Some("anthropic/claude#low"), Some("high"));
+        assert!(already_variant
+            .windows(2)
+            .any(|w| w == ["-m", "anthropic/claude#low"]));
+    }
+
+    #[test]
+    fn lines_map_text_parts_and_stop() {
+        let text = r#"{"type":"text","part":{"type":"text","text":"OK"}}"#;
+        assert_eq!(read_line(text), Line::Text("OK".to_string()));
+        let stop = r#"{"type":"step_finish","part":{"type":"step-finish","reason":"stop"}}"#;
+        assert_eq!(read_line(stop), Line::Finished(Ok(())));
+        let tool_step =
+            r#"{"type":"step_finish","part":{"type":"step-finish","reason":"tool-calls"}}"#;
+        assert_eq!(read_line(tool_step), Line::Other);
+        let error = r#"{"type":"error","error":{"data":{"message":"no provider"}}}"#;
+        assert_eq!(
+            read_line(error),
+            Line::Finished(Err("no provider".to_string()))
+        );
+        assert_eq!(read_line("plain log line"), Line::Other);
+    }
+}

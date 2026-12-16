@@ -81,7 +81,6 @@
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
-    "@google/genai": "^3.7.0",
     "@tiptap/core": "^3.32.0",
     "@tiptap/extension-image": "^3.32.0",
     "@tiptap/extension-placeholder": "^3.32.0",
@@ -106,8 +105,7 @@
     "marked": "^16.4.2",
     "node-pty": "1.1.0",
     "pdfjs-dist": "6.5.438",
-    "thinking-orbs": "^0.3.2",
-    "tsx": "^4.23.15"
+    "thinking-orbs": "^0.3.2"
   },
   "overrides": {
     "undici@6": "^6.29.1",

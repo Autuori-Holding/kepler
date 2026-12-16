@@ -14,12 +14,7 @@ const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: '
 const SKIP = /(^|\/)(i18n|locales|vendor|affectui|node_modules|markdownFixtures)\/|lock\.yaml$|\.lock$|\.(png|jpe?g|gif|ico|woff2?|mp4|m4a|pdf|bin|svg|html|icns|webp)$/;
 // Code that reads Italian on purpose, because users write it: time expressions and search stop words.
 const MULTILINGUAL = new Set([
-  'desktop/src/server/guards/wakeups.ts',
-  'desktop/src/server/guards/wakeups.test.ts',
-  'desktop/src/server/intelligence/indexer.ts',
   'crates/control-plane/src/brain/phase9.rs',
-  'desktop/src/server/integrations/repoRules.ts',
-  'desktop/src/server/integrations/repoRules.test.ts',
   'scripts/check-repo.mjs',
 ]);
 

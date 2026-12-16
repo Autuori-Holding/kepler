@@ -70,10 +70,6 @@ export function controlPlaneAuthOrigin(env: NodeJS.ProcessEnv = process.env): st
   }
 }
 
-/** True for the sign-in surface the bridge sends to the control plane. */
-export function isAuthPath(path: string): boolean {
-  return path === '/auth' || path.startsWith('/auth/');
-}
 
 /**
  * True for the Electron-local desktop tools surface (updates, Docker, registry
@@ -84,33 +80,4 @@ export function isDesktopToolsPath(path: string): boolean {
   return path === '/desktop/tools' || path.startsWith('/desktop/tools/');
 }
 
-/**
- * True for the task-card and routine surface (R4c), whose Rust handlers own the
- * board the renderer drags around. Swarm run tasks share the `/tasks/{id}` space:
- * the control plane answers card-first and falls back to the run task, so the
- * whole prefix goes to Rust when a control plane is configured.
- */
-/**
- * True for the IDE Store surface (R7a) whose Rust handlers own the installed
- * MCP servers, plugins and JSON hooks. Only the three store roots route to
- * the control plane; the marketplace surface stays on the Node worker.
- */
-export function isStorePath(path: string): boolean {
-  return (
-    path === '/store/mcp' ||
-    path.startsWith('/store/mcp/') ||
-    path === '/store/plugins' ||
-    path.startsWith('/store/plugins/') ||
-    path === '/store/hooks' ||
-    path.startsWith('/store/hooks/')
-  );
-}
 
-export function isTasksOrRoutinesPath(path: string): boolean {
-  return (
-    path === '/tasks' ||
-    path.startsWith('/tasks/') ||
-    path === '/routines' ||
-    path.startsWith('/routines/')
-  );
-}

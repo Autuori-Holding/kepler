@@ -102,7 +102,7 @@ fn arguments(family: &str, effort: Option<&str>, system_prompt_file: &str) -> Ve
 }
 
 /// One prompt out of the thread: the CLI takes a single message, so earlier turns are quoted.
-fn transcript(history: &[ChatMessage]) -> String {
+pub(super) fn transcript(history: &[ChatMessage]) -> String {
     let Some((last, earlier)) = history.split_last() else {
         return String::new();
     };

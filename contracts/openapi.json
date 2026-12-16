@@ -22831,6 +22831,7 @@
         "required": [
           "models",
           "efforts",
+          "clis",
           "agents",
           "usage"
         ],
@@ -22840,6 +22841,13 @@
             "items": {
               "$ref": "#/components/schemas/AgentOption"
             }
+          },
+          "clis": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CliOption"
+            },
+            "description": "Every coding CLI on the Herdr catalog, installed or not."
           },
           "default_model": {
             "type": [
@@ -23008,6 +23016,45 @@
         "properties": {
           "worker": {
             "type": "string"
+          }
+        }
+      },
+      "CliOption": {
+        "type": "object",
+        "description": "One coding CLI the picker may offer, from the Herdr catalog: whether its binary\nis on this machine, its known models, and the efforts it accepts.",
+        "required": [
+          "id",
+          "label",
+          "available",
+          "models",
+          "models_open",
+          "efforts"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "models_open": {
+            "type": "boolean",
+            "description": "The CLI keeps its own model list; the picker offers its own default."
           }
         }
       },
@@ -24015,7 +24062,7 @@
               "string",
               "null"
             ],
-            "description": "How hard a Claude model should think. Ignored by the other models."
+            "description": "How hard the chosen model should think, where its CLI takes an effort."
           },
           "model": {
             "type": [
@@ -25942,7 +25989,8 @@
           "defaultCapabilities",
           "notes",
           "binaryInstalledLocally",
-          "models"
+          "models",
+          "efforts"
         ],
         "properties": {
           "binary": {
@@ -25952,6 +26000,12 @@
             "type": "boolean"
           },
           "defaultCapabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "efforts": {
             "type": "array",
             "items": {
               "type": "string"

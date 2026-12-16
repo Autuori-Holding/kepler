@@ -1860,6 +1860,8 @@ export interface HerdrCliProfile {
   modelsOpen?: boolean;
   /** How this CLI is told a model: the flag it expects, and how the pair is written. */
   modelFlag?: { flag: string; style: 'equals' | 'space' | 'config' };
+  /** Reasoning efforts this CLI accepts. Absent or empty keeps its own default. */
+  efforts?: string[];
 }
 
 export interface HerdrRuntimeStatus {
@@ -2054,6 +2056,8 @@ export interface ChatOptions {
   models: Array<{ id: string; label: string; source: 'claude' | 'endpoint'; available: boolean }>;
   default_model: string | null;
   efforts: string[];
+  /** Every coding CLI from the Herdr catalog, installed or not. */
+  clis: Array<{ id: string; label: string; available: boolean; models: string[]; models_open: boolean; efforts: string[] }>;
   agents: Array<{ id: string; name: string }>;
   /** The used fraction of each window of the Claude subscription, once a Claude turn has run. */
   usage: Array<{ window: string; used: number; resets_at: number }>;

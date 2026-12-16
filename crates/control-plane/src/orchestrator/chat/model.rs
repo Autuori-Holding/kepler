@@ -112,6 +112,61 @@ pub async fn open_stream(
     Ok(parse_sse(response.bytes_stream()))
 }
 
+/// One whole answer without streaming, for callers that need a single bounded reply
+/// (the decider questions in [`super::super::manipulator`]). Same endpoint, same
+/// configuration rules as [`open_stream`]; an answer without message content is an error.
+pub async fn complete(
+    config: &ModelConfig,
+    system_prompt: &str,
+    history: &[ChatMessage],
+) -> Result<String, String> {
+    let mut messages = Vec::with_capacity(history.len() + 1);
+    messages.push(serde_json::json!({"role": "system", "content": system_prompt}));
+    for message in history {
+        messages.push(serde_json::json!({
+            "role": message.role,
+            "content": message.content,
+        }));
+    }
+
+    let body = serde_json::json!({
+        "model": config.model,
+        "stream": false,
+        "messages": messages,
+    });
+
+    let mut request = client().post(config.chat_completions_url()).json(&body);
+    if let Some(key) = &config.api_key {
+        request = request.bearer_auth(key);
+    }
+
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("the model endpoint is unreachable: {error}"))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        let body = truncate(&body, ERROR_BODY_LIMIT);
+        return Err(format!("the model endpoint answered {status}: {body}"));
+    }
+
+    let value: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("the model endpoint answered unreadable JSON: {error}"))?;
+    completion_text(&value)
+        .ok_or_else(|| "the model endpoint answered without message content".to_string())
+}
+
+/// The answer text of a non-streamed completion, when the shape carries one.
+fn completion_text(value: &Value) -> Option<String> {
+    value["choices"][0]["message"]["content"]
+        .as_str()
+        .map(str::to_string)
+}
+
 fn truncate(text: &str, limit: usize) -> String {
     if text.chars().count() <= limit {
         return text.to_string();
@@ -250,5 +305,15 @@ mod tests {
         futures::pin_mut!(stream);
         assert_eq!(stream.next().await.unwrap().unwrap(), "fine");
         assert!(stream.next().await.is_none());
+    }
+
+    #[test]
+    fn completion_text_reads_the_message_content() {
+        let value: Value =
+            serde_json::from_str(r#"{"choices":[{"message":{"content":"yes"}}]}"#).expect("json");
+        assert_eq!(completion_text(&value).as_deref(), Some("yes"));
+        let streamed_shape: Value =
+            serde_json::from_str(r#"{"choices":[{"delta":{"content":"ye"}}]}"#).expect("json");
+        assert_eq!(completion_text(&streamed_shape), None);
     }
 }

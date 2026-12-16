@@ -53,6 +53,7 @@ import type {
 } from '../../../../shared/commandCenter';
 import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel, ModelMenu } from '../components/composer/ModelMenu';
+import { chatModelLabel, decodeChatModel, isOfferedChatModel } from '../composerCliChoices';
 import { FolderPicker } from '../components/FolderPicker';
 import {
   detectComposerTrigger,
@@ -182,7 +183,7 @@ export function AntigravityComposer({
     api
       .chatOptions()
       .then((next) => live && setOptions(next))
-      .catch(() => live && setOptions((current) => current ?? { models: [], default_model: null, efforts: [], agents: [], usage: [] }));
+      .catch(() => live && setOptions((current) => current ?? { models: [], default_model: null, efforts: [], clis: [], agents: [], usage: [] }));
     return () => {
       live = false;
     };
@@ -190,7 +191,7 @@ export function AntigravityComposer({
 
   // A saved model the engine no longer offers would make every message fail.
   useEffect(() => {
-    if (options?.models.length && selectedModelId !== 'auto' && !options.models.some((m) => m.id === selectedModelId)) onChangeModelId('auto');
+    if (options && selectedModelId !== 'auto' && !isOfferedChatModel(selectedModelId, options)) onChangeModelId('auto');
   }, [options, selectedModelId, onChangeModelId]);
 
   const toggle = (kind: MenuKind, anchor: HTMLElement): void => {
@@ -341,6 +342,10 @@ export function AntigravityComposer({
   };
 
   const model = activeModel(options, selectedModelId);
+  const modelEfforts = (() => {
+    const decoded = decodeChatModel(selectedModelId);
+    return decoded ? (options?.clis ?? []).find((cli) => cli.id === decoded.cliId)?.efforts : undefined;
+  })();
   const agentName = options?.agents.find((a) => a.id === selectedAgentId)?.name;
   const project = projects.find((p) => p.id === projectId);
   const machine = machines.find((m) => m.id === machineId);
@@ -632,6 +637,7 @@ export function AntigravityComposer({
           options={options}
           modelId={selectedModelId}
           onModel={onChangeModelId}
+          onCli={onChangeCliId}
           effort={effort}
           onEffort={onChangeEffort}
           agentId={selectedAgentId}
@@ -640,7 +646,7 @@ export function AntigravityComposer({
         />
       )}
       {menu?.kind === 'model' && single && (
-        <CliMenu anchor={menu.anchor} onClose={closeMenu} catalog={herdrCatalog} cliId={dockCliId} onCli={(id) => { onChangeCliId(id); onChangeCliModel(''); }} model={cliModel} onModel={onChangeCliModel} />
+        <CliMenu anchor={menu.anchor} onClose={closeMenu} catalog={herdrCatalog} cliId={dockCliId} onCli={(id) => { onChangeCliId(id); onChangeCliModel(''); }} model={cliModel} onModel={onChangeCliModel} effort={effort} onEffort={onChangeEffort} />
       )}
       {menu?.kind === 'autonomy' && (
         <ComposerMenu anchor={menu.anchor} label="Autonomy" onClose={closeMenu}>
@@ -759,8 +765,8 @@ export function AntigravityComposer({
           ) : (
             <>
               {agentName && <Bot size={ICON_MD} aria-hidden="true" />}
-              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? 'Model'}</span>
-              {model?.source === 'claude' && <em>{effortLabel(effort)}</em>}
+              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? 'Model'}</span>
+              {(model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0) && <em>{effortLabel(effort)}</em>}
             </>
           )}
           <ChevronDown size={ICON_SM} aria-hidden="true" />

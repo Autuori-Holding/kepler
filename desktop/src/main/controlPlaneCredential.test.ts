@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isDesktopToolsPath, isLoopbackControlPlane, isStorePath, isTasksOrRoutinesPath, runtimeCredentialPath } from './controlPlaneCredential';
+import { adoptRuntimeCredential, controlPlaneAuthOrigin, isDesktopToolsPath, isLoopbackControlPlane, runtimeCredentialPath } from './controlPlaneCredential';
 
 const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ XDG_RUNTIME_DIR: '/run/user/1000', ...extra });
 const reader = (value: string | null) => () => value;
@@ -75,50 +75,8 @@ describe('controlPlaneAuthOrigin', () => {
   });
 });
 
-describe('isAuthPath', () => {
-  it('matches the sign-in surface and nothing else', () => {
-    expect(isAuthPath('/auth/status')).toBe(true);
-    expect(isAuthPath('/auth/login')).toBe(true);
-    expect(isAuthPath('/auth/oidc/start/github')).toBe(true);
-    expect(isAuthPath('/projects')).toBe(false);
-    expect(isAuthPath('/authentication/status')).toBe(false);
-    expect(isAuthPath('/brain/sessions')).toBe(false);
-  });
-});
 
-describe('isStorePath', () => {
-  it('matches the MCP, plugin and hook store roots and nothing else', () => {
-    expect(isStorePath('/store/mcp')).toBe(true);
-    expect(isStorePath('/store/mcp/mcp-abc12345')).toBe(true);
-    expect(isStorePath('/store/mcp/mcp-abc12345/secret')).toBe(true);
-    expect(isStorePath('/store/mcp/mcp-abc12345/probe')).toBe(true);
-    expect(isStorePath('/store/plugins')).toBe(true);
-    expect(isStorePath('/store/plugins/plg-abc12345')).toBe(true);
-    expect(isStorePath('/store/plugins/plg-abc12345/secret')).toBe(true);
-    expect(isStorePath('/store/hooks')).toBe(true);
-    expect(isStorePath('/store/hooks/hook-abc12345')).toBe(true);
-    expect(isStorePath('/store/marketplace/search')).toBe(false);
-    expect(isStorePath('/store/marketplace/install-skill')).toBe(false);
-    expect(isStorePath('/store')).toBe(false);
-    expect(isStorePath('/store/mcp-servers')).toBe(false);
-    expect(isStorePath('/storex/mcp')).toBe(false);
-    expect(isStorePath('/projects')).toBe(false);
-  });
-});
 
-describe('isTasksOrRoutinesPath', () => {
-  it('matches the card and routine surface and nothing else', () => {
-    expect(isTasksOrRoutinesPath('/tasks')).toBe(true);
-    expect(isTasksOrRoutinesPath('/tasks/abc-123')).toBe(true);
-    expect(isTasksOrRoutinesPath('/routines')).toBe(true);
-    expect(isTasksOrRoutinesPath('/routines')).toBe(true);
-    expect(isTasksOrRoutinesPath('/routines/abc/runs/def/launch')).toBe(true);
-    expect(isTasksOrRoutinesPath('/routines/away')).toBe(true);
-    expect(isTasksOrRoutinesPath('/tasks-archive')).toBe(false);
-    expect(isTasksOrRoutinesPath('/projects')).toBe(false);
-    expect(isTasksOrRoutinesPath('/runs/abc/tasks')).toBe(false);
-  });
-});
 
 describe('isDesktopToolsPath', () => {
   it('matches the local tools surface and nothing else', () => {

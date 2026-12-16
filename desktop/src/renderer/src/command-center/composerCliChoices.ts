@@ -34,3 +34,83 @@ export function cliStateLabel(cli: HerdrCliProfile): string {
         : 'own model picker';
   return `Installed${version} · sign-in unverified · ${models}`;
 }
+
+/** One CLI as the chat options offer it: the cascade's first level. */
+export interface ChatCliChoice {
+  id: string;
+  label: string;
+  available: boolean;
+  models: string[];
+  /** Wire spelling is `models_open`; both are accepted where this shape is built by hand. */
+  modelsOpen?: boolean;
+  models_open?: boolean;
+  efforts: string[];
+}
+
+/** Catalog id to chat model prefix. Only these CLIs can answer an Orchestrator turn today. */
+const CHAT_PREFIX: Record<string, string> = {
+  'claude-code': 'claude',
+  'codex-cli': 'codex',
+  opencode: 'opencode',
+};
+
+const PREFIX_CLI: Record<string, string> = {
+  claude: 'claude-code',
+  codex: 'codex-cli',
+  opencode: 'opencode',
+};
+
+/** The chat prefix for a catalog CLI, or undefined when it cannot answer chat turns. */
+export function chatCliPrefix(cliId: string): string | undefined {
+  return CHAT_PREFIX[cliId];
+}
+
+/**
+ * Encodes a picked model the way the turn backend reads it: `codex:<model>`. An empty
+ * model stays a bare prefix (`codex:`), which the backend reads as the CLI's own default.
+ */
+export function encodeChatModel(cliId: string, model: string): string {
+  const prefix = CHAT_PREFIX[cliId];
+  return prefix ? `${prefix}:${model.trim()}` : model;
+}
+
+/** Reads an encoded chat model id back into its CLI and model. Null for endpoint ids. */
+export function decodeChatModel(id: string): { cliId: string; model: string } | null {
+  const separator = id.indexOf(':');
+  if (separator < 0) return null;
+  const cliId = PREFIX_CLI[id.slice(0, separator)];
+  return cliId ? { cliId, model: id.slice(separator + 1) } : null;
+}
+
+/** The CLI behind a selected chat model id, when the options carry it. */
+export function chatCliForModel(id: string, clis: readonly ChatCliChoice[]): ChatCliChoice | undefined {
+  const decoded = decodeChatModel(id);
+  return decoded ? clis.find((cli) => cli.id === decoded.cliId) : undefined;
+}
+
+/** The label the pill shows for a CLI-encoded selection the legacy model list does not carry. */
+export function chatModelLabel(id: string, clis: readonly ChatCliChoice[]): string | undefined {
+  const decoded = decodeChatModel(id);
+  if (!decoded) return undefined;
+  if (decoded.model) return decoded.model;
+  const cli = clis.find((entry) => entry.id === decoded.cliId);
+  return cli ? `${cli.label} default` : undefined;
+}
+
+/**
+ * Whether a saved selection is still offered: a legacy model id, or a CLI-encoded id
+ * whose CLI is installed and whose model is known (or the CLI keeps an open list).
+ * Unknown while options are still loading, so a saved choice is never reset on a guess.
+ */
+export function isOfferedChatModel(
+  id: string,
+  options: { models: readonly { id: string }[]; clis?: readonly ChatCliChoice[] } | null,
+): boolean {
+  if (!id || id === 'auto' || !options) return true;
+  if (options.models.some((model) => model.id === id)) return true;
+  const decoded = decodeChatModel(id);
+  if (!decoded) return false;
+  const cli = (options.clis ?? []).find((entry) => entry.id === decoded.cliId);
+  if (!cli?.available) return false;
+  return decoded.model === '' || cli.modelsOpen || cli.models_open || cli.models.includes(decoded.model);
+}

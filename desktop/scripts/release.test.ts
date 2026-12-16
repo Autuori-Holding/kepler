@@ -551,7 +551,7 @@ describe('electron-builder config', () => {
     const root = join(import.meta.dirname, '..');
     const deps = Object.keys(require('../package.json').dependencies);
     const imported = new Set<string>();
-    for (const dir of ['src/main', 'src/preload', 'src/shared', 'src/server']) {
+    for (const dir of ['src/main', 'src/preload', 'src/shared']) {
       for (const file of readdirSync(join(root, dir), { recursive: true }) as string[]) {
         if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
         for (const [, spec] of readFileSync(join(root, dir, file), 'utf8').matchAll(/(?:from |import\()'([^'.][^']*)'/g)) {
@@ -560,6 +560,6 @@ describe('electron-builder config', () => {
         }
       }
     }
-    expect([...imported].sort()).toEqual(['@babel/parser', '@google/genai', 'electron-updater', 'express', 'node-pty']);
+    expect([...imported].sort()).toEqual(['electron-updater', 'express', 'node-pty']);
   });
 });
