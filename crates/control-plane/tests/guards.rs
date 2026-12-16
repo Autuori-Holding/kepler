@@ -268,6 +268,11 @@ async fn a_viewer_reads_and_changes_nothing() {
             format!("/api/v1/agents/sessions/{}/input", Uuid::new_v4()),
             json!({ "input": "x" }),
         ),
+        (
+            Method::POST,
+            format!("/api/v1/research/contracts/{}/attempts", Uuid::new_v4()),
+            Value::Null,
+        ),
     ];
     for (method, path, body) in changes {
         let (status, value) = server.call(method, &path, Some(&viewer.token), body).await;
