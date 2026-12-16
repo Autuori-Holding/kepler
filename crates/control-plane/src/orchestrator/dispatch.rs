@@ -296,6 +296,15 @@ pub struct DispatchedTask {
     pub order_index: usize,
     pub title: String,
     pub agent: String,
+    /// Evidence taxonomy: the plan exists and has not started running.
+    #[serde(rename = "planNotRun")]
+    pub plan_not_run: bool,
+    /// Evidence taxonomy: a worker reported the code done, with or without verified tests.
+    #[serde(rename = "codeReportedDone")]
+    pub code_reported_done: bool,
+    /// Evidence taxonomy: a verification or test run passed and is recorded as evidence.
+    #[serde(rename = "testVerified")]
+    pub test_verified: bool,
 }
 
 /// Everything the background half needs for one task: the row it writes, the plan id the engine
@@ -451,11 +460,15 @@ pub async fn dispatch_run(
             }
         };
 
+        let stages = crate::evidence_stages::dispatched_stages();
         let record = DispatchedTask {
             task_id: task.id,
             order_index: index,
             title: task.title,
             agent: task.agent,
+            plan_not_run: stages.plan_not_run,
+            code_reported_done: stages.code_reported_done,
+            test_verified: stages.test_verified,
         };
         spawned.push(record.clone());
         assignments.push(Assignment {

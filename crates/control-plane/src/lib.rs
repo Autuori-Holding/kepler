@@ -16,6 +16,7 @@ pub mod creative;
 pub mod documents;
 pub mod domain;
 pub mod error;
+pub mod evidence_stages;
 pub mod governance;
 pub mod herdr;
 pub mod inbox;
