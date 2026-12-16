@@ -7,15 +7,18 @@ export interface ActiveWorkspaceCanvasProps {
   userName?: string;
   composerElement: ReactNode;
   mcpOptionsElement?: ReactNode;
+  /** Recent-project chips between the greeting and the composer. */
+  projectsRow?: ReactNode;
 }
 
 /** A new conversation: one question in the middle, the composer at the bottom. */
-export function ActiveWorkspaceCanvas({ currentProject, userName, composerElement, mcpOptionsElement }: ActiveWorkspaceCanvasProps): ReactElement {
+export function ActiveWorkspaceCanvas({ currentProject, userName, composerElement, mcpOptionsElement, projectsRow }: ActiveWorkspaceCanvasProps): ReactElement {
   const name = userName?.trim().split(/\s+/)[0];
   return (
     <div className="kp-chat-empty">
       <h1>{name ? `Hey ${name}, ` : ''}what should we build today?</h1>
       <section className="kp-chat-dock" aria-label="Agent chat composer">
+        {projectsRow}
         {currentProject && <FirstRunCard projectId={currentProject.id} projectName={currentProject.name} />}
         {composerElement}
         {mcpOptionsElement}

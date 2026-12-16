@@ -6,6 +6,7 @@ import {
   FileText,
   Globe2,
   MoreVertical,
+  Palette,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
@@ -36,6 +37,8 @@ export interface KeplerTopBarProps {
   onExpandLeft: () => void;
   onToggleRight: () => void;
   onToggleTerminal: () => void;
+  /** Cycles the workspace theme to the next one. Absent hides the button. */
+  onCycleTheme?: () => void;
   onToggleBrowser: () => void;
   onOpenPalette: () => void;
   onSetCenterMode: (mode: 'agent_thread' | 'editor' | 'workflows' | 'automations' | 'plugins') => void;
@@ -60,6 +63,7 @@ export function KeplerTopBar({
   onExpandLeft,
   onToggleRight,
   onToggleTerminal,
+  onCycleTheme,
   onToggleBrowser,
   onOpenPalette,
   onSetCenterMode,
@@ -256,6 +260,18 @@ export function KeplerTopBar({
         >
           <Code2 size={15} aria-hidden="true" />
         </button>
+
+        {onCycleTheme && (
+          <button
+            type="button"
+            className="ag-icon-btn kp-topbar-btn"
+            onClick={onCycleTheme}
+            aria-label="Switch workspace theme"
+            title="Switch workspace theme"
+          >
+            <Palette size={15} aria-hidden="true" />
+          </button>
+        )}
 
         <button
           type="button"

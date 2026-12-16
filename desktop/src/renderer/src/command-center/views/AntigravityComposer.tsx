@@ -54,7 +54,7 @@ import type {
 import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel, ModelMenu } from '../components/composer/ModelMenu';
 import { chatModelLabel, decodeChatModel, isOfferedChatModel } from '../composerCliChoices';
-import { initialVoiceState, stepVoice, stripWakePrefix, type VoiceEvent } from '../../../../shared/voiceSession';
+import { initialVoiceState, stepVoice, stripWakePrefix, type VoiceEvent, type VoicePhase } from '../../../../shared/voiceSession';
 import { decodeSegmentToMono16k, encodeWavPcm16, rmsLevel } from '../../../../shared/voiceAudio';
 import { FolderPicker } from '../components/FolderPicker';
 import {
@@ -211,6 +211,8 @@ export function AntigravityComposer({
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
+  const [standbyOn, setStandbyOn] = useState(true);
   const cardRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -228,6 +230,7 @@ export function AntigravityComposer({
   const applyVoice = (event: VoiceEvent) => {
     const step = stepVoice(voiceRef.current, event, Date.now(), () => `voice-${Date.now()}-${(voiceSeqRef.current += 1)}`);
     voiceRef.current = step.state;
+    setVoicePhase(step.state.phase);
     return step.actions;
   };
   const wasStreamingRef = useRef(streaming);
@@ -259,6 +262,7 @@ export function AntigravityComposer({
     };
     return w.SpeechRecognition ?? w.webkitSpeechRecognition;
   }, []);
+  const voiceAvailable = Boolean(speechCtor || window.yoji?.transcribeVoiceSegment);
 
   const mediaRef = useRef<{ stream: MediaStream; recorder: MediaRecorder } | null>(null);
   const mediaTimerRef = useRef<number | null>(null);
@@ -383,6 +387,10 @@ export function AntigravityComposer({
   // Standby: the recognizer runs while the composer is mounted so "hey kepler" wakes
   // dictation locally. One tap on the mic silences it entirely until the next tap.
   const standbyRef = useRef(true);
+  const setStandby = (on: boolean) => {
+    standbyRef.current = on;
+    setStandbyOn(on);
+  };
   const startWebkitRecognition = () => {
     if (!speechCtor || recognitionRef.current) return;
     const rec = new speechCtor();
@@ -408,7 +416,7 @@ export function AntigravityComposer({
       }
     };
     rec.onerror = () => {
-      standbyRef.current = false;
+      setStandby(false);
       applyVoice({ type: 'toggleOff' });
       setListening(false);
       recognitionRef.current = null;
@@ -447,7 +455,7 @@ export function AntigravityComposer({
   useEffect(() => {
     startRecognition();
     return () => {
-      standbyRef.current = false;
+      setStandby(false);
       stopMedia();
       try {
         recognitionRef.current?.stop();
@@ -463,7 +471,7 @@ export function AntigravityComposer({
   const toggleVoiceDictation = () => {
     if (listening) {
       // One tap silences the microphone entirely, standby included, until the next tap.
-      standbyRef.current = false;
+      setStandby(false);
       applyVoice({ type: 'toggleOff' });
       stopMedia();
       try {
@@ -475,8 +483,8 @@ export function AntigravityComposer({
       setListening(false);
       return;
     }
-    if (!speechCtor) return;
-    standbyRef.current = true;
+    if (!voiceAvailable) return;
+    setStandby(true);
     applyVoice({ type: 'toggleOn' });
     startRecognition();
     setListening(true);
@@ -961,7 +969,7 @@ export function AntigravityComposer({
             <ChevronDown size={ICON_SM} aria-hidden="true" />
           </button>
         )}
-        {speechCtor && (
+        {voiceAvailable && (
           <button
             type="button"
             className="kp-pill is-icon"
@@ -972,6 +980,11 @@ export function AntigravityComposer({
           >
             {listening ? <MicOff size={ICON_LG} style={{ color: 'var(--cc-danger)' }} aria-hidden="true" /> : <Mic size={ICON_LG} aria-hidden="true" />}
           </button>
+        )}
+        {standbyOn && voiceAvailable && (
+          <span className="kp-voice-status" role="status" aria-live="polite" data-state={voicePhase}>
+            {voicePhase === 'speaking' ? 'Speaking' : voicePhase === 'listening' || voicePhase === 'followup' ? 'Listening' : 'Hey Kepler'}
+          </span>
         )}
         {streaming && onStopStream ? (
           <button type="button" className="kp-ag-send-round is-stop" aria-label="Stop response" title="Stop response" onClick={onStopStream}>
