@@ -13810,3 +13810,1255 @@ async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_delive
     std::env::remove_var("KEPLER_N8N_API_GUARD");
     let _ = std::fs::remove_file(&socket_path);
 }
+
+// ---------------------------------------------------------------------------
+
+fn seed_step_json(id: &str, vertical: &str, status: &str, deps: &[&str]) -> Value {
+    json!({
+        "id": id, "order": 1, "title": format!("Step {id}"), "verticalId": vertical,
+        "dependsOnStepIds": deps, "status": status, "retryCount": 0, "maxRetries": 2,
+        "evidence": [],
+    })
+}
+
+async fn seed_brain_plan(
+    server: &Server,
+    org: Uuid,
+    project_id: Option<Uuid>,
+    title: &str,
+    gate: Value,
+    steps: Value,
+    evidence: Value,
+) -> String {
+    let session_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO brain_sessions (id, organization_id, project_id, title, created_by_name) \
+         VALUES ($1, $2, $3, $4, 'Guards')",
+    )
+    .bind(session_id)
+    .bind(org)
+    .bind(project_id)
+    .bind(title)
+    .execute(&server.state.db)
+    .await
+    .expect("seed session");
+    let plan_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO brain_plans (id, organization_id, session_id, project_id, title, objective, \
+         mode, stage, risk_level, involved_vertical_ids, security_gate, steps, evidence, created_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'system2_coordinated', 'planning', 'low', \
+         ARRAY['v02-backend'], $7, $8, $9, 'guards@example.com')",
+    )
+    .bind(plan_id)
+    .bind(org)
+    .bind(session_id)
+    .bind(project_id)
+    .bind(title)
+    .bind(title)
+    .bind(gate)
+    .bind(steps)
+    .bind(evidence)
+    .execute(&server.state.db)
+    .await
+    .expect("seed plan");
+    plan_id.to_string()
+}
+
+fn plan_step<'a>(plan: &'a Value, step_id: &str) -> &'a Value {
+    plan["steps"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .find(|step| step["id"] == step_id)
+        .unwrap_or_else(|| panic!("step {step_id} in {plan}"))
+}
+
+#[tokio::test]
+async fn phase9_intelligence_and_scheduler() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let foreign = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Intel Host" }))
+        .await;
+    let project_id_text = text(&project["id"]);
+    let project_uuid: Uuid = project_id_text.parse().expect("project uuid");
+    let project_key = project["key"].as_str().unwrap_or_default().to_string();
+
+    sqlx::query(
+        "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
+         default_branch, url, sync_status, index_status, last_indexed_at, indexed_commit_sha) \
+         VALUES ($1, $2, 'local', 'local', 'widgets', 'local/widgets', 'main', \
+         'file:///tmp/widgets', 'synced', 'indexed', now(), 'abc123abc123')",
+    )
+    .bind(org)
+    .bind(project_uuid)
+    .execute(&server.state.db)
+    .await
+    .expect("seed repository");
+
+    let kr_id = Uuid::new_v4();
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    sqlx::query(
+        "INSERT INTO knowledge_repositories (id, organization_id, project_id, name, root_path, \
+         last_commit_sha, files_indexed, status, indexed_at) \
+         VALUES ($1, $2, $3, 'acme/widgets', $4, $5, 3, 'indexed', now())",
+    )
+    .bind(kr_id)
+    .bind(org)
+    .bind(project_uuid)
+    .bind(format!("/tmp/phase9-intel-{}", Uuid::new_v4()))
+    .bind(sha)
+    .execute(&server.state.db)
+    .await
+    .expect("seed knowledge repository");
+    for (kind, name, path, start, end, language) in [
+        (
+            "file",
+            "session.ts",
+            "src/server/auth/session.ts",
+            1,
+            50,
+            "typescript",
+        ),
+        (
+            "function",
+            "loginSession",
+            "src/server/auth/session.ts",
+            3,
+            9,
+            "typescript",
+        ),
+        ("file", "App.tsx", "src/renderer/App.tsx", 1, 20, "tsx"),
+        ("function", "App", "src/renderer/App.tsx", 1, 20, "tsx"),
+        (
+            "file",
+            "auth.test.ts",
+            "src/server/auth.test.ts",
+            1,
+            12,
+            "typescript",
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO knowledge_nodes (id, repository_id, organization_id, node_key, kind, name, \
+             file_path, start_line, end_line, language) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(kr_id)
+        .bind(org)
+        .bind(format!("{kind}:{path}:{name}"))
+        .bind(kind)
+        .bind(name)
+        .bind(path)
+        .bind(start)
+        .bind(end)
+        .bind(language)
+        .execute(&server.state.db)
+        .await
+        .expect("seed knowledge node");
+    }
+
+    let intel_path = format!("/api/v1/projects/{project_id_text}/intelligence");
+    let (status, _) = server
+        .call(Method::GET, &intel_path, None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server
+        .call(Method::GET, &intel_path, Some(&owner.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["project"]["id"]), project_id_text, "{value}");
+    if !project_key.is_empty() {
+        assert_eq!(text(&value["project"]["key"]), project_key, "{value}");
+    } else {
+        assert!(!text(&value["project"]["key"]).is_empty(), "{value}");
+    }
+    let repos = value["repositories"].as_array().expect("repositories");
+    assert_eq!(repos.len(), 1, "{value}");
+    assert_eq!(text(&repos[0]["fullName"]), "local/widgets", "{value}");
+    assert_eq!(text(&repos[0]["indexStatus"]), "indexed", "{value}");
+    assert!(repos[0].get("localPath").is_none(), "{value}");
+    let indexes = value["indexes"].as_array().expect("indexes");
+    assert_eq!(indexes.len(), 1, "{value}");
+    assert_eq!(
+        text(&indexes[0]["repositoryFullName"]),
+        "acme/widgets",
+        "{value}"
+    );
+    assert_eq!(text(&indexes[0]["commitSha"]), sha, "{value}");
+    assert_eq!(
+        indexes[0]["files"].as_array().map(Vec::len),
+        Some(3),
+        "{value}"
+    );
+    let summary = &value["summary"];
+    assert_eq!(summary["indexedRepositoryCount"], 1, "{value}");
+    assert_eq!(summary["totalFilesIndexed"], 3, "{value}");
+    assert_eq!(summary["totalSymbols"], 2, "{value}");
+    assert_eq!(summary["totalTestSuites"], 1, "{value}");
+    assert_eq!(summary["totalApiEndpoints"], 0, "{value}");
+    let tech_names: Vec<String> = summary["technologies"]
+        .as_array()
+        .expect("technologies")
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(str::to_string))
+        .collect();
+    assert!(tech_names.iter().any(|n| n == "typescript"), "{value}");
+    assert!(tech_names.iter().any(|n| n == "tsx"), "{value}");
+    let arch_ids: Vec<String> = indexes[0]["architecture"]["nodes"]
+        .as_array()
+        .expect("arch nodes")
+        .iter()
+        .filter_map(|n| n["id"].as_str().map(str::to_string))
+        .collect();
+    assert!(arch_ids.iter().any(|n| n == "arch-frontend"), "{value}");
+    assert!(arch_ids.iter().any(|n| n == "arch-backend-bff"), "{value}");
+
+    // Query matching: path + symbol hits, provenance, Node answer lines.
+    let (status, value) = server
+        .post(
+            &format!("{intel_path}/query"),
+            &owner,
+            json!({ "question": "Where is login handled in auth?" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let matched = value["matchedFiles"].as_array().expect("matchedFiles");
+    assert!(
+        matched
+            .iter()
+            .any(|f| f.as_str() == Some("acme/widgets:src/server/auth/session.ts")),
+        "{value}"
+    );
+    assert!(
+        text(&value["answer"]).contains("Indexed repositories (1)"),
+        "{value}"
+    );
+    assert_eq!(
+        text(&value["provenance"][0]["commitSha"]),
+        "0123456789ab",
+        "{value}"
+    );
+    assert!(
+        value["matchedNodes"]
+            .as_array()
+            .expect("matchedNodes")
+            .iter()
+            .any(|n| n["id"] == "arch-backend-bff"),
+        "{value}"
+    );
+
+    // Synonym expansion reaches the auth file from an Italian question word.
+    let (status, value) = server
+        .post(
+            &format!("{intel_path}/query"),
+            &owner,
+            json!({ "question": "autenticazione" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert!(
+        value["matchedFiles"]
+            .as_array()
+            .expect("matchedFiles")
+            .iter()
+            .any(|f| f.as_str() == Some("acme/widgets:src/server/auth/session.ts")),
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("{intel_path}/query"),
+            &owner,
+            json!({ "question": "ab" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Question must be at least 3 characters",
+        "{value}"
+    );
+
+    // A project with no index gets Node's exact empty answer.
+    let bare = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Bare Host" }))
+        .await;
+    let bare_id = text(&bare["id"]);
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/projects/{bare_id}/intelligence/query"),
+            &owner,
+            json!({ "question": "where is auth" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        text(&value["answer"]),
+        "No repository has been indexed for this project yet. Attach a local repository or run Index Now to build Project Intelligence.",
+        "{value}"
+    );
+    assert_eq!(value["matchedFiles"], json!([]), "{value}");
+
+    // Cross-organization isolation and unknown project.
+    let (status, value) = server
+        .call(Method::GET, &intel_path, Some(&foreign.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Access denied: you are not assigned to this project",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("{intel_path}/query"),
+            &foreign,
+            json!({ "question": "auth" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/projects/{}/intelligence", Uuid::new_v4()),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Project not found", "{value}");
+
+    // Scheduler readout over seeded steps.
+    seed_brain_plan(
+        &server,
+        org,
+        Some(project_uuid),
+        "Scheduler seed",
+        json!({ "required": false, "blocked": false }),
+        json!([
+            seed_step_json("a1", "v02-backend", "assigned", &[]),
+            seed_step_json("a2", "v03-frontend", "running", &[]),
+            seed_step_json("a3", "v07-qa", "ready", &[]),
+        ]),
+        json!([]),
+    )
+    .await;
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/brain/scheduler", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, value) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/scheduler",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["config"]["maxConcurrentAgents"], 3, "{value}");
+    assert_eq!(value["config"]["maxRetries"], 2, "{value}");
+    assert_eq!(value["activeConcurrentSteps"], 2, "{value}");
+    assert_eq!(value["availableCapacity"], 1, "{value}");
+
+    // A viewer member of the project reads intelligence and the scheduler.
+    let (viewer_id, viewer_token) = same_org_user(&server, org, owner.user_id, "viewer").await;
+    let viewer = Account {
+        user_id: viewer_id,
+        token: viewer_token,
+    };
+    sqlx::query("INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)")
+        .bind(project_uuid)
+        .bind(viewer.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("viewer joins project");
+    let (status, _) = server
+        .call(Method::GET, &intel_path, Some(&viewer.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, value) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/scheduler",
+            Some(&viewer.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+}
+
+#[tokio::test]
+async fn phase9_plan_lifecycle_and_delivery() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let foreign = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Lifecycle Host" }),
+        )
+        .await;
+    let project_uuid: Uuid = text(&project["id"]).parse().expect("project uuid");
+    let (viewer_id, viewer_token) = same_org_user(&server, org, owner.user_id, "viewer").await;
+    let viewer = Account {
+        user_id: viewer_id,
+        token: viewer_token,
+    };
+
+    let plan_id = seed_brain_plan(
+        &server,
+        org,
+        Some(project_uuid),
+        "Lifecycle plan",
+        json!({ "required": false, "blocked": false }),
+        json!([
+            seed_step_json("s1", "v02-backend", "ready", &[]),
+            seed_step_json("s2", "v03-frontend", "pending", &["s1"]),
+            seed_step_json("s3", "v02-backend", "failed", &[]),
+            seed_step_json("s4", "v07-qa", "completed", &[]),
+        ]),
+        json!([]),
+    )
+    .await;
+    let schedule_path = format!("/api/v1/brain/plans/{plan_id}/schedule");
+
+    // Before any scheduling the plan has Node's empty workspace list.
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/plans/{plan_id}/workspaces"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["workspaces"], json!([]), "{value}");
+
+    let (status, _) = server
+        .call(Method::POST, &schedule_path, None, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, value) = server.post(&schedule_path, &viewer, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["message"]),
+        "Viewers have read-only access",
+        "{value}"
+    );
+    let (status, _) = server.post(&schedule_path, &foreign, json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, value) = server.post(&schedule_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["scheduledCount"], 1, "{value}");
+    assert_eq!(value["skipped"], json!([]), "{value}");
+    let workspaces = value["workspaces"].as_array().expect("workspaces");
+    assert_eq!(workspaces.len(), 1, "{value}");
+    assert_eq!(
+        text(&workspaces[0]["mode"]),
+        "no_local_repo_attached",
+        "{value}"
+    );
+    assert_eq!(text(&workspaces[0]["status"]), "created", "{value}");
+    assert!(
+        text(&workspaces[0]["branchName"]).starts_with("autcir/"),
+        "{value}"
+    );
+    assert_eq!(
+        text(&workspaces[0]["error"]),
+        "No local git repository path attached; workspace isolation delegated to external runner or attach a local repository path.",
+        "{value}"
+    );
+    let plan = &value["plan"];
+    assert_eq!(text(&plan["stage"]), "execution", "{value}");
+    assert_eq!(
+        text(&plan_step(plan, "s1")["status"]),
+        "assigned",
+        "{value}"
+    );
+    assert!(
+        text(&plan_step(plan, "s1")["outputSummary"])
+            .contains("isolated workspace=no_local_repo_attached"),
+        "{value}"
+    );
+    assert_eq!(
+        text(&plan_step(plan, "s1")["workspaceId"]),
+        text(&workspaces[0]["id"]),
+        "{value}"
+    );
+    assert_eq!(text(&plan_step(plan, "s2")["status"]), "pending", "{value}");
+    assert!(
+        plan["artifacts"]
+            .as_array()
+            .expect("artifacts")
+            .iter()
+            .any(|a| text(&a["title"]).contains("(V02)")),
+        "{value}"
+    );
+
+    let (status, value) = server.post(&schedule_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["scheduledCount"], 0, "{value}");
+
+    // Pause blocks scheduling; resume clears it.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/pause"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["plan"]["paused"], true, "{value}");
+    assert_eq!(value["externalResults"], json!([]), "{value}");
+    let (status, value) = server.post(&schedule_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["scheduledCount"], 0, "{value}");
+    assert_eq!(value["skipped"][0]["stepId"], "*", "{value}");
+    assert_eq!(
+        text(&value["skipped"][0]["reason"]),
+        "Plan execution is paused by operator",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/resume"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["plan"]["paused"], false, "{value}");
+
+    // Step retry: backoff growth, then the exact limit string.
+    let retry_path = format!("/api/v1/brain/plans/{plan_id}/steps/s3/retry");
+    let (status, value) = server.post(&retry_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["step"]["status"]), "ready", "{value}");
+    assert_eq!(value["step"]["retryCount"], 1, "{value}");
+    assert_eq!(
+        text(&value["step"]["outputSummary"]),
+        "Queued for retry #1 (backoff 2000ms)",
+        "{value}"
+    );
+    assert!(!text(&value["step"]["nextRetryAt"]).is_empty(), "{value}");
+    let (status, value) = server.post(&retry_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["step"]["retryCount"], 2, "{value}");
+    assert_eq!(
+        text(&value["step"]["outputSummary"]),
+        "Queued for retry #2 (backoff 4000ms)",
+        "{value}"
+    );
+    let (status, value) = server.post(&retry_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Step exceeded maximum retry limit (2)",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/steps/nope/retry"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Orchestration step not found",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{}/steps/s3/retry", Uuid::new_v4()),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Orchestration plan not found",
+        "{value}"
+    );
+
+    // Workspace listing and diff for the no-local-repo workspace.
+    let workspace_id = text(&workspaces[0]["id"]);
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/plans/{plan_id}/workspaces"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        value["workspaces"].as_array().map(Vec::len),
+        Some(1),
+        "{value}"
+    );
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/workspaces/{workspace_id}/diff"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["status"]), "created", "{value}");
+    assert_eq!(value["changedFiles"], json!([]), "{value}");
+    assert_eq!(text(&value["diff"]), "", "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "No local git worktree active for this step.",
+        "{value}"
+    );
+    let (status, value) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/workspaces/wks-nope/diff",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workspace not found", "{value}");
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/brain/workspaces/{workspace_id}"),
+            Some(&viewer.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["message"]),
+        "Viewers have read-only access",
+        "{value}"
+    );
+
+    // Artifacts: create, kind defaulting, validation, persistence in the plan.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/artifacts"),
+            &owner,
+            json!({
+                "kind": "finding", "title": "Found it", "summary": "Something important",
+                "filePaths": ["src/a.ts"], "stepId": "s1"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    assert_eq!(text(&value["artifact"]["kind"]), "finding", "{value}");
+    assert_eq!(text(&value["artifact"]["stepId"]), "s1", "{value}");
+    assert!(
+        text(&value["artifact"]["createdBy"]).ends_with("@example.com"),
+        "{value}"
+    );
+    assert_eq!(
+        text(&value["plan"]["artifacts"][0]["id"]),
+        text(&value["artifact"]["id"]),
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/artifacts"),
+            &owner,
+            json!({ "kind": "bogus-kind", "title": "Okay title", "summary": "Okay summary" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    assert_eq!(text(&value["artifact"]["kind"]), "handoff", "{value}");
+    let default_artifact_id = text(&value["artifact"]["id"]);
+    // Artifacts survive a fresh load through the plan list (document partition).
+    let (status, value) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/plans",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let listed = value["plans"]
+        .as_array()
+        .expect("plans")
+        .iter()
+        .find(|plan| plan["id"] == plan_id)
+        .unwrap_or_else(|| panic!("plan listed: {value}"));
+    assert_eq!(
+        text(&listed["artifacts"][0]["id"]),
+        default_artifact_id,
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/artifacts"),
+            &owner,
+            json!({ "title": "x", "summary": "y" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Artifact title and summary are required (>=3 chars)",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/artifacts"),
+            &viewer,
+            json!({ "title": "Viewer title", "summary": "Viewer summary" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+
+    // Automated review, then human decide (approve, then a second reject).
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/review"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    assert_eq!(
+        text(&value["review"]["status"]),
+        "verified_ready_for_human",
+        "{value}"
+    );
+    assert_eq!(value["review"]["selfApprovalBlocked"], true, "{value}");
+    assert_eq!(value["review"]["conflicts"], json!([]), "{value}");
+    let review_id = text(&value["review"]["id"]);
+    assert_eq!(text(&value["plan"]["stage"]), "review", "{value}");
+    assert_eq!(text(&value["plan"]["deliveryState"]), "verified", "{value}");
+    assert_eq!(text(&value["plan"]["reviewReportId"]), review_id, "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/plans/{plan_id}/reviews"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert!(
+        value["reviews"]
+            .as_array()
+            .expect("reviews")
+            .iter()
+            .any(|r| r["id"] == review_id),
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/reviews/{review_id}/decide"),
+            &owner,
+            json!({ "decision": "maybe" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Decision must be \"approve\" or \"reject\"",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/reviews/rev-nope/decide",
+            &owner,
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Review report not found", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/reviews/{review_id}/decide"),
+            &owner,
+            json!({ "decision": "approve", "note": "ship it" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        text(&value["review"]["status"]),
+        "human_approved",
+        "{value}"
+    );
+    assert_eq!(text(&value["review"]["decisionNote"]), "ship it", "{value}");
+    assert!(
+        text(&value["review"]["decidedBy"]).ends_with("@example.com"),
+        "{value}"
+    );
+    assert_eq!(text(&value["plan"]["deliveryState"]), "approved", "{value}");
+
+    let (status, second) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/review"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let second_review_id = text(&second["review"]["id"]);
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/reviews/{second_review_id}/decide"),
+            &viewer,
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["message"]),
+        "Viewers have read-only access",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/reviews/{second_review_id}/decide"),
+            &owner,
+            json!({ "decision": "reject" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["review"]["status"]), "rejected", "{value}");
+    assert_eq!(text(&value["plan"]["deliveryState"]), "approved", "{value}");
+
+    // Delivery gates: no evidence first, then the happy path and idempotence.
+    let deliver_path = format!("/api/v1/brain/plans/{plan_id}/deliver");
+    let (status, value) = server.post(&deliver_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Delivery blocked: Completion blocked: attach at least one verifiable evidence reference (test run, PR, CI workflow, commit, or security scan).",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/evidence"),
+            &owner,
+            json!({ "title": "Green tests", "summary": "Suite passed", "stepId": "s4" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    let (status, value) = server.post(&deliver_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        text(&value["plan"]["deliveryState"]),
+        "delivered",
+        "{value}"
+    );
+    assert_eq!(text(&value["plan"]["stage"]), "completion", "{value}");
+    assert!(!text(&value["plan"]["completedAt"]).is_empty(), "{value}");
+    let (status, value) = server.post(&deliver_path, &owner, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        text(&value["plan"]["deliveryState"]),
+        "delivered",
+        "{value}"
+    );
+    let (status, value) = server.post(&deliver_path, &viewer, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+
+    // Security-gate plan: schedule and deliver refusals, then approval.
+    let approval_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO approvals (id, organization_id, type, title, requester_name, requester_type, \
+         requester_user_id, project_id, resource, risk_level, context, rationale, status) \
+         VALUES ($1, $2, 'plan', 'Gate approval', 'Guards', 'user', $3, $4, 'plan', 'high', 'c', 'r', 'pending')",
+    )
+    .bind(approval_id)
+    .bind(org)
+    .bind(owner.user_id)
+    .bind(project_uuid)
+    .execute(&server.state.db)
+    .await
+    .expect("seed approval");
+    let gate_plan_id = seed_brain_plan(
+        &server,
+        org,
+        Some(project_uuid),
+        "Gated plan",
+        json!({
+            "required": true, "blocked": true, "approvalId": approval_id.to_string()
+        }),
+        json!([
+            seed_step_json("g1", "v04-security", "ready", &[]),
+            seed_step_json("g2", "v02-backend", "blocked", &["g1"]),
+            seed_step_json("g3", "v01-architecture", "awaiting_approval", &[]),
+        ]),
+        json!([{ "id": "ev1", "kind": "test_run", "title": "Seeded", "summary": "seeded evidence" }]),
+    )
+    .await;
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{gate_plan_id}/schedule"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Scheduling blocked by Security Vertical V04: human approval is pending.",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{gate_plan_id}/deliver"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Delivery blocked: System 3 human approval (pending) is required before completion.",
+        "{value}"
+    );
+
+    sqlx::query("UPDATE approvals SET status = 'approved' WHERE id = $1")
+        .bind(approval_id)
+        .execute(&server.state.db)
+        .await
+        .expect("approve seed");
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{gate_plan_id}/schedule"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        value["plan"]["securityPolicyGate"]["blocked"], false,
+        "{value}"
+    );
+    assert_eq!(value["scheduledCount"], 2, "{value}");
+    assert_eq!(
+        text(&plan_step(&value["plan"], "g3")["status"]),
+        "assigned",
+        "{value}"
+    );
+    assert_eq!(
+        text(&plan_step(&value["plan"], "g2")["status"]),
+        "pending",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{gate_plan_id}/deliver"),
+            &owner,
+            json!({ "createPullRequest": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "GitHub delivery requires an approved human review.",
+        "{value}"
+    );
+
+    // Cancel: non-completed steps cancel, completed ones stay.
+    let cancel_plan_id = seed_brain_plan(
+        &server,
+        org,
+        Some(project_uuid),
+        "Cancel plan",
+        json!({ "required": false, "blocked": false }),
+        json!([
+            seed_step_json("c1", "v02-backend", "ready", &[]),
+            seed_step_json("c2", "v07-qa", "completed", &[]),
+            seed_step_json("c3", "v03-frontend", "running", &[]),
+        ]),
+        json!([]),
+    )
+    .await;
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{cancel_plan_id}/cancel"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["plan"]["stage"]), "blocked", "{value}");
+    assert_eq!(value["plan"]["paused"], false, "{value}");
+    assert_eq!(
+        text(&plan_step(&value["plan"], "c1")["status"]),
+        "cancelled",
+        "{value}"
+    );
+    assert_eq!(
+        text(&plan_step(&value["plan"], "c2")["status"]),
+        "completed",
+        "{value}"
+    );
+    assert_eq!(
+        text(&plan_step(&value["plan"], "c3")["status"]),
+        "cancelled",
+        "{value}"
+    );
+
+    // Foreign organization cannot read this plan's reviews.
+    let (status, _) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/plans/{plan_id}/reviews"),
+            Some(&foreign.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+fn make_temp_git_repo() -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("kepler-phase9-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&root).expect("temp repo dir");
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .status()
+            .expect("git");
+        assert!(status.success(), "git {args:?} failed in {root:?}");
+    };
+    let init = std::process::Command::new("git")
+        .args(["init", "--initial-branch=main"])
+        .current_dir(&root)
+        .status()
+        .expect("git init");
+    if !init.success() {
+        git(&["init"]);
+    }
+    std::fs::write(root.join("README.md"), "hello\n").expect("readme");
+    git(&["add", "-A"]);
+    git(&[
+        "-c",
+        "user.email=guards@example.com",
+        "-c",
+        "user.name=Guards",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-m",
+        "init",
+    ]);
+    root
+}
+
+#[tokio::test]
+async fn phase9_workspaces_temp_repo_review_conflicts() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Worktree Host" }),
+        )
+        .await;
+    let project_uuid: Uuid = text(&project["id"]).parse().expect("project uuid");
+
+    let repo_root = make_temp_git_repo();
+    sqlx::query(
+        "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
+         default_branch, url, local_path, sync_status) \
+         VALUES ($1, $2, 'local', 'local', 'phase9repo', 'local/phase9repo', 'main', $3, $4, 'synced')",
+    )
+    .bind(org)
+    .bind(project_uuid)
+    .bind(format!("file://{}", repo_root.display()))
+    .bind(repo_root.to_string_lossy().to_string())
+    .execute(&server.state.db)
+    .await
+    .expect("seed local repository");
+
+    let plan_id = seed_brain_plan(
+        &server,
+        org,
+        Some(project_uuid),
+        "Worktree plan",
+        json!({ "required": false, "blocked": false }),
+        json!([
+            seed_step_json("e1", "v02-backend", "ready", &[]),
+            seed_step_json("e2", "v02-backend", "ready", &[]),
+        ]),
+        json!([]),
+    )
+    .await;
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/schedule"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["scheduledCount"], 2, "{value}");
+    let workspaces = value["workspaces"].as_array().expect("workspaces").clone();
+    assert_eq!(workspaces.len(), 2, "{value}");
+    let mut paths: Vec<(String, String, String)> = Vec::new();
+    for ws in &workspaces {
+        assert_eq!(text(&ws["mode"]), "git_worktree", "{value}");
+        assert_eq!(text(&ws["status"]), "active", "{value}");
+        assert!(text(&ws["branchName"]).contains("autcir"), "{value}");
+        paths.push((
+            text(&ws["id"]),
+            text(&ws["stepId"]),
+            text(&ws["worktreePath"]),
+        ));
+    }
+    paths.sort_by(|a, b| a.1.cmp(&b.1));
+
+    // Both worktrees edit the same tracked file: a real multi-agent conflict.
+    // (A wholly untracked directory would collapse to `src/` in porcelain
+    // output, in Node's inspection exactly as here.)
+    for (index, (_, _, path)) in paths.iter().enumerate() {
+        let file = Path::new(path).join("README.md");
+        let mut content = std::fs::read_to_string(&file).expect("worktree readme");
+        content.push_str(&format!("phase9 edit {index}\n"));
+        std::fs::write(&file, content).expect("write shared file");
+    }
+
+    let first_ws = &paths[0].0;
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/workspaces/{first_ws}/diff"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["status"]), "diff_ready", "{value}");
+    assert!(
+        value["changedFiles"]
+            .as_array()
+            .expect("changedFiles")
+            .iter()
+            .any(|f| f.as_str() == Some("README.md")),
+        "{value}"
+    );
+    assert!(text(&value["diff"]).contains("phase9 edit 0"), "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/review"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    assert_eq!(
+        text(&value["review"]["status"]),
+        "changes_requested",
+        "{value}"
+    );
+    assert_eq!(
+        value["review"]["conflicts"].as_array().map(Vec::len),
+        Some(1),
+        "{value}"
+    );
+    assert!(
+        text(&value["review"]["conflicts"][0]).contains("Concurrent edit conflict"),
+        "{value}"
+    );
+    let review_id = text(&value["review"]["id"]);
+
+    // Approval is blocked while conflicts exist; rejection still works.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/reviews/{review_id}/decide"),
+            &owner,
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Cannot approve review while unresolved multi-agent file conflicts exist",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/reviews/{review_id}/decide"),
+            &owner,
+            json!({ "decision": "reject" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["review"]["status"]), "rejected", "{value}");
+
+    // Delivery is blocked by the unresolved conflicts in the latest review.
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/evidence"),
+            &owner,
+            json!({ "title": "Tests passed", "summary": "Ran the suite" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/brain/plans/{plan_id}/deliver"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Delivery blocked: unresolved file conflicts in latest review report",
+        "{value}"
+    );
+
+    // Cleanup removes the worktree; a later diff reports it cleaned.
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/brain/workspaces/{first_ws}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["workspace"]["status"]), "cleaned", "{value}");
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/workspaces/{first_ws}/diff"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(text(&value["status"]), "cleaned", "{value}");
+
+    let _ = std::fs::remove_dir_all(&repo_root);
+}

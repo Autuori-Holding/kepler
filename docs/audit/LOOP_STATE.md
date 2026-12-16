@@ -391,6 +391,7 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   answered by Rust; the shared GET /workflows dispatches on run_id presence so the
   swarm queue keeps its contract. n8n nodes/drafts, mission grants, inbound runs and
   the schedule due-tick remain follow-ups. Proven by unit tests plus two guards HTTP
+  tests over PostgreSQL 16 (56 guards tests green after the rebase onto n8n, workspace green, contract regenerated).
   tests over PostgreSQL 16 (55 guards tests green after the rebase onto R8.1, workspace green, contract regenerated).
 
 - 2026-12-15: R7 repo-study, browser verifier and run stop done (migration 0053). The
@@ -408,6 +409,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   guards HTTP test over PostgreSQL 16 (full file green on this base, workspace green,
   contract regenerated).
 
+- 2026-12-15: R7 phase-9 plans remainder done. Intelligence GET/query over the knowledge
+  store, the brain scheduler state, and the plan lifecycle (schedule with the V04 gate,
+  pause/resume/cancel, step retry with backoff, workspaces + diff, artifacts, automated
+  review and decide, deliver with conflict gates) are answered by Rust over the R5.5 plan
+  documents. Proven by unit tests plus three guards HTTP tests over PostgreSQL 16
+  (56 guards tests green after the rebase onto n8n, workspace green, contract regenerated).
 - 2026-12-15: brain-stream translator done. `POST /api/v1/brain/stream` runs one chat
   turn in-process (chat refactor: `begin_turn` + semantic event channel) and translates
   frames into Node's stream contract (turn_start/delta/artifact/dispatch/done/error),
