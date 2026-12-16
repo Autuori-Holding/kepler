@@ -1,9 +1,10 @@
-# The Linux release, built from a v* tag on the self-hosted runner.
+# The Linux release, built from a v* tag on a GitHub-hosted runner.
 #
-# Mac and Windows are built by hand on the maintainer's machine (docs/releasing.md): GitHub-hosted runners
-# are blocked on this account by a billing lock, and signing needs certificates that never go into a
-# repository secret. This workflow only builds Linux, checks the packages and stages them in a draft
-# release, which the maintainer completes by hand.
+# Mac and Windows are built by hand on the maintainer's machine (docs/releasing.md), because signing
+# needs certificates that never go into a repository secret. This workflow only builds Linux, checks
+# the packages and stages them in a draft release, which the maintainer completes by hand. It runs on
+# hosted runners since the repository moved to the StudioCentOS organization, whose hosted runners
+# are not behind the personal account's billing lock.
 name: release
 
 on:
@@ -29,8 +30,11 @@ env:
 jobs:
   linux:
     name: Linux packages
-    runs-on: [self-hosted, soliso, autcir, kepler]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # Hosted VMs may lack FUSE; extracting the AppImage to verify it must not need the kernel module.
+      APPIMAGE_EXTRACT_AND_RUN: '1'
     # The last step stages a draft release. The GitHub account's artifact storage was full on
     # 2026-12-10 and `actions/upload-artifact` refused the build, so the files go straight from
     # this job to the release and no artifact is created at all.
@@ -119,7 +123,7 @@ jobs:
           api="https://api.github.com/repos/$REPO"
           auth="Authorization: Bearer $GH_TOKEN"
           notes="${RUNNER_TEMP}/notes.md"
-          printf '%s\n\nLinux packages built from `%s` on the self-hosted runner.\n' "$TAG" "$GITHUB_SHA" > "$notes"
+          printf '%s\n\nLinux packages built from `%s` on a GitHub-hosted runner.\n' "$TAG" "$GITHUB_SHA" > "$notes"
           body=$(NOTES="$notes" TAG="$TAG" node -e 'process.stdout.write(JSON.stringify({tag_name:process.env.TAG,name:process.env.TAG,body:require("fs").readFileSync(process.env.NOTES,"utf8"),draft:true}))')
           release=$(curl -fsS "$api/releases/tags/$TAG" -H "$auth" -H "Accept: application/vnd.github+json" 2>/dev/null || true)
           if [ -z "$release" ]; then
