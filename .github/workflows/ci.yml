@@ -180,7 +180,8 @@ jobs:
       # probed and no model is called.
       - name: Install the agent CLIs the gate scans for
         run: |
-          npm install -g --prefix "${RUNNER_TEMP}/cli-bin" @anthropic-ai/claude-code @openai/codex opencode-ai
+          npm install -g --prefix "${RUNNER_TEMP}/cli-bin" --allow-scripts=@anthropic-ai/claude-code,opencode-ai @anthropic-ai/claude-code @openai/codex opencode-ai
+          export PATH="${RUNNER_TEMP}/cli-bin/bin:$PATH"
           echo "${RUNNER_TEMP}/cli-bin/bin" >> "${GITHUB_PATH}"
           claude --version
           codex --version
