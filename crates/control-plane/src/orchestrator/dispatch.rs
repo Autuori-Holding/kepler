@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use kepler_swarm_engine::{
-    AgentLaunch, PlannedTask, SwarmConfig, SwarmEngine, SwarmPlan, TaskOutcome, TaskReport,
-    WorktreeManager,
+    AgentLaunch, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent, SwarmPlan, TaskOutcome,
+    TaskReport, WorktreeManager,
 };
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -296,6 +296,15 @@ pub struct DispatchedTask {
     pub order_index: usize,
     pub title: String,
     pub agent: String,
+    /// Evidence taxonomy: the plan exists and has not started running.
+    #[serde(rename = "planNotRun")]
+    pub plan_not_run: bool,
+    /// Evidence taxonomy: a worker reported the code done, with or without verified tests.
+    #[serde(rename = "codeReportedDone")]
+    pub code_reported_done: bool,
+    /// Evidence taxonomy: a verification or test run passed and is recorded as evidence.
+    #[serde(rename = "testVerified")]
+    pub test_verified: bool,
 }
 
 /// Everything the background half needs for one task: the row it writes, the plan id the engine
@@ -451,11 +460,15 @@ pub async fn dispatch_run(
             }
         };
 
+        let stages = crate::evidence_stages::dispatched_stages();
         let record = DispatchedTask {
             task_id: task.id,
             order_index: index,
             title: task.title,
             agent: task.agent,
+            plan_not_run: stages.plan_not_run,
+            code_reported_done: stages.code_reported_done,
+            test_verified: stages.test_verified,
         };
         spawned.push(record.clone());
         assignments.push(Assignment {
@@ -545,26 +558,7 @@ async fn run_workers(
         },
     );
 
-    let mut events = engine.subscribe();
-    let forward = {
-        let state = state.clone();
-        tokio::spawn(async move {
-            while let Ok(event) = events.recv().await {
-                if let Ok(payload) = serde_json::to_value(&event) {
-                    let _ = state
-                        .swarm
-                        .append_event(
-                            run_id,
-                            "swarm".to_string(),
-                            "swarm_event".to_string(),
-                            payload,
-                        )
-                        .await;
-                }
-            }
-        })
-    };
-
+    let forward = forward_swarm_events(&state, run_id, engine.subscribe(), false);
     let outcome = engine.run(plan).await;
     drop(engine);
     let _ = forward.await;
@@ -871,8 +865,9 @@ async fn run_review(
         goal: format!("review: {}", order.goal),
         tasks: vec![task],
     };
+    let forward = forward_swarm_events(state, run_id, engine.subscribe(), true);
 
-    match engine.run(plan).await {
+    let outcome = match engine.run(plan).await {
         Ok(report) => match report.tasks.first() {
             Some(review) if review.succeeded() => match parse_verdict(&review.worker_output) {
                 Some(verdict) => ReviewOutcome {
@@ -889,7 +884,45 @@ async fn run_review(
             None => failed_review(&name, "the review engine returned no report"),
         },
         Err(error) => failed_review(&name, error.to_string()),
-    }
+    };
+    drop(engine);
+    let _ = forward.await;
+    outcome
+}
+
+/// Persists the engine's events on the run stream. The review forwards only downgrades: its
+/// worker lifecycle is already reported by the review event.
+fn forward_swarm_events(
+    state: &AppState,
+    run_id: Uuid,
+    mut events: tokio::sync::broadcast::Receiver<SwarmEvent>,
+    only_downgrades: bool,
+) -> tokio::task::JoinHandle<()> {
+    let state = state.clone();
+    tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(event) => {
+                    if only_downgrades && !matches!(event, SwarmEvent::ModelDowngraded { .. }) {
+                        continue;
+                    }
+                    if let Ok(payload) = serde_json::to_value(&event) {
+                        let _ = state
+                            .swarm
+                            .append_event(
+                                run_id,
+                                "swarm".to_string(),
+                                "swarm_event".to_string(),
+                                payload,
+                            )
+                            .await;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    })
 }
 
 fn failed_review(reviewer: &str, reason: impl Into<String>) -> ReviewOutcome {

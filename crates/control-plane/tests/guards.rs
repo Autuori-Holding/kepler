@@ -4816,6 +4816,12 @@ async fn brain_notes_scopes_promote_and_plan_task_statuses() {
     );
     assert_eq!(statuses["tasks"][0]["taskId"], card_id, "{statuses}");
     assert_eq!(statuses["tasks"][0]["status"], "todo", "{statuses}");
+    assert_eq!(statuses["tasks"][0]["planNotRun"], true, "{statuses}");
+    assert_eq!(
+        statuses["tasks"][0]["codeReportedDone"], false,
+        "{statuses}"
+    );
+    assert_eq!(statuses["tasks"][0]["testVerified"], false, "{statuses}");
 }
 
 #[tokio::test]
@@ -15103,4 +15109,133 @@ async fn register_sets_a_display_name_from_the_email() {
     let local = email.split('@').next().unwrap_or_default();
     assert_eq!(text(&body["user"]["name"]), local);
     assert_eq!(text(&body["user"]["role"]), "owner");
+}
+
+#[tokio::test]
+async fn explicit_evidence_stages_travel_on_existing_task_apis() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let work = server.work(&owner).await;
+
+    // A swarm task that has not run yet is only Plan not run.
+    let (status, task) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/tasks/{}", work.task),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["planNotRun"], true, "{task}");
+    assert_eq!(task["codeReportedDone"], false, "{task}");
+    assert_eq!(task["testVerified"], false, "{task}");
+
+    // A reported result without passing tests is Code reported done, never Test verified.
+    server
+        .created(
+            &format!("/api/v1/tasks/{}/evidence", work.task),
+            &owner,
+            json!({
+                "run_id": work.run,
+                "commit_sha": "abc123",
+                "commands": ["pnpm test"],
+                "exit_codes": [1],
+                "test_report": "failed",
+                "passed": false
+            }),
+        )
+        .await;
+    let (status, task) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/tasks/{}", work.task),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["planNotRun"], false, "{task}");
+    assert_eq!(task["codeReportedDone"], true, "{task}");
+    assert_eq!(task["testVerified"], false, "{task}");
+
+    // A passing verification record moves to Test verified, with earlier stages implied.
+    server
+        .created(
+            &format!("/api/v1/tasks/{}/evidence", work.task),
+            &owner,
+            json!({
+                "run_id": work.run,
+                "commit_sha": "abc123",
+                "commands": ["pnpm test"],
+                "exit_codes": [0],
+                "test_report": "passed",
+                "passed": true
+            }),
+        )
+        .await;
+    let (status, task) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/tasks/{}", work.task),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(task["planNotRun"], false, "{task}");
+    assert_eq!(task["codeReportedDone"], true, "{task}");
+    assert_eq!(task["testVerified"], true, "{task}");
+
+    // Project task cards expose the same fields, and an unlinked card cannot claim verified tests.
+    let card = server
+        .created(
+            "/api/v1/tasks",
+            &owner,
+            json!({ "title": "Ship the board", "projectId": work.project }),
+        )
+        .await;
+    let card_id = text(&card["task"]["id"]);
+    assert_eq!(card["task"]["planNotRun"], true, "{card}");
+    assert_eq!(card["task"]["codeReportedDone"], false, "{card}");
+    assert_eq!(card["task"]["testVerified"], false, "{card}");
+
+    let (status, moved) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/tasks/{card_id}"),
+            Some(&owner.token),
+            json!({ "status": "done" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["task"]["planNotRun"], false, "{moved}");
+    assert_eq!(moved["task"]["codeReportedDone"], true, "{moved}");
+    assert_eq!(moved["task"]["testVerified"], false, "{moved}");
+
+    let (status, statuses) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/plan/tasks?ids={},{}", work.task, card_id),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{statuses}");
+    let by_task = |id: &str| {
+        statuses["tasks"]
+            .as_array()
+            .and_then(|items| items.iter().find(|item| item["taskId"] == id))
+            .unwrap_or_else(|| panic!("task {id} in {statuses}"))
+    };
+    let swarm = by_task(&work.task);
+    assert_eq!(swarm["testVerified"], true, "{swarm}");
+    assert_eq!(swarm["codeReportedDone"], true, "{swarm}");
+    assert_eq!(swarm["planNotRun"], false, "{swarm}");
+    let board = by_task(&card_id);
+    assert_eq!(board["testVerified"], false, "{board}");
+    assert_eq!(board["codeReportedDone"], true, "{board}");
+    assert_eq!(board["planNotRun"], false, "{board}");
 }

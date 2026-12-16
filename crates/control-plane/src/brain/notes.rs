@@ -24,6 +24,7 @@ use crate::{
         BrainScopeTarget, ScopedBrainEntry, ScopedBrainEntryDraft, ScopedBrainEntryPatch,
     },
     error::ApiError,
+    evidence_stages::{card_stages, task_stages, StageFacts},
     governance::can_access_project_id,
     state::AppState,
 };
@@ -744,11 +745,43 @@ pub struct PlanTaskStatusRecord {
     pub task_id: String,
     pub status: String,
     pub summary: String,
+    /// Evidence taxonomy: the plan exists and has not started running.
+    #[serde(rename = "planNotRun")]
+    pub plan_not_run: bool,
+    /// Evidence taxonomy: a worker reported the code done, with or without verified tests.
+    #[serde(rename = "codeReportedDone")]
+    pub code_reported_done: bool,
+    /// Evidence taxonomy: a verification or test run passed and is recorded as evidence.
+    #[serde(rename = "testVerified")]
+    pub test_verified: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PlanTasksResponse {
     pub tasks: Vec<PlanTaskStatusRecord>,
+}
+
+#[derive(sqlx::FromRow)]
+struct PlanCardStageRow {
+    status: String,
+    summary: Option<String>,
+    linked_task: Option<Uuid>,
+    task_status: Option<String>,
+    task_summary: Option<String>,
+    has_attempt: bool,
+    attempt_done: bool,
+    has_evidence: bool,
+    passing_evidence: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct PlanTaskStageRow {
+    status: String,
+    summary: Option<String>,
+    has_attempt: bool,
+    attempt_done: bool,
+    has_evidence: bool,
+    passing_evidence: bool,
 }
 
 #[utoipa::path(
@@ -779,25 +812,58 @@ pub async fn plan_task_statuses(
         .collect();
     let mut tasks: Vec<PlanTaskStatusRecord> = Vec::new();
     for task_id in ids {
-        let card: Option<(String, Option<String>)> = sqlx::query_as(
-            "SELECT status, blocked_reason FROM project_task_cards \
-             WHERE organization_id = $1 AND id = $2",
+        let row: Option<PlanCardStageRow> = sqlx::query_as(
+            "SELECT c.status AS status, c.blocked_reason AS summary, \
+                 c.control_plane_task_id AS linked_task, t.status AS task_status, \
+                 t.result_summary AS task_summary, \
+                 COALESCE(EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id), false) AS has_attempt, \
+                 COALESCE(EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id AND a.status = 'done'), false) AS attempt_done, \
+                 COALESCE(EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id), false) AS has_evidence, \
+                 COALESCE(EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id AND e.passed = true), false) AS passing_evidence \
+             FROM project_task_cards c LEFT JOIN tasks t ON t.id = c.control_plane_task_id \
+             WHERE c.organization_id = $1 AND c.id = $2",
         )
         .bind(org)
         .bind(task_id)
         .fetch_optional(&state.db)
         .await
         .unwrap_or(None);
-        if let Some((status, summary)) = card {
+        if let Some(row) = row {
+            let stages = if let Some(task_status) = row.task_status.as_deref() {
+                task_stages(
+                    task_status,
+                    row.task_summary.as_deref(),
+                    StageFacts {
+                        has_attempt: row.has_attempt,
+                        attempt_done: row.attempt_done,
+                        has_evidence: row.has_evidence,
+                        passing_evidence: row.passing_evidence,
+                    },
+                )
+            } else {
+                card_stages(
+                    &row.status,
+                    row.linked_task.is_some(),
+                    StageFacts::default(),
+                )
+            };
             tasks.push(PlanTaskStatusRecord {
                 task_id: task_id.to_string(),
-                status,
-                summary: summary.unwrap_or_default(),
+                status: row.status,
+                summary: row.summary.unwrap_or_default(),
+                plan_not_run: stages.plan_not_run,
+                code_reported_done: stages.code_reported_done,
+                test_verified: stages.test_verified,
             });
             continue;
         }
-        let task: Option<(String, Option<String>)> = sqlx::query_as(
-            "SELECT t.status, t.result_summary FROM tasks t \
+        let task: Option<PlanTaskStageRow> = sqlx::query_as(
+            "SELECT t.status AS status, t.result_summary AS summary, \
+                 EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id) AS has_attempt, \
+                 EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id AND a.status = 'done') AS attempt_done, \
+                 EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id) AS has_evidence, \
+                 EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id AND e.passed = true) AS passing_evidence \
+             FROM tasks t \
              JOIN runs r ON r.id = t.run_id \
              JOIN projects p ON p.id = r.project_id \
              WHERE p.organization_id = $1 AND t.id = $2",
@@ -807,11 +873,24 @@ pub async fn plan_task_statuses(
         .fetch_optional(&state.db)
         .await
         .unwrap_or(None);
-        if let Some((status, summary)) = task {
+        if let Some(task) = task {
+            let stages = task_stages(
+                &task.status,
+                task.summary.as_deref(),
+                StageFacts {
+                    has_attempt: task.has_attempt,
+                    attempt_done: task.attempt_done,
+                    has_evidence: task.has_evidence,
+                    passing_evidence: task.passing_evidence,
+                },
+            );
             tasks.push(PlanTaskStatusRecord {
                 task_id: task_id.to_string(),
-                status,
-                summary: summary.unwrap_or_default(),
+                status: task.status,
+                summary: task.summary.unwrap_or_default(),
+                plan_not_run: stages.plan_not_run,
+                code_reported_done: stages.code_reported_done,
+                test_verified: stages.test_verified,
             });
         }
     }

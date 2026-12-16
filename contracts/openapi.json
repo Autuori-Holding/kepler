@@ -22773,6 +22773,9 @@
           "dependencyTaskIds",
           "linkedRunIds",
           "evidence",
+          "planNotRun",
+          "codeReportedDone",
+          "testVerified",
           "createdBy",
           "createdAt",
           "updatedAt",
@@ -22803,6 +22806,10 @@
               "string",
               "null"
             ]
+          },
+          "codeReportedDone": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a worker reported the code done, with or without verified tests."
           },
           "controlPlaneTaskId": {
             "type": [
@@ -22874,6 +22881,10 @@
             ],
             "format": "uuid"
           },
+          "planNotRun": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: the plan exists and has not started running."
+          },
           "priority": {
             "type": "string"
           },
@@ -22897,6 +22908,10 @@
           },
           "status": {
             "type": "string"
+          },
+          "testVerified": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a verification or test run passed and is recorded as evidence."
           },
           "title": {
             "type": "string"
@@ -25565,19 +25580,34 @@
           "task_id",
           "order_index",
           "title",
-          "agent"
+          "agent",
+          "planNotRun",
+          "codeReportedDone",
+          "testVerified"
         ],
         "properties": {
           "agent": {
             "type": "string"
           },
+          "codeReportedDone": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a worker reported the code done, with or without verified tests."
+          },
           "order_index": {
             "type": "integer",
             "minimum": 0
           },
+          "planNotRun": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: the plan exists and has not started running."
+          },
           "task_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "testVerified": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a verification or test run passed and is recorded as evidence."
           },
           "title": {
             "type": "string"
@@ -28564,15 +28594,30 @@
         "required": [
           "taskId",
           "title",
-          "agent"
+          "agent",
+          "planNotRun",
+          "codeReportedDone",
+          "testVerified"
         ],
         "properties": {
           "agent": {
             "type": "string"
           },
+          "codeReportedDone": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a worker reported the code done, with or without verified tests."
+          },
+          "planNotRun": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: the plan exists and has not started running."
+          },
           "taskId": {
             "type": "string",
             "format": "uuid"
+          },
+          "testVerified": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a verification or test run passed and is recorded as evidence."
           },
           "title": {
             "type": "string"
@@ -30757,9 +30802,20 @@
         "required": [
           "taskId",
           "status",
-          "summary"
+          "summary",
+          "planNotRun",
+          "codeReportedDone",
+          "testVerified"
         ],
         "properties": {
+          "codeReportedDone": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a worker reported the code done, with or without verified tests."
+          },
+          "planNotRun": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: the plan exists and has not started running."
+          },
           "status": {
             "type": "string"
           },
@@ -30768,6 +30824,10 @@
           },
           "taskId": {
             "type": "string"
+          },
+          "testVerified": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a verification or test run passed and is recorded as evidence."
           }
         }
       },
@@ -33986,7 +34046,10 @@
           "acceptance_criteria",
           "created_at",
           "updated_at",
-          "priority"
+          "priority",
+          "planNotRun",
+          "codeReportedDone",
+          "testVerified"
         ],
         "properties": {
           "acceptance_criteria": {
@@ -33994,6 +34057,10 @@
           },
           "agent": {
             "type": "string"
+          },
+          "codeReportedDone": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a worker reported the code done, with or without verified tests."
           },
           "created_at": {
             "type": "string",
@@ -34009,6 +34076,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "planNotRun": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: the plan exists and has not started running."
           },
           "priority": {
             "type": "integer",
@@ -34026,6 +34097,10 @@
           },
           "status": {
             "type": "string"
+          },
+          "testVerified": {
+            "type": "boolean",
+            "description": "Evidence taxonomy: a verification or test run passed and is recorded as evidence."
           },
           "title": {
             "type": "string"

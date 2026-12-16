@@ -12,7 +12,11 @@ use super::models::{
 use super::scheduler;
 
 const RUN_COLUMNS: &str = "id, project_id, goal, status, current_round, team_version_id, budget_reserved_cents, created_at, updated_at";
-const TASK_COLUMNS: &str = "id, run_id, agent, title, status, depends_on, acceptance_criteria, result_summary, created_at, updated_at, priority";
+const TASK_COLUMNS: &str = "id, run_id, agent, title, status, depends_on, acceptance_criteria, result_summary, created_at, updated_at, priority, \
+    EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = tasks.id) AS has_attempt, \
+    EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = tasks.id AND a.status = 'done') AS attempt_done, \
+    EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = tasks.id) AS has_evidence, \
+    EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = tasks.id AND e.passed = true) AS passing_evidence";
 const MEMORY_COLUMNS: &str = "id, project_id, agent, kind, title, content, importance, status, version, reviewer, created_at, updated_at";
 
 /// The search runs over approved memories unless the caller asks for drafts too.
@@ -152,6 +156,11 @@ impl SwarmStore {
         priority: i32,
     ) -> anyhow::Result<Task> {
         let now = Utc::now();
+        let stages = crate::evidence_stages::task_stages(
+            "pending",
+            None,
+            crate::evidence_stages::StageFacts::default(),
+        );
         let task = Task {
             id: Uuid::new_v4(),
             run_id,
@@ -164,6 +173,9 @@ impl SwarmStore {
             created_at: now,
             updated_at: now,
             priority,
+            plan_not_run: stages.plan_not_run,
+            code_reported_done: stages.code_reported_done,
+            test_verified: stages.test_verified,
         };
 
         let existing = self.list_tasks(run_id).await?;
@@ -638,18 +650,30 @@ fn map_run(row: sqlx::postgres::PgRow) -> anyhow::Result<Run> {
 }
 
 fn map_task(row: sqlx::postgres::PgRow) -> anyhow::Result<Task> {
+    let status: String = row.try_get(4)?;
+    let result_summary: Option<String> = row.try_get(7)?;
+    let facts = crate::evidence_stages::StageFacts {
+        has_attempt: row.try_get(11)?,
+        attempt_done: row.try_get(12)?,
+        has_evidence: row.try_get(13)?,
+        passing_evidence: row.try_get(14)?,
+    };
+    let stages = crate::evidence_stages::task_stages(&status, result_summary.as_deref(), facts);
     Ok(Task {
         id: row.try_get(0)?,
         run_id: row.try_get(1)?,
         agent: row.try_get(2)?,
         title: row.try_get(3)?,
-        status: row.try_get(4)?,
+        status,
         depends_on: json_value(row.try_get(5)?)?,
         acceptance_criteria: row.try_get(6)?,
-        result_summary: row.try_get(7)?,
+        result_summary,
         created_at: row.try_get(8)?,
         updated_at: row.try_get(9)?,
         priority: row.try_get(10)?,
+        plan_not_run: stages.plan_not_run,
+        code_reported_done: stages.code_reported_done,
+        test_verified: stages.test_verified,
     })
 }
 

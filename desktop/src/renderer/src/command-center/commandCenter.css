@@ -500,6 +500,64 @@
   font-size: 13px;
 }
 
+.cc-auth-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 4px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-bg);
+}
+
+.cc-auth-tab {
+  flex: 1 1 auto;
+  min-width: 88px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cc-text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-auth-tab:hover:not(:disabled) {
+  color: var(--cc-text);
+  background: color-mix(in oklab, var(--cc-accent) 10%, transparent);
+}
+
+.cc-auth-tab.is-active {
+  color: var(--cc-primary-fg);
+  background: var(--cc-accent);
+  border-color: var(--cc-accent);
+}
+
+.cc-auth-sso {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.cc-auth-sso-title {
+  flex: 1 1 100%;
+  color: var(--cc-text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.cc-auth-sso .cc-btn {
+  flex: 1 1 120px;
+  justify-content: center;
+}
+
 /* Sidebar */
 .cc-sidebar {
   width: 236px;
