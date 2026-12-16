@@ -12,6 +12,6 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["server.ts", "src/server/**/*.ts", "src/shared/commandCenter.ts", "src/shared/storeCatalog.ts", "src/shared/workflows.ts", "src/shared/workspaceBrowser.ts", "src/shared/workspaceEditor.ts", "src/shared/workspaceTools.ts"],
+  "include": ["src/server/**/*.ts", "src/shared/commandCenter.ts", "src/shared/storeCatalog.ts", "src/shared/workflows.ts", "src/shared/workspaceBrowser.ts", "src/shared/workspaceEditor.ts", "src/shared/workspaceTools.ts"],
   "exclude": ["**/*.test.ts", "node_modules", "out", "dist"]
 }

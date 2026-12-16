@@ -4,7 +4,7 @@ use crate::{
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
     governance, herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime,
     repositories, research, routines, skills, store_core, swarm, swarm_boards, teams,
-    visual_workflows, workflow, workspace,
+    visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -336,6 +336,8 @@ use crate::{
         autonomous::retry_workflow_handler,
         autonomous::daemon_control,
         autonomous::daemon_recover,
+        webhooks::github_webhook,
+        webhooks::eros_webhook,
     ),
     components(schemas(
         project_cards::CardRecord,
@@ -664,6 +666,8 @@ use crate::{
         autonomous::WorkflowResponse,
         autonomous::DaemonControlResponse,
         autonomous::DaemonRecoverResponse,
+        webhooks::GithubWebhookResponse,
+        webhooks::ErosWebhookResponse,
         error::ApiError
     )),
     tags(
@@ -682,6 +686,7 @@ use crate::{
         (name = "organization-brain", description = "Organization knowledge and retrieval"),
         (name = "scoped-brain", description = "Private owner knowledge and promoted team, project and agent knowledge"),
         (name = "orchestrator", description = "Run orchestration"),
+        (name = "webhooks", description = "Signed inbound webhook receivers"),
         (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks")
     )
 )]

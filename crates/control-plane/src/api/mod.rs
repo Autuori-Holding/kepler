@@ -70,7 +70,12 @@ fn is_open_to_viewers(method: &Method, path: &str) -> bool {
             | "/api/v1/desktop/session"
             | "/api/v1/model-routes/resolve"
             | "/api/v1/governor/continuous/scan"
+            | "/api/v1/brain/stream"
             | "/api/v1/skills/select"
+            // Webhooks are pre-auth (HMAC verified in their handlers); a
+            // stray viewer bearer must not turn a signed delivery into a 403.
+            | "/api/v1/webhooks/github"
+            | "/api/v1/webhooks/eros"
             | "/api/v1/knowledge/impact"
             | "/api/v1/knowledge/cross-repo-impact"
     ) || (path.starts_with("/api/v1/agents/") && path.ends_with("/preview"))
@@ -131,6 +136,9 @@ pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
         .route("/api/v1/health", get(health::health))
+        // Pre-auth webhook receivers sit with the health routes, ahead of
+        // every authenticated merge; their HMAC check is their auth.
+        .merge(crate::webhooks::router())
         .merge(swarm::api::router())
         .merge(workflow::api::router())
         .merge(brain::api::router())

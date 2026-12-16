@@ -9,7 +9,7 @@ import { app, BrowserWindow, dialog, type WebContents } from 'electron';
 import { createWorkspaceLanguageServer, type WorkspaceLanguageKind } from './workspaceLanguageServer';
 import { ipcHandle } from './guard';
 import { localDockerInvocation } from './workspaceTools';
-import { redactSecrets } from '../server/security';
+import { redactSecrets } from './securityHelpers';
 import type { WorkspaceCommand, WorkspaceJob, WorkspaceMatch } from '../shared/workspaceEditor';
 
 const maxText = 1024 * 1024;

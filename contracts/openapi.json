@@ -15840,6 +15840,106 @@
         }
       }
     },
+    "/api/v1/webhooks/eros": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "operationId": "eros_webhook",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Verified EROS webhook event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErosWebhookResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid webhook signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Webhook secret not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/github": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "operationId": "github_webhook",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Verified GitHub webhook event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubWebhookResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid webhook signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Webhook secret not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows": {
       "get": {
         "tags": [
@@ -23935,6 +24035,25 @@
           }
         }
       },
+      "ErosWebhookResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "provider",
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
       "EvidencePayload": {
         "type": "object",
         "properties": {
@@ -24229,6 +24348,29 @@
             "type": "boolean"
           },
           "path": {
+            "type": "string"
+          }
+        }
+      },
+      "GithubWebhookResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "provider",
+          "event",
+          "deliveryId"
+        ],
+        "properties": {
+          "deliveryId": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "provider": {
             "type": "string"
           }
         }
@@ -33203,6 +33345,10 @@
     {
       "name": "orchestrator",
       "description": "Run orchestration"
+    },
+    {
+      "name": "webhooks",
+      "description": "Signed inbound webhook receivers"
     },
     {
       "name": "store",
