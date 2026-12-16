@@ -54,7 +54,8 @@ import type {
 import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel, ModelMenu } from '../components/composer/ModelMenu';
 import { chatModelLabel, decodeChatModel, isOfferedChatModel } from '../composerCliChoices';
-import { initialVoiceState, stepVoice, type VoiceEvent } from '../../../../shared/voiceSession';
+import { initialVoiceState, stepVoice, stripWakePrefix, type VoiceEvent } from '../../../../shared/voiceSession';
+import { decodeSegmentToMono16k, encodeWavPcm16, rmsLevel } from '../../../../shared/voiceAudio';
 import { FolderPicker } from '../components/FolderPicker';
 import {
   detectComposerTrigger,
@@ -259,10 +260,113 @@ export function AntigravityComposer({
     return w.SpeechRecognition ?? w.webkitSpeechRecognition;
   }, []);
 
+  const mediaRef = useRef<{ stream: MediaStream; recorder: MediaRecorder } | null>(null);
+  const mediaTimerRef = useRef<number | null>(null);
+  const mediaOkRef = useRef(false);
+
+  const handleFinalText = (text: string) => {
+    for (const action of applyVoice({ type: 'final', text })) {
+      if (action.kind === 'bargeIn') onStopStream?.();
+      if (action.kind === 'submit') {
+        const base = promptRef.current.trim();
+        onChangePrompt(base ? `${base} ${action.text}` : action.text);
+      }
+    }
+  };
+
+  const feedSegmentText = (raw: string) => {
+    const text = raw.trim();
+    if (!text) return;
+    if (!standbyRef.current && voiceRef.current.phase === 'idle') return;
+    if (voiceRef.current.phase === 'idle') {
+      const actions = applyVoice({ type: 'partial', text });
+      if (!actions.some((a) => a.kind === 'listen')) return;
+      setListening(true);
+      const stripped = stripWakePrefix(text);
+      if (stripped) handleFinalText(stripped);
+      return;
+    }
+    handleFinalText(text);
+  };
+
+  const stopMedia = () => {
+    if (mediaTimerRef.current) {
+      window.clearInterval(mediaTimerRef.current);
+      mediaTimerRef.current = null;
+    }
+    const session = mediaRef.current;
+    mediaRef.current = null;
+    if (!session) return;
+    try {
+      session.recorder.stop();
+    } catch {
+      // Already stopped.
+    }
+    session.stream.getTracks().forEach((track) => track.stop());
+  };
+
+  // Local path: record 4-second segments, drop the silent ones, and let voxtype in
+  // the main process transcribe the rest. Falls back to the web speech path below
+  // when the desktop bridge (or voxtype itself) is unavailable.
+  const startMediaRecognition = async (): Promise<boolean> => {
+    if (mediaRef.current || !navigator.mediaDevices?.getUserMedia) return false;
+    const transcribe = window.yoji?.transcribeVoiceSegment;
+    if (!transcribe) return false;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      return false;
+    }
+    const recorder = new MediaRecorder(stream);
+    mediaRef.current = { stream, recorder };
+    let chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) chunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      const stillActive = mediaRef.current?.recorder === recorder;
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      chunks = [];
+      if (!stillActive) return;
+      try {
+        recorder.start(4000);
+      } catch {
+        return;
+      }
+      try {
+        const samples = await decodeSegmentToMono16k(blob);
+        if (rmsLevel(samples) < 0.008) return;
+        const wav = encodeWavPcm16(samples);
+        const bytes = new Uint8Array(wav);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        const text = await transcribe(btoa(binary));
+        mediaOkRef.current = true;
+        feedSegmentText(text);
+      } catch {
+        if (!mediaOkRef.current) {
+          stopMedia();
+          startWebkitRecognition();
+        }
+      }
+    };
+    mediaTimerRef.current = window.setInterval(() => applyVoice({ type: 'tick' }), 1000);
+    try {
+      recorder.start(4000);
+    } catch {
+      stopMedia();
+      return false;
+    }
+    return true;
+  };
+
   // Standby: the recognizer runs while the composer is mounted so "hey kepler" wakes
   // dictation locally. One tap on the mic silences it entirely until the next tap.
   const standbyRef = useRef(true);
-  const startRecognition = () => {
+  const startWebkitRecognition = () => {
     if (!speechCtor || recognitionRef.current) return;
     const rec = new speechCtor();
     rec.lang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US';
@@ -275,13 +379,7 @@ export function AntigravityComposer({
         const text = res?.[0]?.transcript?.trim() ?? '';
         if (!text) continue;
         if (res?.isFinal) {
-          for (const action of applyVoice({ type: 'final', text })) {
-            if (action.kind === 'bargeIn') onStopStream?.();
-            if (action.kind === 'submit') {
-              const base = promptRef.current.trim();
-              onChangePrompt(base ? `${base} ${action.text}` : action.text);
-            }
-          }
+          handleFinalText(text);
         } else {
           partial += text;
         }
@@ -319,10 +417,21 @@ export function AntigravityComposer({
     }
   };
 
+  const startRecognition = () => {
+    if (window.yoji?.transcribeVoiceSegment) {
+      void startMediaRecognition().then((ok) => {
+        if (!ok) startWebkitRecognition();
+      });
+      return;
+    }
+    startWebkitRecognition();
+  };
+
   useEffect(() => {
     startRecognition();
     return () => {
       standbyRef.current = false;
+      stopMedia();
       try {
         recognitionRef.current?.stop();
       } catch {
@@ -339,6 +448,7 @@ export function AntigravityComposer({
       // One tap silences the microphone entirely, standby included, until the next tap.
       standbyRef.current = false;
       applyVoice({ type: 'toggleOff' });
+      stopMedia();
       try {
         recognitionRef.current?.stop();
       } catch {

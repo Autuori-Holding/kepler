@@ -1,6 +1,7 @@
 import { registerVerifiedAppImageUpdate } from './verifiedAppImageUpdate';
 import { registerWorkspaceEditor } from './workspaceEditor';
 import { registerCommandCenterApi } from './commandCenterApi';
+import { registerVoiceTranscribe } from './voiceTranscribe';
 import { isWorkspacePreview, registerWorkspaceBrowser } from './workspaceBrowser';
 import { app, BaseWindow, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, session, shell, Tray, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { api } from '../../convex/_generated/api';
@@ -584,6 +585,7 @@ void app.whenReady().then(() => {
   guardWindows(isWorkspacePreview);
   registerWorkspaceBrowser(isMain);
   registerCommandCenterApi(isMain);
+  registerVoiceTranscribe(isMain);
   registerWorkspaceEditor(isMain);
   registerVerifiedAppImageUpdate(isMain);
   serveApp(session.defaultSession);

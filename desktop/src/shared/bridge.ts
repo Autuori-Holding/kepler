@@ -126,6 +126,8 @@ export interface YojiBridge {
   ): Promise<{ status: number }>;
   /** Stops a stream started by streamCommandCenter; the promise settles and the listener is removed. */
   cancelCommandCenterStream?(id: string): void;
+  /** Transcribes one WAV segment (base64) locally through voxtype. Desktop only. */
+  transcribeVoiceSegment?(wavBase64: string): Promise<string>;
   readonly isMac: boolean;
   readonly os: OS;
   /** A Linux Wayland session, where the quick add shortcut goes through the desktop (Settings explains). */

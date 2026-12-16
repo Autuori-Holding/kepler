@@ -49,6 +49,24 @@ export function initialVoiceState(): VoiceSessionState {
   return { phase: 'idle', followUpUntil: 0, activeRequestId: null, lastFinalText: '', lastFinalAt: 0 };
 }
 
+/**
+ * Removes a leading wake phrase (and its trailing comma) from a segment that woke the
+ * session, so the command that followed it submits without the name. Unchanged when
+ * the text does not start with the wake phrase.
+ */
+export function stripWakePrefix(text: string, wakeWord = 'hey kepler'): string {
+  const trimmed = text.trim();
+  const needle = wakeWord.trim().toLowerCase();
+  const needles = needle === 'hey kepler' ? [needle, 'ehi kepler'] : [needle];
+  const lower = trimmed.toLowerCase();
+  for (const entry of needles) {
+    if (entry && lower.startsWith(entry)) {
+      return trimmed.slice(entry.length).replace(/^[\s,]+/, '');
+    }
+  }
+  return trimmed;
+}
+
 function hasWakeWord(text: string, wakeWord: string): boolean {
   const needle = wakeWord.trim().toLowerCase();
   if (!needle) return false;
