@@ -14,6 +14,7 @@ export function useBoard(projectId: string) {
   const base = useRef(elements);
   const version = useRef(0);
   const history = useRef<BoardElement[][]>([]);
+  const future = useRef<BoardElement[][]>([]);
   const saving = useRef(false);
   current.current = elements;
 
@@ -68,13 +69,22 @@ export function useBoard(projectId: string) {
     return () => clearTimeout(timer);
   }, [elements, ready, push]);
 
-  /** Call before a change the owner may want back. */
+  /** Call before a change the owner may want back. A new change ends what could be redone. */
   const remember = useCallback((): void => {
     history.current = [...history.current.slice(-49), current.current];
+    future.current = [];
   }, []);
   const undo = useCallback((): void => {
     const previous = history.current.pop();
-    if (previous) setElements(previous);
+    if (!previous) return;
+    future.current = [...future.current.slice(-49), current.current];
+    setElements(previous);
+  }, []);
+  const redo = useCallback((): void => {
+    const next = future.current.pop();
+    if (!next) return;
+    history.current = [...history.current.slice(-49), current.current];
+    setElements(next);
   }, []);
 
   /** Reads now when the drawing moved on elsewhere and nothing here is waiting to be saved. */
@@ -85,5 +95,5 @@ export function useBoard(projectId: string) {
     [pull],
   );
 
-  return { elements, setElements, ready, error, remember, undo, catchUp };
+  return { elements, setElements, ready, error, remember, undo, redo, catchUp };
 }
