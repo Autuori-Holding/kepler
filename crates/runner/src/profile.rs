@@ -148,6 +148,23 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    /// Runs the fake CLI, retrying briefly while the just-written script still reads
+    /// as busy on some filesystems (hosted runners do this under load).
+    fn output_with_retry(cmd: &mut Command) -> std::process::Output {
+        let mut last = None;
+        for _ in 0..50 {
+            match cmd.output() {
+                Ok(output) => return output,
+                Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    last = Some(error);
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(error) => panic!("fake cli failed to start: {error}"),
+            }
+        }
+        panic!("fake cli stayed busy: {last:?}");
+    }
+
     /// A fake CLI that prints its arguments and the two variables a profile cares about. Each test
     /// gets its own directory: two tests writing the same script would execute a half-written file.
     fn fake_cli(tag: &str) -> PathBuf {
@@ -216,7 +233,7 @@ mod tests {
             })
             .unwrap();
 
-        let output = cmd.output().unwrap();
+        let output = output_with_retry(&mut cmd);
         assert!(output.status.success());
         let printed = String::from_utf8_lossy(&output.stdout);
         assert!(printed.contains("args=--model sonnet"), "{printed}");
@@ -250,7 +267,7 @@ mod tests {
         let cli = fake_cli("no-model");
         let mut cmd = Command::new(&cli);
         LaunchProfile::default().apply(&mut cmd, |_| None).unwrap();
-        let printed = String::from_utf8_lossy(&cmd.output().unwrap().stdout).to_string();
+        let printed = String::from_utf8_lossy(&output_with_retry(&mut cmd).stdout).to_string();
         assert!(
             printed.contains("args=\n") || printed.starts_with("args="),
             "{printed}"

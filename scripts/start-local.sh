@@ -53,7 +53,6 @@ case "${1:-}" in
     export DATABASE_URL="postgres://${user:-postgres}:$password@127.0.0.1:$db_port/${KEPLER_PG_DATABASE:-kepler}"
     export KEPLER_HOST=127.0.0.1 KEPLER_PORT=3000
     export KEPLER_WEB_DIR="$root/desktop/out/web"
-    unset KEPLER_NODE_FALLBACK_URL
     export KEPLER_MODEL_BASE_URL="${KEPLER_MODEL_BASE_URL:-http://127.0.0.1:1919/v1}"
     export KEPLER_MODEL="${KEPLER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b}"
     export KEPLER_WORKER_MODEL="${KEPLER_WORKER_MODEL:-opencode/openvidia/moonshotai/kimi-k3.1-pro,opencode/openvidia/nvidia/nemotron-3-ultra-550b-a55b,opencode/openvidia/minimaxai/minimax-m3.1-flash}"

@@ -78,8 +78,8 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
     const { path, method, authorization, body } = parseRequest(input);
 
     // R8.0 bridge flip: with a control plane configured, every Command Center
-    // path goes straight there (the Rust handlers now own the whole surface,
-    // with the fallback proxy covering anything still Node-side). Electron-local
+    // path goes straight there (the Rust handlers own the whole surface).
+    // Electron-local
     // desktop tools stay in the main process. Without a control plane, the
     // embedded worker answers as before.
     const rustOrigin = controlPlaneAuthOrigin(process.env);

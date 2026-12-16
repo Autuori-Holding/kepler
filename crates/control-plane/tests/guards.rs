@@ -15062,3 +15062,20 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
 
     let _ = std::fs::remove_dir_all(&repo_root);
 }
+
+#[tokio::test]
+async fn unknown_api_routes_are_404_without_a_fallback() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/definitely-not-a-route",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

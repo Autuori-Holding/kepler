@@ -443,6 +443,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   dev/start/daemon scripts are gone, and `scripts/kepler-desktop` fails loudly when
   the control plane is down instead of opening the local Node store.
 
+- 2026-12-15: R8.3 fallback proxy removed. The Rust router no longer forwards unowned
+  `/api/v1` paths anywhere: every route has a Rust handler (verified by a fresh
+  Node-vs-Rust route diff), unknown API paths answer 404, and static UI serving is
+  unchanged. `KEPLER_NODE_FALLBACK_URL` is gone from code, scripts and architecture docs.
+  Proven by a guards test for the 404 and the full suite (56 guards tests green).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
