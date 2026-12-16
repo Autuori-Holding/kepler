@@ -1,7 +1,8 @@
 //! IDE Store core (R7a): installed MCP servers, installed plugins and JSON
 //! lifecycle hooks, ported from `storeCatalogRouter.ts` (MCP, plugins and
-//! hooks sections only; marketplace, skills install and repo study stay in
-//! Node for a later slice).
+//! hooks sections only; repo study stays in Node for a later slice). The
+//! marketplace search, marketplace skill install and desktop tool registry
+//! routes live in the `marketplace` submodule (R7b).
 //!
 //! Seeds are inserted per organization on first use of an empty table, under
 //! an advisory lock, exactly as Node seeded its store at creation: the four
@@ -22,6 +23,7 @@
 //! and audit actions mirror Node route by route.
 
 pub mod catalog;
+pub mod marketplace;
 pub mod probes;
 pub mod secrets;
 pub mod urls;

@@ -356,6 +356,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   collections. Proven by unit tests plus guards HTTP tests over PostgreSQL 16
   (44 guards tests green after the rebase onto integrations, workspace green, contract regenerated).
 
+- 2026-12-15: R7 marketplace done. Unified marketplace search (curated-first with live
+  registry fetches through the SSRF-validated client), install-skill into the Rust skills
+  registry with Node's trusted-origin gate, and the desktop-tools registry proxies are
+  answered by Rust. No migration needed. Proven by unit tests plus a guards HTTP test
+  over PostgreSQL 16 (42 guards tests green after the rebase onto governor, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
