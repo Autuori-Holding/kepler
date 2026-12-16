@@ -1923,6 +1923,202 @@
         }
       }
     },
+    "/api/v1/autonomous/capabilities/credentials": {
+      "patch": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "patch_credentials",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Credentials updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Model route not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/capabilities/probe": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "capability_probe",
+        "responses": {
+          "200": {
+            "description": "Capability snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityProbeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host workspace closed or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/daemon/control": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "daemon_control",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Daemon control result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonControlResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/daemon/recover": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "daemon_recover",
+        "responses": {
+          "200": {
+            "description": "Crash recovery result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonRecoverResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/autonomous/herdr/reconcile": {
       "post": {
         "tags": [
@@ -2214,6 +2410,490 @@
           },
           "404": {
             "description": "Vertical not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/mandates": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "create_mandate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Mandate created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions or project access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Attached repository not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/mandates/{mandate_id}": {
+      "patch": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "patch_mandate",
+        "parameters": [
+          {
+            "name": "mandate_id",
+            "in": "path",
+            "description": "Mandate identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Mandate updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions or project access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Mandate not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/mandates/{mandate_id}/run": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "run_mandate_handler",
+        "parameters": [
+          {
+            "name": "mandate_id",
+            "in": "path",
+            "description": "Mandate identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mandate cycle result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandateRunResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions or project access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Mandate not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mandate halted due to budget",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/models/candidates": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "create_candidate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Candidate route created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/models/compare": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "compare_models",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Model comparison report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/overview": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "overview",
+        "responses": {
+          "200": {
+            "description": "Autonomous overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutonomousOverviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/workflows/{workflow_id}/authorize": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "authorize_workflow_handler",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "description": "Closed-loop workflow identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workflow authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions or project access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Closed-loop workflow not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Workflow not awaiting authorization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/workflows/{workflow_id}/retry": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "retry_workflow_handler",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "description": "Closed-loop workflow identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workflow retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions or project access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Closed-loop workflow or parent mandate not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Workflow completed or awaiting authorization",
             "content": {
               "application/json": {
                 "schema": {
@@ -16708,6 +17388,54 @@
           }
         }
       },
+      "AutonomousOverviewResponse": {
+        "type": "object",
+        "required": [
+          "capabilityHistoryCount",
+          "otlpConfig",
+          "modelRoutes",
+          "modelComparisons",
+          "mandates",
+          "signals",
+          "workflows",
+          "daemonState",
+          "readiness",
+          "defaultMandatePrompt"
+        ],
+        "properties": {
+          "capabilityHistoryCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "daemonState": {},
+          "defaultMandatePrompt": {
+            "type": "string"
+          },
+          "latestCapabilities": {},
+          "mandates": {
+            "type": "array",
+            "items": {}
+          },
+          "modelComparisons": {
+            "type": "array",
+            "items": {}
+          },
+          "modelRoutes": {
+            "type": "array",
+            "items": {}
+          },
+          "otlpConfig": {},
+          "readiness": {},
+          "signals": {
+            "type": "array",
+            "items": {}
+          },
+          "workflows": {
+            "type": "array",
+            "items": {}
+          }
+        }
+      },
       "BackupResponse": {
         "type": "object",
         "required": [
@@ -17217,6 +17945,15 @@
           }
         }
       },
+      "CandidateResponse": {
+        "type": "object",
+        "required": [
+          "route"
+        ],
+        "properties": {
+          "route": {}
+        }
+      },
       "CapabilitiesListResponse": {
         "type": "object",
         "required": [
@@ -17229,6 +17966,15 @@
               "$ref": "#/components/schemas/CapabilityRecord"
             }
           }
+        }
+      },
+      "CapabilityProbeResponse": {
+        "type": "object",
+        "required": [
+          "snapshot"
+        ],
+        "properties": {
+          "snapshot": {}
         }
       },
       "CapabilityRecord": {
@@ -17982,6 +18728,20 @@
           "symbol": {
             "type": "string"
           }
+        }
+      },
+      "CompareResponse": {
+        "type": "object",
+        "required": [
+          "report",
+          "benchmarkRuns"
+        ],
+        "properties": {
+          "benchmarkRuns": {
+            "type": "array",
+            "items": {}
+          },
+          "report": {}
         }
       },
       "CompletePlanResponse": {
@@ -19186,6 +19946,13 @@
           }
         }
       },
+      "CredentialsResponse": {
+        "type": "object",
+        "properties": {
+          "otlpConfig": {},
+          "route": {}
+        }
+      },
       "CrossRepoImpactItem": {
         "type": "object",
         "required": [
@@ -19437,6 +20204,27 @@
           "user": {
             "$ref": "#/components/schemas/PublicUser"
           }
+        }
+      },
+      "DaemonControlResponse": {
+        "type": "object",
+        "required": [
+          "daemonState"
+        ],
+        "properties": {
+          "daemonState": {},
+          "tickResult": {}
+        }
+      },
+      "DaemonRecoverResponse": {
+        "type": "object",
+        "required": [
+          "recovery",
+          "daemonState"
+        ],
+        "properties": {
+          "daemonState": {},
+          "recovery": {}
         }
       },
       "DecideApprovalPayload": {
@@ -22135,6 +22923,43 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "MandateResponse": {
+        "type": "object",
+        "required": [
+          "mandate"
+        ],
+        "properties": {
+          "mandate": {}
+        }
+      },
+      "MandateRunResponse": {
+        "type": "object",
+        "required": [
+          "mandate",
+          "newSignals",
+          "workflows",
+          "resumedCount",
+          "summary"
+        ],
+        "properties": {
+          "mandate": {},
+          "newSignals": {
+            "type": "array",
+            "items": {}
+          },
+          "resumedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "workflows": {
+            "type": "array",
+            "items": {}
           }
         }
       },
@@ -27710,6 +28535,15 @@
           "workflow_type": {
             "type": "string"
           }
+        }
+      },
+      "WorkflowResponse": {
+        "type": "object",
+        "required": [
+          "workflow"
+        ],
+        "properties": {
+          "workflow": {}
         }
       },
       "WorktreeDiff": {

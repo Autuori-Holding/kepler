@@ -8797,3 +8797,1121 @@ async fn herdr_fabric_a1_status_binding_register_reconcile_and_route_plan() {
 
     std::env::remove_var("HERDR_SOCKET_PATH");
 }
+
+fn err_of(value: &Value) -> String {
+    value
+        .get("error")
+        .or_else(|| value.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[tokio::test]
+async fn autonomous_overview_probe_credentials_candidates_and_compare() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let (member_id, member_token) = same_org_user(&server, org, owner.user_id, "member").await;
+    let (_viewer_id, viewer_token) = same_org_user(&server, org, owner.user_id, "viewer").await;
+    let member = Account {
+        user_id: member_id,
+        token: member_token.clone(),
+    };
+    let outsider = server.register().await;
+
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, overview) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(overview["latestCapabilities"], Value::Null, "{overview}");
+    assert_eq!(overview["capabilityHistoryCount"], 0, "{overview}");
+    assert!(
+        overview["otlpConfig"]["endpointUrl"].is_string(),
+        "{overview}"
+    );
+    assert!(
+        ["vault", "env", "none"].contains(
+            &overview["otlpConfig"]["credentialSource"]
+                .as_str()
+                .unwrap_or("")
+        ),
+        "{overview}"
+    );
+    let routes = overview["modelRoutes"].as_array().expect("modelRoutes");
+    assert!(routes.len() >= 6, "{overview}");
+    let chief = routes
+        .iter()
+        .find(|r| r["id"] == "mrt-chief-inkling-2-mini")
+        .expect("chief route seeded");
+    assert!(chief["hasSecret"].is_boolean(), "{chief}");
+    assert!(overview["modelComparisons"]
+        .as_array()
+        .is_some_and(|v| v.is_empty()));
+    assert!(overview["mandates"]
+        .as_array()
+        .is_some_and(|v| v.is_empty()));
+    assert!(overview["signals"].as_array().is_some_and(|v| v.is_empty()));
+    assert!(overview["workflows"]
+        .as_array()
+        .is_some_and(|v| v.is_empty()));
+    assert_eq!(overview["daemonState"]["ticksCompleted"], 0, "{overview}");
+    assert_eq!(overview["daemonState"]["processedIdempotencyKeysCount"], 0);
+    assert_eq!(text(&overview["readiness"]["status"]), "not_yet_proven");
+    assert_eq!(
+        text(&overview["defaultMandatePrompt"]),
+        "Keep this repository in good technical shape. Check security, dependencies, quality, architecture and pipelines. Find problems on your own, set priorities, assign the work to agents and carry each change through to verification. Ask for authorization before protected operations."
+    );
+
+    // Force the chief route unconfigured so the probe stays deterministic
+    // regardless of the test process environment (same trick as the governor test).
+    let (status, cleared) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/governor/model-roles/mrt-chief-inkling-2-mini",
+            Some(&owner.token),
+            json!({ "endpointUrl": "" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+
+    // Probe: member lacks integrations:write, viewer is read-only.
+    let (status, value) = server
+        .post("/api/v1/autonomous/capabilities/probe", &member, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Insufficient role permissions (integrations:write required)",
+        "{value}"
+    );
+    let (status, value) = server
+        .call(
+            Method::POST,
+            "/api/v1/autonomous/capabilities/probe",
+            Some(&viewer_token),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert!(format!("{value}").contains("read-only"), "{value}");
+
+    let (status, probed) = server
+        .post("/api/v1/autonomous/capabilities/probe", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{probed}");
+    let snapshot = &probed["snapshot"];
+    let snapshot_id = text(&snapshot["id"]);
+    assert!(snapshot_id.starts_with("cap-snap-"), "{snapshot}");
+    let checks = snapshot["checks"].as_array().expect("checks");
+    assert_eq!(snapshot["totalCount"].as_i64(), Some(checks.len() as i64));
+    assert!(checks.len() >= 8, "{snapshot}");
+    for id in [
+        "cap-bin-osv-scanner",
+        "cap-bin-trivy",
+        "cap-otel-otlp",
+        "cap-int-github",
+        "cap-int-openhands",
+        "cap-int-mcp",
+        "cap-int-herdr",
+        "cap-model-mrt-chief-inkling-2-mini",
+    ] {
+        assert!(
+            checks.iter().any(|c| c["id"] == id),
+            "missing {id}: {snapshot}"
+        );
+    }
+    let chief_check = checks
+        .iter()
+        .find(|c| c["id"] == "cap-model-mrt-chief-inkling-2-mini")
+        .expect("chief check");
+    assert_eq!(
+        text(&chief_check["status"]),
+        "unconfigured",
+        "{chief_check}"
+    );
+    assert_eq!(
+        text(&chief_check["endpointOrBinary"]),
+        "INKLING_VLLM_URL (not set)"
+    );
+    for binary in ["osv-scanner", "trivy"] {
+        let check = checks
+            .iter()
+            .find(|c| c["id"] == format!("cap-bin-{binary}"))
+            .expect("scanner check");
+        let status_text = text(&check["status"]);
+        assert!(
+            status_text == "connected" || status_text == "not_installed",
+            "{check}"
+        );
+        if status_text == "not_installed" {
+            assert!(
+                text(&check["detail"]).contains("is not installed in the runner PATH"),
+                "{check}"
+            );
+            assert!(!text(&check["remediationHint"]).is_empty(), "{check}");
+            assert!(check.get("versionOrModels").is_none(), "{check}");
+        } else {
+            assert!(
+                check["versionOrModels"]
+                    .as_array()
+                    .is_some_and(|v| !v.is_empty()),
+                "{check}"
+            );
+        }
+    }
+    let connected = snapshot["connectedCount"].as_i64().unwrap_or(-1);
+    assert!(
+        connected >= 0 && connected <= checks.len() as i64,
+        "{snapshot}"
+    );
+    assert_eq!(
+        snapshot["readyForLiveAutonomy"].as_bool(),
+        Some(
+            snapshot["blockingGaps"]
+                .as_array()
+                .is_some_and(|g| g.is_empty())
+        ),
+        "{snapshot}"
+    );
+
+    let (status, overview) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(text(&overview["latestCapabilities"]["id"]), snapshot_id);
+    assert_eq!(overview["capabilityHistoryCount"], 1);
+
+    // Credentials: sealed storage, never echoed, audit without the secret.
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/capabilities/credentials",
+            Some(&owner.token),
+            json!({
+                "targetType": "model_route",
+                "routeId": "mrt-chief-inkling-2-mini",
+                "endpointUrl": "https://example.com/v1",
+                "apiKey": "sk-test-secret-123"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["route"]["configured"], true, "{patched}");
+    assert_eq!(
+        text(&patched["route"]["endpointUrl"]),
+        "https://example.com/v1"
+    );
+    assert_eq!(patched["route"]["hasSecret"], true, "{patched}");
+    assert_eq!(text(&patched["route"]["secretSource"]), "vault");
+    assert!(
+        !format!("{patched}").contains("sk-test-secret-123"),
+        "{patched}"
+    );
+    let sealed: Option<String> = sqlx::query_scalar(
+        "SELECT sealed_secret FROM autonomous_credentials \
+         WHERE organization_id = $1 AND target_type = 'model_route' \
+           AND target_id = 'mrt-chief-inkling-2-mini'",
+    )
+    .bind(org)
+    .fetch_optional(&server.state.db)
+    .await
+    .expect("sealed lookup")
+    .flatten();
+    let sealed = sealed.expect("sealed credential stored");
+    assert!(sealed.starts_with("autcir-enc:v1:"), "{sealed}");
+    assert!(!sealed.contains("sk-test-secret-123"));
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/capabilities/credentials",
+            Some(&owner.token),
+            json!({
+                "targetType": "model_route",
+                "routeId": "mrt-chief-inkling-2-mini",
+                // FTP is refused with or without the private-URL switch (a
+                // parallel store test toggles that env var process-wide).
+                "endpointUrl": "ftp://example.com/v1"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert!(
+        err_of(&value).contains("Only http:// and https:// endpoints are permitted"),
+        "{value}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/capabilities/credentials",
+            Some(&owner.token),
+            json!({ "targetType": "model_route", "routeId": "mrt-nope", "apiKey": "x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(err_of(&value), "Model route not found");
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/capabilities/credentials",
+            Some(&owner.token),
+            json!({ "targetType": "bogus" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "targetType must be \"model_route\" or \"otlp\""
+    );
+
+    let (status, otlp) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/capabilities/credentials",
+            Some(&owner.token),
+            json!({
+                "targetType": "otlp",
+                "otlpEndpoint": "https://otel.example.com",
+                "otlpAuthHeader": "Bearer otlp-secret-9"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{otlp}");
+    assert_eq!(
+        text(&otlp["otlpConfig"]["endpointUrl"]),
+        "https://otel.example.com"
+    );
+    assert_eq!(text(&otlp["otlpConfig"]["credentialSource"]), "vault");
+    assert!(!format!("{otlp}").contains("otlp-secret-9"), "{otlp}");
+    let otlp_sealed: Option<String> = sqlx::query_scalar(
+        "SELECT sealed_secret FROM autonomous_credentials \
+         WHERE organization_id = $1 AND target_type = 'otlp' AND target_id = 'otlp'",
+    )
+    .bind(org)
+    .fetch_optional(&server.state.db)
+    .await
+    .expect("otlp sealed lookup")
+    .flatten();
+    assert!(otlp_sealed
+        .expect("otlp sealed stored")
+        .starts_with("autcir-enc:v1:"));
+
+    // Candidate creation writes a model route visible through /model-routes.
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/models/candidates",
+            &member,
+            json!({ "name": "Cand", "modelId": "cand-model-1" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Insufficient role permissions (governance:write required)",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/models/candidates",
+            &owner,
+            json!({ "name": "Cand" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(err_of(&value), "Candidate name and modelId are required");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/autonomous/models/candidates",
+            &owner,
+            json!({
+                "name": "Candidate One",
+                "modelId": "cand-model-1",
+                "role": "bogus-role",
+                "apiKey": "cand-secret-7"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let candidate_id = text(&created["route"]["id"]);
+    assert!(candidate_id.starts_with("mrt-cand-"), "{created}");
+    assert_eq!(text(&created["route"]["role"]), "chief_intelligence");
+    assert_eq!(created["route"]["priority"], 25, "{created}");
+    assert_eq!(created["route"]["configured"], false, "{created}");
+    assert_eq!(
+        text(&created["route"]["safetyProfile"]["candidateStatus"]),
+        "candidate"
+    );
+    assert!(!format!("{created}").contains("cand-secret-7"), "{created}");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/model-routes",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["routes"]
+        .as_array()
+        .is_some_and(|routes| routes.iter().any(|r| r["id"] == candidate_id)));
+
+    // Outsider organization sees its own seeds, not this candidate.
+    let (status, outsider_overview) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{outsider_overview}");
+    assert!(!format!("{outsider_overview}").contains(&candidate_id));
+
+    // Compare with no live endpoints: Node's blocked_no_live_benchmark outcome.
+    let (status, cleared) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/capabilities/credentials",
+            Some(&owner.token),
+            json!({
+                "targetType": "model_route",
+                "routeId": "mrt-chief-inkling-2-mini",
+                "endpointUrl": ""
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["route"]["configured"], false, "{cleared}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/models/compare",
+            &member,
+            json!({ "targetRole": "chief_intelligence" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Insufficient role permissions (governance:write required)",
+        "{value}"
+    );
+
+    let (status, compared) = server
+        .post(
+            "/api/v1/autonomous/models/compare",
+            &owner,
+            json!({
+                "targetRole": "chief_intelligence",
+                "routeIds": ["mrt-chief-inkling-2-mini", candidate_id]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{compared}");
+    let report = &compared["report"];
+    assert!(text(&report["id"]).starts_with("mcmp-"), "{report}");
+    assert_eq!(
+        text(&report["selectionDecision"]),
+        "blocked_no_live_benchmark"
+    );
+    assert_eq!(report["autoSelectionApplied"], false, "{report}");
+    assert!(
+        text(&report["rationale"]).contains("strictly blocked"),
+        "{report}"
+    );
+    let candidates = report["candidates"].as_array().expect("candidates");
+    assert_eq!(candidates.len(), 2, "{report}");
+    for candidate in candidates {
+        assert_eq!(candidate["liveVerified"], false, "{candidate}");
+        assert_eq!(candidate["eligibleForPromotion"], false, "{candidate}");
+        assert_eq!(
+            text(&candidate["executionMode"]),
+            "local_governor_harness",
+            "{candidate}"
+        );
+        assert!(
+            text(&candidate["disqualificationReason"])
+                .contains("Remote endpoint not live-verified"),
+            "{candidate}"
+        );
+        for key in [
+            "planning",
+            "coding",
+            "security",
+            "toolCalling",
+            "evaluation",
+        ] {
+            assert!(candidate["dimensions"][key].is_number(), "{candidate}");
+        }
+    }
+    assert_eq!(
+        compared["benchmarkRuns"].as_array().map(|runs| runs.len()),
+        Some(2),
+        "{compared}"
+    );
+
+    let (status, overview) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert!(overview["modelComparisons"]
+        .as_array()
+        .is_some_and(|reports| reports.iter().any(|r| r["id"] == report["id"])));
+    assert_eq!(
+        text(&overview["otlpConfig"]["endpointUrl"]),
+        "https://otel.example.com"
+    );
+}
+
+#[tokio::test]
+async fn autonomous_mandates_closed_loop_and_daemon() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let (member_id, member_token) = same_org_user(&server, org, owner.user_id, "member").await;
+    let (_viewer_id, viewer_token) = same_org_user(&server, org, owner.user_id, "viewer").await;
+    let member = Account {
+        user_id: member_id,
+        token: member_token.clone(),
+    };
+    let outsider = server.register().await;
+
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Autonomous Host" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+
+    let root = std::env::temp_dir().join(format!(
+        "kepler-autonomous-test-{}",
+        Uuid::new_v4().simple()
+    ));
+    init_git_repo(
+        &root,
+        &[
+            ("package.json", r#"{"dependencies":{"left-pad":"*"}}"#),
+            ("main.rs", "fn main() {}\n"),
+        ],
+    );
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": project_id, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+    let repo_id = text(&attached["repository"]["id"]);
+    let repo_full_name = text(&attached["repository"]["fullName"]);
+
+    // Missing repository: Node's exact 404 string.
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/mandates",
+            &owner,
+            json!({ "repositoryId": Uuid::new_v4().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Attached repository not found. Attach a repository in Projects/Repositories first."
+    );
+
+    // A same-org member who is not on the project is denied with Node's string.
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/mandates",
+            &member,
+            json!({ "repositoryId": repo_id }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Access denied: you are not assigned to this project"
+    );
+
+    let (status, created) = server
+        .post(
+            "/api/v1/autonomous/mandates",
+            &owner,
+            json!({
+                "repositoryId": repo_id,
+                "checks": ["dependencies", "security", "bogus"],
+                "intervalSeconds": 10,
+                "maxCycleBudgetUsd": 9999,
+                "autonomyMode": "observe_and_propose"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let mandate_id = text(&created["mandate"]["id"]);
+    assert!(mandate_id.starts_with("mnd-"), "{created}");
+    assert_eq!(created["mandate"]["intervalSeconds"], 60, "{created}");
+    assert_eq!(
+        created["mandate"]["maxCycleBudgetUsd"].as_f64(),
+        Some(500.0),
+        "{created}"
+    );
+    assert_eq!(
+        created["mandate"]["checks"],
+        json!(["dependencies", "security"])
+    );
+    assert_eq!(text(&created["mandate"]["status"]), "active");
+    assert!(
+        text(&created["mandate"]["title"]).starts_with("Permanent Engineering Mandate \u{2014} ")
+    );
+    assert_eq!(
+        created["mandate"]["protectedOperations"]
+            .as_array()
+            .map(|v| v.len()),
+        Some(4)
+    );
+
+    // Pause/resume through PATCH coercions.
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/autonomous/mandates/{mandate_id}"),
+            Some(&owner.token),
+            json!({ "status": "paused", "intervalSeconds": 120 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(text(&patched["mandate"]["status"]), "paused");
+    assert_eq!(patched["mandate"]["intervalSeconds"], 120);
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/autonomous/mandates/{mandate_id}"),
+            Some(&owner.token),
+            json!({ "status": "active" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(text(&patched["mandate"]["status"]), "active");
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/mandates/mnd-nope",
+            Some(&owner.token),
+            json!({ "status": "paused" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(err_of(&value), "Mandate not found");
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/autonomous/mandates/{mandate_id}"),
+            Some(&viewer_token),
+            json!({ "status": "paused" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+
+    // Manual run: scan finds the unpinned dependency and, in
+    // observe_and_propose mode, pauses the workflow for authorization.
+    let (status, ran) = server
+        .post(
+            &format!("/api/v1/autonomous/mandates/{mandate_id}/run"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ran}");
+    assert_eq!(ran["mandate"]["cyclesCompleted"], 1, "{ran}");
+    assert!(
+        text(&ran["summary"]).contains(&format!("Scanned {repo_full_name}:")),
+        "{ran}"
+    );
+    let ran_workflows = ran["workflows"].as_array().expect("workflows");
+    // Node launches up to the 2 highest-severity open signals per cycle.
+    assert_eq!(ran_workflows.len(), 2, "{ran}");
+    let workflow = &ran_workflows[0];
+    let workflow_id = text(&workflow["id"]);
+    assert_eq!(text(&workflow["currentStage"]), "awaiting_authorization");
+    assert_eq!(workflow["requiresHumanAuthorization"], true);
+    let approval_id = text(&workflow["approvalId"]);
+    assert!(approval_id.parse::<Uuid>().is_ok(), "{workflow}");
+    let decision_id = text(&workflow["decisionId"]);
+    assert!(decision_id.starts_with("dec-"), "{workflow}");
+    assert!(
+        ran["newSignals"]
+            .as_array()
+            .is_some_and(|signals| !signals.is_empty()),
+        "{ran}"
+    );
+
+    let (status, overview) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert!(overview["signals"].as_array().is_some_and(|signals| signals
+        .iter()
+        .any(|s| s["workflowId"] == workflow_id && s["status"] == "workflow_active")));
+
+    // Authorize: member refused with the Node permission string; owner approves.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/autonomous/workflows/{workflow_id}/authorize"),
+            &member,
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Insufficient role permissions (approvals:decide required)",
+        "{value}"
+    );
+
+    let (status, authorized) = server
+        .post(
+            &format!("/api/v1/autonomous/workflows/{workflow_id}/authorize"),
+            &owner,
+            json!({ "decision": "approve", "note": "go ahead" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{authorized}");
+    let done = &authorized["workflow"];
+    assert_eq!(text(&done["currentStage"]), "completed", "{done}");
+    assert_eq!(text(&done["pullRequestStatus"]), "ready_for_pr", "{done}");
+    assert!(!text(&done["authorizedBy"]).is_empty(), "{done}");
+    let stages: Vec<String> = done["stageHistory"]
+        .as_array()
+        .expect("stageHistory")
+        .iter()
+        .map(|entry| text(&entry["stage"]))
+        .collect();
+    for expected in [
+        "detected",
+        "decision_created",
+        "plan_generated",
+        "awaiting_authorization",
+        "executing",
+        "in_review",
+        "verified",
+        "pr_ready",
+        "memory_updated",
+        "completed",
+    ] {
+        assert!(
+            stages.iter().any(|s| s == expected),
+            "{expected} in {stages:?}"
+        );
+    }
+    let approval_status: Option<String> =
+        sqlx::query_scalar("SELECT status FROM approvals WHERE id = $1")
+            .bind(approval_id.parse::<Uuid>().expect("approval uuid"))
+            .fetch_optional(&server.state.db)
+            .await
+            .expect("approval row")
+            .flatten();
+    assert_eq!(approval_status.as_deref(), Some("approved"));
+    let decision_status: Option<String> =
+        sqlx::query_scalar("SELECT document ->> 'status' FROM governance_decisions WHERE id = $1")
+            .bind(&decision_id)
+            .fetch_optional(&server.state.db)
+            .await
+            .expect("decision row")
+            .flatten();
+    assert_eq!(decision_status.as_deref(), Some("verified"));
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/autonomous/mandates/{mandate_id}"),
+            Some(&owner.token),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["mandate"]["spentBudgetUsd"], 0.25, "{patched}");
+    assert_eq!(
+        patched["mandate"]["workflowsCompletedTotal"], 1,
+        "{patched}"
+    );
+
+    // Re-authorize and retry on a completed workflow: Node's 409 strings.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/autonomous/workflows/{workflow_id}/authorize"),
+            &owner,
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert!(
+        err_of(&value).contains("not awaiting_authorization"),
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/autonomous/workflows/{workflow_id}/retry"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Workflow is already completed (idempotent no-op)."
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/workflows/clw-nope/authorize",
+            &owner,
+            json!({ "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(err_of(&value), "Closed-loop workflow not found");
+
+    // A seeded awaiting workflow: retry is refused, rejection fails it.
+    let seeded_id = format!("clw-seeded-{}", Uuid::new_v4().simple());
+    let seeded_doc = json!({
+        "id": seeded_id,
+        "idempotencyKey": format!("seed:{seeded_id}"),
+        "mandateId": mandate_id,
+        "signalId": "sig-seeded",
+        "projectId": project_id,
+        "repositoryId": repo_id,
+        "repositoryFullName": repo_full_name,
+        "title": "Seeded awaiting workflow",
+        "severity": "high",
+        "currentStage": "awaiting_authorization",
+        "stageHistory": [],
+        "pullRequestStatus": "not_applicable",
+        "requiresHumanAuthorization": true,
+        "estimatedCostUsd": 0.25,
+        "retryCount": 0,
+        "maxRetries": 3,
+        "recoveryAttempts": 0,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00Z",
+    });
+    sqlx::query(
+        "INSERT INTO closed_loop_workflows \
+         (organization_id, id, project_id, mandate_id, current_stage, idempotency_key, document) \
+         VALUES ($1, $2, $3, $4, 'awaiting_authorization', $5, $6)",
+    )
+    .bind(org)
+    .bind(&seeded_id)
+    .bind(project_id.parse::<Uuid>().expect("project uuid"))
+    .bind(&mandate_id)
+    .bind(format!("seed:{seeded_id}"))
+    .bind(&seeded_doc)
+    .execute(&server.state.db)
+    .await
+    .expect("seed workflow");
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/autonomous/workflows/{seeded_id}/retry"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Workflow requires human authorization before retrying execution."
+    );
+    let (status, rejected) = server
+        .post(
+            &format!("/api/v1/autonomous/workflows/{seeded_id}/authorize"),
+            &owner,
+            json!({ "decision": "reject", "note": "not now" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rejected}");
+    assert_eq!(text(&rejected["workflow"]["currentStage"]), "failed");
+
+    // Halted-budget mandate refuses to run; resetBudget revives it.
+    sqlx::query(
+        "UPDATE autonomous_mandates SET status = 'halted_budget', \
+         document = jsonb_set(document, '{status}', '\"halted_budget\"'::jsonb) \
+         WHERE organization_id = $1 AND id = $2",
+    )
+    .bind(org)
+    .bind(&mandate_id)
+    .execute(&server.state.db)
+    .await
+    .expect("halt mandate");
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/autonomous/mandates/{mandate_id}/run"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Mandate is halted due to budget limit. Increase or reset budget first."
+    );
+    let (status, revived) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/autonomous/mandates/{mandate_id}"),
+            Some(&owner.token),
+            json!({ "resetBudget": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{revived}");
+    assert_eq!(text(&revived["mandate"]["status"]), "active", "{revived}");
+    assert_eq!(revived["mandate"]["spentBudgetUsd"], 0, "{revived}");
+
+    // Daemon control: member refused, interval floor enforced, tick runs.
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/daemon/control",
+            &member,
+            json!({ "enabled": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        err_of(&value),
+        "Insufficient role permissions (governance:write required)",
+        "{value}"
+    );
+    let (status, control) = server
+        .post(
+            "/api/v1/autonomous/daemon/control",
+            &owner,
+            json!({ "enabled": true, "tickIntervalSeconds": 10 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{control}");
+    assert_eq!(control["daemonState"]["enabled"], true, "{control}");
+    assert_eq!(
+        control["daemonState"]["tickIntervalSeconds"], 60,
+        "{control}"
+    );
+
+    let (status, control) = server
+        .post(
+            "/api/v1/autonomous/daemon/control",
+            &owner,
+            json!({ "tickIntervalSeconds": 120 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{control}");
+    assert_eq!(
+        control["daemonState"]["tickIntervalSeconds"], 120,
+        "{control}"
+    );
+
+    let (status, ticked) = server
+        .post(
+            "/api/v1/autonomous/daemon/control",
+            &owner,
+            json!({ "action": "tick", "forceDue": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ticked}");
+    assert!(
+        ticked["tickResult"]["mandatesEvaluated"]
+            .as_i64()
+            .unwrap_or(0)
+            >= 1,
+        "{ticked}"
+    );
+    assert!(
+        ticked["daemonState"]["ticksCompleted"]
+            .as_i64()
+            .unwrap_or(0)
+            >= 1,
+        "{ticked}"
+    );
+
+    let (status, control) = server
+        .post(
+            "/api/v1/autonomous/daemon/control",
+            &owner,
+            json!({ "enabled": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{control}");
+    assert_eq!(control["daemonState"]["enabled"], false, "{control}");
+
+    // Crash recovery: one recoverable, one exhausted interrupted workflow.
+    let recoverable_id = format!("clw-recover-{}", Uuid::new_v4().simple());
+    let exhausted_id = format!("clw-exhaust-{}", Uuid::new_v4().simple());
+    for (seed_id, stage, retry_count, recovery_attempts) in [
+        (recoverable_id.as_str(), "executing", 0i64, 0i64),
+        (exhausted_id.as_str(), "in_review", 3i64, 3i64),
+    ] {
+        let doc = json!({
+            "id": seed_id,
+            "idempotencyKey": format!("seed:{seed_id}"),
+            "mandateId": mandate_id,
+            "signalId": "sig-seeded",
+            "projectId": project_id,
+            "repositoryId": repo_id,
+            "repositoryFullName": repo_full_name,
+            "title": format!("Seeded {stage} workflow"),
+            "severity": "high",
+            "currentStage": stage,
+            "stageHistory": [],
+            "pullRequestStatus": "not_applicable",
+            "requiresHumanAuthorization": false,
+            "estimatedCostUsd": 0.25,
+            "retryCount": retry_count,
+            "maxRetries": 3,
+            "recoveryAttempts": recovery_attempts,
+            "workerOwnerPid": 999999,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z",
+        });
+        sqlx::query(
+            "INSERT INTO closed_loop_workflows \
+             (organization_id, id, project_id, mandate_id, current_stage, idempotency_key, document) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(org)
+        .bind(seed_id)
+        .bind(project_id.parse::<Uuid>().expect("project uuid"))
+        .bind(&mandate_id)
+        .bind(stage)
+        .bind(format!("seed:{seed_id}"))
+        .bind(&doc)
+        .execute(&server.state.db)
+        .await
+        .expect("seed interrupted workflow");
+    }
+    let (status, recovered) = server
+        .post("/api/v1/autonomous/daemon/recover", &owner, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{recovered}");
+    assert!(
+        recovered["recovery"]["recoveredIds"]
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|id| id == &recoverable_id)),
+        "{recovered}"
+    );
+    assert!(
+        recovered["recovery"]["exhaustedIds"]
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|id| id == &exhausted_id)),
+        "{recovered}"
+    );
+    assert!(
+        text(&recovered["recovery"]["summary"]).contains("marked failed"),
+        "{recovered}"
+    );
+
+    let (status, overview) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    let workflows = overview["workflows"].as_array().expect("workflows");
+    let recovered_wf = workflows
+        .iter()
+        .find(|w| w["id"] == recoverable_id)
+        .expect("recovered workflow visible");
+    assert_eq!(text(&recovered_wf["currentStage"]), "plan_generated");
+    assert!(recovered_wf.get("nextRetryAt").is_some(), "{recovered_wf}");
+    let exhausted_wf = workflows
+        .iter()
+        .find(|w| w["id"] == exhausted_id)
+        .expect("exhausted workflow visible");
+    assert_eq!(text(&exhausted_wf["currentStage"]), "failed");
+
+    // A retry on the recovered (plan_generated) workflow advances it.
+    let (status, retried) = server
+        .post(
+            &format!("/api/v1/autonomous/workflows/{recoverable_id}/retry"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{retried}");
+    assert_eq!(
+        text(&retried["workflow"]["currentStage"]),
+        "completed",
+        "{retried}"
+    );
+    assert_eq!(retried["workflow"]["retryCount"], 2, "{retried}");
+
+    // Viewer reads the overview; outsider organization sees none of this.
+    let (status, viewed) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/overview",
+            Some(&viewer_token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{viewed}");
+    // The viewer is not assigned to the project, so the mandate is filtered out.
+    assert!(viewed["mandates"]
+        .as_array()
+        .is_some_and(|mandates| mandates.iter().all(|m| m["id"] != mandate_id)));
+
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/autonomous/mandates/{mandate_id}"),
+            Some(&outsider.token),
+            json!({ "status": "paused" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+
+    let _ = std::fs::remove_dir_all(&root);
+}

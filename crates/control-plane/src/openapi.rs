@@ -1,9 +1,10 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, audit, auth, automations, brain, creative, documents, domain, error, governance,
-    herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime, repositories,
-    research, routines, skills, store_core, swarm, swarm_boards, teams, workflow, workspace,
+    agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
+    governance, herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime,
+    repositories, research, routines, skills, store_core, swarm, swarm_boards, teams, workflow,
+    workspace,
 };
 
 #[derive(OpenApi)]
@@ -280,6 +281,18 @@ use crate::{
         herdr::reconcile_herdr,
         herdr::register_herdr_cli,
         herdr::route_herdr_plan,
+        autonomous::overview,
+        autonomous::capability_probe,
+        autonomous::patch_credentials,
+        autonomous::create_candidate,
+        autonomous::compare_models,
+        autonomous::create_mandate,
+        autonomous::patch_mandate,
+        autonomous::run_mandate_handler,
+        autonomous::authorize_workflow_handler,
+        autonomous::retry_workflow_handler,
+        autonomous::daemon_control,
+        autonomous::daemon_recover,
     ),
     components(schemas(
         project_cards::CardRecord,
@@ -562,6 +575,16 @@ use crate::{
         herdr::RegisterCliResponse,
         herdr::HerdrRoutingRecommendation,
         herdr::RoutePlanResponse,
+        autonomous::AutonomousOverviewResponse,
+        autonomous::CapabilityProbeResponse,
+        autonomous::CredentialsResponse,
+        autonomous::CandidateResponse,
+        autonomous::CompareResponse,
+        autonomous::MandateResponse,
+        autonomous::MandateRunResponse,
+        autonomous::WorkflowResponse,
+        autonomous::DaemonControlResponse,
+        autonomous::DaemonRecoverResponse,
         error::ApiError
     )),
     tags(

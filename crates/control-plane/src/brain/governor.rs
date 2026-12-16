@@ -161,7 +161,7 @@ pub struct PolicyEvaluation {
     pub evaluated_at: DateTime<Utc>,
 }
 
-struct SkillTrust {
+pub(crate) struct SkillTrust {
     slug: String,
     trust_status: String,
     injection_safe: bool,
@@ -169,7 +169,7 @@ struct SkillTrust {
     verification_criteria: Vec<String>,
 }
 
-struct BudgetInfo {
+pub(crate) struct BudgetInfo {
     scope: String,
     scope_id: Option<String>,
     scope_name: String,
@@ -178,7 +178,7 @@ struct BudgetInfo {
     alert_threshold_pct: f64,
 }
 
-fn evaluate_policy(
+pub(crate) fn evaluate_policy(
     input: &PolicyInput,
     policies: &[(String, String)], // (name, enforcement) — only enforcement matters here
     budgets: &[BudgetInfo],
@@ -572,7 +572,7 @@ async fn load_capabilities(state: &AppState, organization_id: Uuid) -> Vec<Capab
     .collect()
 }
 
-async fn load_policy_context(
+pub(crate) async fn load_policy_context(
     state: &AppState,
     organization_id: Uuid,
 ) -> (
@@ -2902,16 +2902,16 @@ fn binary_available(binary: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct ContinuousFinding {
-    id: String,
-    severity: String,
-    category: String,
-    title: String,
-    detail: String,
+pub(crate) struct ContinuousFinding {
+    pub(crate) id: String,
+    pub(crate) severity: String,
+    pub(crate) category: String,
+    pub(crate) title: String,
+    pub(crate) detail: String,
     #[serde(rename = "evidenceFile", skip_serializing_if = "Option::is_none")]
-    evidence_file: Option<String>,
+    pub(crate) evidence_file: Option<String>,
     #[serde(rename = "recommendedVerticalId")]
-    recommended_vertical_id: String,
+    pub(crate) recommended_vertical_id: String,
 }
 
 fn continuous_finding(
@@ -2945,14 +2945,14 @@ fn continuous_finding(
 /// Rust keeps knowledge-graph snapshots instead, so handlers pass no indexes
 /// today; the bucketing below stays faithful to Node for when they land.
 #[derive(Debug, Clone, Default)]
-struct IndexView {
-    status: String,
-    repository_full_name: String,
-    commit_sha: String,
-    security_findings: Vec<(String, String)>,
-    technical_debt_findings: Vec<(String, String)>,
-    files_indexed: usize,
-    test_catalog_len: usize,
+pub(crate) struct IndexView {
+    pub(crate) status: String,
+    pub(crate) repository_full_name: String,
+    pub(crate) commit_sha: String,
+    pub(crate) security_findings: Vec<(String, String)>,
+    pub(crate) technical_debt_findings: Vec<(String, String)>,
+    pub(crate) files_indexed: usize,
+    pub(crate) test_catalog_len: usize,
 }
 
 fn index_findings(indexes: &[IndexView]) -> Vec<ContinuousFinding> {
@@ -3033,7 +3033,7 @@ fn index_findings(indexes: &[IndexView]) -> Vec<ContinuousFinding> {
     findings
 }
 
-fn run_continuous_scan(
+pub(crate) fn run_continuous_scan(
     root: &StdPath,
     repository_full_name: &str,
     project_id: Option<Uuid>,
@@ -3574,7 +3574,7 @@ fn task_latency(started: Instant) -> i64 {
 /// Port of Node `runAutCirModelBenchmark`. Rust has no project-intelligence
 /// index store, so BM-01/BM-02 see the same empty-index state Node reports
 /// before any repository is indexed.
-async fn run_autcir_benchmark(
+pub(crate) async fn run_autcir_benchmark(
     route: &crate::brain::model_routes::ModelRouteRecord,
     api_key: Option<String>,
     policies: &[(String, String)],
