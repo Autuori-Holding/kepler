@@ -337,6 +337,99 @@ impl Herdr {
         let params = serde_json::json!({ "session_id": session_id });
         self.request("session.snapshot", &params).await
     }
+
+    /// Open a workspace for `label` at `cwd` and report its root pane
+    /// (`workspace.create` with the label/cwd/focus parameters Node's CLI
+    /// spawn uses). The result shape is read loosely: the root pane id is
+    /// accepted at `root_pane.pane_id`, `pane.pane_id` or top-level
+    /// `pane_id`, and the workspace id at `workspace_id` or
+    /// `workspace.workspace_id`.
+    pub async fn workspace_open(&self, label: &str, cwd: &str) -> Result<WorkspaceOpenResult> {
+        let params = serde_json::json!({ "label": label, "cwd": cwd, "focus": false });
+        let result: serde_json::Value = self.request("workspace.create", &params).await?;
+        parse_workspace_open(&result)
+    }
+
+    /// Dispatch a prompt line to an agent pane (`agent.prompt`).
+    pub async fn agent_prompt(&self, pane_id: &str, text: &str) -> Result<()> {
+        let params = serde_json::json!({ "pane_id": pane_id, "text": text });
+        let _result: serde_json::Value = self.request("agent.prompt", &params).await?;
+        Ok(())
+    }
+
+    /// Send one control key to a pane (`pane.send_keys`).
+    pub async fn pane_send_keys(&self, pane_id: &str, key: &str) -> Result<()> {
+        let params = serde_json::json!({ "pane_id": pane_id, "key": key });
+        let _result: serde_json::Value = self.request("pane.send_keys", &params).await?;
+        Ok(())
+    }
+
+    /// Split a pane (`pane.split`), reporting the new pane when the server
+    /// names it.
+    pub async fn pane_split(&self, pane_id: &str, direction: &str) -> Result<PaneSplitResult> {
+        let params = serde_json::json!({ "pane_id": pane_id, "direction": direction });
+        let result: serde_json::Value = self.request("pane.split", &params).await?;
+        Ok(PaneSplitResult {
+            new_pane_id: extract_pane_id(&result),
+        })
+    }
+
+    /// Read the visible screen of a pane (`agent.read` with the visible
+    /// source), used to answer a mission MCP approval prompt.
+    pub async fn pane_read_visible(&self, pane_id: &str) -> Result<PaneReadResult> {
+        let params = serde_json::json!({ "target": pane_id, "source": "visible" });
+        self.request("agent.read", &params).await
+    }
+}
+
+/// Result of `workspace_open`: the root pane of the new workspace.
+#[derive(Debug, Clone)]
+pub struct WorkspaceOpenResult {
+    pub workspace_id: Option<String>,
+    pub pane_id: String,
+}
+
+/// Result of `pane_split`.
+#[derive(Debug, Clone)]
+pub struct PaneSplitResult {
+    pub new_pane_id: Option<String>,
+}
+
+/// The pane id named anywhere a loose Herdr result carries one.
+fn extract_pane_id(result: &serde_json::Value) -> Option<String> {
+    result
+        .get("root_pane")
+        .and_then(|pane| pane.get("pane_id"))
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| result.get("pane_id").and_then(serde_json::Value::as_str))
+        .or_else(|| {
+            result
+                .get("pane")
+                .and_then(|pane| pane.get("pane_id"))
+                .and_then(serde_json::Value::as_str)
+        })
+        .map(ToString::to_string)
+}
+
+fn parse_workspace_open(result: &serde_json::Value) -> Result<WorkspaceOpenResult> {
+    let pane_id = extract_pane_id(result).ok_or_else(|| Error::Herdr {
+        subcommand: "workspace.create".to_string(),
+        message: "response contained no root pane".to_string(),
+    })?;
+    let workspace_id = result
+        .get("workspace_id")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            result
+                .get("workspace")
+                .and_then(|workspace| workspace.get("workspace_id"))
+                .and_then(serde_json::Value::as_str)
+        })
+        .map(ToString::to_string);
+    Ok(WorkspaceOpenResult {
+        workspace_id,
+        pane_id,
+    })
 }
 
 /// One pane in a `pane.list` response.
@@ -445,6 +538,30 @@ mod tests {
         assert_eq!(result.pane_id, "w1:p1");
         assert_eq!(result.text, "hello");
         assert!(!result.truncated);
+    }
+
+    #[test]
+    fn workspace_open_parses_root_pane_shapes() {
+        let nested: serde_json::Value = serde_json::from_str(
+            r#"{"workspace":{"workspace_id":"w9"},"root_pane":{"pane_id":"w9:p1"}}"#,
+        )
+        .unwrap();
+        let opened = parse_workspace_open(&nested).expect("nested shape parses");
+        assert_eq!(opened.pane_id, "w9:p1");
+        assert_eq!(opened.workspace_id.as_deref(), Some("w9"));
+
+        let flat: serde_json::Value =
+            serde_json::from_str(r#"{"workspace_id":"w2","pane_id":"w2:p3"}"#).unwrap();
+        let opened = parse_workspace_open(&flat).expect("flat shape parses");
+        assert_eq!(opened.pane_id, "w2:p3");
+        assert_eq!(opened.workspace_id.as_deref(), Some("w2"));
+
+        let bare: serde_json::Value =
+            serde_json::from_str(r#"{"pane":{"pane_id":"w3:p2"}}"#).unwrap();
+        assert_eq!(extract_pane_id(&bare).as_deref(), Some("w3:p2"));
+        assert!(extract_pane_id(&serde_json::json!({})).is_none());
+        let no_pane: serde_json::Value = serde_json::from_str(r#"{"workspace_id":"w1"}"#).unwrap();
+        assert!(parse_workspace_open(&no_pane).is_err());
     }
 
     #[test]
