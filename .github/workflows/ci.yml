@@ -175,6 +175,17 @@ jobs:
           echo "DATABASE_URL=postgres://kepler:kepler@127.0.0.1:${port}/kepler" >> "$GITHUB_ENV"
           echo "KEPLER_TEST_DATABASE_URL=postgres://kepler:kepler@127.0.0.1:${port}/kepler" >> "$GITHUB_ENV"
 
+      # The M3 gate scans the machine for real agent CLIs (it found three on soliso). A hosted
+      # runner carries none, so install the three the scan knows — binaries only: no sign-in is
+      # probed and no model is called.
+      - name: Install the agent CLIs the gate scans for
+        run: |
+          npm install -g --prefix "${RUNNER_TEMP}/cli-bin" @anthropic-ai/claude-code @openai/codex opencode-ai
+          echo "${RUNNER_TEMP}/cli-bin/bin" >> "${GITHUB_PATH}"
+          claude --version
+          codex --version
+          opencode --version
+
       - name: Build the API once
         run: cargo build -p kepler-control-plane --bin kepler-api -p kepler-cli --bin kepler
 
