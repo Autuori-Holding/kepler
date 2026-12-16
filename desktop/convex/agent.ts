@@ -31,6 +31,7 @@ import { capyAdapter, capyConn, capyConnected } from './adapters/capy';
 import { CANVAS } from '../src/shared/canvasAgent';
 import { makePick } from './models';
 import { withoutToolCalls } from '../src/shared/toolCallText';
+import { RepeatGuard, skippedNote } from '../src/shared/toolLoop';
 import { asRead, endStalled, stalled, startTurn } from './turns';
 import { nudgePush } from './push';
 
@@ -733,6 +734,7 @@ export const run = internalAction({
     msgs.push({ role: 'user', content: invoked ? `[${callName(world.me)} started this message with /${invoked.name}, so yoji loaded that skill]\n${invoked.text}\n\n${userTurn(world, slash.rest || ask.text, ask.context)}` : userTurn(world, ask.text, ask.context) });
     const started = Date.now();
     let calls = 0, cards = 0, retried = false, untrusted = t.untrusted;
+    const guard = new RepeatGuard();
     if (untrusted) await ctx.runMutation(internal.agent.progress, { messageId, untrusted });
     /** A source tool that may not run straight away (not marked, or outbound after untrusted text) is a draft: a card with Run. */
     const accessOf = (s: ToolSpec): ToolSpec['access'] => (s.group === 'source' && !runsWithoutAsking(s as SourceSpec, untrusted) ? 'draft' : s.access);
@@ -761,6 +763,10 @@ export const run = internalAction({
         else if (accessOf(found[0]!) === 'read') {
           const out: string[] = [];
           for (const [j, c] of batch.entries()) {
+            if (guard.stopped) {
+              out.push(`[${c.tool}] ${skippedNote(c.tool)}`);
+              continue;
+            }
             if (!untrusted && readsUntrusted(found[j]!)) {
               untrusted = true;
               await ctx.runMutation(internal.agent.progress, { messageId, untrusted });
@@ -769,47 +775,54 @@ export const run = internalAction({
               const skill = c.tool === READ_SKILL ? readSkill(skills, c) : null;
               if (skill) loaded.add(skill.name);
               const res = skill ?? (await readOne(ctx, world, c, docs, read, t.tools, specs));
-              out.push(`[${c.tool}] ${res.text}`);
+              const check = guard.record(c.tool, c.args, res.text);
+              out.push(`[${c.tool}] ${res.text}${check.note ? `\n\n${check.note}` : ''}`);
               await ctx.runMutation(internal.agent.progress, { messageId, step: res.step });
             } catch (e) {
               if (!(e instanceof CallError)) throw e;
-              out.push(`[${c.tool}] Error: ${e.message}`);
+              const message = `Error: ${e.message}`, check = guard.record(c.tool, c.args, message);
+              out.push(`[${c.tool}] ${message}${check.note ? `\n\n${check.note}` : ''}`);
             }
           }
           result = out.join('\n\n');
         } else if (accessOf(found[0]!) === 'draft') {
           const out: string[] = [];
           for (const [j, c] of batch.entries()) {
+            if (guard.stopped) {
+              out.push(`[${c.tool}] ${skippedNote(c.tool)}`);
+              continue;
+            }
             try {
               const spec = found[j]!;
+              let line: string;
               if (spec.group === 'source') {
                 const source = sources[(spec as SourceSpec).source]!;
                 const draft = toolDraft(spec as SourceSpec, { _id: source._id, name: source.name }, c);
                 await ctx.runMutation(internal.agent.progress, { messageId, card: { id: `c${++cards}`, kind: 'tool', state: 'drafted', lines: [], calls: [c], draft: { ...draft, sendKey: crypto.randomUUID() } } });
-                out.push(`[${c.tool}] Shown to ${callName(world.me)} as a card with its arguments and Run. It hasn't run and you can't run it; you get no answer from it this turn. Don't call it again.`);
-                continue;
-              }
-              if (c.tool === 'handToCaptain') {
-                out.push(`[handToCaptain] ${await handOff(ctx, world, c, t.captains ?? [], said(t.before), untrusted, messageId, `c${++cards}`)}`);
-                continue;
-              }
-              if (c.tool === 'sendSlack') {
-                const { card, result } = await slackDraft(ctx, world, c, `c${++cards}`);
+                line = `[${c.tool}] Shown to ${callName(world.me)} as a card with its arguments and Run. It hasn't run and you can't run it; you get no answer from it this turn. Don't call it again.`;
+              } else if (c.tool === 'handToCaptain') {
+                line = `[handToCaptain] ${await handOff(ctx, world, c, t.captains ?? [], said(t.before), untrusted, messageId, `c${++cards}`)}`;
+              } else if (c.tool === 'sendSlack') {
+                const { card, result: saidSlack } = await slackDraft(ctx, world, c, `c${++cards}`);
                 await ctx.runMutation(internal.agent.progress, { messageId, card });
-                out.push(`[sendSlack] ${result}`);
-                continue;
+                line = `[sendSlack] ${saidSlack}`;
+              } else {
+                const draft = planDraft(world, c);
+                await ctx.runMutation(internal.agent.progress, { messageId, card: { id: `c${++cards}`, kind: c.tool === 'draftReply' ? 'reply' : 'handoff', state: 'drafted', lines: [], calls: [c], draft } });
+                line = `[${c.tool}] Shown to ${callName(world.me)} as a draft for ${draft.to}. Nothing was sent: they ${c.tool === 'draftReply' ? 'put it in the reply box and press Send' : 'send it from Agents'} themselves.`;
               }
-              const draft = planDraft(world, c);
-              await ctx.runMutation(internal.agent.progress, { messageId, card: { id: `c${++cards}`, kind: c.tool === 'draftReply' ? 'reply' : 'handoff', state: 'drafted', lines: [], calls: [c], draft } });
-              out.push(`[${c.tool}] Shown to ${callName(world.me)} as a draft for ${draft.to}. Nothing was sent: they ${c.tool === 'draftReply' ? 'put it in the reply box and press Send' : 'send it from Agents'} themselves.`);
+              const check = guard.record(c.tool, c.args, line);
+              out.push(`${line}${check.note ? `\n\n${check.note}` : ''}`);
             } catch (e) {
               if (!(e instanceof CallError)) throw e;
-              out.push(`[${c.tool}] Error: ${e.message}`);
+              const message = `Error: ${e.message}`, check = guard.record(c.tool, c.args, message);
+              out.push(`[${c.tool}] ${message}${check.note ? `\n\n${check.note}` : ''}`);
             }
           }
           result = out.join('\n\n');
         }
         else {
+          let applied = false;
           try {
             const plan = planCalls(world, batch);
             if (plan.deletes && batch.some((c) => c.tool !== 'deleteTasks')) result = 'Error: put deletes in their own step, apart from other changes.';
@@ -820,14 +833,38 @@ export const run = internalAction({
             } else {
               const done = await ctx.runMutation(internal.agent.commit, { messageId, calls: batch, cardId: `c${++cards}` });
               world = await ctx.runQuery(internal.agent.world, { today: world.today });
-              result = 'error' in done ? `Error: ${done.error}. Nothing was changed.` : `Applied now, not a proposal: nothing waits for Apply (${callName(world.me)} sees it with Undo):\n${done.lines.map(lineText).join('\n')}`;
+              if ('error' in done) result = `Error: ${done.error}. Nothing was changed.`;
+              else {
+                applied = true;
+                guard.clear();
+                result = `Applied now, not a proposal: nothing waits for Apply (${callName(world.me)} sees it with Undo):\n${done.lines.map(lineText).join('\n')}`;
+              }
             }
           } catch (e) {
             if (!(e instanceof CallError)) throw e;
             result = `Error: ${e.message}. Nothing was changed.`;
           }
+          if (!applied) {
+            for (const c of batch) {
+              const check = guard.record(c.tool, c.args, result);
+              if (check.note) {
+                result += `\n\n${check.note}`;
+                break;
+              }
+            }
+          }
+        }
+        if (found.some((s) => !s) || new Set(found.map((s) => accessOf(s!))).size > 1) {
+          for (const c of batch) {
+            const check = guard.record(c.tool, c.args, result);
+            if (check.note) {
+              result += `\n\n${check.note}`;
+              break;
+            }
+          }
         }
         msgs.push({ role: 'user', content: `Results:\n${result}${calls >= MAX_CALLS ? '\n\nThat was the last tool call for this turn; reply now.' : ''}` });
+        if (guard.stopped) break;
         if (calls >= MAX_CALLS) i = Math.max(i, MAX_STEPS - 2);
       }
       if (!(await ctx.runQuery(internal.agent.live, { messageId }))) return;

@@ -112,6 +112,18 @@ describe('yoji Agent: tool calls written as markup, per route', () => {
       expect(reply).toMatchObject({ status: 'error', text: 'I didn’t get an answer back. Try again?' });
       expect(reply.text).not.toMatch(/<\/?(invoke|parameter)/);
     });
+
+    it(route + ': stops reading the same task after three identical calls and asks for the reply', async () => {
+      const { t, model } = await setup(route);
+      const read = '{"calls": [{"tool": "getTask", "args": {"task": "YJ-1"}}]}';
+      script(route, read, read, read, ANSWER);
+      const reply = await ask(t, 'when is the orbit launch?', model);
+      const calls = asked(route);
+      expect(calls).toHaveLength(4);
+      expect(calls[3]).toContain('Stop repeating it');
+      expect(calls[3]).toContain('Stop using tools and give your reply now');
+      expect(reply).toMatchObject({ status: 'done', text: 'Orbit launch is on Oct 20.' });
+    });
   }
 
   it('one slip early in a turn doesn’t use up the retry for a later one', async () => {

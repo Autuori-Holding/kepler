@@ -93,6 +93,13 @@ const model = (url: string) => calls.filter((c) => c.url === url);
 const ANTHROPIC = 'https://api.anthropic.com/v1/messages';
 const OPENAI = 'https://api.openai.com/v1/responses';
 const LOCAL = 'http://localhost:11434/v1/chat/completions';
+const GATEWAY = 'https://gateway.example.com/v1';
+const GATEWAY_CHAT = GATEWAY + '/chat/completions';
+
+async function gateway(t: ReturnType<typeof convexTest>) {
+  const provider = (await t.action(api.models.connect, { kind: 'openaiCompatible', apiKey: 'gw-key', baseUrl: GATEWAY, model: 'meta/llama' })) as string;
+  return { provider, model: 'meta/llama' };
+}
 
 describe('web search in plain Chats, per route', () => {
   it('runs on your own Anthropic key as tool_use and tool_result blocks, records each call as a step, and cites the page it read', async () => {
@@ -175,8 +182,8 @@ describe('web search in plain Chats, per route', () => {
 describe('limits and failures', () => {
   it('lets a model call tools for WEB_LIMITS.rounds turns, then makes the next one answer with tool_choice none, and caps Firecrawl requests', async () => {
     const { t, claude } = await setup();
-    const many = { content: [1, 2, 3].map((i) => ({ type: 'tool_use', id: `t${i}`, name: 'web_search', input: { query: `q${i}` } })), stop_reason: 'tool_use' };
-    script[ANTHROPIC] = Array.from({ length: WEB_LIMITS.rounds }, () => many).concat([{ content: [{ type: 'text', text: 'Best I found.' }], stop_reason: 'end_turn' }] as never[]);
+    const many = (r: number) => ({ content: [1, 2, 3].map((i) => ({ type: 'tool_use', id: `t${r}-${i}`, name: 'web_search', input: { query: `q${r}-${i}` } })), stop_reason: 'tool_use' });
+    script[ANTHROPIC] = Array.from({ length: WEB_LIMITS.rounds }, (_, r) => many(r)).concat([{ content: [{ type: 'text', text: 'Best I found.' }], stop_reason: 'end_turn' }] as never[]);
     const { reply } = await ask(t, { text: Q, model: { provider: claude, model: 'claude-sonnet-9' } });
     const sent = model(ANTHROPIC);
     expect(sent).toHaveLength(WEB_LIMITS.rounds + 1);
@@ -293,7 +300,7 @@ describe('tool calls written as markup, per route', () => {
     expect(reply).toMatchObject({ status: 'done', text: ANSWER, steps: ['Read polestar.guide/wow-forever/alterac-valley-reputation'] });
   });
 
-  it('native tool routes: markup a model writes in its text instead of a real call never shows', async () => {
+  it('native tool routes: markup a model writes in its text never shows', async () => {
     const { t, claude, openai, local } = await setup();
     const text = ANSWER + '\n\n' + invoke('web_search', 'query', 'more');
     script[ANTHROPIC] = [{ content: [{ type: 'text', text }], stop_reason: 'end_turn' }];
@@ -305,10 +312,125 @@ describe('tool calls written as markup, per route', () => {
     }
   });
 
+  it('Anthropic: recovers a leaked <invoke> call and feeds its result back as a tool_use / tool_result pair', async () => {
+    const { t, claude } = await setup();
+    const query = 'Alterac Valley mark reputation WoW Forever';
+    script[ANTHROPIC] = [
+      { content: [{ type: 'text', text: 'Let me search.\n' + invoke('web_search', 'query', query) }], stop_reason: 'end_turn' },
+      { content: [{ type: 'text', text: ANSWER }], stop_reason: 'end_turn' },
+    ];
+    const { reply } = await ask(t, { text: Q, model: { provider: claude, model: 'claude-sonnet-9' } });
+    const sent = model(ANTHROPIC);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.body.messages.at(-2).content).toEqual([
+      { type: 'text', text: 'Let me search.' },
+      { type: 'tool_use', id: expect.any(String), name: 'web_search', input: { query } },
+    ]);
+    expect(sent[1]!.body.messages.at(-1).content[0]).toMatchObject({ type: 'tool_result', content: expect.stringContaining(PAGE) });
+    expect(firecrawl().map((c) => c.url)).toEqual(['https://api.firecrawl.dev/v2/search']);
+    expect(reply).toMatchObject({ status: 'done', text: ANSWER, steps: [`Searched the web for “${query}”`] });
+  });
+
+  it('OpenAI: recovers a leaked <tool_call> JSON call and feeds its result back as function_call / function_call_output', async () => {
+    const { t, openai } = await setup();
+    script[OPENAI] = [
+      { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '<tool_call>{"name": "web_fetch", "arguments": {"url": "' + PAGE + '"}}</tool_call>' }] }] },
+      { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: ANSWER }] }] },
+    ];
+    const { reply } = await ask(t, { text: Q, model: { provider: openai, model: 'gpt-5.2' } });
+    const sent = model(OPENAI);
+    expect(sent).toHaveLength(2);
+    const input = sent[1]!.body.input as { type?: string; call_id?: string; name?: string; arguments?: string; output?: string }[];
+    expect(input.at(-2)).toMatchObject({ type: 'function_call', name: 'web_fetch', arguments: JSON.stringify({ url: PAGE }) });
+    expect(input.at(-1)).toMatchObject({ type: 'function_call_output', call_id: input.at(-2)!.call_id, output: expect.stringContaining('First 3 marks: 150 rep.') });
+    expect(firecrawl().map((c) => c.url)).toEqual(['https://api.firecrawl.dev/v2/scrape']);
+    expect(reply).toMatchObject({ status: 'done', text: ANSWER, steps: ['Read polestar.guide/wow-forever/alterac-valley-reputation'] });
+  });
+
+  it('an OpenAI-compatible gateway at any base URL: recovers Qwen XML calls and feeds them back as tool_calls / tool messages', async () => {
+    const { t } = await setup();
+    const gw = await gateway(t);
+    const query = 'Alterac Valley mark reputation WoW Forever';
+    script[GATEWAY_CHAT] = [
+      { choices: [{ message: { content: '<function=web_search><parameter=query>' + query + '</parameter></function>' }, finish_reason: 'stop' }] },
+      { choices: [{ message: { content: ANSWER }, finish_reason: 'stop' }] },
+    ];
+    const { reply } = await ask(t, { text: Q, model: gw });
+    const sent = model(GATEWAY_CHAT);
+    expect(sent).toHaveLength(2);
+    const messages = sent[1]!.body.messages as { role: string; content?: string; tool_calls?: unknown[]; tool_call_id?: string }[];
+    const assistant = messages.at(-2)!, tool = messages.at(-1)!;
+    expect(assistant).toMatchObject({ role: 'assistant', content: '', tool_calls: [{ id: expect.any(String), type: 'function', function: { name: 'web_search', arguments: JSON.stringify({ query }) } }] });
+    expect(tool).toMatchObject({ role: 'tool', content: expect.stringContaining(PAGE) });
+    expect(tool.tool_call_id).toBe((assistant.tool_calls![0] as { id: string }).id);
+    expect(firecrawl().map((c) => c.url)).toEqual(['https://api.firecrawl.dev/v2/search']);
+    expect(reply).toMatchObject({ status: 'done', text: ANSWER, steps: [`Searched the web for “${query}”`] });
+  });
+
   it('a reply that was only markup says it got no answer instead of showing it', async () => {
     const { t, claude } = await setup();
     script[ANTHROPIC] = [{ content: [{ type: 'text', text: '<function_calls>\n' + invoke('web_search', 'query', 'x') + '\n</function_calls>' }], stop_reason: 'end_turn' }];
     const { reply } = await ask(t, { text: Q, model: { provider: claude, model: 'claude-sonnet-9' } });
     expect(reply).toMatchObject({ status: 'error', text: 'I didn’t get an answer back. Try again?' });
+  });
+});
+
+describe('repeated tool calls across gateways', () => {
+  const callA = { content: [{ type: 'tool_use', id: 'tu1', name: 'web_search', input: { query: 'same query' } }], stop_reason: 'tool_use' };
+  const callO = { status: 'completed', output: [{ type: 'function_call', call_id: 'c1', name: 'web_search', arguments: JSON.stringify({ query: 'same query' }) }] };
+  const callG = { choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'web_search', arguments: JSON.stringify({ query: 'same query' }) } }] }, finish_reason: 'tool_calls' }] };
+  const answerA = { content: [{ type: 'text', text: ANSWER }], stop_reason: 'end_turn' };
+  const answerO = { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: ANSWER }] }] };
+  const answerG = { choices: [{ message: { content: ANSWER }, finish_reason: 'stop' }] };
+
+  it('Anthropic: stops the identical call after 3 tries, then answers with tool_choice none', async () => {
+    const { t, claude } = await setup();
+    script[ANTHROPIC] = [callA, callA, callA, answerA];
+    const { reply } = await ask(t, { text: Q, model: { provider: claude, model: 'claude-sonnet-9' } });
+    const sent = model(ANTHROPIC);
+    expect(firecrawl().filter((c) => c.url.endsWith('/search'))).toHaveLength(3);
+    expect(sent).toHaveLength(4);
+    expect(sent.at(-1)!.body.tool_choice).toEqual({ type: 'none' });
+    expect(JSON.stringify(sent.at(-1)!.body.messages.at(-1))).toContain('Stop repeating it');
+    expect(reply).toMatchObject({ status: 'done', text: ANSWER });
+  });
+
+  it('OpenAI: stops the identical call after 3 tries, then answers with tool_choice none', async () => {
+    const { t, openai } = await setup();
+    script[OPENAI] = [callO, callO, callO, answerO];
+    const { reply } = await ask(t, { text: Q, model: { provider: openai, model: 'gpt-5.2' } });
+    const sent = model(OPENAI);
+    expect(firecrawl().filter((c) => c.url.endsWith('/search'))).toHaveLength(3);
+    expect(sent).toHaveLength(4);
+    expect(sent.at(-1)!.body.tool_choice).toBe('none');
+    expect(JSON.stringify(sent.at(-1)!.body.input.at(-1))).toContain('Stop repeating it');
+    expect(reply).toMatchObject({ status: 'done', text: ANSWER });
+  });
+
+  it('an OpenAI-compatible gateway at any base URL: applies the same breaker and forced answer', async () => {
+    const { t } = await setup();
+    const gw = await gateway(t);
+    script[GATEWAY_CHAT] = [callG, callG, callG, answerG];
+    const { reply } = await ask(t, { text: Q, model: gw });
+    const sent = model(GATEWAY_CHAT);
+    expect(firecrawl().filter((c) => c.url.endsWith('/search'))).toHaveLength(3);
+    expect(sent).toHaveLength(4);
+    expect(sent.at(-1)!.body.tool_choice).toBe('none');
+    expect(JSON.stringify(sent.at(-1)!.body.messages.at(-1))).toContain('Stop repeating it');
+    expect(reply).toMatchObject({ status: 'done', text: ANSWER });
+  });
+
+  it('the text protocol (house model) has the same breaker', async () => {
+    const { t, claude, openai, local } = await setup();
+    await t.run(async (ctx) => ctx.db.insert('connections', { provider: CANVAS, agent: canvasAgent(), accountId: 'u1', label: CANVAS_NAME, status: 'active', accessToken: await sealedBefore('agent-token'), createdAt: 1 }));
+    for (const id of [claude, openai, local]) await t.mutation(api.models.remove, { id: id as Id<'modelProviders'> });
+    const calling = '<web_search>same query</web_search>';
+    overlay.replies = [calling, calling, calling, ANSWER];
+    const { reply } = await ask(t, { text: Q });
+    expect(firecrawl().filter((c) => c.url.endsWith('/search'))).toHaveLength(3);
+    expect(overlay.messages).toHaveLength(4);
+    expect(overlay.messages[3]!.at(-1)!.content).toContain('Answer now from what you have');
+    expect(JSON.stringify(overlay.messages[3])).toContain('Stop repeating it');
+    expect(reply).toMatchObject({ status: 'done', text: ANSWER });
   });
 });
