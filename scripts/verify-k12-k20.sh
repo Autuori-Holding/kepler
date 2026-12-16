@@ -80,7 +80,8 @@ project_agents="$(curl -fsS --get "${API_URL}/api/v1/agents" \
   -H "authorization: Bearer ${token_a}" --data-urlencode "project_id=${team_project_id}")"
 printf '%s' "${project_agents}" | python3 -c '
 import json, sys
-agents = json.load(sys.stdin)
+payload = json.load(sys.stdin)
+agents = payload["agents"] if isinstance(payload, dict) else payload
 assert len(agents) >= 13, f"project agent list must include organization-wide verticals, got {len(agents)}"
 assert any(a["slug"] == "orchestrator" and a["project_id"] is None for a in agents), agents
 assert all(a["organization_id"] for a in agents), agents
