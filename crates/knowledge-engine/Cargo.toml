@@ -11,7 +11,6 @@ rust-version.workspace = true
 chrono.workspace = true
 petgraph = "0.7"
 serde.workspace = true
-serde_json.workspace = true
 thiserror.workspace = true
 tree-sitter = "0.24"
 tree-sitter-javascript = "0.23"
