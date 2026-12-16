@@ -8290,7 +8290,6 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert!(body["extensions"].is_array(), "{body}");
 }
 
-
 #[tokio::test]
 async fn herdr_fabric_a1_status_binding_register_reconcile_and_route_plan() {
     let Some(server) = server().await else {
