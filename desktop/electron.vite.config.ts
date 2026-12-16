@@ -36,7 +36,6 @@ export default defineConfig(({ command }) => {
         rollupOptions: {
           input: {
             index: resolve(__dirname, 'src/main/index.ts'),
-            commandCenterWorker: resolve(__dirname, 'src/main/commandCenterWorker.ts'),
           },
         },
       },
