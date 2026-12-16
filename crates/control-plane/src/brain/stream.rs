@@ -1162,6 +1162,33 @@ fn stream_sse_event(kind: &str, payload: &Value) -> axum::response::sse::Event {
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
     )
 )]
+/// The chat model id for one streamed turn. The desktop encodes CLI choices into
+/// `modelId` itself (`codex:<model>`); a bare model sent with a `cliId` (the single
+/// agent picker's shape) gains that CLI's prefix here. Ids that already carry a
+/// known chat prefix, endpoint ids, and `auto` pass through untouched.
+fn chat_model_id(body: &Value) -> Option<String> {
+    let model = body
+        .get("modelId")
+        .and_then(Value::as_str)
+        .map(|text| text.trim().chars().take(120).collect::<String>())
+        .filter(|text| !text.is_empty())?;
+    if model == "auto"
+        || ["claude:", "codex:", "opencode:"]
+            .iter()
+            .any(|p| model.starts_with(p))
+    {
+        return Some(model);
+    }
+    let cli = body.get("cliId").and_then(Value::as_str).unwrap_or("");
+    let prefix = match cli.trim() {
+        "claude-code" => "claude",
+        "codex-cli" => "codex",
+        "opencode" => "opencode",
+        _ => return Some(model),
+    };
+    Some(format!("{prefix}:{model}"))
+}
+
 pub async fn stream_turn(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1368,11 +1395,7 @@ pub async fn stream_turn(
             project_id: project_uuid,
             run_id,
             conversation_id: Some(session_id_clone.clone()),
-            model: body
-                .get("modelId")
-                .and_then(Value::as_str)
-                .map(|text| text.trim().chars().take(120).collect::<String>())
-                .filter(|text| !text.is_empty()),
+            model: chat_model_id(&body),
             effort: body
                 .get("effort")
                 .and_then(Value::as_str)
@@ -1563,6 +1586,28 @@ mod tests {
 
     fn turn_uuid() -> Uuid {
         Uuid::parse_str("11111111-2222-3333-4444-555555555555").expect("uuid")
+    }
+
+    #[test]
+    fn chat_model_id_prefixes_only_bare_cli_models() {
+        let bare = json!({"modelId": "gpt-5-codex", "cliId": "codex-cli"});
+        assert_eq!(chat_model_id(&bare).as_deref(), Some("codex:gpt-5-codex"));
+        let encoded = json!({"modelId": "codex:gpt-5-codex", "cliId": "codex-cli"});
+        assert_eq!(
+            chat_model_id(&encoded).as_deref(),
+            Some("codex:gpt-5-codex"),
+            "an encoded id is never prefixed twice"
+        );
+        let own_default = json!({"modelId": "", "cliId": "open-code"});
+        assert_eq!(chat_model_id(&own_default), None);
+        let auto = json!({"modelId": "auto", "cliId": "codex-cli"});
+        assert_eq!(chat_model_id(&auto).as_deref(), Some("auto"));
+        let unknown_cli = json!({"modelId": "gpt-5", "cliId": "gemini-cli"});
+        assert_eq!(
+            chat_model_id(&unknown_cli).as_deref(),
+            Some("gpt-5"),
+            "CLIs without a chat backend keep the bare id"
+        );
     }
 
     #[test]

@@ -7,8 +7,10 @@ use uuid::Uuid;
 pub mod api;
 mod app;
 pub mod claude;
+pub mod codex;
 pub mod context;
 pub mod model;
+pub mod opencode;
 pub mod options;
 mod roster;
 pub mod store;
@@ -54,7 +56,7 @@ pub struct CreateMessagePayload {
     /// A model from `GET /api/v1/orchestrator/options`. Absent or `auto` uses the configured one.
     #[serde(default)]
     pub model: Option<String>,
-    /// How hard a Claude model should think. Ignored by the other models.
+    /// How hard the chosen model should think, where its CLI takes an effort.
     #[serde(default)]
     pub effort: Option<String>,
     /// Another agent to answer as, with its instructions and Brain notes.

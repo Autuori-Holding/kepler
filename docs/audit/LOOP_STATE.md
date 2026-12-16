@@ -493,6 +493,24 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   lib suite (294 passed), clippy `-D warnings`, and `check-repo` clean. No new
   dependency: the MCP server is the one already seeded in the store catalog.
 
+- 2026-12-16: CLI picker landed (owner asked why only Claude was offered). Root
+  cause: `chat_options` served only the three hardcoded Claude families plus the
+  env-configured endpoint, and the turn backend knew only Claude CLI and that
+  endpoint; every other CLI lived only in worker dispatch and Herdr terminal
+  sessions. Now: the Herdr catalog carries per-CLI efforts (Claude and Codex), the
+  options answer adds `clis` (all 24 catalog CLIs with install state, models, and
+  efforts), two new chat backends spawn `codex exec --json` (ephemeral, read-only
+  sandbox, effort via `model_reasoning_effort`) and `opencode run --format json`
+  (archived, effort as `#variant`), both proven live with a one-word prompt before
+  writing, and `Backend::choose` accepts `codex:<model>`, `opencode:<provider/model>`,
+  or the bare CLI name for its own default. The desktop ModelMenu is now a cascade:
+  CLI first (chat-capable ones selectable, the rest shown disabled with the reason),
+  then its models, then the effort row when that CLI takes one; the single-agent
+  CliMenu gained the same effort step. `brain/stream` encodes a bare model plus
+  `cliId` into the same spelling, so saved choices survive reloads. Proven by 301
+  lib tests, clippy `-D warnings`, contract check, desktop typecheck, 6 helper
+  tests, and a full electron-vite build.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

@@ -43,6 +43,19 @@ pub struct ModelOption {
     pub available: bool,
 }
 
+/// One coding CLI the picker may offer, from the Herdr catalog: whether its binary
+/// is on this machine, its known models, and the efforts it accepts.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CliOption {
+    pub id: String,
+    pub label: String,
+    pub available: bool,
+    pub models: Vec<String>,
+    /// The CLI keeps its own model list; the picker offers its own default.
+    pub models_open: bool,
+    pub efforts: Vec<String>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AgentOption {
     pub id: Uuid,
@@ -56,6 +69,8 @@ pub struct ChatOptions {
     pub default_model: Option<String>,
     /// The reasoning efforts a Claude model accepts.
     pub efforts: Vec<String>,
+    /// Every coding CLI on the Herdr catalog, installed or not.
+    pub clis: Vec<CliOption>,
     pub agents: Vec<AgentOption>,
     pub usage: Vec<UsageWindow>,
 }
@@ -152,10 +167,23 @@ pub async fn chat_options(
         })
         .collect();
 
+    let clis = crate::herdr::catalog::build_catalog(crate::herdr::binary_installed)
+        .into_iter()
+        .map(|profile| CliOption {
+            id: profile.id,
+            label: profile.name,
+            available: profile.binary_installed_locally,
+            models: profile.models,
+            models_open: profile.models_open.unwrap_or(false),
+            efforts: profile.efforts,
+        })
+        .collect();
+
     Ok(Json(ChatOptions {
         models,
         default_model: config.map(|config| config.model),
         efforts: claude::EFFORTS.iter().map(ToString::to_string).collect(),
+        clis,
         agents,
         usage: claude::usage(),
     }))

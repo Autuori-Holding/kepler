@@ -169,7 +169,7 @@ fn binary_installed_in(binary: &str, path_var: &str) -> bool {
     std::env::split_paths(path_var).any(|dir| dir.join(binary).is_file())
 }
 
-fn binary_installed(binary: &str) -> bool {
+pub(crate) fn binary_installed(binary: &str) -> bool {
     match std::env::var("PATH") {
         Ok(path_var) => binary_installed_in(binary, &path_var),
         Err(_) => false,

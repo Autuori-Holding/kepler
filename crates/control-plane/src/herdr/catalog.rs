@@ -20,6 +20,8 @@ pub struct CliDefinition {
     pub notes: &'static str,
     pub models: &'static [&'static str],
     pub models_open: bool,
+    /// Reasoning efforts this CLI accepts, empty when it keeps its own default.
+    pub efforts: &'static [&'static str],
     pub model_flag: Option<(&'static str, &'static str)>,
 }
 
@@ -46,6 +48,7 @@ pub struct HerdrCliProfile {
     #[serde(rename = "binaryInstalledLocally")]
     pub binary_installed_locally: bool,
     pub models: Vec<String>,
+    pub efforts: Vec<String>,
     #[serde(rename = "modelsOpen", skip_serializing_if = "Option::is_none")]
     pub models_open: Option<bool>,
     #[serde(rename = "modelFlag", skip_serializing_if = "Option::is_none")]
@@ -77,6 +80,11 @@ impl From<(&CliDefinition, bool)> for HerdrCliProfile {
                 .iter()
                 .map(|model| model.to_string())
                 .collect(),
+            efforts: definition
+                .efforts
+                .iter()
+                .map(|effort| effort.to_string())
+                .collect(),
             models_open: definition.models_open.then_some(true),
             model_flag: definition.model_flag.map(|(flag, style)| ModelFlagRecord {
                 flag: flag.to_string(),
@@ -103,6 +111,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Full Herdr integration with session ID tracking, --mcp-config injection, and post-restart resume.",
         models: &["sonnet", "opus", "haiku"],
         models_open: false,
+        efforts: &["low", "medium", "high", "xhigh", "max"],
         model_flag: Some(("--model", "space")),
     },
     CliDefinition {
@@ -121,6 +130,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Full Herdr integration with session resume, sandboxed execution, and MCP server injection.",
         models: &["gpt-5-codex", "gpt-5", "o3"],
         models_open: false,
+        efforts: &["minimal", "low", "medium", "high", "xhigh"],
         model_flag: Some(("-m", "space")),
     },
     CliDefinition {
@@ -139,6 +149,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Full Herdr integration; strong fit for independent security & code review panes.",
         models: &[],
         models_open: true,
+        efforts: &[],
         model_flag: Some(("-m", "space")),
     },
     CliDefinition {
@@ -152,6 +163,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Full Herdr integration with large-context architecture and documentation workflows.",
         models: &["gemini-3-pro", "gemini-3-flash"],
         models_open: false,
+        efforts: &[],
         model_flag: Some(("-m", "space")),
     },
     CliDefinition {
@@ -165,6 +177,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Full Herdr integration with session tracking.",
         models: &[],
         models_open: true,
+        efforts: &[],
         model_flag: Some(("--model", "space")),
     },
     CliDefinition {
@@ -178,6 +191,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Full Herdr integration with thread/session resume.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: Some(("-m", "space")),
     },
     CliDefinition {
@@ -191,6 +205,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Tracked via terminal state detection only (no native Herdr session resume).",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -204,6 +219,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal activity state; session resume not supported.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: Some(("-m", "space")),
     },
     CliDefinition {
@@ -217,6 +233,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: Some(("-m", "space")),
     },
     CliDefinition {
@@ -230,6 +247,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -243,6 +261,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -256,6 +275,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -269,6 +289,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -282,6 +303,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: Some(("-m", "space")),
     },
     CliDefinition {
@@ -295,6 +317,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -308,6 +331,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Google Antigravity CLI, detected via Herdr terminal state.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: Some(("--model", "space")),
     },
     CliDefinition {
@@ -321,6 +345,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -334,6 +359,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -347,6 +373,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -360,6 +387,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -373,6 +401,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -386,6 +415,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -399,6 +429,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
     CliDefinition {
@@ -412,6 +443,7 @@ pub const CLI_DEFINITIONS: &[CliDefinition] = &[
         notes: "Detected via Herdr terminal state only.",
         models: &[],
         models_open: false,
+        efforts: &[],
         model_flag: None,
     },
 ];

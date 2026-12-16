@@ -26,7 +26,9 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::claude;
+use super::codex;
 use super::model::{self, ModelConfig};
+use super::opencode;
 use super::store;
 use super::{ChatMessage, CreateMessagePayload, PlannedOrder, Turn, TurnEvent, ViolationSummary};
 use crate::api::guards;
@@ -363,6 +365,14 @@ enum Backend {
         family: String,
         effort: Option<String>,
     },
+    Codex {
+        model: Option<String>,
+        effort: Option<String>,
+    },
+    OpenCode {
+        model: Option<String>,
+        effort: Option<String>,
+    },
 }
 
 impl Backend {
@@ -376,10 +386,30 @@ impl Backend {
                 effort: effort.map(str::to_string),
             });
         }
+        // CLI spellings: `codex:<model>`, `opencode:<provider/model>`, or the bare
+        // CLI name for its own configured default. An empty rest means own default.
+        if let Some(rest) = model
+            .filter(|model| *model == "codex" || model.starts_with("codex:"))
+            .map(|model| model.strip_prefix("codex:").unwrap_or(""))
+        {
+            return Ok(Self::Codex {
+                model: (!rest.trim().is_empty()).then(|| rest.trim().to_string()),
+                effort: effort.map(str::to_string),
+            });
+        }
+        if let Some(rest) = model
+            .filter(|model| *model == "opencode" || model.starts_with("opencode:"))
+            .map(|model| model.strip_prefix("opencode:").unwrap_or(""))
+        {
+            return Ok(Self::OpenCode {
+                model: (!rest.trim().is_empty()).then(|| rest.trim().to_string()),
+                effort: effort.map(str::to_string),
+            });
+        }
         let Some(mut config) = ModelConfig::from_env() else {
             return Err(ApiError::not_configured(
                 "The Orchestrator has no model. Set KEPLER_MODEL_BASE_URL and KEPLER_MODEL on the \
-                 server, or pick a Claude model, then send the message again.",
+                 server, or pick a Claude, Codex or OpenCode model, then send the message again.",
             ));
         };
         if let Some(model) = model {
@@ -537,6 +567,38 @@ impl BackgroundTurn {
                         family: family.clone(),
                         model,
                     },
+                ))
+            }
+            Backend::Codex { model, effort } => {
+                let stream = codex::open_stream(
+                    model.as_deref(),
+                    effort.as_deref(),
+                    &self.system_prompt,
+                    &self.history,
+                )
+                .await?;
+                Ok((
+                    Box::pin(stream),
+                    AnsweredBy::Configured(format!(
+                        "codex:{}",
+                        model.as_deref().unwrap_or("default")
+                    )),
+                ))
+            }
+            Backend::OpenCode { model, effort } => {
+                let stream = opencode::open_stream(
+                    model.as_deref(),
+                    effort.as_deref(),
+                    &self.system_prompt,
+                    &self.history,
+                )
+                .await?;
+                Ok((
+                    Box::pin(stream),
+                    AnsweredBy::Configured(format!(
+                        "opencode:{}",
+                        model.as_deref().unwrap_or("default")
+                    )),
                 ))
             }
         }
@@ -709,6 +771,26 @@ pub async fn ask_for_plan(
                     .map_err(|error| error.to_string())?;
             Box::pin(stream)
         }
+        Backend::Codex { model, effort } => Box::pin(
+            codex::open_stream(
+                model.as_deref(),
+                effort.as_deref(),
+                &system_prompt,
+                &history,
+            )
+            .await
+            .map_err(|error| error.to_string())?,
+        ),
+        Backend::OpenCode { model, effort } => Box::pin(
+            opencode::open_stream(
+                model.as_deref(),
+                effort.as_deref(),
+                &system_prompt,
+                &history,
+            )
+            .await
+            .map_err(|error| error.to_string())?,
+        ),
     };
     let mut answer = String::new();
     while let Some(chunk) = stream.next().await {
@@ -736,4 +818,48 @@ pub async fn ask_for_plan(
         orders,
         rejected,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chosen(model: Option<&str>, effort: Option<&str>) -> Backend {
+        Backend::choose(model, effort).expect("backend choice")
+    }
+
+    #[test]
+    fn cli_spellings_choose_their_backend() {
+        match chosen(Some("codex:gpt-5-codex"), Some("high")) {
+            Backend::Codex { model, effort } => {
+                assert_eq!(model.as_deref(), Some("gpt-5-codex"));
+                assert_eq!(effort.as_deref(), Some("high"));
+            }
+            _ => panic!("codex spelling must choose the Codex backend"),
+        }
+        match chosen(Some("codex"), None) {
+            Backend::Codex { model, effort } => {
+                assert_eq!(model, None, "bare CLI name keeps its own default");
+                assert_eq!(effort, None);
+            }
+            _ => panic!("bare codex must choose the Codex backend"),
+        }
+        match chosen(Some("opencode:anthropic/claude-sonnet-4"), None) {
+            Backend::OpenCode { model, .. } => {
+                assert_eq!(
+                    model.as_deref(),
+                    Some("anthropic/claude-sonnet-4"),
+                    "the provider slash survives the chat encoding"
+                );
+            }
+            _ => panic!("opencode spelling must choose the OpenCode backend"),
+        }
+        match chosen(Some("claude:opus"), Some("low")) {
+            Backend::Claude { family, effort } => {
+                assert_eq!(family, "opus");
+                assert_eq!(effort.as_deref(), Some("low"));
+            }
+            _ => panic!("claude spelling stays the Claude backend"),
+        }
+    }
 }

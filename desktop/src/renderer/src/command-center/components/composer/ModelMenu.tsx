@@ -1,12 +1,20 @@
 // The model pill's menu. With the Orchestrator it picks who writes the answer and who it speaks as;
 // with a single agent it picks the CLI that does the work.
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { Asterisk, Bot, Cpu, FileText, Gauge, KeyRound, Layers, Terminal } from 'lucide-react';
+import { Asterisk, Bot, Cpu, FileText, Gauge, KeyRound, Terminal } from 'lucide-react';
 import type { ChatOptions, HerdrCliProfile } from '../../../../../shared/commandCenter';
-import { cliStateLabel, cliUnavailableReason, groupCliChoices } from '../../composerCliChoices';
+import {
+  chatCliPrefix,
+  cliStateLabel,
+  cliUnavailableReason,
+  decodeChatModel,
+  encodeChatModel,
+  groupCliChoices,
+} from '../../composerCliChoices';
 import { ComposerMenu, MenuItem } from './ComposerMenu';
 
 type ChatModel = ChatOptions['models'][number];
+type ChatCli = ChatOptions['clis'][number];
 
 const WINDOW_NAMES: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'Weekly limit' };
 /** Lists longer than this get a filter. */
@@ -51,6 +59,7 @@ interface OrchestratorProps {
   options: ChatOptions | null;
   modelId: string;
   onModel: (id: string) => void;
+  onCli: (id: string) => void;
   effort: string;
   onEffort: (effort: string) => void;
   agentId: string;
@@ -59,16 +68,40 @@ interface OrchestratorProps {
 }
 
 export function ModelMenu(props: OrchestratorProps): ReactElement {
-  const { options, modelId, onModel, effort, onEffort, agentId, onAgent, onClose, onOpenModelSettings } = props;
-  const [sub, setSub] = useState<'models' | 'usage' | 'agents' | null>(null);
+  const { options, modelId, onModel, onCli, effort, onEffort, agentId, onAgent, onClose, onOpenModelSettings } = props;
+  const [sub, setSub] = useState<string | null>(null);
   const models = options?.models ?? [];
+  const clis = options?.clis ?? [];
   const current = activeModel(options, modelId);
-  const main = models.filter((m) => m.source === 'claude' || m.id === options?.default_model || m.id === current?.id);
+  const decoded = decodeChatModel(modelId);
+  const currentCli = decoded ? clis.find((cli) => cli.id === decoded.cliId) : undefined;
+  const efforts = currentCli?.efforts ?? (current?.source === 'claude' ? (options?.efforts ?? []) : []);
+  const endpointModels = models.filter((m) => m.source === 'endpoint');
+  const chatClis = clis.filter((cli) => chatCliPrefix(cli.id));
   const agent = options?.agents.find((a) => a.id === agentId);
 
   const choose = (model: ChatModel): void => {
     onModel(model.id === options?.default_model ? 'auto' : model.id);
+    onCli(decodeChatModel(model.id)?.cliId ?? '');
     onClose();
+  };
+  const chooseEncoded = (id: string): void => {
+    onModel(id);
+    onCli(decodeChatModel(id)?.cliId ?? '');
+    onClose();
+  };
+  const cliModelRow = (cli: ChatCli, name: string): ReactElement => {
+    const id = encodeChatModel(cli.id, name);
+    return (
+      <MenuItem
+        key={id}
+        icon={<Cpu size={14} />}
+        label={name || 'Its own default'}
+        hint={id === modelId ? effortLabel(effort) : undefined}
+        checked={id === modelId}
+        onClick={() => chooseEncoded(id)}
+      />
+    );
   };
   const modelRow = (model: ChatModel): ReactElement => (
     <MenuItem
@@ -83,9 +116,25 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
     />
   );
 
-  const flyout =
-    sub === 'models'
-      ? { title: 'All models', content: <FilteredList items={models} name={(m: ChatModel) => m.id} render={modelRow} /> }
+  const flyoutCli = sub?.startsWith('cli:') ? clis.find((cli) => `cli:${cli.id}` === sub) : undefined;
+  const flyout = flyoutCli
+    ? {
+        title: flyoutCli.label,
+        content: (
+          <div className="kp-cm-scroll">
+            {flyoutCli.id === 'claude-code'
+              ? flyoutCli.models.map((name) => cliModelRow(flyoutCli, name))
+              : (
+                <>
+                  {cliModelRow(flyoutCli, '')}
+                  {flyoutCli.models.map((name) => cliModelRow(flyoutCli, name))}
+                </>
+              )}
+          </div>
+        ),
+      }
+    : sub === 'endpoint'
+      ? { title: 'Endpoint models', content: <FilteredList items={endpointModels} name={(m: ChatModel) => m.id} render={modelRow} /> }
       : sub === 'usage'
         ? {
             title: 'Claude usage',
@@ -132,14 +181,53 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
     <ComposerMenu anchor={props.anchor} label="Model" onClose={onClose} flyout={flyout} onCloseFlyout={() => setSub(null)}>
       <div className="kp-cm-head">Model</div>
       {!options && <p className="kp-cm-empty">Reading the models…</p>}
-      {options && models.length === 0 && <p className="kp-cm-empty">The engine offers no model.</p>}
-      {main.map(modelRow)}
-      {models.length > main.length && (
-        <MenuItem icon={<Layers size={14} />} label={`All models (${models.length})`} submenu open={sub === 'models'} onClick={() => setSub(sub === 'models' ? null : 'models')} />
+      {options && chatClis.every((cli) => !cli.available) && endpointModels.length === 0 && (
+        <p className="kp-cm-empty">No chat CLI is installed on this machine.</p>
       )}
-      {current?.source === 'claude' && options && (
+      {chatClis
+        .filter((cli) => cli.available)
+        .map((cli) => (
+          <MenuItem
+            key={cli.id}
+            icon={<Terminal size={14} />}
+            label={cli.label}
+            hint={currentCli?.id === cli.id ? decoded?.model || 'Default' : undefined}
+            checked={currentCli?.id === cli.id}
+            submenu
+            open={sub === `cli:${cli.id}`}
+            onClick={() => setSub(sub === `cli:${cli.id}` ? null : `cli:${cli.id}`)}
+          />
+        ))}
+      {endpointModels.length > 0 && (
+        <MenuItem icon={<Cpu size={14} />} label="Endpoint model" submenu open={sub === 'endpoint'} onClick={() => setSub(sub === 'endpoint' ? null : 'endpoint')} />
+      )}
+      {chatClis
+        .filter((cli) => !cli.available)
+        .map((cli) => (
+          <MenuItem
+            key={cli.id}
+            icon={<Terminal size={14} />}
+            label={cli.label}
+            disabled
+            title={`${cli.label} is not installed on this machine`}
+            onClick={() => undefined}
+          />
+        ))}
+      {clis
+        .filter((cli) => !chatCliPrefix(cli.id) && cli.available)
+        .map((cli) => (
+          <MenuItem
+            key={cli.id}
+            icon={<Terminal size={14} />}
+            label={cli.label}
+            disabled
+            title="This CLI cannot answer Orchestrator turns. Switch to Single agent to use it."
+            onClick={() => undefined}
+          />
+        ))}
+      {efforts.length > 0 && options && (
         <div className="kp-cm-effort" role="group" aria-label="Thinking effort">
-          {options.efforts.map((level) => (
+          {efforts.map((level) => (
             <button key={level} type="button" aria-pressed={level === effort} onClick={() => onEffort(level)}>
               {effortLabel(level)}
             </button>
@@ -174,9 +262,11 @@ interface CliProps {
   onCli: (id: string) => void;
   model: string;
   onModel: (model: string) => void;
+  effort: string;
+  onEffort: (effort: string) => void;
 }
 
-export function CliMenu({ anchor, onClose, catalog, cliId, onCli, model, onModel }: CliProps): ReactElement {
+export function CliMenu({ anchor, onClose, catalog, cliId, onCli, model, onModel, effort, onEffort }: CliProps): ReactElement {
   const groups = groupCliChoices(catalog);
   const current = catalog.find((c) => c.id === cliId);
   return (
@@ -203,6 +293,19 @@ export function CliMenu({ anchor, onClose, catalog, cliId, onCli, model, onModel
                 }}
               />
             ))}
+          </>
+        )}
+        {current?.binaryInstalledLocally && (current.efforts?.length ?? 0) > 0 && (
+          <>
+            <hr />
+            <div className="kp-cm-head">Effort</div>
+            <div className="kp-cm-effort" role="group" aria-label="Thinking effort">
+              {current.efforts!.map((level) => (
+                <button key={level} type="button" aria-pressed={level === effort} onClick={() => onEffort(level)}>
+                  {effortLabel(level)}
+                </button>
+              ))}
+            </div>
           </>
         )}
         {groups.unavailable.length > 0 && (
