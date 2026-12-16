@@ -633,7 +633,7 @@ impl From<&SessionRow> for HerdrSessionRecord {
     }
 }
 
-async fn load_session(
+pub(crate) async fn load_session(
     state: &AppState,
     organization_id: Uuid,
     session_id: &str,
@@ -884,6 +884,30 @@ fn socket_unreachable(error: &str) -> String {
 
 fn herdr_client(timeout: Duration) -> Herdr {
     Herdr::with_socket_path(resolve_socket_path()).with_timeout(timeout)
+}
+
+/// Node's `sendPromptToHerdrPane` over the socket transport (the Rust
+/// sessions slice precedent): an invalid pane id fails with Node's
+/// `Invalid paneId` detail, the prompt is capped at 4000 characters and a
+/// leading `-` is space-prefixed so it never reads as a CLI flag. Node's
+/// `--machine <label>` CLI routing has no socket counterpart and is not
+/// applied. Errors carry the runner's message for the caller's Node-shaped
+/// refusal bodies.
+pub(crate) async fn dispatch_pane_prompt(pane_id: &str, prompt: &str) -> Result<(), String> {
+    if !valid_pane_id(pane_id) {
+        return Err("Invalid paneId".to_string());
+    }
+    let truncated: String = prompt.chars().take(4000).collect();
+    let safe_prompt = if truncated.starts_with('-') {
+        format!(" {truncated}")
+    } else {
+        truncated
+    };
+    let client = herdr_client(Duration::from_secs(12));
+    client
+        .agent_prompt(pane_id, &safe_prompt)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 fn new_session_id() -> String {

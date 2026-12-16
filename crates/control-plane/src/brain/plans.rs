@@ -67,7 +67,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-const ACCESS_DENIED: &str = "Access denied: you are not assigned to this project";
+pub(crate) const ACCESS_DENIED: &str = "Access denied: you are not assigned to this project";
 const VALID_EVIDENCE_KINDS: &[&str] = &[
     "test_run",
     "pr",
@@ -79,7 +79,7 @@ const VALID_EVIDENCE_KINDS: &[&str] = &[
     "manual_verification",
 ];
 
-async fn auth_or_node_error(
+pub(crate) async fn auth_or_node_error(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<AuthContext, Response> {
@@ -88,7 +88,7 @@ async fn auth_or_node_error(
         .map_err(|_| node_error(StatusCode::UNAUTHORIZED, "Authentication required"))
 }
 
-fn require_writer_node(role: Role, permission: &str) -> Result<(), Response> {
+pub(crate) fn require_writer_node(role: Role, permission: &str) -> Result<(), Response> {
     if role.can_create_project() {
         Ok(())
     } else {
@@ -99,7 +99,7 @@ fn require_writer_node(role: Role, permission: &str) -> Result<(), Response> {
     }
 }
 
-fn s(value: &Option<String>, max: usize) -> String {
+pub(crate) fn s(value: &Option<String>, max: usize) -> String {
     value
         .as_deref()
         .unwrap_or("")
@@ -109,7 +109,7 @@ fn s(value: &Option<String>, max: usize) -> String {
         .collect()
 }
 
-fn so(value: &Option<String>, max: usize) -> Option<String> {
+pub(crate) fn so(value: &Option<String>, max: usize) -> Option<String> {
     let text = s(value, max);
     if text.is_empty() {
         None
@@ -118,7 +118,7 @@ fn so(value: &Option<String>, max: usize) -> Option<String> {
     }
 }
 
-async fn actor_name(state: &AppState, user_id: Uuid, email_fallback: &str) -> String {
+pub(crate) async fn actor_name(state: &AppState, user_id: Uuid, email_fallback: &str) -> String {
     let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(user_id)
         .fetch_optional(&state.db)
@@ -137,7 +137,10 @@ async fn actor_name(state: &AppState, user_id: Uuid, email_fallback: &str) -> St
 
 /// Projects the caller may see: privileged roles see the org, others their own
 /// and member projects. Used to filter lists the Node way (canAccessProjectId).
-async fn accessible_project_ids(state: &AppState, context: &AuthContext) -> HashSet<Uuid> {
+pub(crate) async fn accessible_project_ids(
+    state: &AppState,
+    context: &AuthContext,
+) -> HashSet<Uuid> {
     if matches!(context.role, Role::Owner | Role::Admin) {
         let rows: Vec<Uuid> =
             sqlx::query_scalar("SELECT id FROM projects WHERE organization_id = $1")
@@ -159,7 +162,11 @@ async fn accessible_project_ids(state: &AppState, context: &AuthContext) -> Hash
     rows.into_iter().collect()
 }
 
-fn can_see(privileged: bool, accessible: &HashSet<Uuid>, project_id: Option<Uuid>) -> bool {
+pub(crate) fn can_see(
+    privileged: bool,
+    accessible: &HashSet<Uuid>,
+    project_id: Option<Uuid>,
+) -> bool {
     privileged
         || project_id.is_none()
         || project_id
@@ -264,6 +271,19 @@ pub struct PlanRecord {
     pub evidence: Vec<Value>,
     #[serde(rename = "reviewComments")]
     pub review_comments: Vec<Value>,
+    /// Collaboration artifacts (Phase 9). Persisted inside the `review_comments`
+    /// JSONB document under an internal marker and partitioned back out on read:
+    /// the document model has no artifacts column and no migration was in scope.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<Value>,
+    /// Automated review reports for this plan, newest first (Phase 9), persisted
+    /// alongside the artifacts in the same document.
+    #[serde(rename = "reviews", skip_serializing_if = "Vec::is_empty")]
+    pub reviews: Vec<Value>,
+    #[serde(rename = "reviewReportId", skip_serializing_if = "Option::is_none")]
+    pub review_report_id: Option<String>,
+    #[serde(rename = "prUrl", skip_serializing_if = "Option::is_none")]
+    pub pr_url: Option<String>,
     #[serde(rename = "estimatedCostUsd")]
     pub estimated_cost_usd: f64,
     #[serde(rename = "actualCostUsd")]
@@ -279,7 +299,7 @@ pub struct PlanRecord {
 }
 
 #[derive(sqlx::FromRow)]
-struct PlanRow {
+pub(crate) struct PlanRow {
     id: Uuid,
     session_id: Uuid,
     project_id: Option<Uuid>,
@@ -301,12 +321,60 @@ struct PlanRow {
     completed_at: Option<DateTime<Utc>>,
 }
 
-const PLAN_COLUMNS: &str = "id, session_id, project_id, title, objective, mode, stage, \
+pub(crate) const PLAN_COLUMNS: &str = "id, session_id, project_id, title, objective, mode, stage, \
     risk_level, delivery_state, paused, involved_vertical_ids, security_gate, steps, \
     evidence, review_comments, created_by, created_at, updated_at, completed_at";
 
+/// Internal markers partitioning the plan's `review_comments` JSONB document into
+/// review comments (unmarked), collaboration artifacts, review reports and one
+/// plan-meta entry carrying `reviewReportId`/`prUrl` (Phase 9 document model).
+pub(crate) const ARTIFACT_MARKER: &str = "_keplerArtifact";
+pub(crate) const REVIEW_MARKER: &str = "_keplerReview";
+pub(crate) const PLAN_META_MARKER: &str = "_keplerPlanMeta";
+
+fn marked(document: &Value, marker: &str) -> Value {
+    let mut stamped = document.clone();
+    if let Some(object) = stamped.as_object_mut() {
+        object.insert(marker.to_string(), Value::Bool(true));
+    }
+    stamped
+}
+
+fn unmarked(document: &Value, marker: &str) -> Value {
+    let mut clean = document.clone();
+    if let Some(object) = clean.as_object_mut() {
+        object.remove(marker);
+    }
+    clean
+}
+
 impl From<PlanRow> for PlanRecord {
     fn from(row: PlanRow) -> Self {
+        let mut comments: Vec<Value> = Vec::new();
+        let mut artifacts: Vec<Value> = Vec::new();
+        let mut reviews: Vec<Value> = Vec::new();
+        let mut review_report_id: Option<String> = None;
+        let mut pr_url: Option<String> = None;
+        for document in row.review_comments.as_array().cloned().unwrap_or_default() {
+            let is_marked =
+                |marker: &str| document.get(marker).and_then(Value::as_bool) == Some(true);
+            if is_marked(PLAN_META_MARKER) {
+                review_report_id = document
+                    .get("reviewReportId")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                pr_url = document
+                    .get("prUrl")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+            } else if is_marked(REVIEW_MARKER) {
+                reviews.push(unmarked(&document, REVIEW_MARKER));
+            } else if is_marked(ARTIFACT_MARKER) {
+                artifacts.push(unmarked(&document, ARTIFACT_MARKER));
+            } else {
+                comments.push(document);
+            }
+        }
         PlanRecord {
             id: row.id,
             session_id: row.session_id,
@@ -322,7 +390,11 @@ impl From<PlanRow> for PlanRecord {
             security_policy_gate: row.security_gate,
             steps: serde_json::from_value(row.steps).unwrap_or_default(),
             evidence: row.evidence.as_array().cloned().unwrap_or_default(),
-            review_comments: row.review_comments.as_array().cloned().unwrap_or_default(),
+            review_comments: comments,
+            artifacts,
+            reviews,
+            review_report_id,
+            pr_url,
             estimated_cost_usd: 0.0,
             actual_cost_usd: 0.0,
             created_by: if row.created_by.is_empty() {
@@ -337,7 +409,59 @@ impl From<PlanRow> for PlanRecord {
     }
 }
 
-async fn load_plan(
+impl PlanRecord {
+    /// The full `review_comments` document to persist: plain comments in order,
+    /// then artifacts and review reports (newest first, marker-stamped) and the
+    /// plan-meta entry when a review report id or PR url is set.
+    pub(crate) fn stored_review_comment_documents(&self) -> Vec<Value> {
+        let mut documents = self.review_comments.clone();
+        documents.extend(
+            self.artifacts
+                .iter()
+                .map(|artifact| marked(artifact, ARTIFACT_MARKER)),
+        );
+        documents.extend(
+            self.reviews
+                .iter()
+                .map(|review| marked(review, REVIEW_MARKER)),
+        );
+        if self.review_report_id.is_some() || self.pr_url.is_some() {
+            let mut meta = serde_json::Map::new();
+            meta.insert(PLAN_META_MARKER.to_string(), Value::Bool(true));
+            meta.insert(
+                "reviewReportId".to_string(),
+                self.review_report_id
+                    .clone()
+                    .map_or(Value::Null, Value::String),
+            );
+            meta.insert(
+                "prUrl".to_string(),
+                self.pr_url.clone().map_or(Value::Null, Value::String),
+            );
+            documents.push(Value::Object(meta));
+        }
+        documents
+    }
+}
+
+/// Loads one plan row `FOR UPDATE` inside the caller's transaction (Phase 9
+/// lifecycle mutations, where Node mutates shared plan state in place).
+pub(crate) async fn load_plan_for_update(
+    tx: &mut sqlx::PgConnection,
+    organization_id: Uuid,
+    plan_id: Uuid,
+) -> anyhow::Result<Option<PlanRecord>> {
+    let row = sqlx::query_as::<_, PlanRow>(&format!(
+        "SELECT {PLAN_COLUMNS} FROM brain_plans WHERE organization_id = $1 AND id = $2 FOR UPDATE"
+    ))
+    .bind(organization_id)
+    .bind(plan_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(row.map(PlanRecord::from))
+}
+
+pub(crate) async fn load_plan(
     state: &AppState,
     organization_id: Uuid,
     plan_id: Uuid,
@@ -352,7 +476,7 @@ async fn load_plan(
     Ok(row.map(PlanRecord::from))
 }
 
-async fn load_policies(state: &AppState, organization_id: Uuid) -> Vec<PolicyInfo> {
+pub(crate) async fn load_policies(state: &AppState, organization_id: Uuid) -> Vec<PolicyInfo> {
     sqlx::query_as::<_, (String, String, String, Vec<String>)>(
         "SELECT name, description, enforcement, require_approval_for \
          FROM governance_policies WHERE organization_id = $1",
@@ -725,7 +849,9 @@ pub async fn brain_context(
     Json(json!({ "context": bundle })).into_response()
 }
 
-fn memory_candidates(rows: &[crate::brain::scoped::HumanMemoryRow]) -> Vec<MemoryCandidate> {
+pub(crate) fn memory_candidates(
+    rows: &[crate::brain::scoped::HumanMemoryRow],
+) -> Vec<MemoryCandidate> {
     rows.iter()
         .map(|row| {
             let record = crate::brain::memory::MemoryEntryRecord::from(row.clone());
@@ -944,7 +1070,7 @@ pub struct SendMessageResponse {
     pub model_resolution: Value,
 }
 
-async fn load_project_ref(
+pub(crate) async fn load_project_ref(
     state: &AppState,
     organization_id: Uuid,
     project_id: Uuid,
@@ -1639,7 +1765,7 @@ fn trim_cost(value: f64) -> String {
     }
 }
 
-async fn load_knowledge_for_project(
+pub(crate) async fn load_knowledge_for_project(
     state: &AppState,
     organization_id: Uuid,
     project_id: Option<Uuid>,
@@ -1856,8 +1982,8 @@ pub async fn launch_plan_handler(
         return node_error(StatusCode::FORBIDDEN, ACCESS_DENIED);
     }
     let budgets: Vec<crate::brain::plan_engine::BudgetRow> =
-        sqlx::query_as::<_, (String, Option<String>, String, i64, i64)>(
-            "SELECT scope, scope_id, status, spent_cents, monthly_limit_cents \
+        sqlx::query_as::<_, (String, Option<String>, String, String, i64, i64)>(
+            "SELECT scope, scope_id, scope_name, status, spent_cents, monthly_limit_cents \
          FROM budget_limits WHERE organization_id = $1",
         )
         .bind(org)
@@ -1866,10 +1992,11 @@ pub async fn launch_plan_handler(
         .unwrap_or_default()
         .into_iter()
         .map(
-            |(scope, scope_id, status, spent_cents, monthly_limit_cents)| {
+            |(scope, scope_id, name, status, spent_cents, monthly_limit_cents)| {
                 crate::brain::plan_engine::BudgetRow {
                     scope,
                     scope_id,
+                    name,
                     status,
                     spent_cents,
                     monthly_limit_cents,
@@ -2070,15 +2197,17 @@ pub async fn add_review_comment(
         "author": author,
         "createdAt": Utc::now(),
     });
-    let mut comments = plan.review_comments.clone();
-    comments.push(comment.clone());
+    // Phase 9 artifacts/reviews share this document; rewrite the merged set so
+    // appending a comment never drops them.
+    let mut plan = plan;
+    plan.review_comments.push(comment.clone());
     match sqlx::query(
         "UPDATE brain_plans SET review_comments = $3, updated_at = now() \
          WHERE organization_id = $1 AND id = $2",
     )
     .bind(context.organization.id)
     .bind(plan_uuid)
-    .bind(json!(comments))
+    .bind(json!(plan.stored_review_comment_documents()))
     .execute(&state.db)
     .await
     {
