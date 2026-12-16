@@ -552,6 +552,12 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   typecheck, and a full electron-vite build. The live microphone itself is not
   exercised here; the standby path is unit-proven at the machine level only.
 
+- 2026-12-16: version 0.2.0. Every manifest moves together (`scripts/version.mjs
+  --set`), and the tag `v0.2.0` on this merge is the first release built end to end
+  on the hosted runners since the move to StudioCentOS: the draft with the Linux
+  AppImage and deb is the proof. The previous tags (v0.1.0 to v0.1.2) were built on
+  the self-hosted soliso runner.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
