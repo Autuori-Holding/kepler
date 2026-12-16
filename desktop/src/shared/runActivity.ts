@@ -132,6 +132,20 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
         detail: [shortId(payload.task_id), worker].filter(Boolean).join(' · ') || undefined,
       };
     }
+    if (type === 'model_downgraded') {
+      const from = text(payload.from) || 'default';
+      const to = text(payload.to);
+      const reason = text(payload.reason);
+      const taskId = text(payload.task_id);
+      const task = taskId.length > 24 ? shortId(taskId) : taskId;
+      const detail = [task, to ? `${from} -> ${to}` : '', reason].filter(Boolean).join(' · ');
+      return {
+        key,
+        tone: 'info',
+        title: 'Model downgraded',
+        detail: detail || undefined,
+      };
+    }
     if (type === 'cost_warning') {
       const spent = typeof payload.spent_usd === 'number' ? payload.spent_usd : null;
       const warn = typeof payload.warn_usd === 'number' ? payload.warn_usd : null;
