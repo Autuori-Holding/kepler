@@ -391,7 +391,7 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   answered by Rust; the shared GET /workflows dispatches on run_id presence so the
   swarm queue keeps its contract. n8n nodes/drafts, mission grants, inbound runs and
   the schedule due-tick remain follow-ups. Proven by unit tests plus two guards HTTP
-  tests over PostgreSQL 16 (full file green on this base, workspace green, contract regenerated).
+  tests over PostgreSQL 16 (55 guards tests green after the rebase onto R8.1, workspace green, contract regenerated).
 
 - 2026-12-15: R7 repo-study, browser verifier and run stop done (migration 0053). The
   deterministic codebase study (languages, stack signals, insights), optional Gemini
@@ -414,6 +414,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   it used); the bridge forwards to the configured control plane or serves desktop
   tools locally, and fails loudly without one. Proven by desktop typecheck and the
   bridge predicate tests; the worker-booting test file was deleted with the worker.
+
+- 2026-12-15: R7 webhooks done. `POST /webhooks/github` and `/webhooks/eros` verify
+  HMAC-SHA256 over the raw body (fail-closed 503 without a configured secret, Node's
+  exact 401 string otherwise) and port the full GitHub handler: index staleness,
+  portfolio signals with Node fingerprints, herdr session PR sync, and the merged-PR
+  lesson into Central Brain. Eros stays audit-only. Proven by unit vectors plus two
+  guards HTTP tests over PostgreSQL 16 (full file green on this base, workspace green,
+  contract regenerated).
 
 ## Decisions
 
