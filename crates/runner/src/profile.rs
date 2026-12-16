@@ -152,15 +152,15 @@ mod tests {
     /// gets its own directory: two tests writing the same script would execute a half-written file.
     fn fake_cli(tag: &str) -> PathBuf {
         // Beside the test binary, not the temp dir: some runners mount it `noexec`.
-        let dir = std::env::current_exe()
-            .ok()
-            .and_then(|exe| {
-                exe.parent()
-                    .and_then(|deps| deps.parent())
-                    .map(|parent| parent.join("kepler-test-mocks"))
-            })
-            .unwrap_or_else(|| std::env::temp_dir())
-            .join(format!("kepler-profile-{}-{tag}", std::process::id()));
+        let mut base = std::env::temp_dir();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(deps) = exe.parent() {
+                if let Some(parent) = deps.parent() {
+                    base = parent.join("kepler-test-mocks");
+                }
+            }
+        }
+        let dir = base.join(format!("kepler-profile-{}-{tag}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let cli = dir.join("fake-cli.sh");
         fs::write(
