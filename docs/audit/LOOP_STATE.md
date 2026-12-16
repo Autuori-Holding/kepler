@@ -571,6 +571,17 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   electron-vite build. The live microphone pass through the launched app follows
   in the same session.
 
+- 2026-12-16: simplicity pass from the owner's usability complaints. The composer
+  bar now shows the voice state as a live status next to the mic ("Hey Kepler" in
+  standby, "Listening", "Speaking"), announced politely to assistive tech. The top
+  bar gains a theme button that cycles the workspace themes (thirteen, in catalog
+  order) without opening Settings. The new-conversation hero gains a recent
+  projects row (most recently updated first, active one marked) between the
+  greeting and the composer, reusing the existing selection handler. Proven by
+  desktop typecheck, 21 unit tests across the voice and picker helpers, a full
+  electron-vite build, and `check-repo` clean; the live pass follows in the same
+  session.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

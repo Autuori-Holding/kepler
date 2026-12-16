@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileCode2,
+  Folder,
   ListChecks,
   Play,
   RotateCcw,
@@ -83,7 +84,7 @@ import {
   type ArtifactComment,
 } from '../agentManagerHelpers';
 import { INITIAL_REALTIME_STATUS, realtimeDetail, type RealtimeStatus } from '../realtimeStatus';
-import { getThemeById, type AutCirThemeId } from '../themes';
+import { AUTCIR_THEMES, getThemeById, type AutCirThemeId } from '../themes';
 import {
   LAYOUT_STORAGE_KEY,
   LEFT_WIDTH_MAX,
@@ -2759,6 +2760,11 @@ export function MissionControlView({
             }
           }}
           onToggleTerminal={() => setTerminalOpen((v) => !v)}
+          onCycleTheme={() => {
+            const index = AUTCIR_THEMES.findIndex((theme) => theme.id === themeId);
+            const next = AUTCIR_THEMES[(index + 1) % AUTCIR_THEMES.length]!;
+            onSelectTheme(next.id);
+          }}
           onToggleBrowser={() => {
             setEditorPreview(undefined);
             setBrowserOpen((prev) => {
@@ -2984,6 +2990,27 @@ export function MissionControlView({
                 currentProject={adaptiveContext.currentProject}
                 composerElement={composerElement(false)}
                 mcpOptionsElement={mcpOptionsElement}
+                projectsRow={
+                  projects.length > 0 ? (
+                    <div className="kp-recent-projects" role="group" aria-label="Recent projects">
+                      {[...projects]
+                        .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+                        .slice(0, 6)
+                        .map((project) => (
+                          <button
+                            key={project.id}
+                            type="button"
+                            className={`kp-recent-chip${project.id === effectiveFocusedProjectId ? ' is-active' : ''}`}
+                            aria-pressed={project.id === effectiveFocusedProjectId}
+                            onClick={() => handleSelectProjectContext(project.id)}
+                          >
+                            <Folder size={13} aria-hidden="true" />
+                            <span>{project.name}</span>
+                          </button>
+                        ))}
+                    </div>
+                  ) : null
+                }
               />
             ) : null}
 
