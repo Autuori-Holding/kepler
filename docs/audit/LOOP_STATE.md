@@ -558,6 +558,19 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   AppImage and deb is the proof. The previous tags (v0.1.0 to v0.1.2) were built on
   the self-hosted soliso runner.
 
+- 2026-12-16: voice rides local voxtype, not the browser speech engine. A full test
+  on this machine proved Chromium's speech recognition returns no transcript here
+  (synthetic speech in, empty finals out, audio chain verified by RMS), so the
+  composer now records 4-second segments, drops silent ones by RMS, encodes WAV
+  16 kHz mono, and sends each segment to the main process, which transcribes it
+  with the locally installed `voxtype` binary (whisper, GPU, about a second per
+  segment, nothing leaves the machine). The wake phrase works on segment text, the
+  web speech path stays only as fallback when the desktop bridge is absent. Proven
+  by voxtype transcribing the test phrase exactly in 1.3 s, 15 unit tests across
+  the machine, audio helpers, and output parsing, desktop typecheck, and a full
+  electron-vite build. The live microphone pass through the launched app follows
+  in the same session.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

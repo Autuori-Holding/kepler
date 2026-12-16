@@ -53,6 +53,7 @@ const bridge: YojiBridge = {
     }
   },
   cancelCommandCenterStream: (id) => ipcRenderer.send('command-center:stream:cancel', id),
+  transcribeVoiceSegment: (wavBase64) => ipcRenderer.invoke('voice:transcribe', wavBase64),
   workspaceBrowser: {
     layout: (bounds) => ipcRenderer.invoke('workspace-browser:layout', bounds),
     navigate: (url) => ipcRenderer.invoke('workspace-browser:navigate', url),

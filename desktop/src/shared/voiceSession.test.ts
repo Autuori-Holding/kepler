@@ -3,6 +3,7 @@ import {
   FOLLOW_UP_MS,
   initialVoiceState,
   stepVoice,
+  stripWakePrefix,
   type VoiceAction,
   type VoiceSessionState,
 } from './voiceSession';
@@ -103,6 +104,15 @@ describe('voice session machine', () => {
     const italian = rig();
     expect(italian.send({ type: 'partial', text: 'ehi kepler apri le impostazioni' }, 200)).toEqual([{ kind: 'listen' }]);
     expect(italian.state().phase).toBe('listening');
+  });
+
+  it('strips the wake prefix so the command submits clean', () => {
+    expect(stripWakePrefix('Hey Kepler, open the settings')).toBe('open the settings');
+    expect(stripWakePrefix('ehi kepler apri le impostazioni')).toBe('apri le impostazioni');
+    expect(stripWakePrefix('hey kepler')).toBe('');
+    expect(stripWakePrefix('open the settings')).toBe('open the settings');
+    expect(stripWakePrefix('hey jarvis open it', 'jarvis')).toBe('hey jarvis open it');
+    expect(stripWakePrefix('jarvis, open it', 'jarvis')).toBe('open it');
   });
 
   it('the configured wake word wins over the default name', () => {
