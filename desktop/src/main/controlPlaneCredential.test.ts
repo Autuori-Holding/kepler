@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isLoopbackControlPlane, isStorePath, isTasksOrRoutinesPath, runtimeCredentialPath } from './controlPlaneCredential';
+import { adoptRuntimeCredential, controlPlaneAuthOrigin, isAuthPath, isDesktopToolsPath, isLoopbackControlPlane, isStorePath, isTasksOrRoutinesPath, runtimeCredentialPath } from './controlPlaneCredential';
 
 const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ XDG_RUNTIME_DIR: '/run/user/1000', ...extra });
 const reader = (value: string | null) => () => value;
@@ -117,5 +117,16 @@ describe('isTasksOrRoutinesPath', () => {
     expect(isTasksOrRoutinesPath('/tasks-archive')).toBe(false);
     expect(isTasksOrRoutinesPath('/projects')).toBe(false);
     expect(isTasksOrRoutinesPath('/runs/abc/tasks')).toBe(false);
+  });
+});
+
+describe('isDesktopToolsPath', () => {
+  it('matches the local tools surface and nothing else', () => {
+    expect(isDesktopToolsPath('/desktop/tools')).toBe(true);
+    expect(isDesktopToolsPath('/desktop/tools/docker')).toBe(true);
+    expect(isDesktopToolsPath('/desktop/tools/docker/abc/logs')).toBe(true);
+    expect(isDesktopToolsPath('/desktop/tools-archive')).toBe(false);
+    expect(isDesktopToolsPath('/desktop/session')).toBe(false);
+    expect(isDesktopToolsPath('/projects')).toBe(false);
   });
 });

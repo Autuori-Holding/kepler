@@ -80,7 +80,8 @@ project_agents="$(curl -fsS --get "${API_URL}/api/v1/agents" \
   -H "authorization: Bearer ${token_a}" --data-urlencode "project_id=${team_project_id}")"
 printf '%s' "${project_agents}" | python3 -c '
 import json, sys
-agents = json.load(sys.stdin)
+payload = json.load(sys.stdin)
+agents = payload["agents"] if isinstance(payload, dict) else payload
 assert len(agents) >= 13, f"project agent list must include organization-wide verticals, got {len(agents)}"
 assert any(a["slug"] == "orchestrator" and a["project_id"] is None for a in agents), agents
 assert all(a["organization_id"] for a in agents), agents
@@ -196,7 +197,7 @@ curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${owner_promoted_id}" \
   -d '{"status":"active"}' >/dev/null
 team_promotion_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/brain/entries/${owner_promoted_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
-  -d "{\"target_scope\":\"agent\",\"target_id\":\"$(printf '%s' "${project_agents}" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')\"}")"
+  -d "{\"target_scope\":\"agent\",\"target_id\":\"$(printf '%s' "${project_agents}" | python3 -c 'import json,sys; d=json.load(sys.stdin); a=d["agents"] if isinstance(d,dict) else d; print(a[0]["id"])')\"}")"
 [ "${team_promotion_code}" = "422" ] || fail "Team Brain skipped the Project level (HTTP ${team_promotion_code})"
 
 team_to_project="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries/${owner_promoted_id}/promote" \
@@ -209,7 +210,7 @@ project_source_id="$(printf '%s' "${team_to_project}" | json '["source_entry_id"
 curl -fsS -X PATCH "${API_URL}/api/v1/brain/entries/${project_entry_id}" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d '{"status":"active"}' >/dev/null
-global_agent_id="$(printf '%s' "${project_agents}" | python3 -c 'import json,sys; a=json.load(sys.stdin); print(next(x["id"] for x in a if x["project_id"] is None))')"
+global_agent_id="$(printf '%s' "${project_agents}" | python3 -c 'import json,sys; d=json.load(sys.stdin); a=d["agents"] if isinstance(d,dict) else d; print(next(x["id"] for x in a if x["project_id"] is None))')"
 global_promotion_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/brain/entries/${project_entry_id}/promote" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
   -d "{\"target_scope\":\"agent\",\"target_id\":\"$global_agent_id\"}")"

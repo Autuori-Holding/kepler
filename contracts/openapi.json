@@ -136,12 +136,7 @@
             "description": "Agents retrieved",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AgentRegistration"
-                  }
-                }
+                "schema": {}
               }
             }
           },
@@ -175,20 +170,34 @@
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAgentPayload"
-              }
+              "schema": {}
             }
           },
           "required": true
         },
         "responses": {
           "200": {
-            "description": "Agent registered",
+            "description": "Agent registered (Rust-native shape)",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "201": {
+            "description": "Agent registered (Command Center shape)",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentRegistration"
+                  "$ref": "#/components/schemas/NodeErrorBody"
                 }
               }
             }
@@ -205,16 +214,6 @@
           },
           "403": {
             "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error",
             "content": {
               "application/json": {
                 "schema": {
@@ -321,7 +320,6 @@
         "tags": [
           "agents"
         ],
-        "summary": "The one default agent: the composer resolves its \"Main Agent\" to this id, and no fallback talks\nto a vertical behind the owner's back.",
         "operationId": "get_orchestrator",
         "responses": {
           "200": {
@@ -751,9 +749,7 @@
             "description": "Agent retrieved",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentRegistration"
-                }
+                "schema": {}
               }
             }
           },
@@ -807,8 +803,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Agent deleted"
+          "200": {
+            "description": "Agent deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized",
@@ -862,9 +865,7 @@
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAgentPayload"
-              }
+              "schema": {}
             }
           },
           "required": true
@@ -874,9 +875,7 @@
             "description": "Agent updated",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentRegistration"
-                }
+                "schema": {}
               }
             }
           },
@@ -5021,6 +5020,232 @@
         }
       }
     },
+    "/api/v1/brain/repo-study": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_reports",
+        "responses": {
+          "200": {
+            "description": "Repo study reports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoStudyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "create_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Repo studied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRepoStudyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/repo-study/{report_id}": {
+      "delete": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "delete_report",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Repo study report identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Report not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/brain/repo-study/{report_id}/ingest": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "ingest_report",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Repo study report identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Insights ingested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestRepoStudyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Report not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/sessions": {
       "get": {
         "tags": [
@@ -5696,6 +5921,84 @@
           },
           "400": {
             "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/browser/chrome-mcp-status": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "chrome_mcp_status",
+        "responses": {
+          "200": {
+            "description": "Chrome DevTools MCP status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChromeMcpStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/browser/inspect": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "inspect_browser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Inspection result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectBrowserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
             "content": {
               "application/json": {
                 "schema": {
@@ -12826,6 +13129,68 @@
         }
       }
     },
+    "/api/v1/runs/{run_id}/stop": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "stop_run",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "description": "Run identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Run stopped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopRunResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/tasks": {
       "post": {
         "tags": [
@@ -19921,6 +20286,60 @@
           }
         }
       },
+      "BrowserHeading": {
+        "type": "object",
+        "required": [
+          "level",
+          "text"
+        ],
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserImageAudit": {
+        "type": "object",
+        "required": [
+          "total",
+          "missingAlt",
+          "placeholderSuspects"
+        ],
+        "properties": {
+          "missingAlt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "placeholderSuspects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BrowserIssue": {
+        "type": "object",
+        "required": [
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        }
+      },
       "BudgetListResponse": {
         "type": "object",
         "required": [
@@ -20592,6 +21011,60 @@
             "items": {
               "$ref": "#/components/schemas/CheckpointRecord"
             }
+          }
+        }
+      },
+      "ChromeMcpStatusRecord": {
+        "type": "object",
+        "required": [
+          "installed",
+          "enabled",
+          "command",
+          "status",
+          "tools"
+        ],
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastTestedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChromeMcpStatusResponse": {
+        "type": "object",
+        "required": [
+          "chromeMcp"
+        ],
+        "properties": {
+          "chromeMcp": {
+            "$ref": "#/components/schemas/ChromeMcpStatusRecord"
           }
         }
       },
@@ -21740,6 +22213,24 @@
               "null"
             ],
             "format": "double"
+          }
+        }
+      },
+      "CreateRepoStudyResponse": {
+        "type": "object",
+        "required": [
+          "report",
+          "ingestedMemories"
+        ],
+        "properties": {
+          "ingestedMemories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEntryRecord"
+            }
+          },
+          "report": {
+            "$ref": "#/components/schemas/RepoStudyReportRecord"
           }
         }
       },
@@ -24970,6 +25461,49 @@
           }
         }
       },
+      "IngestRepoStudyResponse": {
+        "type": "object",
+        "required": [
+          "report",
+          "ingestedMemories"
+        ],
+        "properties": {
+          "ingestedMemories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEntryRecord"
+            }
+          },
+          "report": {
+            "$ref": "#/components/schemas/RepoStudyReportRecord"
+          }
+        }
+      },
+      "InspectBrowserResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "inspection",
+          "chromeMcp"
+        ],
+        "properties": {
+          "chromeMcp": {
+            "$ref": "#/components/schemas/ChromeMcpStatusRecord"
+          },
+          "inspection": {
+            "$ref": "#/components/schemas/LiveBrowserInspectRecord"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "subagentSessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "IntegrationListResponse": {
         "type": "object",
         "required": [
@@ -25712,6 +26246,129 @@
           "run_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "LiveBrowserInspectRecord": {
+        "type": "object",
+        "required": [
+          "url",
+          "finalUrl",
+          "ok",
+          "statusCode",
+          "statusText",
+          "latencyMs",
+          "contentType",
+          "title",
+          "metaDescription",
+          "iframeBlocked",
+          "headings",
+          "imageAudit",
+          "linkCount",
+          "scriptCount",
+          "visibleTextPreview",
+          "issues",
+          "checkedAt"
+        ],
+        "properties": {
+          "canonicalUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "chromeMcpAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "finalUrl": {
+            "type": "string"
+          },
+          "framePolicyHeader": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "headings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserHeading"
+            }
+          },
+          "iframeBlocked": {
+            "type": "boolean"
+          },
+          "imageAudit": {
+            "$ref": "#/components/schemas/BrowserImageAudit"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserIssue"
+            }
+          },
+          "latencyMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "linkCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "metaDescription": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "robotsMeta": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "robotsTxtAllowsAll": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "robotsTxtStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "scriptCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "statusCode": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "visibleTextPreview": {
+            "type": "string"
           }
         }
       },
@@ -28292,6 +28949,144 @@
           }
         }
       },
+      "RepoStudyInsightRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "title",
+          "detail",
+          "evidencePaths",
+          "confidence"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "evidencePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "ingestedMemoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RepoStudyListResponse": {
+        "type": "object",
+        "required": [
+          "reports"
+        ],
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepoStudyReportRecord"
+            }
+          }
+        }
+      },
+      "RepoStudyReportRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "repoLabel",
+          "rootDir",
+          "scannedFiles",
+          "languages",
+          "stackSignals",
+          "insights",
+          "createdAt",
+          "createdBy"
+        ],
+        "properties": {
+          "aiSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "insights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepoStudyInsightRecord"
+            }
+          },
+          "languages": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repoLabel": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rootDir": {
+            "type": "string"
+          },
+          "scannedFiles": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stackSignals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "RepositoryListResponse": {
         "type": "object",
         "required": [
@@ -29911,6 +30706,17 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "StopRunResponse": {
+        "type": "object",
+        "required": [
+          "run"
+        ],
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/Run"
           }
         }
       },

@@ -53,6 +53,8 @@ pub fn router() -> Router<AppState> {
         .merge(super::stream::router())
         .merge(super::plans::router())
         .merge(super::verticals::router())
+        .merge(super::repo_study::router())
+        .merge(super::browser::router())
         .merge(super::notes::router())
         .merge(super::model_routes::router())
         .merge(super::governor::router())

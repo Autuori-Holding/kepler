@@ -393,6 +393,22 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   the schedule due-tick remain follow-ups. Proven by unit tests plus two guards HTTP
   tests over PostgreSQL 16 (full file green on this base, workspace green, contract regenerated).
 
+- 2026-12-15: R7 repo-study, browser verifier and run stop done (migration 0053). The
+  deterministic codebase study (languages, stack signals, insights), optional Gemini
+  deep pass over REST, insight ingestion into Central Brain Memory, live browser
+  inspection with the HTML audit and JSON-hook firing, the verifier subagent record,
+  and `POST /runs/{id}/stop` are answered by Rust. Proven by a guards HTTP test over
+  PostgreSQL 16 with a real temp git repo and a local stub server (51 guards tests
+  green on this stack, workspace green, contract regenerated).
+
+- 2026-12-15: brain-stream translator done. `POST /api/v1/brain/stream` runs one chat
+  turn in-process (chat refactor: `begin_turn` + semantic event channel) and translates
+  frames into Node's stream contract (turn_start/delta/artifact/dispatch/done/error),
+  including attachment inlining and execute-mode run creation. The local 23-tool loop
+  is not ported (Node already delegated to this path whenever a control plane was
+  configured). Proven by a guards test against a local model stub over PostgreSQL 16
+  (53 guards tests green on this stack, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

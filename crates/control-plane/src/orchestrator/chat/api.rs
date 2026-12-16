@@ -163,7 +163,26 @@ pub async fn send_message(
     Path(agent_id): Path<Uuid>,
     Json(payload): Json<CreateMessagePayload>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
-    let context = guards::ensure_agent_access(&state, &headers, agent_id).await?;
+    let begun = begin_turn(&state, &headers, agent_id, payload).await?;
+    let stream = ReceiverStream::new(begun.rx).map(|(kind, payload)| Ok(sse_event(&kind, payload)));
+    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+}
+
+/// One begun chat turn: the persisted user turn id plus the semantic event
+/// stream (kind, payload) the background writer emits. The HTTP handler wraps
+/// these in SSE; the brain-stream translator consumes them directly.
+pub(crate) struct BegunTurn {
+    pub user_turn_id: Uuid,
+    pub rx: mpsc::Receiver<(String, Value)>,
+}
+
+pub(crate) async fn begin_turn(
+    state: &AppState,
+    headers: &HeaderMap,
+    agent_id: Uuid,
+    payload: CreateMessagePayload,
+) -> Result<BegunTurn, ApiError> {
+    let context = guards::ensure_agent_access(state, headers, agent_id).await?;
 
     let content = payload.content.trim();
     if content.is_empty() {
@@ -175,10 +194,10 @@ pub async fn send_message(
         )));
     }
     if let Some(project_id) = payload.project_id {
-        guards::ensure_project_access(&state, &headers, project_id).await?;
+        guards::ensure_project_access(state, headers, project_id).await?;
     }
     if let Some(run_id) = payload.run_id {
-        guards::ensure_run_access(&state, &headers, run_id).await?;
+        guards::ensure_run_access(state, headers, run_id).await?;
     }
     if let (Some(project_id), Some(run_id)) = (payload.project_id, payload.run_id) {
         let run_project_id: Option<Uuid> =
@@ -259,7 +278,7 @@ pub async fn send_message(
     .map_err(ApiError::internal)?;
     let persona = match payload.as_agent {
         Some(persona_id) if persona_id != agent_id => {
-            guards::ensure_agent_access(&state, &headers, persona_id).await?;
+            guards::ensure_agent_access(state, headers, persona_id).await?;
             state
                 .agents
                 .get(persona_id)
@@ -305,7 +324,7 @@ pub async fn send_message(
         None => system_prompt,
     };
 
-    let app = super::app::load(&state, context.organization.id).await;
+    let app = super::app::load(state, context.organization.id).await;
     let system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
     let system_prompt = match &persona {
         Some(persona) => format!(
@@ -315,9 +334,9 @@ pub async fn send_message(
         None => system_prompt,
     };
 
-    let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
+    let (tx, rx) = mpsc::channel::<(String, Value)>(64);
     let background = BackgroundTurn {
-        state: state.clone(),
+        state: (*state).clone(),
         organization_id: context.organization.id,
         project_id: payload.project_id,
         run_id: payload.run_id,
@@ -331,7 +350,10 @@ pub async fn send_message(
     };
     tokio::spawn(background.run());
 
-    Ok(Sse::new(ReceiverStream::new(rx)).keep_alive(KeepAlive::default()))
+    Ok(BegunTurn {
+        user_turn_id: user_turn.id,
+        rx,
+    })
 }
 
 /// Who writes the answer.
@@ -410,7 +432,7 @@ struct BackgroundTurn {
     backend: Backend,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
-    tx: mpsc::Sender<Result<Event, Infallible>>,
+    tx: mpsc::Sender<(String, Value)>,
 }
 
 impl BackgroundTurn {
@@ -631,7 +653,7 @@ impl BackgroundTurn {
     }
 
     async fn send(&self, kind: &str, payload: Value) {
-        let _ = self.tx.send(Ok(sse_event(kind, payload))).await;
+        let _ = self.tx.send((kind.to_string(), payload)).await;
     }
 }
 

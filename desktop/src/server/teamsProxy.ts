@@ -272,7 +272,8 @@ export async function getAgentsFromControlPlane(): Promise<TeamProxyResult | nul
     );
     if (!response.ok) return { status: 502, body: { error: 'could not load agents' } };
     const agents = await readJson(response);
-    return { status: 200, body: { agents: mapTeamResponse({ available_agents: Array.isArray(agents) ? agents : [] }).available_agents } };
+    const list = Array.isArray(agents) ? agents : ((agents as { agents?: unknown })?.agents ?? []);
+    return { status: 200, body: { agents: mapTeamResponse({ available_agents: Array.isArray(list) ? list : [] }).available_agents } };
   } catch {
     return { status: 502, body: { error: 'control plane unreachable' } };
   }

@@ -666,10 +666,23 @@ mod tests {
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
+    /// Mock CLIs live beside the test binary, not in the temp dir: some runners mount
+    /// the temp dir `noexec`, and a script that cannot execute probes as failed.
+    fn mock_dir(tag: &str) -> std::path::PathBuf {
+        let mut base = std::env::temp_dir();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(deps) = exe.parent() {
+                if let Some(parent) = deps.parent() {
+                    base = parent.join("kepler-test-mocks");
+                }
+            }
+        }
+        base.join(format!("kepler-discovery-{tag}-{}", std::process::id()))
+    }
+
     #[tokio::test]
     async fn discovers_and_probes_executables_in_custom_path() {
-        let dir =
-            std::env::temp_dir().join(format!("kepler-discovery-test-{}", std::process::id()));
+        let dir = mock_dir("custom");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create temp dir");
 
@@ -720,8 +733,7 @@ mod tests {
 
     #[tokio::test]
     async fn separates_presence_from_failed_probe() {
-        let dir =
-            std::env::temp_dir().join(format!("kepler-discovery-fail-{}", std::process::id()));
+        let dir = mock_dir("fail");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create temp dir");
 
