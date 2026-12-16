@@ -1031,15 +1031,37 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn live_handshake_runs_only_when_a_server_is_configured() {
+    async fn live_pointer_cycle_runs_when_a_server_is_configured() {
         let Some(url) = std::env::var("KEPLER_DEXTER_LIVE_URL").ok() else {
             return;
         };
         let key = std::env::var("KEPLER_DEXTER_LIVE_KEY").ok();
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/dexter-frame.jpg");
+        let jpeg = std::fs::read(&fixture).expect("dexter frame fixture");
         let (mut session, capture) = DexterSession::connect(&url, key.as_deref(), DEFAULT_WANTED)
             .await
             .expect("handshake");
         assert!(capture.w > 0 && capture.h > 0);
-        let _ = session.end().await;
+        session.warmup(&jpeg).await.expect("warmup at capture size");
+        session
+            .begin("Click the centre button")
+            .await
+            .expect("begin instruction");
+        let step = session
+            .next_step(&jpeg, [0.5, 0.5, 0.0, 0.0, 0.0])
+            .await
+            .expect("one prediction");
+        assert!(matches!(
+            step.status,
+            StepStatus::InProgress | StepStatus::Done | StepStatus::Impossible
+        ));
+        if step.status == StepStatus::InProgress {
+            assert!(
+                step.action.is_some(),
+                "a prediction in progress carries an action"
+            );
+        }
+        session.end().await.expect("end session");
     }
 }
