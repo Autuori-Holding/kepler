@@ -511,6 +511,21 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   lib tests, clippy `-D warnings`, contract check, desktop typecheck, 6 helper
   tests, and a full electron-vite build.
 
+- 2026-12-16: voice session rules landed (Jarvis pattern, clean-room). Dictation
+  existed, but the recognizer appended every accumulated final on every event and
+  stopped at the first silence. `shared/voiceSession.ts` is now the pure state
+  machine behind the composer mic: toggle on listens, each finished phrase submits
+  once with its own request id (redeliveries inside two seconds are dropped), the
+  follow-up window stays open eight seconds after a phrase or a reply and then
+  closes, and talking over a reply interrupts the stream once and listens instead
+  of submitting twice. The composer feeds it interim and final results from the
+  existing Web Speech path, restarts the recognizer inside the window, and stops
+  the current stream on barge-in. Still open: a wake-word engine (needs a new
+  dependency decision; the machine already matches a configurable wake phrase in
+  partials), spoken replies, and lifting the stream session out of
+  MissionControlView so voice can start the turn itself. Proven by 8 machine tests,
+  desktop typecheck on both configs, and a full electron-vite build.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
