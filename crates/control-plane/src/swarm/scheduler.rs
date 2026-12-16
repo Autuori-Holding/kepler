@@ -147,6 +147,9 @@ mod tests {
             created_at: DateTime::<Utc>::default(),
             updated_at: DateTime::<Utc>::default(),
             priority,
+            plan_not_run: status == "pending",
+            code_reported_done: false,
+            test_verified: false,
         }
     }
 
