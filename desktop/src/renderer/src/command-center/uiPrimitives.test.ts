@@ -71,16 +71,12 @@ test('buildArtifactVersions and safeDownloadFilename produce deterministic versi
   assert.equal(safeDownloadFilename('Auth Refactor Plan (v2)!', 'md'), 'auth-refactor-plan-v2.md');
 });
 
-test('all 12 themes in commandCenter.css satisfy WCAG AAA body (7:1) and AA secondary (4.5:1) contrast', () => {
+test('all 9 themes in commandCenter.css satisfy WCAG AAA body (7:1) and AA secondary (4.5:1) contrast', () => {
   const cssPath = path.resolve(process.cwd(), 'src/renderer/src/command-center/commandCenter.css');
   const css = fs.readFileSync(cssPath, 'utf8');
   const themeIds = [
-    'vdo-studio',
-    'antigravity-dark',
-    'antigravity-light',
-    'claude-parchment',
-    'kepler-night',
     'catppuccin-mocha',
+    'everforest',
     'catppuccin-latte',
     'tokyo-night',
     'nord',

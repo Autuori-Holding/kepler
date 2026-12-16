@@ -63,8 +63,7 @@
 }
 
 :root,
-[data-cc-theme='dark'],
-[data-cc-theme='kepler-night'] {
+[data-cc-theme='dark'] {
   color-scheme: dark;
   --cc-bg: #151517;
   --cc-surface: #0c0c0e;
@@ -126,37 +125,6 @@
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Antigravity Carbon stays selectable; the root defaults to Catppuccin Mocha. */
-[data-cc-theme='antigravity-dark'] {
-  color-scheme: dark;
-  --cc-bg: #232530;
-  --cc-surface: #1b1d25;
-  --cc-surface-2: #2f323f;
-  --cc-surface-hover: #2c2f3b;
-  --cc-border: rgba(255, 255, 255, 0.075);
-  --cc-border-strong: rgba(255, 255, 255, 0.14);
-  --cc-text: #eceef2;
-  --cc-text-2: #b6bdcc;
-  --cc-text-3: #969fb1;
-  --cc-accent: #8ab4f8;
-  --cc-accent-solid: #2b66cc;
-  --cc-accent-hover: #2255b3;
-  --cc-accent-subtle: rgba(138, 180, 248, 0.14);
-  --cc-primary-fg: #ffffff;
-  --cc-ok: #5bb974;
-  --cc-ok-subtle: rgba(91, 185, 116, 0.14);
-  --cc-warn: #f6ad55;
-  --cc-warn-subtle: rgba(246, 173, 85, 0.14);
-  --cc-danger: #f28b82;
-  --cc-danger-subtle: rgba(242, 139, 130, 0.14);
-  --cc-term-bg: #12141b;
-  --cc-term-bar: #171922;
-  --cc-term-surface: #222531;
-  --cc-term-text: #dce2ec;
-  --cc-term-muted: #969fb1;
-  --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
 
 /* Dracula Pro */
 [data-cc-theme='dracula-pro'] {
@@ -222,40 +190,8 @@
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* VDO Studio */
-[data-cc-theme='vdo-studio'] {
-  color-scheme: dark;
-  --cc-bg: #0a0f19;
-  --cc-surface: #111927;
-  --cc-surface-2: #182335;
-  --cc-surface-hover: #1d2b40;
-  --cc-border: #26354a;
-  --cc-border-strong: #3e526d;
-  --cc-text: #e6edf7;
-  --cc-text-2: #aebcd0;
-  --cc-text-3: #899bb4;
-  --cc-accent: #f0b85a;
-  --cc-accent-solid: #f0b85a;
-  --cc-accent-hover: #febe68;
-  --cc-accent-subtle: rgba(240, 184, 90, 0.16);
-  --cc-primary-fg: #181004;
-  --cc-ok: #76c7a1;
-  --cc-ok-subtle: rgba(118, 199, 161, 0.14);
-  --cc-warn: #f1bf80;
-  --cc-warn-subtle: rgba(241, 191, 128, 0.14);
-  --cc-danger: #f3a5ab;
-  --cc-danger-subtle: rgba(243, 165, 171, 0.14);
-  --cc-term-bg: #0b111c;
-  --cc-term-bar: #131d2b;
-  --cc-term-surface: #1b293c;
-  --cc-term-text: #e6edf7;
-  --cc-term-muted: #899bb4;
-  --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
 
-[data-cc-theme='light'],
-[data-cc-theme='antigravity-light'] {
+[data-cc-theme='light'] {
   color-scheme: light;
   --cc-bg: #ffffff;
   --cc-surface: #f7f8fa;
@@ -286,37 +222,6 @@
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Claude Editorial */
-[data-cc-theme='claude-parchment'] {
-  color-scheme: light;
-  --cc-bg: #f5f4ed;
-  --cc-surface: #f0eee6;
-  --cc-surface-2: #e8e6dc;
-  --cc-surface-hover: #dfddd2;
-  --cc-border: #dcd9cd;
-  --cc-border-strong: #c4c0b1;
-  --cc-text: #141413;
-  --cc-text-2: #565550;
-  --cc-text-3: #64635c;
-  --cc-accent: #a84b2c;
-  --cc-accent-solid: #a84b2c;
-  --cc-accent-hover: #8f3d22;
-  --cc-accent-subtle: rgba(168, 75, 44, 0.12);
-  --cc-primary-fg: #ffffff;
-  --cc-ok: #286646;
-  --cc-ok-subtle: rgba(40, 102, 70, 0.11);
-  --cc-warn: #8f4f0e;
-  --cc-warn-subtle: rgba(143, 79, 14, 0.11);
-  --cc-danger: #b03324;
-  --cc-danger-subtle: rgba(176, 51, 36, 0.11);
-  --cc-term-bg: #141413;
-  --cc-term-bar: #1f1f1d;
-  --cc-term-surface: #30302e;
-  --cc-term-text: #f0eee6;
-  --cc-term-muted: #a5a399;
-  --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
 
 /* Catppuccin Latte */
 [data-cc-theme='catppuccin-latte'] {
@@ -474,6 +379,37 @@
   --cc-term-surface: #26233a;
   --cc-term-text: #e0def4;
   --cc-term-muted: #9793b2;
+  --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+[data-cc-theme='everforest'] {
+  color-scheme: dark;
+  --cc-bg: #2d353b;
+  --cc-surface: #21272c;
+  --cc-surface-2: #272f36;
+  --cc-surface-hover: #3d484d;
+  --cc-border: rgba(211, 198, 170, 0.1);
+  --cc-border-strong: rgba(211, 198, 170, 0.19);
+  --cc-text: #d3c6aa;
+  --cc-text-2: #9da9a0;
+  --cc-text-3: #93a48f;
+  --cc-accent: #7fbbb3;
+  --cc-accent-solid: #7fbbb3;
+  --cc-accent-hover: #6ba79d;
+  --cc-accent-subtle: rgba(127, 187, 179, 0.14);
+  --cc-primary-fg: #16211d;
+  --cc-ok: #a7c080;
+  --cc-ok-subtle: rgba(167, 192, 128, 0.13);
+  --cc-warn: #dbbc7f;
+  --cc-warn-subtle: rgba(219, 188, 127, 0.13);
+  --cc-danger: #e67e80;
+  --cc-danger-subtle: rgba(230, 126, 128, 0.14);
+  --cc-term-bg: #181d20;
+  --cc-term-bar: #21272c;
+  --cc-term-surface: #272f36;
+  --cc-term-text: #d3c6aa;
+  --cc-term-muted: #93a48f;
   --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }

@@ -110,9 +110,7 @@ export function ThemeStudioView({ activeThemeId, onSelectTheme, embedded = false
             { id: 'all', label: 'All', count: counts.all },
             { id: 'dark', label: 'Dark', count: counts.dark },
             { id: 'light', label: 'Light', count: counts.light },
-            { id: 'kepler', label: 'Kepler', count: counts.kepler },
             { id: 'omarchy', label: 'Omarchy IDE', count: counts.omarchy },
-            { id: 'editorial', label: 'Editorial', count: counts.editorial },
           ]}
         />
       </div>

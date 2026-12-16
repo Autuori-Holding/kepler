@@ -1,9 +1,4 @@
 export type AutCirThemeId =
-  | 'kepler-night'
-  | 'vdo-studio'
-  | 'antigravity-dark'
-  | 'antigravity-light'
-  | 'claude-parchment'
   | 'catppuccin-mocha'
   | 'catppuccin-latte'
   | 'tokyo-night'
@@ -11,7 +6,8 @@ export type AutCirThemeId =
   | 'gruvbox-dark'
   | 'rose-pine'
   | 'dracula-pro'
-  | 'one-dark-pro';
+  | 'one-dark-pro'
+  | 'everforest';
 
 export interface ThemePalettePreview {
   bg: string;
@@ -41,25 +37,6 @@ export const THEME_STORAGE_KEY = 'autcir_theme_id';
 
 export const AUTCIR_THEMES: AutCirThemeDefinition[] = [
   {
-    id: 'kepler-night',
-    name: 'Kepler Night',
-    family: 'Kepler',
-    mode: 'dark',
-    tagline: 'Neutral black with one blue-violet accent for actions and live work',
-    inspiration: 'Kepler',
-    palette: {
-      bg: '#151517',
-      surface: '#0c0c0e',
-      surface2: '#1f1f23',
-      text: '#f4f4f5',
-      accent: '#939bff',
-      ok: '#4ade80',
-      warn: '#fbbf24',
-      danger: '#f87171',
-      terminalBg: '#0c0c0e',
-    },
-  },
-  {
     id: 'catppuccin-mocha',
     name: 'Catppuccin Mocha',
     family: 'Omarchy',
@@ -76,82 +53,6 @@ export const AUTCIR_THEMES: AutCirThemeDefinition[] = [
       warn: '#f9e2af',
       danger: '#f38ba8',
       terminalBg: '#11111b',
-    },
-  },
-  {
-    id: 'vdo-studio',
-    name: 'Kepler',
-    family: 'Kepler',
-    mode: 'dark',
-    tagline: 'Deep-space navy with gold controls',
-    inspiration: 'Kepler',
-    palette: {
-      bg: '#0a0f19',
-      surface: '#111927',
-      surface2: '#182335',
-      text: '#e6edf7',
-      accent: '#f0b85a',
-      ok: '#76c7a1',
-      warn: '#f1bf80',
-      danger: '#f3a5ab',
-      terminalBg: '#0b111c',
-    },
-  },
-  {
-    id: 'antigravity-dark',
-    name: 'Antigravity Carbon',
-    family: 'Antigravity',
-    mode: 'dark',
-    tagline: 'Signature carbon graphite canvas with concentric inset depth',
-    inspiration: 'Antigravity IDE',
-    palette: {
-      bg: '#232530',
-      surface: '#1b1d25',
-      surface2: '#2f323f',
-      text: '#eceef2',
-      accent: '#8ab4f8',
-      ok: '#5bb974',
-      warn: '#f6ad55',
-      danger: '#f28b82',
-      terminalBg: '#12141b',
-    },
-  },
-  {
-    id: 'antigravity-light',
-    name: 'Antigravity Studio',
-    family: 'Antigravity',
-    mode: 'light',
-    tagline: 'High-clarity studio white workspace with neutral cool surfaces and precision cobalt',
-    inspiration: 'Google Antigravity Light',
-    palette: {
-      bg: '#ffffff',
-      surface: '#f7f8fa',
-      surface2: '#f1f3f6',
-      text: '#1b1d21',
-      accent: '#1456b3',
-      ok: '#137333',
-      warn: '#9c5300',
-      danger: '#c5221f',
-      terminalBg: '#0e1013',
-    },
-  },
-  {
-    id: 'claude-parchment',
-    name: 'Claude Editorial',
-    family: 'Design.md',
-    mode: 'light',
-    tagline: 'Warm literary parchment canvas, terracotta focal accent, and deep charcoal ink',
-    inspiration: 'getdesign.md/claude/design-md',
-    palette: {
-      bg: '#f5f4ed',
-      surface: '#f0eee6',
-      surface2: '#e8e6dc',
-      text: '#141413',
-      accent: '#c96442',
-      ok: '#2f6f4e',
-      warn: '#a6601a',
-      danger: '#b83c2c',
-      terminalBg: '#141413',
     },
   },
   {
@@ -287,6 +188,25 @@ export const AUTCIR_THEMES: AutCirThemeDefinition[] = [
       terminalBg: '#1d2026',
     },
   },
+  {
+    id: 'everforest',
+    name: 'Everforest',
+    family: 'Omarchy',
+    mode: 'dark',
+    tagline: 'Soft forest-green palette readapted from Omarchy Everforest',
+    inspiration: 'Omarchy · Everforest',
+    palette: {
+      bg: '#2d353b',
+      surface: '#21272c',
+      surface2: '#343f44',
+      text: '#d3c6aa',
+      accent: '#7fbbb3',
+      ok: '#a7c080',
+      warn: '#dbbc7f',
+      danger: '#e67e80',
+      terminalBg: '#181d20',
+    },
+  },
 ];
 
 const THEME_BY_ID = new Map<AutCirThemeId, AutCirThemeDefinition>(
@@ -294,9 +214,13 @@ const THEME_BY_ID = new Map<AutCirThemeId, AutCirThemeDefinition>(
 );
 
 export function resolveThemeId(raw?: string | null): AutCirThemeId {
-  if (!raw) return DEFAULT_WORKSPACE_THEME;
+  if (!raw) {
+    return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches
+      ? 'catppuccin-latte'
+      : DEFAULT_WORKSPACE_THEME;
+  }
   if (raw === 'dark') return DEFAULT_WORKSPACE_THEME;
-  if (raw === 'light') return 'antigravity-light';
+  if (raw === 'light') return 'catppuccin-latte';
   return THEME_BY_ID.has(raw as AutCirThemeId) ? (raw as AutCirThemeId) : DEFAULT_WORKSPACE_THEME;
 }
 
