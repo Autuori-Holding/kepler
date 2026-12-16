@@ -1900,6 +1900,15 @@ pub struct LaunchedTaskRecord {
     pub task_id: Uuid,
     pub title: String,
     pub agent: String,
+    /// Evidence taxonomy: the plan exists and has not started running.
+    #[serde(rename = "planNotRun")]
+    pub plan_not_run: bool,
+    /// Evidence taxonomy: a worker reported the code done, with or without verified tests.
+    #[serde(rename = "codeReportedDone")]
+    pub code_reported_done: bool,
+    /// Evidence taxonomy: a verification or test run passed and is recorded as evidence.
+    #[serde(rename = "testVerified")]
+    pub test_verified: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -2045,10 +2054,16 @@ pub async fn launch_plan_handler(
                 run_id,
                 tasks: tasks
                     .into_iter()
-                    .map(|task| LaunchedTaskRecord {
-                        task_id: task.task_id,
-                        title: task.title,
-                        agent: task.agent,
+                    .map(|task| {
+                        let stages = crate::evidence_stages::dispatched_stages();
+                        LaunchedTaskRecord {
+                            task_id: task.task_id,
+                            title: task.title,
+                            agent: task.agent,
+                            plan_not_run: stages.plan_not_run,
+                            code_reported_done: stages.code_reported_done,
+                            test_verified: stages.test_verified,
+                        }
                     })
                     .collect(),
             }),

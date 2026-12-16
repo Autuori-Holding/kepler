@@ -32,6 +32,15 @@ pub struct Task {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub priority: i32,
+    /// Evidence taxonomy: the plan exists and has not started running.
+    #[serde(rename = "planNotRun")]
+    pub plan_not_run: bool,
+    /// Evidence taxonomy: a worker reported the code done, with or without verified tests.
+    #[serde(rename = "codeReportedDone")]
+    pub code_reported_done: bool,
+    /// Evidence taxonomy: a verification or test run passed and is recorded as evidence.
+    #[serde(rename = "testVerified")]
+    pub test_verified: bool,
 }
 
 /// The statuses a memory may hold. `draft` is what the API writes; `approved` is what the

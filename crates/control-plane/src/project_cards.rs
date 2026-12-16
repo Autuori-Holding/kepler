@@ -16,6 +16,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
+use sqlx::Row;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -23,6 +24,7 @@ use crate::{
     api::auth::node_error,
     auth::AuthContext,
     error::ApiError,
+    evidence_stages::{card_stages, EvidenceStages, StageFacts},
     inbox::{add_notification, NewNotification},
     state::AppState,
 };
@@ -86,6 +88,15 @@ pub struct CardRecord {
     #[serde(rename = "planId", skip_serializing_if = "Option::is_none")]
     pub plan_id: Option<Uuid>,
     pub evidence: Vec<String>,
+    /// Evidence taxonomy: the plan exists and has not started running.
+    #[serde(rename = "planNotRun")]
+    pub plan_not_run: bool,
+    /// Evidence taxonomy: a worker reported the code done, with or without verified tests.
+    #[serde(rename = "codeReportedDone")]
+    pub code_reported_done: bool,
+    /// Evidence taxonomy: a verification or test run passed and is recorded as evidence.
+    #[serde(rename = "testVerified")]
+    pub test_verified: bool,
     #[serde(rename = "createdBy")]
     pub created_by: Uuid,
     #[serde(rename = "createdAt")]
@@ -132,7 +143,7 @@ const CARD_COLUMNS: &str =
     routine_id, vertical_id, plan_id, evidence, created_by, created_at, updated_at";
 
 impl CardRow {
-    fn into_record(self, events: Vec<CardEventRecord>) -> CardRecord {
+    fn into_record(self, events: Vec<CardEventRecord>, stages: EvidenceStages) -> CardRecord {
         CardRecord {
             id: self.id,
             organization_id: self.organization_id,
@@ -157,6 +168,9 @@ impl CardRow {
             vertical_id: self.vertical_id,
             plan_id: self.plan_id,
             evidence: self.evidence,
+            plan_not_run: stages.plan_not_run,
+            code_reported_done: stages.code_reported_done,
+            test_verified: stages.test_verified,
             created_by: self.created_by,
             created_at: self.created_at,
             updated_at: self.updated_at,
@@ -210,11 +224,62 @@ async fn load_events(
 async fn assemble(state: &AppState, rows: Vec<CardRow>) -> anyhow::Result<Vec<CardRecord>> {
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
     let events = load_events(state, &ids).await?;
+    let stages = card_stages_for_rows(state, &rows).await?;
     Ok(rows
         .into_iter()
         .map(|row| {
             let id = row.id;
-            row.into_record(events.get(&id).cloned().unwrap_or_default())
+            let stages = stages.get(&id).copied().unwrap_or_default();
+            row.into_record(events.get(&id).cloned().unwrap_or_default(), stages)
+        })
+        .collect())
+}
+
+/// Stages for a batch of cards, reading the linked swarm task's attempts and evidence once.
+async fn card_stages_for_rows(
+    state: &AppState,
+    rows: &[CardRow],
+) -> anyhow::Result<HashMap<Uuid, EvidenceStages>> {
+    let task_ids: Vec<Uuid> = rows
+        .iter()
+        .filter_map(|row| row.control_plane_task_id)
+        .collect();
+    let mut facts = HashMap::new();
+    if !task_ids.is_empty() {
+        let task_rows = sqlx::query(
+            "SELECT t.id, \
+                 EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id), \
+                 EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id AND a.status = 'done'), \
+                 EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id), \
+                 EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id AND e.passed = true) \
+             FROM tasks t WHERE t.id = ANY($1)",
+        )
+        .bind(&task_ids)
+        .fetch_all(&state.db)
+        .await?;
+        for row in task_rows {
+            let task_id: Uuid = row.try_get(0)?;
+            facts.insert(
+                task_id,
+                StageFacts {
+                    has_attempt: row.try_get(1)?,
+                    attempt_done: row.try_get(2)?,
+                    has_evidence: row.try_get(3)?,
+                    passing_evidence: row.try_get(4)?,
+                },
+            );
+        }
+    }
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let linked = row.control_plane_task_id.is_some();
+            let observed = row
+                .control_plane_task_id
+                .and_then(|id| facts.get(&id))
+                .copied()
+                .unwrap_or_default();
+            (row.id, card_stages(&row.status, linked, observed))
         })
         .collect())
 }
@@ -607,7 +672,12 @@ struct CardRowIntoRecord;
 impl CardRowIntoRecord {
     fn from_row(row: CardRow, events: HashMap<Uuid, Vec<CardEventRecord>>) -> CardRecord {
         let id = row.id;
-        row.into_record(events.get(&id).cloned().unwrap_or_default())
+        let stages = card_stages(
+            &row.status,
+            row.control_plane_task_id.is_some(),
+            StageFacts::default(),
+        );
+        row.into_record(events.get(&id).cloned().unwrap_or_default(), stages)
     }
 }
 

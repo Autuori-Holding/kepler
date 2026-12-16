@@ -348,6 +348,9 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             priority,
+            plan_not_run: status == "pending",
+            code_reported_done: false,
+            test_verified: false,
         }
     }
 
