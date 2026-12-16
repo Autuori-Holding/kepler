@@ -9915,3 +9915,1496 @@ async fn autonomous_mandates_closed_loop_and_daemon() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---------------------------------------------------------------------------
+// Visual workflows (R7-E): definitions, publish, schedule, runs, dispatch
+// ---------------------------------------------------------------------------
+
+fn vw_node(id: &str, node_type: &str, config: Value, x: i64) -> Value {
+    json!({
+        "id": id,
+        "type": node_type,
+        "version": 1,
+        "position": { "x": x, "y": 80 },
+        "config": config,
+    })
+}
+
+fn vw_manual_output() -> (String, String, Value) {
+    let manual = Uuid::new_v4().to_string();
+    let output = Uuid::new_v4().to_string();
+    let graph = json!({
+        "nodes": [
+            vw_node(&manual, "manual", json!({}), 30),
+            vw_node(&output, "output", json!({}), 510),
+        ],
+        "edges": [{ "source": manual, "target": output }],
+    });
+    (manual, output, graph)
+}
+
+fn vw_field_graph() -> (String, String, String, Value) {
+    let manual = Uuid::new_v4().to_string();
+    let field = Uuid::new_v4().to_string();
+    let output = Uuid::new_v4().to_string();
+    let graph = json!({
+        "nodes": [
+            vw_node(&manual, "manual", json!({}), 30),
+            vw_node(&field, "field", json!({ "name": "answer" }), 270),
+            vw_node(&output, "output", json!({}), 510),
+        ],
+        "edges": [
+            { "source": manual, "target": field },
+            { "source": field, "target": output },
+        ],
+    });
+    (manual, field, output, graph)
+}
+
+async fn vw_wait_run(server: &Server, who: &Account, workflow_id: &str, run_id: &str) -> Value {
+    let mut last = Value::Null;
+    for _ in 0..240 {
+        let (status, value) = server
+            .call(
+                Method::GET,
+                &format!("/api/v1/workflows/{workflow_id}/runs/{run_id}"),
+                Some(&who.token),
+                Value::Null,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        last = value["run"].clone();
+        if text(&last["status"]) != "running" {
+            return last;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("visual workflow run {run_id} never finished: {last}");
+}
+
+fn vw_event<'a>(run: &'a Value, node_id: &str, status: &str) -> &'a Value {
+    run["events"]
+        .as_array()
+        .expect("events")
+        .iter()
+        .find(|event| event["nodeId"] == node_id && event["status"] == status)
+        .unwrap_or_else(|| panic!("no {status} event for {node_id} in {run}"))
+}
+
+async fn vw_seed_run(server: &Server, org: Uuid, workflow_id: &str, document: Value) {
+    let run_id = text(&document["id"]);
+    let status = text(&document["status"]);
+    sqlx::query(
+        "INSERT INTO visual_workflow_runs \
+             (organization_id, id, workflow_id, status, idempotency_key, document) \
+         VALUES ($1, $2, $3, $4, $2, $5)",
+    )
+    .bind(org)
+    .bind(&run_id)
+    .bind(workflow_id)
+    .bind(&status)
+    .bind(&document)
+    .execute(&server.state.db)
+    .await
+    .expect("seed visual run");
+}
+
+#[tokio::test]
+async fn visual_workflows_crud_publish_schedule_runs_retry_and_deliver() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let org = org_of(&server, &owner).await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Visual Flows" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+
+    // Unauthenticated: the visual list answers in Node's shape, the swarm
+    // dispatch (run_id present) keeps the swarm error shape.
+    let (status, value) = server
+        .call(Method::GET, "/api/v1/workflows", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+    assert_eq!(text(&value["error"]), "Authentication required", "{value}");
+
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(
+        listed["nodes"].as_array().expect("nodes").len(),
+        8,
+        "{listed}"
+    );
+    assert_eq!(
+        listed["nodes"][0]["type"], "manual",
+        "registry order rides in the list reply: {listed}"
+    );
+    assert!(listed["workflows"]
+        .as_array()
+        .is_some_and(|items| items.is_empty()));
+
+    // The swarm list still answers under ?run_id=, on the same path.
+    let work = server.work(&owner).await;
+    let (status, swarm) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows?run_id={}", work.run),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{swarm}");
+    assert!(swarm
+        .as_array()
+        .is_some_and(|items| items.iter().any(|item| item["id"] == work.workflow)));
+    // Unauthenticated on the swarm branch keeps the swarm error shape.
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows?run_id={}", work.run),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+    assert_eq!(text(&value["code"]), "unauthorized", "{value}");
+
+    // Save a draft (PUT), then the revision and schema refusals.
+    let (manual_id, field_id, output_id, graph) = vw_field_graph();
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "  Answer flow  ", "graph": graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let workflow_id = text(&saved["workflow"]["id"]);
+    assert_eq!(text(&saved["workflow"]["name"]), "Answer flow", "{saved}");
+    assert_eq!(saved["workflow"]["revision"], 1, "{saved}");
+    assert_eq!(saved["workflow"]["draft"], graph, "{saved}");
+    assert!(saved["workflow"]["versions"]
+        .as_array()
+        .is_some_and(|versions| versions.is_empty()));
+
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "id": workflow_id, "projectId": project_id, "revision": 0,
+                "name": "Answer flow", "graph": graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "This draft changed. Reopen it before saving.",
+        "{value}"
+    );
+
+    let mut bad_version = graph.clone();
+    bad_version["nodes"][1]["version"] = json!(2);
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "id": workflow_id, "projectId": project_id, "revision": 1,
+                "name": "Answer flow", "graph": bad_version,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Invalid workflow definition.",
+        "{value}"
+    );
+
+    let mut unknown_type = graph.clone();
+    unknown_type["nodes"][1]["type"] = json!("teleport");
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "id": workflow_id, "projectId": project_id, "revision": 1,
+                "name": "Answer flow", "graph": unknown_type,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Unknown node type or version.",
+        "{value}"
+    );
+
+    // Round-trip through the list: the summary carries the draft, and the
+    // versions arrive graph-stripped.
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let summaries = listed["workflows"].as_array().expect("workflows");
+    let round_trip = summaries
+        .iter()
+        .find(|item| item["id"] == workflow_id)
+        .expect("saved workflow listed");
+    assert_eq!(round_trip["draft"], graph, "{round_trip}");
+
+    // Validate: a complete graph counts nodes; incomplete and unknown types
+    // answer with Node's orderGraph strings.
+    let (status, value) = server
+        .post(
+            "/api/v1/workflows/validate",
+            &owner,
+            json!({ "projectId": project_id, "graph": graph }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["nodeCount"], 3, "{value}");
+
+    let orphan_output = Uuid::new_v4().to_string();
+    let orphan_manual = Uuid::new_v4().to_string();
+    let orphan_graph = json!({
+        "nodes": [
+            vw_node(&orphan_manual, "manual", json!({}), 30),
+            vw_node(&orphan_output, "output", json!({}), 510),
+        ],
+        "edges": [],
+    });
+    let (status, value) = server
+        .post(
+            "/api/v1/workflows/validate",
+            &owner,
+            json!({ "projectId": project_id, "graph": orphan_graph }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Connect every node to the manual trigger.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workflows/validate",
+            &owner,
+            json!({ "projectId": Uuid::new_v4().to_string(), "graph": graph }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Project unavailable.", "{value}");
+
+    // Publish: stale revision refuses, the first publish stamps version 1,
+    // an identical republish is a no-op, a changed draft stamps version 2.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/publish"),
+            &owner,
+            json!({ "revision": 0 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "This draft changed. Reopen it before publishing.",
+        "{value}"
+    );
+
+    let (status, published) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/publish"),
+            &owner,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{published}");
+    let versions = published["workflow"]["versions"]
+        .as_array()
+        .expect("versions");
+    assert_eq!(versions.len(), 1, "{published}");
+    assert_eq!(versions[0]["number"], 1, "{published}");
+    assert!(
+        versions[0].get("graph").is_none(),
+        "summaries strip graphs: {published}"
+    );
+
+    let (status, republished) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/publish"),
+            &owner,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{republished}");
+    assert_eq!(
+        republished["workflow"]["versions"]
+            .as_array()
+            .expect("versions")
+            .len(),
+        1,
+        "identical draft does not stamp a new version: {republished}"
+    );
+
+    let mut graph2 = graph.clone();
+    graph2["nodes"][2]["position"]["x"] = json!(511);
+    let (status, saved2) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "id": workflow_id, "projectId": project_id, "revision": 1,
+                "name": "Answer flow", "graph": graph2,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved2}");
+    assert_eq!(saved2["workflow"]["revision"], 2, "{saved2}");
+    let (status, published2) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/publish"),
+            &owner,
+            json!({ "revision": 2 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{published2}");
+    let versions2 = published2["workflow"]["versions"]
+        .as_array()
+        .expect("versions");
+    assert_eq!(versions2.len(), 2, "{published2}");
+    assert_eq!(versions2[1]["number"], 2, "{published2}");
+
+    // Schedule: stored with nextAt = now + interval; bad interval and bad
+    // JSON input keep Node's strings; DELETE removes the key.
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            &format!("/api/v1/workflows/{workflow_id}/schedule"),
+            Some(&owner.token),
+            json!({ "revision": 2, "intervalMinutes": 0, "input": "{}" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Enter an interval of 1–10080 minutes and JSON input.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            &format!("/api/v1/workflows/{workflow_id}/schedule"),
+            Some(&owner.token),
+            json!({ "revision": 2, "intervalMinutes": 60, "input": "not json" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Enter valid JSON for the scheduled trigger.",
+        "{value}"
+    );
+
+    let (status, scheduled) = server
+        .call(
+            Method::PUT,
+            &format!("/api/v1/workflows/{workflow_id}/schedule"),
+            Some(&owner.token),
+            json!({ "revision": 2, "intervalMinutes": 60, "input": "{\"answer\": 1}" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{scheduled}");
+    let schedule = &scheduled["workflow"]["schedule"];
+    assert_eq!(schedule["intervalMinutes"], 60, "{scheduled}");
+    assert_eq!(schedule["version"], 2, "{scheduled}");
+    assert_eq!(
+        schedule["actorId"],
+        owner.user_id.to_string(),
+        "{scheduled}"
+    );
+    assert_eq!(schedule["input"], json!({ "answer": 1 }), "{scheduled}");
+    assert!(!text(&schedule["nextAt"]).is_empty(), "{scheduled}");
+
+    let (status, unscheduled) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/workflows/{workflow_id}/schedule"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unscheduled}");
+    assert!(
+        unscheduled["workflow"].get("schedule").is_none(),
+        "{unscheduled}"
+    );
+
+    // A published run executes in the background (202 + running), the
+    // renderer-style poll sees the succeeded run, and replaying the same
+    // runId with the same request returns that run instead of a conflict.
+    let run_id = Uuid::new_v4().to_string();
+    let run_body = json!({
+        "revision": 2, "mode": "published", "runId": run_id,
+        "input": "{\"answer\": 42}",
+    });
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            run_body.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    assert_eq!(text(&accepted["run"]["status"]), "running", "{accepted}");
+    assert_eq!(accepted["run"]["version"], 2, "{accepted}");
+    let finished = vw_wait_run(&server, &owner, &workflow_id, &run_id).await;
+    assert_eq!(text(&finished["status"]), "succeeded", "{finished}");
+    assert_eq!(
+        vw_event(&finished, &manual_id, "succeeded")["output"],
+        json!({ "answer": 42 })
+    );
+    assert_eq!(
+        vw_event(&finished, &field_id, "succeeded")["output"],
+        json!(42)
+    );
+    assert_eq!(
+        vw_event(&finished, &output_id, "succeeded")["output"],
+        json!(42)
+    );
+
+    let (status, replayed) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            run_body.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(text(&replayed["run"]["id"]), run_id, "{replayed}");
+    assert_eq!(text(&replayed["run"]["status"]), "succeeded", "{replayed}");
+
+    let mut changed_body = run_body.clone();
+    changed_body["input"] = json!("{\"answer\": 43}");
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            changed_body,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Run identifier is already in use.",
+        "{value}"
+    );
+
+    // Draft test runs carry version null; bad JSON and stale revisions refuse.
+    let test_run_id = Uuid::new_v4().to_string();
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 2, "mode": "test", "runId": test_run_id,
+                "input": "{\"answer\": 7}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    assert!(accepted["run"]["version"].is_null(), "{accepted}");
+    let test_finished = vw_wait_run(&server, &owner, &workflow_id, &test_run_id).await;
+    assert_eq!(
+        text(&test_finished["status"]),
+        "succeeded",
+        "{test_finished}"
+    );
+    assert_eq!(
+        vw_event(&test_finished, &output_id, "succeeded")["output"],
+        json!(7)
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 2, "mode": "test", "runId": Uuid::new_v4().to_string(),
+                "input": "not json",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Enter valid JSON for the manual trigger.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 99, "mode": "published", "runId": Uuid::new_v4().to_string(),
+                "input": "{}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Reload the workflow and verify that it has a published version.",
+        "{value}"
+    );
+
+    // Condition branch: a mismatch skips the output node and still succeeds;
+    // a match carries the input through.
+    let (cond_manual, _cond_output, cond_graph) = {
+        let manual = Uuid::new_v4().to_string();
+        let condition = Uuid::new_v4().to_string();
+        let output = Uuid::new_v4().to_string();
+        let graph = json!({
+            "nodes": [
+                vw_node(&manual, "manual", json!({}), 30),
+                vw_node(&condition, "condition", json!({
+                    "name": "status", "expected": "\"ok\"", "operator": "equal",
+                }), 270),
+                vw_node(&output, "output", json!({}), 510),
+            ],
+            "edges": [
+                { "source": manual, "target": condition },
+                { "source": condition, "target": output },
+            ],
+        });
+        (manual, output, graph)
+    };
+    let cond_output = text(&cond_graph["nodes"][2]["id"]);
+    let (status, cond_saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "Status gate", "graph": cond_graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cond_saved}");
+    let cond_workflow = text(&cond_saved["workflow"]["id"]);
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{cond_workflow}/publish"),
+            &owner,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let _ = cond_manual;
+
+    let skip_run = Uuid::new_v4().to_string();
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{cond_workflow}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "published", "runId": skip_run,
+                "input": "{\"status\": \"no\"}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    let skipped = vw_wait_run(&server, &owner, &cond_workflow, &skip_run).await;
+    assert_eq!(text(&skipped["status"]), "succeeded", "{skipped}");
+    assert_eq!(
+        vw_event(&skipped, &cond_output, "skipped")["status"],
+        "skipped",
+        "{skipped}"
+    );
+
+    let match_run = Uuid::new_v4().to_string();
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{cond_workflow}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "published", "runId": match_run,
+                "input": "{\"status\": \"ok\"}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let matched = vw_wait_run(&server, &owner, &cond_workflow, &match_run).await;
+    assert_eq!(text(&matched["status"]), "succeeded", "{matched}");
+    assert_eq!(
+        vw_event(&matched, &cond_output, "succeeded")["output"],
+        json!({ "status": "ok" }),
+        "{matched}"
+    );
+
+    // Project snapshot node: counts and index provenance for this project.
+    let snap_manual = Uuid::new_v4().to_string();
+    let snap_project = Uuid::new_v4().to_string();
+    let snap_output = Uuid::new_v4().to_string();
+    let snap_graph = json!({
+        "nodes": [
+            vw_node(&snap_manual, "manual", json!({}), 30),
+            vw_node(&snap_project, "project", json!({}), 270),
+            vw_node(&snap_output, "output", json!({}), 510),
+        ],
+        "edges": [
+            { "source": snap_manual, "target": snap_project },
+            { "source": snap_project, "target": snap_output },
+        ],
+    });
+    let (status, snap_saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "Snapshot", "graph": snap_graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{snap_saved}");
+    let snap_workflow = text(&snap_saved["workflow"]["id"]);
+    let snap_run = Uuid::new_v4().to_string();
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{snap_workflow}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "test", "runId": snap_run, "input": "{}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let snap_finished = vw_wait_run(&server, &owner, &snap_workflow, &snap_run).await;
+    assert_eq!(
+        text(&snap_finished["status"]),
+        "succeeded",
+        "{snap_finished}"
+    );
+    let snapshot = &vw_event(&snap_finished, &snap_project, "succeeded")["output"];
+    assert_eq!(text(&snapshot["projectId"]), project_id, "{snapshot}");
+    assert!(snapshot["tasks"].is_number(), "{snapshot}");
+    assert!(snapshot["repositories"].is_number(), "{snapshot}");
+    assert!(snapshot["indexes"].is_array(), "{snapshot}");
+
+    // Runs list and get: present, missing run, missing workflow.
+    let (status, listed_runs) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed_runs}");
+    assert!(listed_runs["runs"]
+        .as_array()
+        .is_some_and(|runs| runs.iter().any(|run| run["id"] == run_id)));
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{workflow_id}/runs/{}", Uuid::new_v4()),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Workflow run unavailable.",
+        "{value}"
+    );
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{}/runs", Uuid::new_v4()),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workflow unavailable.", "{value}");
+
+    // A failing published run: the field node refuses, the run fails with the
+    // generic per-node string; retry replays it as a new run row, and the
+    // duplicate retry call returns the same row.
+    let failed_run = Uuid::new_v4().to_string();
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 2, "mode": "published", "runId": failed_run,
+                "input": "{\"other\": 1}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let failed = vw_wait_run(&server, &owner, &workflow_id, &failed_run).await;
+    assert_eq!(text(&failed["status"]), "failed", "{failed}");
+    assert_eq!(
+        text(&vw_event(&failed, &field_id, "failed")["error"]),
+        "Select JSON field could not process its input.",
+        "{failed}"
+    );
+
+    let retry_run = Uuid::new_v4().to_string();
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{failed_run}/retry"),
+            &owner,
+            json!({ "runId": retry_run }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    assert_eq!(text(&accepted["run"]["retryOf"]), failed_run, "{accepted}");
+    assert_eq!(text(&accepted["run"]["trigger"]), "retry", "{accepted}");
+    let retried = vw_wait_run(&server, &owner, &workflow_id, &retry_run).await;
+    assert_eq!(text(&retried["status"]), "failed", "{retried}");
+    assert_eq!(retried["input"], json!({ "other": 1 }), "{retried}");
+
+    let (status, replayed_retry) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{failed_run}/retry"),
+            &owner,
+            json!({ "runId": retry_run, "resume": false }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replayed_retry}");
+    assert_eq!(
+        text(&replayed_retry["run"]["id"]),
+        retry_run,
+        "{replayed_retry}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{run_id}/retry"),
+            &owner,
+            json!({ "runId": Uuid::new_v4().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Retry is available for unsuccessful published runs.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{failed_run}/retry"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "A new run identifier is required.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{failed_run}/retry"),
+            &owner,
+            json!({ "runId": Uuid::new_v4().to_string(), "resume": true }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Only interrupted runs have a resumable checkpoint.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!(
+                "/api/v1/workflows/{workflow_id}/runs/{}/retry",
+                Uuid::new_v4()
+            ),
+            &owner,
+            json!({ "runId": Uuid::new_v4().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Workflow run unavailable.",
+        "{value}"
+    );
+
+    // Cancel: a running run flips to cancelled once; a second cancel returns
+    // the same document untouched. A cancelled published run retries to
+    // success through the public retry route.
+    let cancel_run = Uuid::new_v4().to_string();
+    vw_seed_run(
+        &server,
+        org,
+        &workflow_id,
+        json!({
+            "id": cancel_run, "workflowId": workflow_id,
+            "actorId": owner.user_id.to_string(), "revision": 2,
+            "version": 2, "trigger": "manual", "status": "running",
+            "requestDigest": "seeded-cancel", "input": { "answer": 5 },
+            "startedAt": "2026-01-01T00:00:00.000Z", "events": [],
+        }),
+    )
+    .await;
+    let (status, cancelled) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{cancel_run}/cancel"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cancelled}");
+    assert_eq!(
+        text(&cancelled["run"]["status"]),
+        "cancelled",
+        "{cancelled}"
+    );
+    let finished_at = text(&cancelled["run"]["finishedAt"]);
+    assert!(!finished_at.is_empty(), "{cancelled}");
+    let (status, again) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{cancel_run}/cancel"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(text(&again["run"]["finishedAt"]), finished_at, "{again}");
+
+    let cancelled_retry = Uuid::new_v4().to_string();
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{cancel_run}/retry"),
+            &owner,
+            json!({ "runId": cancelled_retry }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    let retry_finished = vw_wait_run(&server, &owner, &workflow_id, &cancelled_retry).await;
+    assert_eq!(
+        text(&retry_finished["status"]),
+        "succeeded",
+        "{retry_finished}"
+    );
+    assert_eq!(
+        retry_finished["input"],
+        json!({ "answer": 5 }),
+        "{retry_finished}"
+    );
+    assert_eq!(
+        text(&retry_finished["requestDigest"]),
+        "seeded-cancel",
+        "{retry_finished}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!(
+                "/api/v1/workflows/{workflow_id}/runs/{}/cancel",
+                Uuid::new_v4()
+            ),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Workflow run unavailable.",
+        "{value}"
+    );
+
+    // Deliver: non-mission and missing runs 404, a mission run with no live
+    // session refuses closed, an already-delivered run returns itself.
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{run_id}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Mission workflow run unavailable.",
+        "{value}"
+    );
+
+    let mission_run = Uuid::new_v4().to_string();
+    vw_seed_run(
+        &server,
+        org,
+        &workflow_id,
+        json!({
+            "id": mission_run, "workflowId": workflow_id,
+            "actorId": owner.user_id.to_string(), "revision": 2,
+            "version": 2, "trigger": "manual", "status": "succeeded",
+            "missionSessionId": "hs-seededmission",
+            "input": { "answer": 1 },
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z", "events": [],
+        }),
+    )
+    .await;
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{mission_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "The linked mission is closed or unavailable.",
+        "{value}"
+    );
+
+    let delivered_run = Uuid::new_v4().to_string();
+    vw_seed_run(
+        &server,
+        org,
+        &workflow_id,
+        json!({
+            "id": delivered_run, "workflowId": workflow_id,
+            "actorId": owner.user_id.to_string(), "revision": 2,
+            "version": 2, "trigger": "manual", "status": "succeeded",
+            "missionSessionId": "hs-seededmission",
+            "missionDelivery": {
+                "paneId": "pane-1",
+                "acknowledgedAt": "2026-01-01T00:00:02.000Z",
+            },
+            "input": { "answer": 1 },
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z", "events": [],
+        }),
+    )
+    .await;
+    let (status, delivered) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs/{delivered_run}/deliver"),
+            &owner,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{delivered}");
+    assert_eq!(
+        text(&delivered["run"]["missionDelivery"]["paneId"]),
+        "pane-1",
+        "{delivered}"
+    );
+
+    // Propose: deterministic shape for the named binding, Node's refusals
+    // for unnamed and unapproved bindings.
+    std::env::set_var(
+        "KEPLER_N8N_WEBHOOKS",
+        json!([{
+            "projectId": project_id, "key": "qa-check",
+            "url": "https://n8n.example.test/webhook/qa",
+            "testUrl": "https://n8n.example.test/webhook-test/qa",
+            "tokenEnv": "KEPLER_N8N_TOKEN_TEST",
+        }])
+        .to_string(),
+    );
+    let (status, proposed) = server
+        .post(
+            "/api/v1/workflows/propose",
+            &owner,
+            json!({ "projectId": project_id, "brief": "Esegui qa-check ogni 2 ore" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{proposed}");
+    let proposal = &proposed["proposal"];
+    assert_eq!(text(&proposal["name"]), "n8n · qa-check", "{proposed}");
+    assert_eq!(proposal["intervalMinutes"], 120, "{proposed}");
+    assert_eq!(proposal["testAvailable"], true, "{proposed}");
+    let node_types: Vec<String> = proposal["graph"]["nodes"]
+        .as_array()
+        .expect("proposal nodes")
+        .iter()
+        .map(|node| text(&node["type"]))
+        .collect();
+    assert_eq!(
+        node_types,
+        ["manual", "n8n-workflow", "output"],
+        "{proposed}"
+    );
+    assert_eq!(
+        text(&proposal["graph"]["nodes"][1]["config"]["binding"]),
+        "qa-check",
+        "{proposed}"
+    );
+    let (status, proposed2) = server
+        .post(
+            "/api/v1/workflows/propose",
+            &owner,
+            json!({ "projectId": project_id, "brief": "Esegui qa-check ogni 2 ore" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{proposed2}");
+    let strip = |value: &Value| {
+        let nodes = value["proposal"]["graph"]["nodes"]
+            .as_array()
+            .expect("nodes");
+        json!({
+            "name": value["proposal"]["name"],
+            "intervalMinutes": value["proposal"].get("intervalMinutes"),
+            "testAvailable": value["proposal"]["testAvailable"],
+            "types": nodes.iter().map(|node| node["type"].clone()).collect::<Vec<_>>(),
+            "configs": nodes.iter().map(|node| node["config"].clone()).collect::<Vec<_>>(),
+            "positions": nodes.iter().map(|node| node["position"].clone()).collect::<Vec<_>>(),
+        })
+    };
+    assert_eq!(
+        strip(&proposed),
+        strip(&proposed2),
+        "proposal shape is deterministic"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workflows/propose",
+            &owner,
+            json!({ "projectId": project_id, "brief": "Run qa-check-other" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Name exactly one n8n workflow approved for this project.",
+        "{value}"
+    );
+
+    let other_project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "No Bindings" }))
+        .await;
+    let other_project_id = text(&other_project["id"]);
+    let (status, value) = server
+        .post(
+            "/api/v1/workflows/propose",
+            &owner,
+            json!({ "projectId": other_project_id, "brief": "Run qa-check" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "This project has no approved n8n workflow yet.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workflows/propose",
+            &owner,
+            json!({ "projectId": project_id, "brief": "ab" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Describe a workflow for your project.",
+        "{value}"
+    );
+    std::env::remove_var("KEPLER_N8N_WEBHOOKS");
+
+    // The eight-running cap refuses new runs with Node's string.
+    for _ in 0..8 {
+        let seeded = Uuid::new_v4().to_string();
+        vw_seed_run(
+            &server,
+            org,
+            &workflow_id,
+            json!({
+                "id": seeded, "workflowId": workflow_id,
+                "actorId": owner.user_id.to_string(), "revision": 2,
+                "version": 2, "trigger": "manual", "status": "running",
+                "input": {}, "startedAt": "2026-01-01T00:00:00.000Z",
+                "events": [],
+            }),
+        )
+        .await;
+    }
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &owner,
+            json!({
+                "revision": 2, "mode": "published",
+                "runId": Uuid::new_v4().to_string(), "input": "{\"answer\": 1}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "The workspace has eight active workflow runs.",
+        "{value}"
+    );
+}
+
+#[tokio::test]
+async fn visual_workflows_roles_and_cross_org_isolation() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let outsider = server.register().await;
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Guarded Flows" }),
+        )
+        .await;
+    let project_id = text(&project["id"]);
+    let (_manual, _output, graph) = vw_manual_output();
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "Guarded", "graph": graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let workflow_id = text(&saved["workflow"]["id"]);
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/publish"),
+            &owner,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Another organization sees the node registry but none of the definitions,
+    // and every write or run lookup against the foreign id refuses.
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/workflows",
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(
+        listed["nodes"].as_array().expect("nodes").len(),
+        8,
+        "{listed}"
+    );
+    assert!(listed["workflows"]
+        .as_array()
+        .is_some_and(|items| items.iter().all(|item| item["id"] != workflow_id)));
+
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&outsider.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "Hijacked", "graph": graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Project or workflow unavailable.",
+        "{value}"
+    );
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/publish"),
+            &outsider,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workflow unavailable.", "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workflow unavailable.", "{value}");
+
+    let (status, value) = server
+        .post(
+            &format!("/api/v1/workflows/{workflow_id}/runs"),
+            &outsider,
+            json!({
+                "revision": 1, "mode": "published",
+                "runId": Uuid::new_v4().to_string(), "input": "{}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(text(&value["error"]), "Workflow unavailable.", "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/workflows/{workflow_id}/runs/{}", Uuid::new_v4()),
+            Some(&outsider.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Workflow run unavailable.",
+        "{value}"
+    );
+
+    // Viewer: reads (including the read-only validate POST) pass; every
+    // write refuses with Node's permission word.
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote to viewer");
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(listed["workflows"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|item| item["id"] == workflow_id)));
+
+    let (status, value) = server
+        .post(
+            "/api/v1/workflows/validate",
+            &owner,
+            json!({ "projectId": project_id, "graph": graph }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["nodeCount"], 2, "{value}");
+
+    let viewer_writes: Vec<(Method, String, Value, &str)> = vec![
+        (
+            Method::PUT,
+            "/api/v1/workflows".to_string(),
+            json!({
+                "projectId": project_id, "revision": 1,
+                "name": "Guarded", "graph": graph,
+            }),
+            "projects:write",
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/workflows/{workflow_id}/publish"),
+            json!({ "revision": 1 }),
+            "projects:write",
+        ),
+        (
+            Method::POST,
+            "/api/v1/workflows/propose".to_string(),
+            json!({ "projectId": project_id, "brief": "Run something nightly" }),
+            "projects:write",
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/workflows/{workflow_id}/runs"),
+            json!({
+                "revision": 1, "mode": "published",
+                "runId": Uuid::new_v4().to_string(), "input": "{}",
+            }),
+            "runs:manage",
+        ),
+        (
+            Method::PUT,
+            format!("/api/v1/workflows/{workflow_id}/schedule"),
+            json!({ "revision": 1, "intervalMinutes": 60, "input": "{}" }),
+            "runs:manage",
+        ),
+        (
+            Method::DELETE,
+            format!("/api/v1/workflows/{workflow_id}/schedule"),
+            Value::Null,
+            "runs:manage",
+        ),
+        (
+            Method::POST,
+            format!(
+                "/api/v1/workflows/{workflow_id}/runs/{}/cancel",
+                Uuid::new_v4()
+            ),
+            Value::Null,
+            "runs:manage",
+        ),
+    ];
+    for (method, path, body, permission) in viewer_writes {
+        let (status, value) = server
+            .call(method.clone(), &path, Some(&owner.token), body)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}: {value}");
+        assert_eq!(
+            text(&value["error"]),
+            format!("Insufficient role permissions ({permission} required)"),
+            "{method} {path}: {value}"
+        );
+        let _ = &method;
+    }
+
+    // Member: can_create_project is the mapping for both write permissions,
+    // so saving, publishing and running all pass.
+    sqlx::query("UPDATE memberships SET role = 'member' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote to member");
+    let (status, saved) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "Member flow", "graph": graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let member_workflow = text(&saved["workflow"]["id"]);
+    let (status, _) = server
+        .post(
+            &format!("/api/v1/workflows/{member_workflow}/publish"),
+            &owner,
+            json!({ "revision": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let member_run = Uuid::new_v4().to_string();
+    let (status, accepted) = server
+        .post(
+            &format!("/api/v1/workflows/{member_workflow}/runs"),
+            &owner,
+            json!({
+                "revision": 1, "mode": "published",
+                "runId": member_run, "input": "{}",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    let member_finished = vw_wait_run(&server, &owner, &member_workflow, &member_run).await;
+    assert_eq!(
+        text(&member_finished["status"]),
+        "succeeded",
+        "{member_finished}"
+    );
+
+    sqlx::query("UPDATE memberships SET role = 'owner' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("restore owner");
+
+    // The per-project definition cap refuses the 51st workflow.
+    let org = org_of(&server, &owner).await;
+    let existing: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM visual_workflows WHERE organization_id = $1 AND project_id = $2",
+    )
+    .bind(org)
+    .bind(project_id.parse::<Uuid>().expect("project uuid"))
+    .fetch_one(&server.state.db)
+    .await
+    .expect("count workflows");
+    for _ in existing..50 {
+        let seeded_id = Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT INTO visual_workflows (organization_id, id, project_id, name, document) \
+             VALUES ($1, $2, $3, 'Seeded', $4)",
+        )
+        .bind(org)
+        .bind(&seeded_id)
+        .bind(project_id.parse::<Uuid>().expect("project uuid"))
+        .bind(json!({
+            "id": seeded_id, "projectId": project_id, "name": "Seeded",
+            "revision": 1,
+            "draft": { "nodes": [], "edges": [] }, "versions": [],
+        }))
+        .execute(&server.state.db)
+        .await
+        .expect("seed workflow");
+    }
+    let (status, value) = server
+        .call(
+            Method::PUT,
+            "/api/v1/workflows",
+            Some(&owner.token),
+            json!({
+                "projectId": project_id, "revision": 0,
+                "name": "One too many", "graph": graph,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "This project has reached its limit of 50 workflows.",
+        "{value}"
+    );
+}

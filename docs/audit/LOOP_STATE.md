@@ -385,6 +385,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   herdr socket and real temp git repos over PostgreSQL 16 (full guards file green,
   workspace green, contract regenerated).
 
+- 2026-12-15: R7 visual workflows done (migration 0052). Definitions (PUT save,
+  publish versioning, schedule), deterministic proposals, validation, and the graph
+  execution engine (runs with idempotent client runIds, deliver/cancel/retry) are
+  answered by Rust; the shared GET /workflows dispatches on run_id presence so the
+  swarm queue keeps its contract. n8n nodes/drafts, mission grants, inbound runs and
+  the schedule due-tick remain follow-ups. Proven by unit tests plus two guards HTTP
+  tests over PostgreSQL 16 (full file green on this base, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

@@ -21,10 +21,11 @@ pub struct ListWorkflowsParams {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route(
-            "/api/v1/workflows",
-            post(create_workflow).get(list_workflows),
-        )
+        // GET on this path is registered by the visual_workflows router,
+        // which dispatches on the presence of `run_id`: with it, its handler
+        // calls `list_workflows` below unchanged; without it, the visual
+        // list answers. See visual_workflows/mod.rs.
+        .route("/api/v1/workflows", post(create_workflow))
         .route("/api/v1/workflows/claim", post(claim_next_workflow))
         .route("/api/v1/workflows/recover", post(recover_workflows))
         .route("/api/v1/workflows/{workflow_id}", get(get_workflow))
