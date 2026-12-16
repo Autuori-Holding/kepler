@@ -20,12 +20,10 @@ name = "kepler-hook"
 path = "src/bin/kepler-hook.rs"
 
 [dependencies]
-clap = { version = "4", features = ["derive"] }
 reqwest = { version = "0.12", features = ["json"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = "0.9"
-sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["process"] }
 tracing = { workspace = true }
