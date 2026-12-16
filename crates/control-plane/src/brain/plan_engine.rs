@@ -683,6 +683,7 @@ pub fn retrieve_scored_memory(
 pub struct BudgetRow {
     pub scope: String,
     pub scope_id: Option<String>,
+    pub name: String,
     pub status: String,
     pub spent_cents: i64,
     pub monthly_limit_cents: i64,
@@ -690,16 +691,40 @@ pub struct BudgetRow {
 
 /// Node's `checkBudgetAllowance` over cent-denominated rows.
 pub fn budget_blocked(budgets: &[BudgetRow], project_id: Option<Uuid>) -> bool {
-    budgets.iter().any(|budget| {
-        let matches = budget.scope == "organization"
-            || (budget.scope == "project"
-                && budget
-                    .scope_id
-                    .as_deref()
-                    .and_then(|raw| raw.parse::<Uuid>().ok())
-                    == project_id);
-        matches && (budget.status == "exceeded" || budget.spent_cents >= budget.monthly_limit_cents)
-    })
+    budget_exceeded_name(budgets, project_id, None).is_some()
+}
+
+/// The exceeded budget's display name, when Node's allowance check would block:
+/// organization or matching project budgets always count, an agent budget counts
+/// only for that agent (`checkBudgetAllowance(budgets, projectId, agentId)`).
+pub fn budget_exceeded_name(
+    budgets: &[BudgetRow],
+    project_id: Option<Uuid>,
+    agent_id: Option<&str>,
+) -> Option<String> {
+    budgets
+        .iter()
+        .find(|budget| {
+            let scope_matches = budget.scope == "organization"
+                || (budget.scope == "project"
+                    && budget
+                        .scope_id
+                        .as_deref()
+                        .and_then(|raw| raw.parse::<Uuid>().ok())
+                        == project_id)
+                || (budget.scope == "agent"
+                    && agent_id.is_some()
+                    && budget.scope_id.as_deref() == agent_id);
+            scope_matches
+                && (budget.status == "exceeded" || budget.spent_cents >= budget.monthly_limit_cents)
+        })
+        .map(|budget| {
+            if budget.name.trim().is_empty() {
+                budget.scope.clone()
+            } else {
+                budget.name.clone()
+            }
+        })
 }
 
 /// Node's `canCompletePlan` gate with its exact reason strings.
@@ -799,6 +824,17 @@ pub struct StepRecord {
     pub status: String,
     #[serde(rename = "approvalId", skip_serializing_if = "Option::is_none")]
     pub approval_id: Option<String>,
+    #[serde(rename = "workspaceId", skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    /// The isolated workspace provisioned for this step at schedule time. Node keeps
+    /// workspaces in a separate store collection; the Rust document model embeds the
+    /// workspace document in the step so no extra table is needed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<WorkspaceRecord>,
+    #[serde(rename = "startedAt", skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<DateTime<Utc>>,
+    #[serde(rename = "nextRetryAt", skip_serializing_if = "Option::is_none")]
+    pub next_retry_at: Option<DateTime<Utc>>,
     #[serde(rename = "taskId", skip_serializing_if = "Option::is_none")]
     pub task_id: Option<String>,
     #[serde(rename = "runId", skip_serializing_if = "Option::is_none")]
@@ -816,6 +852,41 @@ pub struct StepRecord {
     #[serde(rename = "completedAt", skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<DateTime<Utc>>,
     pub evidence: Vec<serde_json::Value>,
+}
+
+/// Node's `ExecutionWorkspace` document, embedded in its step (see `StepRecord::workspace`).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct WorkspaceRecord {
+    pub id: String,
+    #[serde(rename = "planId")]
+    pub plan_id: String,
+    #[serde(rename = "stepId")]
+    pub step_id: String,
+    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(rename = "repositoryId", skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<String>,
+    #[serde(rename = "repositoryFullName", skip_serializing_if = "Option::is_none")]
+    pub repository_full_name: Option<String>,
+    #[serde(rename = "mode", skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(rename = "branchName")]
+    pub branch_name: String,
+    #[serde(rename = "worktreePath", skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
+    #[serde(rename = "baseCommitSha", skip_serializing_if = "Option::is_none")]
+    pub base_commit_sha: Option<String>,
+    pub status: String,
+    #[serde(rename = "changedFiles")]
+    pub changed_files: Vec<String>,
+    #[serde(rename = "diffPreview", skip_serializing_if = "Option::is_none")]
+    pub diff_preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: DateTime<Utc>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -985,6 +1056,10 @@ pub fn build_orchestration_plan(
             } else {
                 None
             },
+            workspace_id: None,
+            workspace: None,
+            started_at: None,
+            next_retry_at: None,
             task_id: None,
             run_id: None,
             context_package: None,
@@ -1545,6 +1620,10 @@ mod tests {
                 execution_mode: None,
                 status: "pending".to_string(),
                 approval_id: None,
+                workspace_id: None,
+                workspace: None,
+                started_at: None,
+                next_retry_at: None,
                 task_id: None,
                 run_id: None,
                 context_package: None,

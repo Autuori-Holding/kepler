@@ -9,6 +9,7 @@ pub mod memory;
 pub mod model_routes;
 pub mod models;
 pub mod notes;
+pub mod phase9;
 pub mod plan_engine;
 pub mod plans;
 pub mod prompt;

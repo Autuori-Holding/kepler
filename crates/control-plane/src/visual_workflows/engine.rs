@@ -6,10 +6,10 @@
 //! condition, merge, output) run in [`execute_pure`]; the project snapshot
 //! reads the Rust stores, the GitHub branch node reads the connected
 //! repository and the live branch commit (token from the repositories slice,
-//! `KEPLER_GITHUB_TOKEN`), and the n8n node is the one deliberate hole: n8n
-//! invocation belongs to the excluded n8n slice, so that handler fails the
-//! node the way Node fails any node it cannot process (the runner masks the
-//! cause into the generic per-node error either way).
+//! `KEPLER_GITHUB_TOKEN`), and the n8n node invokes the configured webhook
+//! through [`super::n8n`] with the run's test flag and execution key, so the
+//! JSON it returns becomes the node output exactly as Node maps it (the
+//! runner masks any failure into the generic per-node error either way).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -686,13 +686,18 @@ async fn github_branch(
 
 /// Executes one node the way Node's `executeNode` dispatches on the registry.
 /// The runner masks every error from here into the generic per-node message,
-/// so the strings below are only for logs and tests.
+/// so the strings below are only for logs and tests. `test` is Node's
+/// `run.version === null` flag (draft tests hit the test webhook) and
+/// `execution_key` is Node's `${run.id}:${node.id}` idempotency identity.
+#[allow(clippy::too_many_arguments)]
 pub async fn execute_node(
     state: &AppState,
     organization_id: Uuid,
     project_id: Uuid,
     node: &GraphNode,
     input: &Value,
+    test: bool,
+    execution_key: &str,
 ) -> Result<NodeOutcome, String> {
     match node.node_type.as_str() {
         "project" => project_snapshot(state, organization_id, project_id)
@@ -701,10 +706,37 @@ pub async fn execute_node(
         "github-branch" => github_branch(state, organization_id, project_id, &node.config)
             .await
             .map(NodeOutcome::Value),
-        "n8n-workflow" => Err(
-            "Run an n8n workflow is not available in this slice: n8n invocation is out of scope."
-                .to_string(),
-        ),
+        "n8n-workflow" => {
+            if execution_key.is_empty() {
+                return Err("Execution identity unavailable.".to_string());
+            }
+            let binding_key = node
+                .config
+                .get("binding")
+                .map(String::as_str)
+                .unwrap_or_default();
+            let drafts: Vec<Value> = sqlx::query_scalar(
+                "SELECT document FROM n8n_drafts \
+                 WHERE organization_id = $1 AND project_id = $2 \
+                 ORDER BY created_at DESC",
+            )
+            .bind(organization_id)
+            .bind(project_id)
+            .fetch_all(&state.db)
+            .await
+            .map_err(|error| error.to_string())?;
+            let bindings = super::n8n::all_bindings(&drafts);
+            super::n8n::invoke_webhook(
+                &bindings,
+                &project_id.to_string(),
+                binding_key,
+                input,
+                test,
+                execution_key,
+            )
+            .await
+            .map(NodeOutcome::Value)
+        }
         _ => execute_pure(node, input),
     }
 }
