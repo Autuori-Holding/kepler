@@ -513,7 +513,12 @@ export function ProjectsReposView({
                               <td data-label="Repos" className="cc-num">{rCount}</td>
                               <td data-label="Open Tasks" className="cc-num">{tCount}</td>
                               <td data-label="Status">
-                                <StepStateBadge status={p.status === 'active' ? 'completed' : p.status === 'paused' ? 'blocked' : 'ready'} />
+                                <span
+                                  className={`cc-status ${p.status === 'active' ? 'ok' : p.status === 'paused' ? 'warn' : ''}`}
+                                >
+                                  <span className="cc-status-dot" aria-hidden="true" />
+                                  {p.status}
+                                </span>
                               </td>
                             </tr>
                           );
@@ -589,7 +594,7 @@ export function ProjectsReposView({
                     const isOwner = activeProject.ownerId === uid;
                     return (
                       <div key={uid} style={{ padding: '5px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span>{m ? `${m.name} (${m.role})` : uid}{isOwner ? ' · owner' : ''}</span>
+                        <span>{m ? `${m.name || m.email || uid} (${m.role})` : uid}{isOwner ? ' · owner' : ''}</span>
                         {!isOwner && (
                           <button
                             type="button"

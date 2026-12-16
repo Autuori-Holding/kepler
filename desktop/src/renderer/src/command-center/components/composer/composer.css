@@ -26,13 +26,10 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 10px 10px;
-  border: 1px solid var(--cc-border);
+  border: 0;
   border-radius: 20px;
-  background: color-mix(in srgb, var(--cc-surface-2) 55%, var(--cc-bg));
-  transition: border-color var(--cc-dur-fast) var(--cc-ease-standard);
+  background: transparent;
 }
-
-.kp-composer-input:focus-within { border-color: color-mix(in srgb, var(--cc-accent) 45%, var(--cc-border)); }
 
 .kp-composer .ag-composer-textarea {
   width: 100%;
@@ -86,7 +83,7 @@
 .kp-pill.is-icon { width: 30px; justify-content: center; padding: 0; flex-shrink: 0; }
 .kp-pill.is-model { flex-shrink: 1; }
 .kp-pill.is-turbo { color: var(--cc-warn); }
-.kp-voice-status { font-size: 11.5px; color: var(--cc-text-3); white-space: nowrap; }
+.kp-voice-status { font-size: 11.5px; color: var(--cc-text-2); white-space: nowrap; }
 .kp-voice-status[data-state='listening'],
 .kp-voice-status[data-state='followup'] { color: var(--cc-accent); }
 .kp-voice-status[data-state='speaking'] { color: var(--cc-warn); }
@@ -158,9 +155,10 @@
 .kp-cm-filter { margin: 0 2px 6px; min-height: 30px; }
 .kp-cm-folders { min-height: 0; overflow-y: auto; }
 
-.kp-cm-effort { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 4px 2px; }
+.kp-cm-effort { display: flex; flex-wrap: nowrap; gap: 4px; padding: 6px 4px 2px; overflow-x: auto; scrollbar-width: none; }
 
 .kp-cm-effort button {
+  flex-shrink: 0;
   padding: 2px 8px;
   border: 1px solid var(--cc-border);
   border-radius: 999px;

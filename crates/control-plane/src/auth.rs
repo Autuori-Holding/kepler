@@ -182,11 +182,18 @@ impl AuthStore {
         let password_hash = hash_password(password)?;
         let mut transaction = self.pool.begin().await?;
 
+        let display_name = email
+            .split('@')
+            .next()
+            .map(str::trim)
+            .filter(|local| !local.is_empty())
+            .unwrap_or("Owner");
         let user = sqlx::query_as::<_, User>(
-            "INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email, created_at",
+            "INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3) RETURNING id, email, created_at",
         )
         .bind(&email)
         .bind(&password_hash)
+        .bind(display_name)
         .fetch_one(&mut *transaction)
         .await?;
 
@@ -633,6 +640,12 @@ impl AuthStore {
                 user.id
             }
         };
+
+        // The reserved local account greets by role, not by its email prefix.
+        sqlx::query("UPDATE users SET name = 'Local' WHERE id = $1 AND name <> 'Local'")
+            .bind(user_id)
+            .execute(&self.pool)
+            .await?;
 
         let token = generate_token();
         let token_hash = hash_token(&token);

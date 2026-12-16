@@ -15079,3 +15079,23 @@ async fn unknown_api_routes_are_404_without_a_fallback() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn register_sets_a_display_name_from_the_email() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let email = format!("named-{}@example.com", Uuid::new_v4());
+    let (status, body) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/register",
+            None,
+            json!({ "email": email, "password": "kepler-test-pass" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let local = email.split('@').next().unwrap_or_default();
+    assert_eq!(text(&body["user"]["name"]), local);
+    assert_eq!(text(&body["user"]["role"]), "owner");
+}

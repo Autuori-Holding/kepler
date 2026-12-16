@@ -2177,7 +2177,7 @@ export function MissionControlView({
 
   const hasStreamThread = streamTurns.length > 0 || streaming || Boolean(streamError);
   const isHeroEmpty = centerMode === 'agent_thread' && !activeWorkflow && !activePlan && !hasStreamThread;
-  const userInitials = currentUser.name
+  const userInitials = (currentUser.name ?? '')
     .split(/\s+/)
     .map((p) => p[0])
     .join('')
