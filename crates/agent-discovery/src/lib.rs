@@ -640,7 +640,16 @@ async fn probe_binary_version(
 
     let output = match timeout(PROBE_TIMEOUT, cmd.output()).await {
         Ok(Ok(out)) => out,
-        Ok(Err(_)) | Err(_) => return (None, true, DiscoveryStatus::ProbeFailed),
+        // A binary replaced moments ago can still read as busy on some filesystems;
+        // one short retry settles it without masking real probe failures.
+        Ok(Err(error)) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            match timeout(PROBE_TIMEOUT, cmd.output()).await {
+                Ok(Ok(out)) => out,
+                _ => return (None, true, DiscoveryStatus::ProbeFailed),
+            }
+        }
+        _ => return (None, true, DiscoveryStatus::ProbeFailed),
     };
 
     if !output.status.success() {
