@@ -582,6 +582,19 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   electron-vite build, and `check-repo` clean; the live pass follows in the same
   session.
 
+- 2026-12-16: official theme pair and the new planet logo. The catalog shrinks
+  from thirteen to nine: Catppuccin Mocha and Latte are the official pair (the
+  light system preference now resolves to Latte instead of a removed theme), plus
+  Tokyo Night, Nord, Gruvbox, Rose Pine, Dracula Pro, One Dark Pro and Everforest
+  readapted from Omarchy's own palette files. Kepler Night, VDO Studio, the two
+  Antigravity themes and Claude Parchment leave the catalog and the stylesheet,
+  and the Theme Studio loses its empty Kepler/Editorial tabs. The app icon is now
+  the owner's planet artwork (orbit lattice with the central star) at 512px; the
+  small in-app mark already carried the same orbit-and-star motif in the same
+  gradient. Proven by the theme registry and contrast suites (AAA body text on
+  every kept theme, Everforest included), desktop typecheck, and `check-repo`
+  clean.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`
