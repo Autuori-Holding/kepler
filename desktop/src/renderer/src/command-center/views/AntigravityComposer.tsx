@@ -54,6 +54,7 @@ import type {
 import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel, ModelMenu } from '../components/composer/ModelMenu';
 import { chatModelLabel, decodeChatModel, isOfferedChatModel } from '../composerCliChoices';
+import { initialVoiceState, stepVoice, type VoiceEvent } from '../../../../shared/voiceSession';
 import { FolderPicker } from '../components/FolderPicker';
 import {
   detectComposerTrigger,
@@ -221,6 +222,21 @@ export function AntigravityComposer({
   }, [dockPrompt, compact]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const voiceRef = useRef(initialVoiceState());
+  const voiceSeqRef = useRef(0);
+  const applyVoice = (event: VoiceEvent) => {
+    const step = stepVoice(voiceRef.current, event, Date.now(), () => `voice-${Date.now()}-${(voiceSeqRef.current += 1)}`);
+    voiceRef.current = step.state;
+    return step.actions;
+  };
+  const wasStreamingRef = useRef(streaming);
+  useEffect(() => {
+    const was = wasStreamingRef.current;
+    wasStreamingRef.current = streaming;
+    if (streaming && !was) applyVoice({ type: 'replyStarted' });
+    else if (!streaming && was) applyVoice({ type: 'replyDone' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streaming]);
   const promptRef = useRef(dockPrompt);
   promptRef.current = dockPrompt;
 
@@ -228,7 +244,7 @@ export function AntigravityComposer({
     lang: string;
     continuous: boolean;
     interimResults: boolean;
-    onresult: ((ev: { results: ArrayLike<{ 0?: { transcript?: string }; isFinal?: boolean }> }) => void) | null;
+    onresult: ((ev: { resultIndex?: number; results: ArrayLike<{ 0?: { transcript?: string }; isFinal?: boolean }> }) => void) | null;
     onerror: (() => void) | null;
     onend: (() => void) | null;
     start: () => void;
@@ -256,6 +272,7 @@ export function AntigravityComposer({
 
   const toggleVoiceDictation = () => {
     if (listening) {
+      applyVoice({ type: 'toggleOff' });
       try {
         recognitionRef.current?.stop();
       } catch {
@@ -266,29 +283,49 @@ export function AntigravityComposer({
       return;
     }
     if (!speechCtor) return;
+    applyVoice({ type: 'toggleOn' });
     const rec = new speechCtor();
     rec.lang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US';
     rec.continuous = true;
-    rec.interimResults = false;
+    rec.interimResults = true;
     rec.onresult = (ev) => {
-      const parts: string[] = [];
-      for (let i = 0; i < ev.results.length; i += 1) {
+      let partial = '';
+      for (let i = ev.resultIndex ?? 0; i < ev.results.length; i += 1) {
         const res = ev.results[i];
-        if (res?.isFinal && res[0]?.transcript) {
-          parts.push(res[0].transcript.trim());
+        const text = res?.[0]?.transcript?.trim() ?? '';
+        if (!text) continue;
+        if (res?.isFinal) {
+          for (const action of applyVoice({ type: 'final', text })) {
+            if (action.kind === 'bargeIn') onStopStream?.();
+            if (action.kind === 'submit') {
+              const base = promptRef.current.trim();
+              onChangePrompt(base ? `${base} ${action.text}` : action.text);
+            }
+          }
+        } else {
+          partial += text;
         }
       }
-      const spoken = parts.join(' ').trim();
-      if (spoken) {
-        const base = promptRef.current.trim();
-        onChangePrompt(base ? `${base} ${spoken}` : spoken);
+      if (partial && applyVoice({ type: 'partial', text: partial }).some((a) => a.kind === 'bargeIn')) {
+        onStopStream?.();
       }
     };
     rec.onerror = () => {
+      applyVoice({ type: 'toggleOff' });
       setListening(false);
       recognitionRef.current = null;
     };
     rec.onend = () => {
+      const actions = applyVoice({ type: 'tick' });
+      const phase = voiceRef.current.phase;
+      if (!actions.some((a) => a.kind === 'stopListening') && (phase === 'listening' || phase === 'followup' || phase === 'speaking')) {
+        try {
+          rec.start();
+          return;
+        } catch {
+          // Fall through to idle below.
+        }
+      }
       setListening(false);
       recognitionRef.current = null;
     };
@@ -297,6 +334,7 @@ export function AntigravityComposer({
     try {
       rec.start();
     } catch {
+      applyVoice({ type: 'toggleOff' });
       setListening(false);
       recognitionRef.current = null;
     }
