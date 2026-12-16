@@ -151,7 +151,16 @@ mod tests {
     /// A fake CLI that prints its arguments and the two variables a profile cares about. Each test
     /// gets its own directory: two tests writing the same script would execute a half-written file.
     fn fake_cli(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("kepler-profile-{}-{tag}", std::process::id()));
+        // Beside the test binary, not the temp dir: some runners mount it `noexec`.
+        let dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| {
+                exe.parent()
+                    .and_then(|deps| deps.parent())
+                    .map(|parent| parent.join("kepler-test-mocks"))
+            })
+            .unwrap_or_else(|| std::env::temp_dir())
+            .join(format!("kepler-profile-{}-{tag}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let cli = dir.join("fake-cli.sh");
         fs::write(
