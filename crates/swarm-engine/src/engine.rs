@@ -233,6 +233,15 @@ pub enum SwarmEvent {
         task_id: String,
         attempt: u32,
     },
+    /// A worker stayed silent and the engine moved down the model chain. Emitted before the
+    /// replacement attempt starts, so a downgrade is observable and never silent.
+    ModelDowngraded {
+        task_id: String,
+        attempt: u32,
+        from: Option<String>,
+        to: String,
+        reason: String,
+    },
     TaskFinished {
         task_id: String,
         succeeded: bool,
@@ -771,7 +780,16 @@ impl SwarmEngine {
                         .await?;
                     report.changed_files.clear();
                     if chain_index + 1 < chain.len() {
+                        let from = chain[chain_index].clone();
                         chain_index += 1;
+                        let to = chain[chain_index].clone().unwrap_or_default();
+                        self.emit(SwarmEvent::ModelDowngraded {
+                            task_id: task.id.clone(),
+                            attempt: attempt + 1,
+                            from,
+                            to,
+                            reason: "silence".to_string(),
+                        });
                         let mut next =
                             "The previous worker wrote nothing and was terminated. Do the same task."
                                 .to_string();
@@ -1088,6 +1106,22 @@ fn post_event(state: &BoardState, event: &SwarmEvent) {
             let name = name_of(state, task_id);
             hub.set_wake(&name, "working");
             post(format!("{name}: attempt {attempt} started"));
+        }
+        SwarmEvent::ModelDowngraded {
+            task_id,
+            from,
+            to,
+            reason,
+            ..
+        } => {
+            let name = name_of(state, task_id);
+            let from = from
+                .as_deref()
+                .filter(|model| !model.is_empty())
+                .unwrap_or("default");
+            post(format!(
+                "{name}: model downgraded from {from} to {to} ({reason})"
+            ));
         }
         SwarmEvent::TaskFinished {
             task_id,
@@ -1619,6 +1653,7 @@ mod tests {
         config.silence_secs = Some(1);
         config.task_timeout_secs = Some(30);
         let (engine, repo, root) = setup(config);
+        let mut events = engine.subscribe();
 
         let mut task = task("a", &script, &[], &["a.txt"]);
         task.launch = Some(AgentLaunch {
@@ -1657,8 +1692,51 @@ mod tests {
             "the silent attempt's partial file must be discarded"
         );
 
+        let mut downgrades = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            if let SwarmEvent::ModelDowngraded {
+                task_id,
+                attempt,
+                from,
+                to,
+                reason,
+            } = event
+            {
+                downgrades.push((task_id, attempt, from, to, reason));
+            }
+        }
+        assert_eq!(
+            downgrades,
+            vec![(
+                "a".to_string(),
+                2,
+                Some("first".to_string()),
+                "second".to_string(),
+                "silence".to_string(),
+            )],
+            "the model change must be announced, not silent"
+        );
+
         teardown(&repo, &root);
         let _ = std::fs::remove_dir_all(&marker);
+    }
+
+    #[test]
+    fn a_downgrade_event_serializes_with_its_own_type() {
+        let event = SwarmEvent::ModelDowngraded {
+            task_id: "task-a".to_string(),
+            attempt: 2,
+            from: Some("first".to_string()),
+            to: "second".to_string(),
+            reason: "silence".to_string(),
+        };
+        let json = serde_json::to_value(&event).expect("serialize event");
+        assert_eq!(json["type"], "model_downgraded");
+        assert_eq!(json["task_id"], "task-a");
+        assert_eq!(json["attempt"], 2);
+        assert_eq!(json["from"], "first");
+        assert_eq!(json["to"], "second");
+        assert_eq!(json["reason"], "silence");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -46,6 +46,33 @@ describe('runActivityLine', () => {
     expect(runActivityLine({ id: 5, kind: 'something_new', payload: {} })).toBeNull();
   });
 
+  it('announces a model downgrade with both models and the reason', () => {
+    const line = runActivityLine({
+      id: 6,
+      kind: 'swarm_event',
+      payload: {
+        type: 'model_downgraded',
+        task_id: TASK,
+        attempt: 2,
+        from: 'first',
+        to: 'second',
+        reason: 'silence',
+      },
+    });
+    expect(line).toEqual({
+      key: '6',
+      tone: 'info',
+      title: 'Model downgraded',
+      detail: '4f21c8a0 · first -> second · silence',
+    });
+    const noStartingModel = runActivityLine({
+      id: 7,
+      kind: 'swarm_event',
+      payload: { type: 'model_downgraded', task_id: 'review-greet', to: 'second', reason: 'silence' },
+    });
+    expect(noStartingModel?.detail).toBe('review-greet · default -> second · silence');
+  });
+
   it('closes the run with its cost', () => {
     const line = runActivityLine({
       id: 12,
