@@ -21635,7 +21635,7 @@
             "type": "string"
           },
           "user": {
-            "$ref": "#/components/schemas/User"
+            "$ref": "#/components/schemas/PublicUser"
           }
         }
       },

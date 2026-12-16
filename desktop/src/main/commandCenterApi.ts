@@ -98,6 +98,11 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
       const target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
       const headers = new Headers();
       if (authorization) headers.set('Authorization', authorization);
+      // The desktop session is opened with the loopback credential, not a bearer token.
+      if (path === '/desktop/session') {
+        const credential = process.env.KEPLER_DESKTOP_CREDENTIAL?.trim();
+        if (credential) headers.set('x-kepler-desktop-credential', credential);
+      }
       if (body !== undefined) headers.set('Content-Type', 'application/json');
       const response = await fetch(target, { method, headers, body, redirect: 'error' });
       return { status: response.status, text: await response.text() };
@@ -135,6 +140,10 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
       headers.set(COMMAND_CENTER_DESKTOP_HEADER, credential);
     } else if (rustOrigin) {
       target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
+      if (path === '/desktop/session') {
+        const credential = process.env.KEPLER_DESKTOP_CREDENTIAL?.trim();
+        if (credential) headers.set('x-kepler-desktop-credential', credential);
+      }
     } else {
       send({ error: 'The Command Center needs a configured control plane.' });
       return { status: 0 };

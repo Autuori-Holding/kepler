@@ -4,6 +4,7 @@ import { parseVoxtypeOutput } from './voiceTranscribe';
 describe('parseVoxtypeOutput', () => {
   it('keeps only the transcript from a real voxtype run', () => {
     const stdout = [
+      'Loading audio file: "/tmp/kepler-voice-x/seg.wav"',
       'Audio format: 16000 Hz, 1 channel(s), Int',
       'Processing 74880 samples (4.68s)...',
       '2026-12-16T08:38:06.971114Z  INFO voxtype: Using subprocess-isolated whisper transcription (gpu_isolation=true)',
