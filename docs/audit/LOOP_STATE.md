@@ -540,6 +540,18 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   MissionControlView so voice can start the turn itself. Proven by 8 machine tests,
   desktop typecheck on both configs, and a full electron-vite build.
 
+- 2026-12-16: hey Kepler locally, and the release on hosted runners. The wake word
+  is the principal name: the machine now wakes from standby on "hey kepler" (and
+  "ehi kepler"), the composer starts its recognizer in standby on mount so the wake
+  phrase works locally without a tap first, and one tap on the mic still silences
+  everything, standby included, until the next tap. The release workflow moved from
+  the self-hosted soliso runner to `ubuntu-latest` (the repository now lives on the
+  StudioCentOS organization, whose hosted runners are not behind the personal
+  account's billing lock), with `APPIMAGE_EXTRACT_AND_RUN=1` so AppImage creation
+  and verification do not need FUSE. Proven by 9 voice machine tests, desktop
+  typecheck, and a full electron-vite build. The live microphone itself is not
+  exercised here; the standby path is unit-proven at the machine level only.
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

@@ -259,31 +259,11 @@ export function AntigravityComposer({
     return w.SpeechRecognition ?? w.webkitSpeechRecognition;
   }, []);
 
-  useEffect(() => {
-    return () => {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // Ignore cleanup stop errors
-      }
-      recognitionRef.current = null;
-    };
-  }, []);
-
-  const toggleVoiceDictation = () => {
-    if (listening) {
-      applyVoice({ type: 'toggleOff' });
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // Ignore stop errors
-      }
-      recognitionRef.current = null;
-      setListening(false);
-      return;
-    }
-    if (!speechCtor) return;
-    applyVoice({ type: 'toggleOn' });
+  // Standby: the recognizer runs while the composer is mounted so "hey kepler" wakes
+  // dictation locally. One tap on the mic silences it entirely until the next tap.
+  const standbyRef = useRef(true);
+  const startRecognition = () => {
+    if (!speechCtor || recognitionRef.current) return;
     const rec = new speechCtor();
     rec.lang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US';
     rec.continuous = true;
@@ -306,19 +286,21 @@ export function AntigravityComposer({
           partial += text;
         }
       }
-      if (partial && applyVoice({ type: 'partial', text: partial }).some((a) => a.kind === 'bargeIn')) {
-        onStopStream?.();
+      if (partial) {
+        const actions = applyVoice({ type: 'partial', text: partial });
+        if (actions.some((a) => a.kind === 'bargeIn')) onStopStream?.();
+        if (actions.some((a) => a.kind === 'listen')) setListening(true);
       }
     };
     rec.onerror = () => {
+      standbyRef.current = false;
       applyVoice({ type: 'toggleOff' });
       setListening(false);
       recognitionRef.current = null;
     };
     rec.onend = () => {
-      const actions = applyVoice({ type: 'tick' });
-      const phase = voiceRef.current.phase;
-      if (!actions.some((a) => a.kind === 'stopListening') && (phase === 'listening' || phase === 'followup' || phase === 'speaking')) {
+      applyVoice({ type: 'tick' });
+      if (standbyRef.current) {
         try {
           rec.start();
           return;
@@ -330,14 +312,47 @@ export function AntigravityComposer({
       recognitionRef.current = null;
     };
     recognitionRef.current = rec;
-    setListening(true);
     try {
       rec.start();
     } catch {
-      applyVoice({ type: 'toggleOff' });
-      setListening(false);
       recognitionRef.current = null;
     }
+  };
+
+  useEffect(() => {
+    startRecognition();
+    return () => {
+      standbyRef.current = false;
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore cleanup stop errors
+      }
+      recognitionRef.current = null;
+    };
+    // Standby starts once on mount; the recognizer lives in the ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleVoiceDictation = () => {
+    if (listening) {
+      // One tap silences the microphone entirely, standby included, until the next tap.
+      standbyRef.current = false;
+      applyVoice({ type: 'toggleOff' });
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      recognitionRef.current = null;
+      setListening(false);
+      return;
+    }
+    if (!speechCtor) return;
+    standbyRef.current = true;
+    applyVoice({ type: 'toggleOn' });
+    startRecognition();
+    setListening(true);
   };
 
   const readFilesToAttachments = (fileList: FileList | File[]) => {

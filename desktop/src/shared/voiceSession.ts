@@ -52,8 +52,12 @@ export function initialVoiceState(): VoiceSessionState {
 function hasWakeWord(text: string, wakeWord: string): boolean {
   const needle = wakeWord.trim().toLowerCase();
   if (!needle) return false;
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'iu').test(text);
+  // The principal name is Kepler: both ways of saying hey wake it.
+  const needles = needle === 'hey kepler' ? [needle, 'ehi kepler'] : [needle];
+  return needles.some((entry) => {
+    const escaped = entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'iu').test(text);
+  });
 }
 
 function submitFinal(
@@ -93,7 +97,7 @@ export function stepVoice(
   event: VoiceEvent,
   now: number,
   makeRequestId: () => string,
-  wakeWord = 'kepler',
+  wakeWord = 'hey kepler',
 ): VoiceStep {
   switch (event.type) {
     case 'toggleOn':
@@ -112,6 +116,9 @@ export function stepVoice(
           state: { ...state, phase: 'listening', activeRequestId: null },
           actions: [{ kind: 'bargeIn' }, { kind: 'listen' }],
         };
+      }
+      if (state.phase === 'idle' && event.text.trim() && hasWakeWord(event.text, wakeWord)) {
+        return { state: { ...state, phase: 'listening' }, actions: [{ kind: 'listen' }] };
       }
       if (state.phase === 'listening' && hasWakeWord(event.text, wakeWord)) {
         return { state, actions: [{ kind: 'listen' }] };

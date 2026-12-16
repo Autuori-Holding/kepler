@@ -94,11 +94,21 @@ describe('voice session machine', () => {
     expect(v.state()).toEqual(initialVoiceState());
   });
 
-  it('hears the wake word in partials only while listening', () => {
+  it('wakes on the principal name from standby, in both languages', () => {
     const v = rig();
-    expect(v.send({ type: 'partial', text: 'hey kepler' }, 100)).toEqual([{ kind: 'none' }], 'idle ignores it');
+    expect(v.send({ type: 'partial', text: 'a normal sentence' }, 100)).toEqual([{ kind: 'none' }]);
+    expect(v.state().phase).toBe('idle');
+    expect(v.send({ type: 'partial', text: 'hey kepler, open settings' }, 200)).toEqual([{ kind: 'listen' }]);
+    expect(v.state().phase).toBe('listening');
+    const italian = rig();
+    expect(italian.send({ type: 'partial', text: 'ehi kepler apri le impostazioni' }, 200)).toEqual([{ kind: 'listen' }]);
+    expect(italian.state().phase).toBe('listening');
+  });
+
+  it('the configured wake word wins over the default name', () => {
+    const v = rig();
     v.send({ type: 'toggleOn' }, 200);
-    expect(v.send({ type: 'partial', text: 'hey kepler, open settings' }, 300)).toEqual([{ kind: 'listen' }]);
-    expect(v.send({ type: 'partial', text: 'hey kepler' }, 400, 'jarvis')).toEqual([{ kind: 'none' }], 'the configured word wins');
+    expect(v.send({ type: 'partial', text: 'hey kepler' }, 300, 'jarvis')).toEqual([{ kind: 'none' }]);
+    expect(v.send({ type: 'partial', text: 'jarvis, open settings' }, 400, 'jarvis')).toEqual([{ kind: 'listen' }]);
   });
 });
