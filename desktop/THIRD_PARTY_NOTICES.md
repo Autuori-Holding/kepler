@@ -86,7 +86,7 @@ These packages ship in the Mac app. The first table is every production dependen
 
 <!-- notices:start -->
 
-### Production dependencies (255)
+### Production dependencies (215)
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |
@@ -107,11 +107,9 @@ These packages ship in the Mac app. The first table is every production dependen
 | @codemirror/state | 6.7.6 | MIT | <https://code.haverbeke.berlin/codemirror/state> |
 | @codemirror/streamparser | 6.0.0 | MIT | <https://code.haverbeke.berlin/codemirror/streamparser> |
 | @codemirror/view | 6.44.2 | MIT | <https://code.haverbeke.berlin/codemirror/view> |
-| @esbuild/linux-x64 | 0.28.2 | MIT | <https://github.com/evanw/esbuild> |
 | @floating-ui/core | 1.8.0 | MIT | <https://github.com/floating-ui/floating-ui> |
 | @floating-ui/dom | 1.8.0 | MIT | <https://github.com/floating-ui/floating-ui> |
 | @floating-ui/utils | 0.2.12 | MIT | <https://github.com/floating-ui/floating-ui> |
-| @google/genai | 3.7.0 | Apache-2.0 | <https://github.com/googleapis/js-genai> |
 | @lezer/common | 1.5.7 | MIT | <https://code.haverbeke.berlin/lezer/common> |
 | @lezer/css | 1.3.9 | MIT | <https://code.haverbeke.berlin/lezer/css> |
 | @lezer/highlight | 1.2.5 | MIT | <https://code.haverbeke.berlin/lezer/highlight> |
@@ -121,15 +119,6 @@ These packages ship in the Mac app. The first table is every production dependen
 | @lezer/lr | 1.4.13 | MIT | <https://code.haverbeke.berlin/lezer/lr> |
 | @lezer/markdown | 1.8.3 | MIT | <https://code.haverbeke.berlin/lezer/markdown> |
 | @marijn/find-cluster-break | 1.0.4 | MIT | <https://code.haverbeke.berlin/marijn/find-cluster-break> |
-| @protobufjs/aspromise | 1.1.2 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/base64 | 1.1.2 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/codegen | 2.0.5 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/eventemitter | 1.1.1 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/fetch | 1.1.1 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/float | 1.0.2 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/path | 1.1.2 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/pool | 1.1.0 | BSD-3-Clause | <https://github.com/dcodeIO/protobuf.js> |
-| @protobufjs/utf8 | 1.1.2 | BSD-3-Clause | <https://github.com/protobufjs/protobuf.js> |
 | @tiptap/core | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
 | @tiptap/extension-blockquote | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
 | @tiptap/extension-bold | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
@@ -180,7 +169,6 @@ These packages ship in the Mac app. The first table is every production dependen
 | @types/range-parser | 1.2.7 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/react | 19.3.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/react-dom | 19.3.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
-| @types/retry | 0.12.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/send | 1.2.1 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/serve-static | 2.2.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/use-sync-external-store | 0.0.6 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
@@ -189,14 +177,10 @@ These packages ship in the Mac app. The first table is every production dependen
 | @xyflow/react | 13.0.3 | MIT | <https://github.com/xyflow/xyflow> |
 | @xyflow/system | 1.0.1 | MIT | <https://github.com/xyflow/xyflow> |
 | accepts | 2.0.0 | MIT | <https://github.com/jshttp/accepts> |
-| agent-base | 7.1.4 | MIT | <https://github.com/TooTallNate/proxy-agents> |
 | argparse | 2.0.1 | Python-2.0 | <https://github.com/nodeca/argparse> |
-| base64-js | 1.5.1 | MIT | <https://github.com/beatgammit/base64-js> |
-| bignumber.js | 9.3.1 | MIT | <https://github.com/MikeMcl/bignumber.js> |
 | body-parser | 2.4.0 | MIT | <https://github.com/expressjs/body-parser> |
 | border-beam | 1.4.1 | MIT | <https://github.com/Jakubantalik/Libraries.dev> |
 | bot-avatars | 0.2.2 | MIT | <https://github.com/Jakubantalik/Libraries.dev> |
-| buffer-equal-constant-time | 1.0.1 | BSD-3-Clause | <https://github.com/goinstant/buffer-equal-constant-time> |
 | builder-util-runtime | 9.7.0 | MIT | <https://github.com/electron-userland/electron-builder> |
 | bytes | 3.1.2 | MIT | <https://github.com/visionmedia/bytes.js> |
 | call-bind-apply-helpers | 1.0.2 | MIT | <https://github.com/ljharb/call-bind-apply-helpers> |
@@ -218,36 +202,26 @@ These packages ship in the Mac app. The first table is every production dependen
 | d3-timer | 3.0.2 | ISC | <https://github.com/d3/d3-timer> |
 | d3-transition | 3.0.2 | ISC | <https://github.com/d3/d3-transition> |
 | d3-zoom | 3.0.1 | ISC | <https://github.com/d3/d3-zoom> |
-| data-uri-to-buffer | 4.0.1 | MIT | <https://github.com/TooTallNate/node-data-uri-to-buffer> |
 | debug | 4.4.3 | MIT | <https://github.com/debug-js/debug> |
 | depd | 2.0.0 | MIT | <https://github.com/dougwilson/nodejs-depd> |
 | dunder-proto | 1.0.1 | MIT | <https://github.com/es-shims/dunder-proto> |
-| ecdsa-sig-formatter | 1.0.11 | Apache-2.0 | <https://github.com/Brightspace/node-ecdsa-sig-formatter> |
 | ee-first | 1.1.1 | MIT | <https://github.com/jonathanong/ee-first> |
 | electron-updater | 6.8.11 | MIT | <https://github.com/electron-userland/electron-builder> |
 | encodeurl | 2.0.3 | MIT | <https://github.com/pillarjs/encodeurl> |
 | es-define-property | 1.0.1 | MIT | <https://github.com/ljharb/es-define-property> |
 | es-errors | 1.3.0 | MIT | <https://github.com/ljharb/es-errors> |
 | es-object-atoms | 1.1.2 | MIT | <https://github.com/ljharb/es-object-atoms> |
-| esbuild | 0.28.2 | MIT | <https://github.com/evanw/esbuild> |
 | escape-html | 1.0.3 | MIT | <https://github.com/component/escape-html> |
 | etag | 1.8.1 | MIT | <https://github.com/jshttp/etag> |
 | express | 5.3.0 | MIT | <https://github.com/expressjs/express> |
-| extend | 3.0.2 | MIT | <https://github.com/justmoon/node-extend> |
 | fast-equals | 5.4.4 | MIT | <https://github.com/planttheidea/fast-equals> |
-| fetch-blob | 3.2.0 | MIT | <https://github.com/node-fetch/fetch-blob> |
 | finalhandler | 2.1.1 | MIT | <https://github.com/pillarjs/finalhandler> |
-| formdata-polyfill | 4.0.10 | MIT | <https://github.com/jimmywarting/FormData> |
 | forwarded | 0.2.0 | MIT | <https://github.com/jshttp/forwarded> |
 | fresh | 2.0.0 | MIT | <https://github.com/jshttp/fresh> |
 | fs-extra | 10.1.0 | MIT | <https://github.com/jprichardson/node-fs-extra> |
 | function-bind | 1.1.2 | MIT | <https://github.com/Raynos/function-bind> |
-| gaxios | 7.3.1 | Apache-2.0 | <https://github.com/googleapis/google-cloud-node> |
-| gcp-metadata | 8.1.2 | Apache-2.0 | <https://github.com/googleapis/google-cloud-node-core> |
 | get-intrinsic | 1.3.0 | MIT | <https://github.com/ljharb/get-intrinsic> |
 | get-proto | 1.0.1 | MIT | <https://github.com/ljharb/get-proto> |
-| google-auth-library | 10.9.1 | Apache-2.0 | <https://github.com/googleapis/google-cloud-node> |
-| google-logging-utils | 1.1.3 | Apache-2.0 | <https://github.com/googleapis/google-cloud-node-core> |
 | gopd | 1.2.0 | MIT | <https://github.com/ljharb/gopd> |
 | graceful-fs | 4.2.11 | ISC | <https://github.com/isaacs/node-graceful-fs> |
 | has-flag | 4.0.0 | MIT | <https://github.com/sindresorhus/has-flag> |
@@ -255,21 +229,16 @@ These packages ship in the Mac app. The first table is every production dependen
 | hasown | 2.0.4 | MIT | <https://github.com/inspect-js/hasOwn> |
 | heic-to | 1.6.7 | LGPL-3.0 | <https://github.com/hoppergee/heic-to> |
 | http-errors | 2.0.1 | MIT | <https://github.com/jshttp/http-errors> |
-| https-proxy-agent | 7.0.6 | MIT | <https://github.com/TooTallNate/proxy-agents> |
 | iconv-lite | 0.7.3 | MIT | <https://github.com/pillarjs/iconv-lite> |
 | inherits | 2.0.4 | ISC | <https://github.com/isaacs/inherits> |
 | ipaddr.js | 1.9.1 | MIT | <https://github.com/whitequark/ipaddr.js> |
 | is-promise | 4.0.0 | MIT | <https://github.com/then/is-promise> |
 | js-yaml | 4.3.2 | MIT | <https://github.com/nodeca/js-yaml> |
-| json-bigint | 1.0.0 | MIT | <https://github.com/sidorares/json-bigint> |
 | jsonfile | 6.2.1 | MIT | <https://github.com/jprichardson/node-jsonfile> |
-| jwa | 2.0.1 | MIT | <https://github.com/brianloveswords/node-jwa> |
-| jws | 4.0.1 | MIT | <https://github.com/brianloveswords/node-jws> |
 | lazy-val | 1.0.5 | MIT | <https://github.com/develar/lazy-val> |
 | linkifyjs | 4.3.3 | MIT | <https://github.com/nfrasser/linkifyjs> |
 | lodash.escaperegexp | 4.1.2 | MIT | <https://github.com/lodash/lodash> |
 | lodash.isequal | 4.5.0 | MIT | <https://github.com/lodash/lodash> |
-| long | 5.3.2 | Apache-2.0 | <https://github.com/dcodeIO/long.js> |
 | lucide-react | 1.73.0 | ISC | <https://github.com/lucide-icons/lucide> |
 | marked | 16.4.2 | MIT | <https://github.com/markedjs/marked> |
 | math-intrinsics | 1.1.0 | MIT | <https://github.com/es-shims/math-intrinsics> |
@@ -280,14 +249,11 @@ These packages ship in the Mac app. The first table is every production dependen
 | ms | 2.1.3 | MIT | <https://github.com/vercel/ms> |
 | negotiator | 1.1.0 | MIT | <https://github.com/jshttp/negotiator> |
 | node-addon-api | 7.1.1 | MIT | <https://github.com/nodejs/node-addon-api> |
-| node-domexception | 1.0.0 | MIT | <https://github.com/jimmywarting/node-domexception> |
-| node-fetch | 3.3.2 | MIT | <https://github.com/node-fetch/node-fetch> |
 | node-pty | 1.1.0 | MIT | <https://github.com/microsoft/node-pty> |
 | object-inspect | 1.14.0 | MIT | <https://github.com/inspect-js/object-inspect> |
 | on-finished | 2.4.2 | MIT | <https://github.com/jshttp/on-finished> |
 | once | 1.4.0 | ISC | <https://github.com/isaacs/once> |
 | orderedmap | 2.1.1 | MIT | <https://github.com/marijnh/orderedmap> |
-| p-retry | 4.6.2 | MIT | <https://github.com/sindresorhus/p-retry> |
 | parseurl | 1.3.3 | MIT | <https://github.com/pillarjs/parseurl> |
 | path-to-regexp | 8.4.2 | MIT | <https://github.com/pillarjs/path-to-regexp> |
 | pdfjs-dist | 6.5.438 | Apache-2.0 | <https://github.com/mozilla/pdf.js> |
@@ -304,7 +270,6 @@ These packages ship in the Mac app. The first table is every production dependen
 | prosemirror-tables | 1.8.5 | MIT | <https://github.com/ProseMirror/prosemirror-tables> |
 | prosemirror-transform | 1.12.2 | MIT | <https://code.haverbeke.berlin/prosemirror/prosemirror-transform> |
 | prosemirror-view | 1.42.6 | MIT | <https://code.haverbeke.berlin/prosemirror/prosemirror-view> |
-| protobufjs | 7.6.6 | BSD-3-Clause | <https://github.com/protobufjs/protobuf.js> |
 | proxy-addr | 2.0.8 | MIT | <https://github.com/jshttp/proxy-addr> |
 | qs | 6.17.1 | BSD-3-Clause | <https://github.com/ljharb/qs> |
 | range-parser | 1.3.0 | MIT | <https://github.com/jshttp/range-parser> |
@@ -312,10 +277,8 @@ These packages ship in the Mac app. The first table is every production dependen
 | react | 19.3.0 | MIT | <https://github.com/react/react> |
 | react-compiler-runtime | 1.0.0 | MIT | <https://github.com/facebook/react> |
 | react-dom | 19.3.0 | MIT | <https://github.com/react/react> |
-| retry | 0.13.1 | MIT | <https://github.com/tim-kos/node-retry> |
 | rope-sequence | 1.3.4 | MIT | <https://github.com/marijnh/rope-sequence> |
 | router | 2.3.0 | MIT | <https://github.com/pillarjs/router> |
-| safe-buffer | 5.1.2 | MIT | <https://github.com/feross/safe-buffer> |
 | safer-buffer | 2.1.2 | MIT | <https://github.com/ChALkeR/safer-buffer> |
 | sax | 1.6.1 | BlueOak-1.0.0 | <https://github.com/isaacs/sax-js> |
 | scheduler | 0.28.0 | MIT | <https://github.com/react/react> |
@@ -333,7 +296,6 @@ These packages ship in the Mac app. The first table is every production dependen
 | thinking-orbs | 0.3.2 | MIT | <https://github.com/Jakubantalik/Libraries.dev> |
 | tiny-typed-emitter | 2.1.0 | MIT | <https://github.com/binier/tiny-typed-emitter> |
 | toidentifier | 1.0.1 | MIT | <https://github.com/component/toidentifier> |
-| tsx | 4.23.15 | MIT | <https://github.com/privatenumber/tsx> |
 | type-is | 2.1.0 | MIT | <https://github.com/jshttp/type-is> |
 | undici-types | 7.24.6 | MIT | <https://github.com/nodejs/undici> |
 | universalify | 2.0.1 | MIT | <https://github.com/RyanZim/universalify> |
@@ -341,9 +303,7 @@ These packages ship in the Mac app. The first table is every production dependen
 | use-sync-external-store | 1.7.0 | MIT | <https://github.com/react/react> |
 | vary | 1.1.2 | MIT | <https://github.com/jshttp/vary> |
 | w3c-keyname | 2.2.8 | MIT | <https://github.com/marijnh/w3c-keyname> |
-| web-streams-polyfill | 3.3.3 | MIT | <https://github.com/MattiasBuelens/web-streams-polyfill> |
 | wrappy | 1.0.2 | ISC | <https://github.com/npm/wrappy> |
-| ws | 8.21.0 | MIT | <https://github.com/websockets/ws> |
 | zustand | 5.1.0 | MIT | <https://github.com/pmndrs/zustand> |
 
 ### Bundled from devDependencies (4)
