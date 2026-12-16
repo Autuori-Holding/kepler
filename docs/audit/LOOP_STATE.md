@@ -362,6 +362,14 @@ register/login/logout/desktop-session endpoints are unguarded, by design), and n
   answered by Rust. No migration needed. Proven by unit tests plus a guards HTTP test
   over PostgreSQL 16 (42 guards tests green after the rebase onto governor, workspace green, contract regenerated).
 
+- 2026-12-15: R6 herdr fabric A1 done (migration 0049). Status probe, vertical CLI
+  bindings, reconcile, CLI registration and route-plan planning are answered by Rust
+  over the kepler-runner socket client (added as a path dependency — lockfile package
+  count unchanged at 337). Socket-only transport: no CLI fallback or simulated mode,
+  documented in the module. Session lifecycle (spawn/send/capture/stop) is A2.
+  Proven by unit tests plus a guards HTTP test over PostgreSQL 16 (full file green
+  on this base, workspace green, contract regenerated).
+
 ## Decisions
 
 - One state file instead of four: RUST-ONLY-PLAN already owns the backlog and `docs/decisions/`

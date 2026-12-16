@@ -8289,3 +8289,511 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["extensions"].is_array(), "{body}");
 }
+
+#[tokio::test]
+async fn herdr_fabric_a1_status_binding_register_reconcile_and_route_plan() {
+    let Some(server) = server().await else {
+        return;
+    };
+    // Point the socket at a path where nothing listens (the same
+    // HERDR_SOCKET_PATH env Node reads) and close the host gate first.
+    let socket_path = std::env::temp_dir().join(format!(
+        "kepler-herdr-missing-{}.sock",
+        Uuid::new_v4().simple()
+    ));
+    let socket_text = socket_path.display().to_string();
+    std::env::set_var("HERDR_SOCKET_PATH", &socket_text);
+    // The host-closed 403 is asserted in the herdr unit tests: the env vars
+    // are process-global and toggling them closed here would race the other
+    // parallel guard tests that set them open.
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    std::env::remove_var("KEPLER_HOST");
+
+    let owner = server.register().await;
+    let other = server.register().await;
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/herdr/status",
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+    assert_eq!(text(&value["error"]), "Authentication required", "{value}");
+
+    // Status with no socket listening: Node's probe shape, socket-only.
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/herdr/status",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let runtime = &body["runtime"];
+    assert_eq!(runtime["socketReachable"], false, "{body}");
+    assert_eq!(runtime["installed"], false, "{body}");
+    assert_eq!(runtime["transportMode"], "not_installed", "{body}");
+    assert_eq!(text(&runtime["socketPath"]), socket_text, "{body}");
+    assert_eq!(runtime["totalCatalogClis"], 24, "{body}");
+    assert_eq!(runtime["machinesCount"], 0, "{body}");
+    assert_eq!(runtime["activePanesDiscovered"], 0, "{body}");
+    assert!(text(&runtime["detail"]).contains(&socket_text), "{body}");
+    assert!(
+        text(&runtime["remediationHint"]).contains("HERDR_SOCKET_PATH"),
+        "{body}"
+    );
+    assert_eq!(body["sessions"], json!([]), "{body}");
+    assert_eq!(body["machines"], json!([]), "{body}");
+    assert_eq!(body["registeredAgents"], json!([]), "{body}");
+    let catalog = body["catalog"].as_array().expect("catalog");
+    assert_eq!(catalog.len(), 24, "{body}");
+    let claude = catalog
+        .iter()
+        .find(|profile| profile["id"] == "claude-code")
+        .expect("claude-code in catalog");
+    assert_eq!(claude["binary"], "claude", "{body}");
+    assert_eq!(claude["supportTier"], "full_session_resume", "{body}");
+    assert!(claude["models"]
+        .as_array()
+        .is_some_and(|models| models.iter().any(|model| model == "sonnet")));
+    let copilot = catalog
+        .iter()
+        .find(|profile| profile["id"] == "github-copilot-cli")
+        .expect("copilot in catalog");
+    assert_eq!(copilot["supportsSessionResume"], false, "{body}");
+    let bindings = &body["verticalCliBindings"];
+    assert_eq!(
+        bindings.as_object().map(serde_json::Map::len),
+        Some(12),
+        "{body}"
+    );
+    assert_eq!(bindings["v01-architecture"], "gemini-cli", "{body}");
+    assert_eq!(bindings["v02-backend"], "claude-code", "{body}");
+    assert_eq!(bindings["v10-product-ux"], "cursor-agent", "{body}");
+    let fabric = body["architecture"]["executionFabric"]
+        .as_array()
+        .expect("fabric");
+    assert_eq!(fabric.len(), 4, "{body}");
+    assert_eq!(fabric[0]["id"], "herdr", "{body}");
+
+    // Read is any authenticated role: a viewer can read the status.
+    let viewer = server.register().await;
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(viewer.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote viewer");
+    let (status, _) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/herdr/status",
+            Some(&viewer.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Vertical binding: Node's validation order and exact strings.
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/herdr/vertical-binding",
+            Some(&owner.token),
+            json!({ "verticalId": "v99-nope", "cliId": "claude-code" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Vertical agent \"v99-nope\" not found",
+        "{value}"
+    );
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/herdr/vertical-binding",
+            Some(&owner.token),
+            json!({ "verticalId": "v02-backend", "cliId": "nope-cli" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Unknown Herdr CLI \"nope-cli\"",
+        "{value}"
+    );
+
+    let (status, patched) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/herdr/vertical-binding",
+            Some(&owner.token),
+            json!({ "verticalId": "v02-backend", "cliId": "opencode" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(patched["verticalId"], "v02-backend", "{patched}");
+    assert_eq!(patched["cliId"], "opencode", "{patched}");
+    assert_eq!(
+        patched["verticalCliBindings"]["v02-backend"], "opencode",
+        "{patched}"
+    );
+    assert_eq!(
+        patched["verticalCliBindings"]["v04-security"], "opencode",
+        "{patched}"
+    );
+
+    // Governance refusal (member), then a viewer write refusal, then restore.
+    sqlx::query("UPDATE memberships SET role = 'member' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote to member");
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/herdr/vertical-binding",
+            Some(&owner.token),
+            json!({ "verticalId": "v02-backend", "cliId": "amp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Insufficient role permissions (governance:write required)",
+        "{value}"
+    );
+    sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("demote to viewer");
+    let (status, _) = server
+        .post(
+            "/api/v1/autonomous/herdr/register-cli",
+            &owner,
+            json!({ "cliId": "claude-code" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    sqlx::query("UPDATE memberships SET role = 'owner' WHERE user_id = $1")
+        .bind(owner.user_id)
+        .execute(&server.state.db)
+        .await
+        .expect("restore owner");
+
+    // Register-cli: validation, persistence, already-registered round-trip.
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/herdr/register-cli",
+            &owner,
+            json!({ "cliId": "nope" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Unknown Herdr CLI profile \"nope\"",
+        "{value}"
+    );
+    let (status, registered) = server
+        .post(
+            "/api/v1/autonomous/herdr/register-cli",
+            &owner,
+            json!({ "cliId": "claude-code" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{registered}");
+    assert_eq!(registered["alreadyRegistered"], false, "{registered}");
+    let agent = &registered["agent"];
+    assert_eq!(agent["id"], "agt-herdr-claude-code", "{registered}");
+    assert_eq!(agent["name"], "Claude Code (Herdr)", "{registered}");
+    assert_eq!(agent["provider"], "herdr", "{registered}");
+    assert_eq!(agent["model"], "claude-code", "{registered}");
+    assert_eq!(agent["preferredCliId"], "claude-code", "{registered}");
+    // No socket listening: Node registers the agent offline too.
+    assert_eq!(agent["status"], "offline", "{registered}");
+    assert_eq!(agent["adapterStatus"], "unconfigured", "{registered}");
+    assert!(agent["capabilities"]
+        .as_array()
+        .is_some_and(|caps| caps.iter().any(|cap| cap == "full_session_resume")));
+    assert!(agent["capabilities"]
+        .as_array()
+        .is_some_and(|caps| caps.iter().any(|cap| cap == "herdr:full_session_resume")));
+    assert!(agent["supportedTools"]
+        .as_array()
+        .is_some_and(|tools| tools.iter().any(|tool| tool == "herdr.spawn_pane")));
+
+    let (status, again) = server
+        .post(
+            "/api/v1/autonomous/herdr/register-cli",
+            &owner,
+            json!({ "cliId": "claude-code" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["alreadyRegistered"], true, "{again}");
+    assert_eq!(again["agent"]["id"], "agt-herdr-claude-code", "{again}");
+
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/herdr/status",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let agents = body["registeredAgents"].as_array().expect("agents");
+    assert_eq!(agents.len(), 1, "{body}");
+    assert_eq!(agents[0]["id"], "agt-herdr-claude-code", "{body}");
+    assert_eq!(
+        body["verticalCliBindings"]["v02-backend"], "opencode",
+        "{body}"
+    );
+
+    // Reconcile: unknown machine first, then the no-socket error shape.
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/herdr/reconcile",
+            &owner,
+            json!({ "machineId": "no-such-machine" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Selected Herdr machine not found.",
+        "{value}"
+    );
+    let (status, value) = server
+        .post("/api/v1/autonomous/herdr/reconcile", &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert!(
+        text(&value["error"])
+            .starts_with(&format!("Herdr socket is unreachable at {socket_text}:")),
+        "{value}"
+    );
+
+    // A persisted machine shows up in status; the other org sees none of it.
+    let org: Uuid =
+        sqlx::query_scalar("SELECT organization_id FROM memberships WHERE user_id = $1")
+            .bind(owner.user_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("owner org");
+    sqlx::query(
+        "INSERT INTO herdr_machines \
+             (organization_id, id, label, ssh_host, status, socket_path, installed_clis) \
+         VALUES ($1, 'test-machine-1', 'Runner One', '', 'connected', $2, ARRAY['claude', 'codex'])",
+    )
+    .bind(org)
+    .bind(&socket_text)
+    .execute(&server.state.db)
+    .await
+    .expect("seed machine");
+    let (status, body) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/herdr/status",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["runtime"]["machinesCount"], 1, "{body}");
+    assert_eq!(body["machines"][0]["id"], "test-machine-1", "{body}");
+    assert_eq!(body["machines"][0]["label"], "Runner One", "{body}");
+    assert_eq!(body["machines"][0]["socketPath"], socket_text, "{body}");
+    assert!(body["machines"][0]["capabilities"]
+        .as_array()
+        .is_some_and(|caps| caps.iter().any(|cap| cap == "claude")));
+
+    // The other organization patches its own binding; owner's stays put.
+    let (status, _) = server
+        .call(
+            Method::PATCH,
+            "/api/v1/autonomous/herdr/vertical-binding",
+            Some(&other.token),
+            json!({ "verticalId": "v02-backend", "cliId": "amp" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, other_body) = server
+        .call(
+            Method::GET,
+            "/api/v1/autonomous/herdr/status",
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{other_body}");
+    assert_eq!(other_body["machines"], json!([]), "{other_body}");
+    assert_eq!(other_body["registeredAgents"], json!([]), "{other_body}");
+    assert_eq!(
+        other_body["verticalCliBindings"]["v02-backend"], "amp",
+        "{other_body}"
+    );
+
+    // Route-plan over seeded bindings + machine, on a plan inserted directly.
+    let project = server
+        .created(
+            "/api/v1/projects",
+            &owner,
+            json!({ "name": "Herdr guards" }),
+        )
+        .await;
+    let project_id: Uuid = text(&project["id"]).parse().expect("project id");
+    let session_id = Uuid::new_v4();
+    let plan_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO brain_sessions (id, organization_id, project_id, title, created_by) \
+         VALUES ($1, $2, $3, 'Herdr session', $4)",
+    )
+    .bind(session_id)
+    .bind(org)
+    .bind(project_id)
+    .bind(owner.user_id)
+    .execute(&server.state.db)
+    .await
+    .expect("seed brain session");
+    let steps = json!([
+        { "id": "step-1", "title": "Backend work", "verticalId": "v02-backend", "status": "pending", "dependsOnStepIds": [] },
+        { "id": "step-2", "title": "Security review", "verticalId": "v04-security", "status": "pending", "dependsOnStepIds": [] },
+        { "id": "step-3", "title": "QA pass", "verticalId": "v07-qa", "status": "pending", "dependsOnStepIds": [] },
+        { "id": "step-4", "title": "Custom work", "verticalId": "v99-custom", "status": "pending", "dependsOnStepIds": [] }
+    ]);
+    sqlx::query(
+        "INSERT INTO brain_plans \
+             (id, organization_id, session_id, project_id, title, objective, mode, stage, \
+              risk_level, involved_vertical_ids, steps) \
+         VALUES ($1, $2, $3, $4, 'Herdr plan', 'Route it', 'standard', 'planned', 'low', \
+              ARRAY['v02-backend', 'v04-security', 'v07-qa', 'v99-custom'], $5)",
+    )
+    .bind(plan_id)
+    .bind(org)
+    .bind(session_id)
+    .bind(project_id)
+    .bind(steps)
+    .execute(&server.state.db)
+    .await
+    .expect("seed brain plan");
+
+    let (status, routed) = server
+        .post(
+            "/api/v1/autonomous/herdr/route-plan",
+            &owner,
+            json!({
+                "planId": plan_id.to_string(),
+                "spawnSessions": false,
+                "machineId": "test-machine-1"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{routed}");
+    assert_eq!(text(&routed["planId"]), plan_id.to_string(), "{routed}");
+    assert_eq!(routed["createdSessions"], json!([]), "{routed}");
+    let recs = routed["recommendations"]
+        .as_array()
+        .expect("recommendations");
+    assert_eq!(recs.len(), 4, "{routed}");
+    // v02 was rebound to opencode above: the binding override wins.
+    assert_eq!(recs[0]["stepId"], "step-1", "{routed}");
+    assert_eq!(recs[0]["stepTitle"], "Backend work", "{routed}");
+    assert_eq!(recs[0]["verticalId"], "v02-backend", "{routed}");
+    assert_eq!(recs[0]["recommendedCliId"], "opencode", "{routed}");
+    assert_eq!(recs[0]["recommendedCliName"], "OpenCode", "{routed}");
+    assert_eq!(recs[0]["supportTier"], "full_session_resume", "{routed}");
+    assert_eq!(
+        recs[0]["rationale"], "Uses the configured CLI for this agent profile.",
+        "{routed}"
+    );
+    assert_eq!(recs[0]["machineId"], "test-machine-1", "{routed}");
+    assert_eq!(recs[0]["machineLabel"], "Runner One", "{routed}");
+    // v04/v07 come from the seeded default bindings (also overrides).
+    assert_eq!(recs[1]["recommendedCliId"], "opencode", "{routed}");
+    assert_eq!(recs[2]["recommendedCliId"], "codex-cli", "{routed}");
+    // No binding for the custom vertical: Node's switch default is amp.
+    assert_eq!(recs[3]["recommendedCliId"], "amp", "{routed}");
+    assert_eq!(
+        recs[3]["rationale"], "QA & general verification routed to Amp CLI (full session resume).",
+        "{routed}"
+    );
+
+    // Without a machine the allocation is local (no machine fields).
+    let (status, routed) = server
+        .post(
+            "/api/v1/autonomous/herdr/route-plan",
+            &owner,
+            json!({ "planId": plan_id.to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{routed}");
+    assert!(
+        routed["recommendations"][0].get("machineId").is_none(),
+        "{routed}"
+    );
+
+    // Unknown plan, and the other organization's plan, both 404 the same way.
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/herdr/route-plan",
+            &owner,
+            json!({ "planId": Uuid::new_v4().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Orchestration plan not found",
+        "{value}"
+    );
+    let (status, value) = server
+        .post(
+            "/api/v1/autonomous/herdr/route-plan",
+            &other,
+            json!({ "planId": plan_id.to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(
+        text(&value["error"]),
+        "Orchestration plan not found",
+        "{value}"
+    );
+
+    // Audit appends landed for the mutating routes.
+    let actions: Vec<(String, String)> = sqlx::query_as(
+        "SELECT action, outcome FROM audit_events \
+         WHERE organization_id = $1 AND action LIKE 'herdr:%'",
+    )
+    .bind(org)
+    .fetch_all(&server.state.db)
+    .await
+    .expect("audit rows");
+    assert!(
+        actions
+            .iter()
+            .any(|(action, outcome)| action == "herdr:bind_vertical_cli" && outcome == "success"),
+        "{actions:?}"
+    );
+    assert!(
+        actions
+            .iter()
+            .any(|(action, outcome)| action == "herdr:register_cli_agent" && outcome == "success"),
+        "{actions:?}"
+    );
+    assert!(
+        actions
+            .iter()
+            .any(|(action, outcome)| action == "herdr:reconcile" && outcome == "error"),
+        "{actions:?}"
+    );
+
+    std::env::remove_var("HERDR_SOCKET_PATH");
+}

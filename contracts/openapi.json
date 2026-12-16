@@ -1923,6 +1923,308 @@
         }
       }
     },
+    "/api/v1/autonomous/herdr/reconcile": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "reconcile_herdr",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Herdr panes reconciled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrReconcileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Herdr machine not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Herdr socket unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/register-cli": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "register_herdr_cli",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Herdr CLI already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterCliResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Herdr CLI registered as an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterCliResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Herdr CLI profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/route-plan": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "route_herdr_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Plan routing recommendations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePlanResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions, project access denied or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Orchestration plan not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/status": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "herdr_status",
+        "responses": {
+          "200": {
+            "description": "Herdr runtime status, catalog, machines, registered agents and vertical bindings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/autonomous/herdr/vertical-binding": {
+      "patch": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "patch_vertical_binding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vertical bound to a Herdr CLI",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerticalBindingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown Herdr CLI",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions or host workspace closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vertical not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/bench": {
       "get": {
         "tags": [
@@ -19948,6 +20250,586 @@
           }
         }
       },
+      "HerdrAgentRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "provider",
+          "preferredCliId",
+          "maxConcurrentRuns",
+          "maxCostPerRunUsd",
+          "status",
+          "adapterStatus",
+          "availability",
+          "model",
+          "capabilities",
+          "supportedTools",
+          "assignedVerticalIds",
+          "projectPermissions",
+          "repositoryPermissions",
+          "usage",
+          "totalCostUsd",
+          "totalRuns",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "adapterStatus": {
+            "type": "string"
+          },
+          "assignedVerticalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availability": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxConcurrentRuns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxCostPerRunUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "preferredCliId": {
+            "type": "string"
+          },
+          "projectPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "provider": {
+            "type": "string"
+          },
+          "repositoryPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "supportedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "totalCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalRuns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/HerdrAgentUsage"
+          }
+        }
+      },
+      "HerdrAgentUsage": {
+        "type": "object",
+        "required": [
+          "totalTokens",
+          "totalInputTokens",
+          "totalOutputTokens"
+        ],
+        "properties": {
+          "totalInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalOutputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalTokens": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "HerdrArchitecture": {
+        "type": "object",
+        "required": [
+          "brain",
+          "controlPlane",
+          "executionFabric"
+        ],
+        "properties": {
+          "brain": {
+            "type": "string"
+          },
+          "controlPlane": {
+            "type": "string"
+          },
+          "executionFabric": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrFabricEntry"
+            }
+          }
+        }
+      },
+      "HerdrCliProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "binary",
+          "supportTier",
+          "supportsSessionResume",
+          "recommendedVerticalIds",
+          "defaultCapabilities",
+          "notes",
+          "binaryInstalledLocally",
+          "models"
+        ],
+        "properties": {
+          "binary": {
+            "type": "string"
+          },
+          "binaryInstalledLocally": {
+            "type": "boolean"
+          },
+          "defaultCapabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "modelFlag": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelFlagRecord"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "modelsOpen": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "recommendedVerticalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "supportTier": {
+            "type": "string"
+          },
+          "supportsSessionResume": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HerdrFabricEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "replaceable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "replaceable": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "HerdrMachineRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "sshHost",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Mirror of `installedClis`: the persisted capabilities of the machine."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "installedClis": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "label": {
+            "type": "string"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "socketPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sshHost": {
+            "type": "string"
+          },
+          "sshUser": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HerdrReconcileResponse": {
+        "type": "object",
+        "required": [
+          "result",
+          "sessions"
+        ],
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/HerdrReconcileResult"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {}
+          }
+        }
+      },
+      "HerdrReconcileResult": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "discoveredPanes",
+          "reattachedCount",
+          "adoptedCount",
+          "stoppedOrphanCount",
+          "adoptedSessionIds",
+          "stoppedSessionIds",
+          "detail"
+        ],
+        "properties": {
+          "adoptedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "adoptedSessionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "discoveredPanes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reattachedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stoppedOrphanCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stoppedSessionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HerdrRoutingRecommendation": {
+        "type": "object",
+        "required": [
+          "stepId",
+          "stepTitle",
+          "verticalId",
+          "recommendedCliId",
+          "recommendedCliName",
+          "supportTier",
+          "rationale"
+        ],
+        "properties": {
+          "machineId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machineLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "recommendedCliId": {
+            "type": "string"
+          },
+          "recommendedCliName": {
+            "type": "string"
+          },
+          "stepId": {
+            "type": "string"
+          },
+          "stepTitle": {
+            "type": "string"
+          },
+          "supportTier": {
+            "type": "string"
+          },
+          "verticalId": {
+            "type": "string"
+          }
+        }
+      },
+      "HerdrRuntimeStatus": {
+        "type": "object",
+        "required": [
+          "provider",
+          "installed",
+          "socketReachable",
+          "transportMode",
+          "persistenceSemantics",
+          "activePanesDiscovered",
+          "installedCliCount",
+          "totalCatalogClis",
+          "machinesCount",
+          "checkedAt",
+          "detail"
+        ],
+        "properties": {
+          "activePanesDiscovered": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "installedCliCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "machinesCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "persistenceSemantics": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "remediationHint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "socketPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "socketReachable": {
+            "type": "boolean"
+          },
+          "totalCatalogClis": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "transportMode": {
+            "type": "string"
+          }
+        }
+      },
+      "HerdrStatusResponse": {
+        "type": "object",
+        "required": [
+          "runtime",
+          "catalog",
+          "sessions",
+          "machines",
+          "registeredAgents",
+          "verticalCliBindings",
+          "architecture"
+        ],
+        "properties": {
+          "architecture": {
+            "$ref": "#/components/schemas/HerdrArchitecture"
+          },
+          "catalog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrCliProfile"
+            }
+          },
+          "machines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrMachineRecord"
+            }
+          },
+          "registeredAgents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrAgentRecord"
+            }
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/HerdrRuntimeStatus"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {},
+            "description": "Session rows land in slice A2; the field stays for shape parity."
+          },
+          "verticalCliBindings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "HookListResponse": {
         "type": "object",
         "required": [
@@ -21797,6 +22679,21 @@
           }
         }
       },
+      "ModelFlagRecord": {
+        "type": "object",
+        "required": [
+          "flag",
+          "style"
+        ],
+        "properties": {
+          "flag": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string"
+          }
+        }
+      },
       "ModelOption": {
         "type": "object",
         "required": [
@@ -23580,6 +24477,21 @@
           }
         }
       },
+      "RegisterCliResponse": {
+        "type": "object",
+        "required": [
+          "agent",
+          "alreadyRegistered"
+        ],
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/HerdrAgentRecord"
+          },
+          "alreadyRegistered": {
+            "type": "boolean"
+          }
+        }
+      },
       "RegisterPayload": {
         "type": "object",
         "required": [
@@ -23893,6 +24805,30 @@
           "toolCalls": {
             "type": "array",
             "items": {}
+          }
+        }
+      },
+      "RoutePlanResponse": {
+        "type": "object",
+        "required": [
+          "planId",
+          "recommendations",
+          "createdSessions"
+        ],
+        "properties": {
+          "createdSessions": {
+            "type": "array",
+            "items": {}
+          },
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrRoutingRecommendation"
+            }
           }
         }
       },
@@ -26453,6 +27389,31 @@
           "valid": {
             "type": "boolean",
             "description": "True only when every order can be dispatched."
+          }
+        }
+      },
+      "VerticalBindingResponse": {
+        "type": "object",
+        "required": [
+          "verticalId",
+          "cliId",
+          "verticalCliBindings"
+        ],
+        "properties": {
+          "cliId": {
+            "type": "string"
+          },
+          "verticalCliBindings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "verticalId": {
+            "type": "string"
           }
         }
       },

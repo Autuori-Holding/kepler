@@ -2,8 +2,8 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, audit, auth, automations, brain, creative, documents, domain, error, governance,
-    inbox, integrations, knowledge, orchestrator, project_cards, realtime, repositories, research,
-    routines, skills, store_core, swarm, swarm_boards, teams, workflow, workspace,
+    herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime, repositories,
+    research, routines, skills, store_core, swarm, swarm_boards, teams, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -275,6 +275,11 @@ use crate::{
         store_core::marketplace::desktop_open_vsx,
         realtime::stream_events,
         realtime::storage_stats,
+        herdr::herdr_status,
+        herdr::patch_vertical_binding,
+        herdr::reconcile_herdr,
+        herdr::register_herdr_cli,
+        herdr::route_herdr_plan,
     ),
     components(schemas(
         project_cards::CardRecord,
@@ -542,6 +547,21 @@ use crate::{
         realtime::McpStdioPoolEntry,
         realtime::McpStdioPoolTelemetry,
         realtime::StorageStatsResponse,
+        herdr::catalog::HerdrCliProfile,
+        herdr::catalog::ModelFlagRecord,
+        herdr::HerdrRuntimeStatus,
+        herdr::HerdrMachineRecord,
+        herdr::HerdrAgentRecord,
+        herdr::HerdrAgentUsage,
+        herdr::HerdrFabricEntry,
+        herdr::HerdrArchitecture,
+        herdr::HerdrStatusResponse,
+        herdr::VerticalBindingResponse,
+        herdr::HerdrReconcileResult,
+        herdr::HerdrReconcileResponse,
+        herdr::RegisterCliResponse,
+        herdr::HerdrRoutingRecommendation,
+        herdr::RoutePlanResponse,
         error::ApiError
     )),
     tags(

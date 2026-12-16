@@ -126,6 +126,20 @@ impl Herdr {
         })
     }
 
+    /// Connect to an explicit socket path (the caller resolved it, for
+    /// example from `HERDR_SOCKET_PATH` with Node's sanitizing rules).
+    pub fn with_socket_path(socket_path: impl Into<PathBuf>) -> Self {
+        Self {
+            socket_path: socket_path.into(),
+            timeout: Duration::from_secs(30),
+        }
+    }
+
+    /// The socket path this client connects to.
+    pub fn socket_path(&self) -> &PathBuf {
+        &self.socket_path
+    }
+
     /// Set the per-request timeout.
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
@@ -282,6 +296,13 @@ impl Herdr {
         self.request("agent.get", &params).await
     }
 
+    /// List panes on the server (`pane.list`). Entries are loose: a list row
+    /// does not carry the workspace/tab ids a `PaneInfo` requires.
+    pub async fn pane_list(&self) -> Result<Vec<PaneListEntry>> {
+        let result: PaneListResult = self.request("pane.list", &EmptyParams).await?;
+        Ok(result.panes)
+    }
+
     /// Close a pane.
     pub async fn pane_close(&self, pane_id: &str) -> Result<()> {
         let params = serde_json::json!({ "pane_id": pane_id });
@@ -316,6 +337,23 @@ impl Herdr {
         let params = serde_json::json!({ "session_id": session_id });
         self.request("session.snapshot", &params).await
     }
+}
+
+/// One pane in a `pane.list` response.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PaneListEntry {
+    pub pane_id: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct PaneListResult {
+    panes: Vec<PaneListEntry>,
 }
 
 #[derive(Debug, serde::Deserialize)]
