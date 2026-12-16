@@ -669,15 +669,15 @@ mod tests {
     /// Mock CLIs live beside the test binary, not in the temp dir: some runners mount
     /// the temp dir `noexec`, and a script that cannot execute probes as failed.
     fn mock_dir(tag: &str) -> std::path::PathBuf {
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| {
-                exe.parent()
-                    .and_then(|deps| deps.parent())
-                    .map(|dir| dir.join("kepler-test-mocks"))
-            })
-            .unwrap_or_else(|| std::env::temp_dir())
-            .join(format!("kepler-discovery-{tag}-{}", std::process::id()))
+        let mut base = std::env::temp_dir();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(deps) = exe.parent() {
+                if let Some(parent) = deps.parent() {
+                    base = parent.join("kepler-test-mocks");
+                }
+            }
+        }
+        base.join(format!("kepler-discovery-{tag}-{}", std::process::id()))
     }
 
     #[tokio::test]
