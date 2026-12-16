@@ -1169,6 +1169,18 @@
   margin-bottom: 4px;
 }
 
+/* Task inspector: one readable form, evidence and history below it. */
+.kp-task-form { display: flex; flex-direction: column; gap: 10px; }
+.kp-task-form .cc-field { margin-bottom: 0; }
+.kp-task-form .cc-grid-2 { gap: 10px; }
+.kp-task-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kp-task-feedback { margin: 0; font-size: 12px; color: var(--cc-text-3); }
+.kp-task-feedback.is-bad { color: var(--cc-danger); }
+.kp-task-section { margin-top: 14px; }
+.kp-task-section-title { margin: 0 0 6px; font-size: 12px; font-weight: 600; }
+.kp-task-evidence { display: flex; gap: 6px; margin-top: 8px; }
+.kp-task-evidence .cc-input { flex: 1; min-width: 0; }
+
 /* Tabs & Segmented Switcher */
 .cc-tabs {
   display: inline-flex;
