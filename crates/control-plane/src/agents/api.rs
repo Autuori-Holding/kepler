@@ -268,6 +268,9 @@ fn node_agent(
     let mut out = json!({
         "id": agent.id,
         "name": agent.name,
+        "slug": agent.slug,
+        "project_id": agent.project_id,
+        "organization_id": agent.organization_id,
         "type": node_type(agent),
         "provider": provider,
         "adapterStatus": adapter_status,
