@@ -49,6 +49,7 @@ import {
 } from '../apiClient';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
 import { PlanDecisionCard } from './PlanDecisionCard';
+import { TaskProgressHeader } from './TaskProgressHeader';
 import { withoutOrderBlocks } from '../planOrders';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useCommandCenterMode } from '../../affectui';
@@ -698,22 +699,25 @@ function ArtifactCard({
 
   if (artifact.kind === 'plan' && artifact.orders?.length) {
     return (
-      <PlanDecisionCard
-        orders={artifact.orders}
-        verticals={verticals}
-        progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t) }))}
-        runId={runId}
-        onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
-        action={
-          <PlanLaunch
-            projectId={projectId}
-            goal={artifact.steps?.[0]?.title ?? artifact.title}
-            orders={artifact.orders}
-            onLaunched={setLaunched}
-            onToast={onToast}
-          />
-        }
-      />
+      <>
+        <TaskProgressHeader tasks={launched} />
+        <PlanDecisionCard
+          orders={artifact.orders}
+          verticals={verticals}
+          progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t) }))}
+          runId={runId}
+          onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
+          action={
+            <PlanLaunch
+              projectId={projectId}
+              goal={artifact.steps?.[0]?.title ?? artifact.title}
+              orders={artifact.orders}
+              onLaunched={setLaunched}
+              onToast={onToast}
+            />
+          }
+        />
+      </>
     );
   }
 

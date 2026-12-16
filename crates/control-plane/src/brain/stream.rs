@@ -28,6 +28,7 @@ use crate::{
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/api/v1/brain/stream", post(stream_turn))
         .route("/api/v1/brain/stream/sessions", get(list_stream_sessions))
         .route(
             "/api/v1/brain/stream/sessions/{session_id}/turns",
@@ -1069,6 +1070,491 @@ pub async fn restore_checkpoint_handler(
         .into_response(),
         Err((status, message)) => node_error(status, message),
     }
+}
+
+// ---------------------------------------------------------------------------
+// POST /brain/stream: the orchestrator turn translator (R8 prep).
+// Runs one chat turn in-process and translates its semantic frames into the
+// Node stream contract (turn_start/delta/artifact/dispatch/done/error). The
+// old local 23-tool loop is not ported: with a control plane configured, Node
+// already served exactly this translator path.
+// ---------------------------------------------------------------------------
+
+const MAX_MESSAGE_CHARS: usize = 32_000;
+
+fn is_text_attachment(mime_type: &str, name: &str) -> bool {
+    let mime = mime_type.to_lowercase();
+    if mime.starts_with("text/")
+        || [
+            "application/json",
+            "application/javascript",
+            "application/typescript",
+            "application/xml",
+            "application/x-yaml",
+            "application/toml",
+        ]
+        .contains(&mime.as_str())
+    {
+        return true;
+    }
+    let lower_name = name.to_lowercase();
+    [
+        ".c", ".cpp", ".css", ".csv", ".go", ".h", ".html", ".java", ".js", ".json", ".jsx", ".md",
+        ".py", ".rb", ".rs", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".xml",
+        ".yaml", ".yml",
+    ]
+    .iter()
+    .any(|ext| lower_name.ends_with(ext))
+}
+
+struct StreamAttachment {
+    name: String,
+    mime_type: String,
+    data_base64: String,
+}
+
+fn with_attached_files(prompt: &str, attachments: &[StreamAttachment]) -> String {
+    use base64::Engine;
+    let mut message = prompt.to_string();
+    for attachment in attachments {
+        let block = if is_text_attachment(&attachment.mime_type, &attachment.name) {
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(attachment.data_base64.as_bytes())
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default();
+            format!("Attached file {}:\n~~~~\n{decoded}\n~~~~", attachment.name)
+        } else {
+            format!(
+                "Attached file {}:\n~~~~\n{}, so you cannot read it. Say so if it matters.\n~~~~",
+                attachment.name, "not text"
+            )
+        };
+        let room = MAX_MESSAGE_CHARS.saturating_sub(message.chars().count());
+        if room == 0 {
+            break;
+        }
+        if block.chars().count() > room {
+            let keep = room.saturating_sub(20);
+            let cut: String = block.chars().take(keep).collect();
+            message.push_str(&format!("\n\n{cut}\n[cut here]"));
+            break;
+        }
+        message.push_str("\n\n");
+        message.push_str(&block);
+    }
+    message
+}
+
+fn stream_sse_event(kind: &str, payload: &Value) -> axum::response::sse::Event {
+    axum::response::sse::Event::default()
+        .event(kind)
+        .data(payload.to_string())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/stream",
+    tag = "brain",
+    request_body = serde_json::Value,
+    responses(
+        (status = 200, description = "Streamed orchestrator turn (SSE)"),
+        (status = 400, description = "Prompt required", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn stream_turn(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    let org = context.organization.id;
+    let prompt_raw = body
+        .get("prompt")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(8000)
+        .collect::<String>();
+    if prompt_raw.is_empty() {
+        return node_error(StatusCode::BAD_REQUEST, "Prompt is required.");
+    }
+    let session_id = {
+        let raw = body
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(80)
+            .collect::<String>();
+        if raw.is_empty() {
+            format!(
+                "stream-{}",
+                Uuid::new_v4()
+                    .simple()
+                    .to_string()
+                    .chars()
+                    .take(8)
+                    .collect::<String>()
+            )
+        } else {
+            raw
+        }
+    };
+    let project_uuid = body
+        .get("projectId")
+        .and_then(Value::as_str)
+        .and_then(|raw| raw.trim().parse::<Uuid>().ok());
+    let project_uuid = match project_uuid {
+        Some(pid) => {
+            if crate::governance::can_access_project_id(&state, &context, Some(pid)).await {
+                Some(pid)
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
+    let mode_execute = body.get("mode").and_then(Value::as_str) == Some("execute");
+    let attachments: Vec<StreamAttachment> = body
+        .get("attachments")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .take(4)
+                .filter_map(|item| {
+                    let name = item
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim()
+                        .chars()
+                        .take(120)
+                        .collect::<String>();
+                    let mime_type = item
+                        .get("mimeType")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim()
+                        .chars()
+                        .take(80)
+                        .collect::<String>();
+                    let data_base64 = item
+                        .get("dataBase64")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .chars()
+                        .take(4_000_000)
+                        .collect::<String>();
+                    if data_base64.is_empty() {
+                        None
+                    } else {
+                        Some(StreamAttachment {
+                            name: if name.is_empty() {
+                                "attachment".to_string()
+                            } else {
+                                name
+                            },
+                            mime_type: if mime_type.is_empty() {
+                                "text/plain".to_string()
+                            } else {
+                                mime_type
+                            },
+                            data_base64,
+                        })
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let content = with_attached_files(&prompt_raw, &attachments);
+
+    // Setup phase: an execute turn with a local checkout gets a run to
+    // dispatch into; failures surface as a streamed error after turn_start.
+    let started_at = chrono::Utc::now();
+    let mut run_id: Option<Uuid> = None;
+    let mut setup_error: Option<String> = None;
+    if mode_execute {
+        if let Some(project_id) = project_uuid {
+            let has_root: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM repositories \
+                 WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL)",
+            )
+            .bind(org)
+            .bind(project_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(false);
+            if has_root {
+                match state.teams.current_version(project_id).await {
+                    Ok(Some(version)) => {
+                        match state
+                            .swarm
+                            .create_run(project_id, prompt_raw.clone(), Some(version.id))
+                            .await
+                        {
+                            Ok(run) => run_id = Some(run.id),
+                            Err(error) => {
+                                setup_error =
+                                    Some(format!("The project could not be prepared: {error}"));
+                            }
+                        }
+                    }
+                    Ok(None) => {
+                        setup_error = Some(
+                            "The project could not be prepared: this project has no team version to pin"
+                                .to_string(),
+                        );
+                    }
+                    Err(error) => {
+                        setup_error = Some(format!("The project could not be prepared: {error}"));
+                    }
+                }
+            }
+        }
+    }
+
+    let (tx, rx) = tokio::sync::mpsc::channel::<
+        Result<axum::response::sse::Event, std::convert::Infallible>,
+    >(64);
+    let session_id_clone = session_id.clone();
+    let project_raw_for_turn = body
+        .get("projectId")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    tokio::spawn(async move {
+        let send = |kind: &str, payload: &Value| {
+            let tx = tx.clone();
+            let event = stream_sse_event(kind, payload);
+            async move {
+                let _ = tx.send(Ok(event)).await;
+            }
+        };
+
+        if let Some(error_text) = setup_error {
+            send(
+                "turn_start",
+                &json!({
+                    "userTurnId": format!("turn-{}", Uuid::new_v4().simple().to_string().chars().take(10).collect::<String>()),
+                    "assistantTurnId": format!("turn-{}", Uuid::new_v4().simple().to_string().chars().take(10).collect::<String>()),
+                    "sessionId": session_id_clone,
+                }),
+            )
+            .await;
+            send("error", &json!({ "error": error_text })).await;
+            return;
+        }
+
+        let agent = match state.agents.ensure_orchestrator(org).await {
+            Ok(agent) => agent,
+            Err(error) => {
+                send("error", &json!({ "error": error.to_string() })).await;
+                return;
+            }
+        };
+        let as_agent = body
+            .get("agentId")
+            .and_then(Value::as_str)
+            .and_then(|raw| raw.trim().parse::<Uuid>().ok())
+            .filter(|id| *id != agent.id);
+        let payload = crate::orchestrator::chat::CreateMessagePayload {
+            content,
+            project_id: project_uuid,
+            run_id,
+            conversation_id: Some(session_id_clone.clone()),
+            model: body
+                .get("modelId")
+                .and_then(Value::as_str)
+                .map(|text| text.trim().chars().take(120).collect::<String>())
+                .filter(|text| !text.is_empty()),
+            effort: body
+                .get("effort")
+                .and_then(Value::as_str)
+                .map(|text| text.trim().chars().take(10).collect::<String>())
+                .filter(|text| !text.is_empty()),
+            as_agent,
+        };
+        let begun =
+            match crate::orchestrator::chat::api::begin_turn(&state, &headers, agent.id, payload)
+                .await
+            {
+                Ok(begun) => begun,
+                Err(error) => {
+                    send("error", &json!({ "error": error.message })).await;
+                    return;
+                }
+            };
+        let user_turn_id = begun.user_turn_id;
+        let mut rx = begun.rx;
+        let mut assistant_id: Option<String> = None;
+        let mut answer = String::new();
+        let mut model: Option<String> = None;
+        let mut artifacts: Vec<Value> = Vec::new();
+        let mut started = false;
+        let mut failed = false;
+
+        while let Some((kind, payload)) = rx.recv().await {
+            let turn_id_text = payload
+                .get("turn_id")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            if !started {
+                started = true;
+                assistant_id = turn_id_text.clone();
+                send(
+                    "turn_start",
+                    &json!({
+                        "userTurnId": user_turn_id.to_string(),
+                        "assistantTurnId": assistant_id.clone().unwrap_or_default(),
+                        "sessionId": session_id_clone,
+                    }),
+                )
+                .await;
+            }
+            match kind.as_str() {
+                "token" => {
+                    if let Some(text) = payload.get("text").and_then(Value::as_str) {
+                        answer.push_str(text);
+                        send("delta", &json!({ "text": text })).await;
+                    }
+                }
+                "plan" => {
+                    if let Some(turn_uuid) = turn_id_text
+                        .as_deref()
+                        .and_then(|raw| raw.parse::<Uuid>().ok())
+                    {
+                        let artifact = plan_artifact(turn_uuid, &payload, None);
+                        artifacts.push(artifact.clone());
+                        send("artifact", &artifact).await;
+                    }
+                }
+                "dispatch" => {
+                    let tasks = payload
+                        .get("tasks")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    let mapped_tasks: Vec<Value> = tasks
+                        .iter()
+                        .map(|task| {
+                            json!({
+                                "taskId": task.get("task_id").cloned().unwrap_or(Value::Null),
+                                "title": task.get("title").cloned().unwrap_or(Value::Null),
+                                "agent": task.get("agent").cloned().unwrap_or(Value::Null),
+                            })
+                        })
+                        .collect();
+                    let dispatched_run = payload
+                        .get("run_id")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .or_else(|| run_id.map(|id| id.to_string()));
+                    if let Some(started_artifact) = artifacts.iter_mut().find(|artifact| {
+                        artifact.get("kind").and_then(Value::as_str) == Some("plan")
+                            && artifact
+                                .get("orders")
+                                .and_then(Value::as_array)
+                                .is_some_and(|orders| !orders.is_empty())
+                    }) {
+                        started_artifact["tasks"] = json!(tasks
+                            .iter()
+                            .map(|task| json!({
+                                "taskId": task.get("task_id").cloned().unwrap_or(Value::String(String::new())),
+                                "title": task.get("title").cloned().unwrap_or(Value::String(String::new())),
+                            }))
+                            .collect::<Vec<_>>());
+                        if let Some(run_text) = &dispatched_run {
+                            started_artifact["runId"] = json!(run_text);
+                        }
+                        let updated = started_artifact.clone();
+                        send("artifact", &updated).await;
+                    }
+                    send(
+                        "dispatch",
+                        &json!({
+                            "turn_id": assistant_id.clone().unwrap_or_default(),
+                            "run_id": dispatched_run,
+                            "tasks": mapped_tasks,
+                        }),
+                    )
+                    .await;
+                }
+                "done" => {
+                    if let Some(text) = payload.get("model").and_then(Value::as_str) {
+                        model = Some(text.to_string());
+                    }
+                }
+                "error" => {
+                    failed = true;
+                    let message = payload
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("The turn failed")
+                        .to_string();
+                    send("error", &json!({ "error": message })).await;
+                    break;
+                }
+                _ => {}
+            }
+        }
+
+        if !started {
+            send(
+                "turn_start",
+                &json!({
+                    "userTurnId": user_turn_id.to_string(),
+                    "assistantTurnId": Uuid::new_v4().to_string(),
+                    "sessionId": session_id_clone,
+                }),
+            )
+            .await;
+        }
+        if !failed {
+            let content = answer.trim().to_string();
+            if content.is_empty() {
+                send(
+                    "error",
+                    &json!({ "error": "The Orchestrator ended the turn without any text." }),
+                )
+                .await;
+            } else {
+                let duration_ms = (Utc::now() - started_at).num_milliseconds().max(1);
+                let metrics = json!({ "durationMs": duration_ms, "provider": "control-plane" });
+                let mut turn = json!({
+                    "id": assistant_id.clone().unwrap_or_default(),
+                    "sessionId": session_id_clone,
+                    "role": "assistant",
+                    "content": content,
+                    "toolCalls": [],
+                    "artifacts": artifacts,
+                    "metrics": metrics,
+                    "createdAt": Utc::now(),
+                });
+                if let Some(project_raw) = &project_raw_for_turn {
+                    turn["projectId"] = json!(project_raw);
+                }
+                if let Some(model_name) = &model {
+                    turn["model"] = json!(model_name);
+                }
+                send(
+                    "done",
+                    &json!({ "turn": turn, "metrics": turn.get("metrics").cloned().unwrap_or(Value::Null) }),
+                )
+                .await;
+            }
+        }
+    });
+
+    use axum::response::sse::{KeepAlive, Sse};
+    Sse::new(tokio_stream::wrappers::ReceiverStream::new(rx))
+        .keep_alive(KeepAlive::default())
+        .into_response()
 }
 
 #[cfg(test)]

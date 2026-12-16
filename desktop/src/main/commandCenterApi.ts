@@ -1,7 +1,5 @@
 import { canReplaceLauncherAppImage } from './verifiedAppImageUpdate';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
-import { Worker } from 'node:worker_threads';
 import { app, BrowserWindow } from 'electron';
 import {
   COMMAND_CENTER_API_PREFIX,
@@ -11,8 +9,10 @@ import {
   COMMAND_CENTER_STREAM_CANCEL,
 } from '../shared/commandCenterDesktop';
 import { ipcHandle, ipcOn } from './guard';
-import { workspaceEncryptionKey } from './workspaceKey';
-import { controlPlaneAuthOrigin, isAuthPath, isStorePath, isTasksOrRoutinesPath } from './controlPlaneCredential';
+import { controlPlaneAuthOrigin, isDesktopToolsPath } from './controlPlaneCredential';
+import { timingSafeStringEqual } from './securityHelpers';
+import { workspaceToolsRouter } from './workspaceTools';
+import express from 'express';
 
 const supportedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -30,40 +30,71 @@ function parseRequest(input: unknown): { path: string; method: string; authoriza
 }
 
 export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) => boolean): void {
-  let backend: Promise<{ origin: string; credential: string }> | undefined;
-  /** The streams still running, so a window that goes away stops the model instead of leaving it writing. */
-  const streams = new Map<string, AbortController>();
+  let toolsBackend: Promise<{ origin: string; credential: string }> | undefined;
 
-  function startBackend() {
+  /**
+   * The Electron-local tools surface (updates, Docker, registry probes) as a
+   * tiny loopback server in the main process. It stays local even when a
+   * control plane is configured (R8.0): these routes inspect this machine,
+   * not the server's.
+   */
+  function startToolsBackend() {
     const credential = randomBytes(32).toString('hex');
-    const stateFile = process.env.AUTCIR_STATE_FILE || join(app.getPath('userData'), 'command-center.json');
-    const worker = new Worker(join(__dirname, 'commandCenterWorker.js'), {
-      workerData: { stateFile, credential, version: app.getVersion(), autoInstallSupported: canReplaceLauncherAppImage(), encryptionKey: workspaceEncryptionKey(stateFile) },
-      env: Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'AUTCIR_ENCRYPTION_KEY')),
+    const toolsApp = express();
+    toolsApp.disable('x-powered-by');
+    toolsApp.use(COMMAND_CENTER_API_PREFIX, (request, response, next) => {
+      response.setHeader('Cache-Control', 'no-store');
+      const provided = request.headers[COMMAND_CENTER_DESKTOP_HEADER];
+      if (!credential || typeof provided !== 'string' || !timingSafeStringEqual(provided, credential)) {
+        response.sendStatus(403);
+        return;
+      }
+      next();
     });
-    const close = () => { void worker.terminate(); };
+    toolsApp.use(
+      COMMAND_CENTER_API_PREFIX,
+      workspaceToolsRouter(app.getVersion(), canReplaceLauncherAppImage()),
+    );
+    const server = toolsApp.listen(0, '127.0.0.1');
+    const close = () => server.close();
     app.once('will-quit', close);
     return new Promise<{ origin: string; credential: string }>((resolve, reject) => {
-      worker.once('message', ({ port }: { port: number }) => resolve({ origin: `http://127.0.0.1:${port}`, credential }));
-      worker.once('error', reject);
-      worker.once('exit', (code) => {
-        app.removeListener('will-quit', close);
-        backend = undefined;
-        reject(new Error(`The desktop workspace backend exited (${code}).`));
+      server.once('error', reject);
+      server.once('listening', () => {
+        const address = server.address();
+        if (address && typeof address === 'object') {
+          resolve({ origin: `http://127.0.0.1:${address.port}`, credential });
+        } else {
+          reject(new Error('The desktop tools server did not bind a port.'));
+        }
       });
     });
   }
+  /** The streams still running, so a window that goes away stops the model instead of leaving it writing. */
+  const streams = new Map<string, AbortController>();
 
   ipcHandle('command-center:request', async ({ sender }, input: unknown) => {
     if (!isMain(BrowserWindow.fromWebContents(sender))) throw new Error('The Command Center is available in the main window.');
     const { path, method, authorization, body } = parseRequest(input);
 
-    // Sign-in belongs to the Rust control plane (R2): with one configured, auth paths go
-    // straight there, and the Node side accepts the resulting token through its Rust
-    // identity fallback. Without one, the worker's own auth answers as before. Task
-    // cards and routines (R4c) take the same road: Rust owns them when configured.
+    // R8.0 bridge flip: with a control plane configured, every Command Center
+    // path goes straight there (the Rust handlers now own the whole surface,
+    // with the fallback proxy covering anything still Node-side). Electron-local
+    // desktop tools stay in the main process. Without a control plane, the
+    // embedded worker answers as before.
     const rustOrigin = controlPlaneAuthOrigin(process.env);
-    if (rustOrigin && (isAuthPath(path) || isTasksOrRoutinesPath(path) || isStorePath(path))) {
+    if (isDesktopToolsPath(path)) {
+      toolsBackend ??= startToolsBackend();
+      const { origin, credential } = await toolsBackend;
+      const target = new URL(COMMAND_CENTER_API_PREFIX + path, origin);
+      if (!target.pathname.startsWith(COMMAND_CENTER_API_PREFIX + '/')) throw new Error('Invalid API route');
+      const headers = new Headers({ [COMMAND_CENTER_DESKTOP_HEADER]: credential });
+      if (authorization) headers.set('Authorization', authorization);
+      if (body !== undefined) headers.set('Content-Type', 'application/json');
+      const response = await fetch(target, { method, headers, body, redirect: 'error' });
+      return { status: response.status, text: await response.text() };
+    }
+    if (rustOrigin) {
       const target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
       const headers = new Headers();
       if (authorization) headers.set('Authorization', authorization);
@@ -72,15 +103,9 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
       return { status: response.status, text: await response.text() };
     }
 
-    backend ??= startBackend();
-    const { origin, credential } = await backend;
-    const target = new URL(COMMAND_CENTER_API_PREFIX + path, origin);
-    if (!target.pathname.startsWith(COMMAND_CENTER_API_PREFIX + '/')) throw new Error('Invalid API route');
-    const headers = new Headers({ [COMMAND_CENTER_DESKTOP_HEADER]: credential });
-    if (authorization) headers.set('Authorization', authorization);
-    if (body !== undefined) headers.set('Content-Type', 'application/json');
-    const response = await fetch(target, { method, headers, body, redirect: 'error' });
-    return { status: response.status, text: await response.text() };
+    // No control plane configured and not a local tools path: there is no
+    // embedded backend anymore (R8.1), so say so instead of hanging.
+    throw new Error('The Command Center needs a configured control plane.');
   });
 
   /**
@@ -98,11 +123,23 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
       if (!sender.isDestroyed()) sender.send(COMMAND_CENTER_STREAM_EVENT, { id, ...event });
     };
 
-    backend ??= startBackend();
-    const { origin, credential } = await backend;
-    const target = new URL(COMMAND_CENTER_API_PREFIX + path, origin);
+    // Same routing as the plain handler (R8.0): desktop tools stay local,
+    // everything else goes to the configured control plane when there is one.
+    const rustOrigin = controlPlaneAuthOrigin(process.env);
+    let target: URL;
+    const headers = new Headers({ Accept: 'text/event-stream' });
+    if (isDesktopToolsPath(path)) {
+      toolsBackend ??= startToolsBackend();
+      const { origin, credential } = await toolsBackend;
+      target = new URL(COMMAND_CENTER_API_PREFIX + path, origin);
+      headers.set(COMMAND_CENTER_DESKTOP_HEADER, credential);
+    } else if (rustOrigin) {
+      target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
+    } else {
+      send({ error: 'The Command Center needs a configured control plane.' });
+      return { status: 0 };
+    }
     if (!target.pathname.startsWith(COMMAND_CENTER_API_PREFIX + '/')) throw new Error('Invalid API route');
-    const headers = new Headers({ [COMMAND_CENTER_DESKTOP_HEADER]: credential, Accept: 'text/event-stream' });
     if (authorization) headers.set('Authorization', authorization);
     if (body !== undefined) headers.set('Content-Type', 'application/json');
 

@@ -726,7 +726,7 @@ fn verify_scrypt(password: &str, rest: &str) -> bool {
     constant_time_eq(&actual, &expected)
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     let mut diff = a.len() ^ b.len();
     for (x, y) in a.iter().zip(b.iter()) {
         diff |= usize::from(x ^ y);
@@ -734,7 +734,7 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-fn hex_decode(text: &str) -> Result<Vec<u8>, ()> {
+pub(crate) fn hex_decode(text: &str) -> Result<Vec<u8>, ()> {
     if text.len() % 2 != 0 {
         return Err(());
     }
@@ -757,7 +757,7 @@ fn hex_value(byte: u8) -> Result<u8, ()> {
     }
 }
 
-fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+pub(crate) fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
     let mut block = [0u8; 64];
     if key.len() > 64 {
         block[..32].copy_from_slice(&Sha256::digest(key));

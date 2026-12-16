@@ -24,8 +24,8 @@ if [[ -z "${GEMINI_API_KEY:-}" ]] && command -v autcir-secrets >/dev/null 2>&1; 
   unset key
 fi
 
-# The control plane is used only if it answers now: when it is down the desktop app stays on its
-# local path and says so, instead of failing every message. Start it with scripts/start-orchestrator.sh.
+# The control plane is required: when it is down or refuses the credential, the launch stops
+# here with the reason instead of opening a shell with no backend.
 conf="$HOME/.config/KEPLER/control-plane.env"
 if [[ -f "$conf" ]]; then
   # shellcheck disable=SC1090
@@ -42,13 +42,15 @@ if [[ -f "$conf" ]]; then
       [[ -s "$live" ]] && KEPLER_DESKTOP_CREDENTIAL="$(<"$live")"
       ;;
   esac
+  # R8: there is no local fallback anymore. A down or refusing control plane
+  # stops the launch here, loudly, instead of quietly opening an empty shell.
   if ! curl -fsS --max-time 2 "$KEPLER_CONTROL_PLANE_URL/health" >/dev/null 2>&1; then
-    unset KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
-    echo "Control plane is down: Kepler starts on the local path. For the Orchestrator run scripts/start-orchestrator.sh" >&2
+    echo "Control plane is down: Kepler needs it running. Start it with scripts/start-local.sh api (or: systemctl --user restart kepler-api)." >&2
+    exit 1
   elif ! printf 'x-kepler-desktop-credential: %s\n' "$KEPLER_DESKTOP_CREDENTIAL" \
     | curl -fsS --max-time 2 -o /dev/null -X POST -H @- "$KEPLER_CONTROL_PLANE_URL/api/v1/desktop/session" 2>/dev/null; then
-    unset KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
-    echo "The control plane refuses the desktop credential: restart it (systemctl --user restart kepler-api) or fix KEPLER_DESKTOP_CREDENTIAL in $conf. Kepler starts on the local path." >&2
+    echo "The control plane refuses the desktop credential: restart it (systemctl --user restart kepler-api) or fix KEPLER_DESKTOP_CREDENTIAL in $conf." >&2
+    exit 1
   else
     export KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
   fi
