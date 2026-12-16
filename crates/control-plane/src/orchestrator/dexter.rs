@@ -1044,7 +1044,10 @@ mod tests {
             .expect("handshake");
         assert!(capture.w > 0 && capture.h > 0);
         session.warmup(&jpeg).await.expect("warmup at capture size");
-        session.begin("Click the centre button").await.expect("begin instruction");
+        session
+            .begin("Click the centre button")
+            .await
+            .expect("begin instruction");
         let step = session
             .next_step(&jpeg, [0.5, 0.5, 0.0, 0.0, 0.0])
             .await
@@ -1054,7 +1057,10 @@ mod tests {
             StepStatus::InProgress | StepStatus::Done | StepStatus::Impossible
         ));
         if step.status == StepStatus::InProgress {
-            assert!(step.action.is_some(), "a prediction in progress carries an action");
+            assert!(
+                step.action.is_some(),
+                "a prediction in progress carries an action"
+            );
         }
         session.end().await.expect("end session");
     }
