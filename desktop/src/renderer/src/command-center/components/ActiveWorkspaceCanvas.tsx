@@ -16,9 +16,11 @@ export function ActiveWorkspaceCanvas({ currentProject, userName, composerElemen
   const name = userName?.trim().split(/\s+/)[0];
   return (
     <div className="kp-chat-empty">
-      <h1>{name ? `Hey ${name}, ` : ''}what should we build today?</h1>
-      <section className="kp-chat-dock" aria-label="Agent chat composer">
+      <div className="kp-chat-hero">
+        <h1>{name ? `Hey ${name}, ` : ''}what should we build today?</h1>
         {projectsRow}
+      </div>
+      <section className="kp-chat-dock" aria-label="Agent chat composer">
         {currentProject && <FirstRunCard projectId={currentProject.id} projectName={currentProject.name} />}
         {composerElement}
         {mcpOptionsElement}
