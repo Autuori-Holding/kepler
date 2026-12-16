@@ -35,7 +35,7 @@ pub struct LoginPayload {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AuthResponse {
-    pub user: crate::auth::User,
+    pub user: PublicUser,
     pub organization: crate::auth::Organization,
     pub role: String,
     pub token: String,
@@ -106,10 +106,17 @@ pub async fn register(
         .await
         .map_err(ApiError::internal)?;
 
+    let context = crate::auth::AuthContext {
+        user,
+        organization: organization.clone(),
+        role: Role::Owner,
+    };
+    let public = public_user_or_fallback(&state, &context).await?;
+
     Ok((
         StatusCode::CREATED,
         Json(AuthResponse {
-            user,
+            user: public,
             organization,
             role: Role::Owner.as_str().to_string(),
             token,
@@ -143,9 +150,10 @@ pub async fn login(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::unauthorized("Invalid credentials"))?;
+    let public = public_user_or_fallback(&state, &context).await?;
 
     Ok(Json(AuthResponse {
-        user: context.user,
+        user: public,
         organization: context.organization,
         role: context.role.as_str().to_string(),
         token,
@@ -281,9 +289,10 @@ pub async fn desktop_session(
         .issue_desktop_session()
         .await
         .map_err(ApiError::internal)?;
+    let public = public_user_or_fallback(&state, &context).await?;
 
     Ok(Json(AuthResponse {
-        user: context.user,
+        user: public,
         organization: context.organization,
         role: context.role.as_str().to_string(),
         token,

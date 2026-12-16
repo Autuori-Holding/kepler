@@ -262,6 +262,7 @@ export function AntigravityComposer({
 
   const mediaRef = useRef<{ stream: MediaStream; recorder: MediaRecorder } | null>(null);
   const mediaTimerRef = useRef<number | null>(null);
+  const segmentTimerRef = useRef<number | null>(null);
   const mediaOkRef = useRef(false);
 
   const handleFinalText = (text: string) => {
@@ -293,6 +294,10 @@ export function AntigravityComposer({
     if (mediaTimerRef.current) {
       window.clearInterval(mediaTimerRef.current);
       mediaTimerRef.current = null;
+    }
+    if (segmentTimerRef.current) {
+      window.clearInterval(segmentTimerRef.current);
+      segmentTimerRef.current = null;
     }
     const session = mediaRef.current;
     mediaRef.current = null;
@@ -330,7 +335,7 @@ export function AntigravityComposer({
       chunks = [];
       if (!stillActive) return;
       try {
-        recorder.start(4000);
+        recorder.start();
       } catch {
         return;
       }
@@ -354,8 +359,20 @@ export function AntigravityComposer({
       }
     };
     mediaTimerRef.current = window.setInterval(() => applyVoice({ type: 'tick' }), 1000);
+    // Close one segment every four seconds: ondataavailable alone never ends a
+    // segment, so the recorder is stopped and restarted to hand the blob over.
+    segmentTimerRef.current = window.setInterval(() => {
+      const session = mediaRef.current;
+      if (session?.recorder === recorder && recorder.state === 'recording') {
+        try {
+          recorder.stop();
+        } catch {
+          // Already stopping.
+        }
+      }
+    }, 4000);
     try {
-      recorder.start(4000);
+      recorder.start();
     } catch {
       stopMedia();
       return false;

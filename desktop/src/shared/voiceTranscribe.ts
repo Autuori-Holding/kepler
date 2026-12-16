@@ -11,6 +11,7 @@ export function parseVoxtypeOutput(stdout: string): string {
     .filter(
       (line) =>
         line.length > 0 &&
+        !line.startsWith('Loading audio file:') &&
         !line.startsWith('Audio format:') &&
         !line.startsWith('Processing ') &&
         !LOG_LINE.test(line),
