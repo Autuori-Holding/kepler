@@ -1,13 +1,12 @@
 # Checks every push to main and every pull request on autcir/kepler.
 #
-# The GitHub-hosted runners on this account are blocked by a billing lock, so the jobs run on the
-# self-hosted runner "soliso-autcir-kepler" (labels: self-hosted, soliso, autcir, kepler), which
-# already carries cargo, node, pnpm, docker and psql. A persistent target directory lives outside
-# the checkout so a Rust build is not thrown away on every `git clean`.
+# The jobs run on GitHub-hosted runners of the Autuori-Holding organization (the repository moved
+# here from the personal account, whose hosted runners sat behind a billing lock). Hosted runners
+# run in parallel, one clean VM per job, so the queue drains in minutes instead of serializing on
+# the single soliso runner. Builds are cold, so the Rust jobs get the runner's four cores.
 #
-# A self-hosted runner must never execute a fork's code: it keeps the machine's credentials and
-# its docker socket. Every job therefore runs only for pushes and for pull requests opened from a
-# branch inside this repository.
+# Every job still runs only for pushes and for pull requests opened from a branch inside this
+# repository, so a fork never gets a run.
 name: CI
 
 on:
@@ -24,7 +23,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_BUILD_JOBS: '2'
+  CARGO_BUILD_JOBS: '4'
   # soliso's ~/.cargo/config.toml sets rustc-wrapper = sccache for every build of that user. When
   # its cache server stalled the job waited 10 minutes and failed with "failed to send data to or
   # receive data from server", which is not a verdict on the code. A cache must never decide a gate.
@@ -33,7 +32,7 @@ env:
 jobs:
   hygiene:
     name: Repository hygiene
-    runs-on: [self-hosted, soliso, autcir, kepler]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -42,7 +41,7 @@ jobs:
 
   rust:
     name: Rust control plane
-    runs-on: [self-hosted, soliso, autcir, kepler]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -71,7 +70,7 @@ jobs:
 
   web:
     name: Web client
-    runs-on: [self-hosted, soliso, autcir, kepler]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -99,7 +98,7 @@ jobs:
 
   desktop:
     name: Desktop app
-    runs-on: [self-hosted, soliso, autcir, kepler]
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     defaults:
@@ -132,7 +131,7 @@ jobs:
 
   postgres:
     name: PostgreSQL end to end (M3 + K12-K20)
-    runs-on: [self-hosted, soliso, autcir, kepler]
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
