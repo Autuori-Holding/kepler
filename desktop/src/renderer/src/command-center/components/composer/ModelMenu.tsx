@@ -209,6 +209,7 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
             icon={<Terminal size={14} />}
             label={cli.label}
             disabled
+            detail="Not installed"
             title={`${cli.label} is not installed on this machine`}
             onClick={() => undefined}
           />
@@ -221,6 +222,7 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
             icon={<Terminal size={14} />}
             label={cli.label}
             disabled
+            detail="Single agent only"
             title="This CLI cannot answer Orchestrator turns. Switch to Single agent to use it."
             onClick={() => undefined}
           />
