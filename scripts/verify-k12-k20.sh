@@ -389,6 +389,71 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/resear
 [ "${code}" = "422" ] || fail "expected 422 approving a baseline_recorded experiment, got ${code}"
 echo "K15 approval gate OK (keep -> 204, baseline_recorded -> 422)"
 
+echo "=== 5b. K15b: fixed evaluation contract -> keep/discard/crash ledger ==="
+contract_dir="${WORK}/contract"
+mkdir -p "${contract_dir}"
+printf '#!/bin/sh\necho "latency=$(cat candidate.txt)"\n' >"${contract_dir}/bench.sh"
+chmod +x "${contract_dir}/bench.sh"
+printf 'judge v1\n' >"${contract_dir}/arbiter.txt"
+printf '42\n' >"${contract_dir}/candidate.txt"
+
+contract="$(curl -fsS -X POST "${API_URL}/api/v1/research/contracts" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"title\":\"fixed probe\",\"hypothesis\":\"42 baseline\",\"metric_name\":\"latency\",\"direction\":\"minimize\",\"working_directory\":\"${contract_dir}\",\"measurement_command\":[\"sh\",\"bench.sh\"],\"arbiter_paths\":[\"bench.sh\",\"arbiter.txt\"]}")"
+contract_id="$(printf '%s' "${contract}" | json '["id"]')"
+printf '%s' "${contract}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["measurement_command"] == ["sh", "bench.sh"], d
+assert set(d["arbiter_sha256"]) == {"bench.sh", "arbiter.txt"}, d
+print("K15b contract declared OK")
+'
+
+attempt="$(curl -fsS -X POST "${API_URL}/api/v1/research/contracts/${contract_id}/attempts" \
+  -H "authorization: Bearer ${token_a}")"
+printf '%s' "${attempt}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "keep", d
+assert d["reason"] == "baseline", d
+assert d["candidate_value"] == 42.0, d
+assert d["seq"] > 0, d
+print("K15b baseline keep OK")
+'
+
+printf '50\n' >"${contract_dir}/candidate.txt"
+discard="$(curl -fsS -X POST "${API_URL}/api/v1/research/contracts/${contract_id}/attempts" \
+  -H "authorization: Bearer ${token_a}")"
+printf '%s' "${discard}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "discard", d
+assert d["baseline_value"] == 42.0, d
+assert d["candidate_value"] == 50.0, d
+print("K15b discard OK")
+'
+
+printf 'judge tampered\n' >"${contract_dir}/arbiter.txt"
+crash="$(curl -fsS -X POST "${API_URL}/api/v1/research/contracts/${contract_id}/attempts" \
+  -H "authorization: Bearer ${token_a}")"
+printf '%s' "${crash}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "crash", d
+assert "arbiter_modified" in d["reason"], d
+print("K15b arbiter tamper crash OK")
+'
+
+ledger="$(curl -fsS -H "authorization: Bearer ${token_a}" \
+  "${API_URL}/api/v1/research/contracts/${contract_id}/ledger")"
+printf '%s' "${ledger}" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert [r["status"] for r in rows] == ["keep", "discard", "crash"], rows
+assert [r["seq"] for r in rows] == sorted(r["seq"] for r in rows), rows
+print("K15b append-only ledger OK")
+'
+
 echo "=== 6. K16: deep research evidence ledger ==="
 report="$(curl -fsS -X POST "${API_URL}/api/v1/research/reports" \
   -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
