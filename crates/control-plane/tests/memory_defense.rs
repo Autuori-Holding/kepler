@@ -141,7 +141,7 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
     assert_eq!(status, StatusCode::CREATED, "{value}");
     let entry_id = text(&value["entry"]["id"]);
     let content = text(&value["entry"]["content"]);
-    assert!(!content.contains(github_secret), "{content}");
+    assert!(!content.contains(&github_secret), "{content}");
     assert!(!content.contains(db_secret), "{content}");
     assert!(content.contains("[REDACTED_GITHUB_TOKEN]"), "{content}");
     assert!(
@@ -158,7 +158,7 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
     .await
     .expect("stored rows");
     assert_eq!(stored.len(), 1);
-    assert!(!stored[0].contains(github_secret) && !stored[0].contains(db_secret));
+    assert!(!stored[0].contains(&github_secret) && !stored[0].contains(db_secret));
     let versions: Vec<String> = sqlx::query_scalar(
         "SELECT v.content FROM scoped_brain_entry_versions v \
          JOIN scoped_brain_entries e ON e.id = v.entry_id \
@@ -172,7 +172,7 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
     assert!(!versions.is_empty());
     assert!(versions
         .iter()
-        .all(|text| !text.contains(github_secret) && !text.contains(db_secret)));
+        .all(|text| !text.contains(&github_secret) && !text.contains(db_secret)));
 
     // The redaction audit carries labels and fingerprints only.
     let logs = audit_entries(&server, &owner).await;
@@ -183,7 +183,7 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
     let details = text(&redacted["details"]);
     assert!(details.contains("github_token"), "{details}");
     assert!(details.contains("sha256:"), "{details}");
-    assert!(!details.contains(github_secret), "{details}");
+    assert!(!details.contains(&github_secret), "{details}");
     assert!(!details.contains(db_secret), "{details}");
 
     // Only an owner/admin can change the policy; a viewer still reads it.
@@ -313,7 +313,7 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
-    assert!(!value.to_string().contains(patch_secret));
+    assert!(!value.to_string().contains(&patch_secret));
     let still: String = sqlx::query_scalar(
         "SELECT content FROM scoped_brain_entries WHERE organization_id = $1 AND id = $2",
     )
@@ -322,7 +322,7 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
     .fetch_one(&server.state.db)
     .await
     .expect("content");
-    assert!(!still.contains(patch_secret), "{still}");
+    assert!(!still.contains(&patch_secret), "{still}");
     assert!(still.contains("[REDACTED_GITHUB_TOKEN]"), "{still}");
 
     // Back to redact: the update is stored redacted, in the row and its new version.
@@ -345,7 +345,7 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     let patched = text(&value["entry"]["content"]);
-    assert!(!patched.contains(patch_secret), "{patched}");
+    assert!(!patched.contains(&patch_secret), "{patched}");
     assert!(patched.contains("[REDACTED_GITHUB_TOKEN]"), "{patched}");
     let all_contents: Vec<String> = sqlx::query_scalar(
         "SELECT content FROM scoped_brain_entries WHERE organization_id = $1 \
@@ -359,5 +359,5 @@ async fn policy_endpoints_redaction_block_exclusion_and_audit_never_echo_raw_sec
     .expect("all contents");
     assert!(all_contents
         .iter()
-        .all(|text| !text.contains(patch_secret) && !text.contains(github_secret)));
+        .all(|text| !text.contains(&patch_secret) && !text.contains(&github_secret)));
 }
