@@ -362,7 +362,15 @@ impl KnowledgeGraph {
             if from == to {
                 continue;
             }
-            let weight = f64::from(edge.confidence_score.max(0.0));
+            // A call resolved by bare name (`new`, `get`) is weak evidence of a real link; an
+            // import is strong. Weighing them alike made one crate's `lib.rs` look tied to all.
+            let relation = match edge.relation {
+                EdgeRelation::Imports => 1.0,
+                EdgeRelation::References => 0.5,
+                EdgeRelation::Calls => 0.25,
+                EdgeRelation::Defines => 0.0,
+            };
+            let weight = relation * f64::from(edge.confidence_score.max(0.0));
             *weights.entry((from, to)).or_insert(0.0) += weight;
             *weights.entry((to, from)).or_insert(0.0) += weight;
         }
@@ -1081,6 +1089,29 @@ mod tests {
         let ranked = kg.rank_files(&["missing.rs".to_string()], 2);
         assert_eq!(ranked.len(), 2);
         assert_eq!(ranked[0].file_path, "b.rs", "{ranked:?}");
+    }
+
+    #[test]
+    fn an_import_outweighs_a_call_between_the_same_files() {
+        // a imports b and calls c once; with equal weights c would tie with b.
+        let mut import = link("a", "b");
+        import.relation = EdgeRelation::Imports;
+        let snapshot = KnowledgeGraphSnapshot {
+            repository_root: "r".into(),
+            commit_sha: None,
+            indexed_at: Utc::now(),
+            files_indexed: 3,
+            nodes: vec![
+                file_node("a", "a.rs"),
+                file_node("b", "b.rs"),
+                file_node("c", "c.rs"),
+            ],
+            edges: vec![import, link("a", "c")],
+        };
+        let kg = KnowledgeGraph::from_snapshot(snapshot);
+        let ranked = kg.rank_files(&["a.rs".to_string()], 5);
+        assert_eq!(ranked[0].file_path, "b.rs", "{ranked:?}");
+        assert!(ranked[0].score > ranked[1].score, "{ranked:?}");
     }
 
     #[test]
