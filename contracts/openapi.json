@@ -24693,7 +24693,8 @@
         "type": "object",
         "required": [
           "decisions",
-          "lessons"
+          "lessons",
+          "entries"
         ],
         "properties": {
           "decisions": {
@@ -24701,6 +24702,13 @@
             "items": {
               "$ref": "#/components/schemas/Decision"
             }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopedBrainEntry"
+            },
+            "description": "Active entries of the project's own brain (scope `project`), the store that holds the notes."
           },
           "lessons": {
             "type": "array",
