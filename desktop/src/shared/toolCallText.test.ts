@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsInMarkup, toolCallsInText, withoutToolCalls } from './toolCallText';
+import { fieldsInMarkup, tagCallsInText, toolCallsInText, withoutToolCalls } from './toolCallText';
 
 // The reply yoji Agent saved on Nov 30 when Claude Sonnet 5.5 on the house route (text only) wrote its own tool-call
 // markup instead of a JSON step: four getTask calls, none of them run, shown as the answer.
@@ -29,6 +29,20 @@ describe('toolCallsInText', () => {
     expect(toolCallsInText('<invoke name="web_search">query>rogue honor costs</invoke>')).toEqual([{ name: 'web_search', args: {}, body: 'query>rogue honor costs' }]);
     expect(toolCallsInText('<invoke name="getTask">{"task": "YJ-1"}</invoke>')).toEqual([{ name: 'getTask', args: { task: 'YJ-1' } }]);
     expect(toolCallsInText('<invoke name="listLabels"></invoke>')).toEqual([{ name: 'listLabels', args: {} }]);
+  });
+
+  it('reads Qwen XML function tags, alone or inside a tool_call wrapper, and drops them from the visible text', () => {
+    const xml = 'Let me check.\n<function=web_search><parameter=query>pdf parsing</parameter><parameter=limit>3</parameter></function>\nDone.';
+    expect(toolCallsInText(xml)).toEqual([{ name: 'web_search', args: { query: 'pdf parsing', limit: 3 } }]);
+    expect(toolCallsInText('<tool_call><function=web_fetch><parameter=url>https://example.com</parameter></function></tool_call>')).toEqual([{ name: 'web_fetch', args: { url: 'https://example.com' } }]);
+    expect(withoutToolCalls(xml)).toBe('Let me check.\n\nDone.');
+    expect(toolCallsInText(FENCE + '\n<function=web_search><parameter=query>x</parameter></function>\n' + FENCE)).toEqual([]);
+  });
+
+  it('reads the text protocol tags outside code and leaves code examples alone', () => {
+    const text = 'Searching.\n<web_search>rogue honor costs</web_search>\n' + FENCE + '\n<web_fetch>https://example.com</web_fetch>\n' + FENCE;
+    expect(tagCallsInText(text, ['web_search', 'web_fetch'])).toEqual([{ name: 'web_search', args: {}, body: 'rogue honor costs' }]);
+    expect(tagCallsInText('No tags here.', ['web_search'])).toEqual([]);
   });
 
   it('ignores markup inside code and text with no markup', () => {
