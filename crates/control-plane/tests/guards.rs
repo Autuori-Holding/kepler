@@ -10,6 +10,30 @@ use reqwest::{Method, StatusCode};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+use std::time::Duration;
+
+/// Every test in this file fails after this many seconds with its own name, so a blocked test is
+/// reported instead of hanging the whole CI job.
+const TEST_TIMEOUT: Duration = Duration::from_secs(120);
+
+macro_rules! guarded_test {
+    ($(#[$meta:meta])* async fn $name:ident() $body:block) => {
+        $(#[$meta])*
+        async fn $name() {
+            let name = stringify!($name);
+            if tokio::time::timeout(TEST_TIMEOUT, async move $body)
+                .await
+                .is_err()
+            {
+                panic!(
+                    "test {name} timed out after {} s; report: the test did not finish within the per-test timeout",
+                    TEST_TIMEOUT.as_secs()
+                );
+            }
+        }
+    };
+}
+
 struct Server {
     url: String,
     state: AppState,
@@ -137,6 +161,7 @@ async fn server() -> Option<Server> {
     })
 }
 
+guarded_test! {
 #[tokio::test]
 async fn the_workflow_queue_is_closed_to_other_organizations() {
     let Some(server) = server().await else {
@@ -175,7 +200,9 @@ async fn the_workflow_queue_is_closed_to_other_organizations() {
         .await;
     assert_eq!(text(&claimed["id"]), theirs.workflow);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn an_id_in_the_body_cannot_reach_another_organization() {
     let Some(server) = server().await else {
@@ -218,7 +245,9 @@ async fn an_id_in_the_body_cannot_reach_another_organization() {
         assert_eq!(status, expected, "{path}: {value}");
     }
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn a_viewer_reads_and_changes_nothing() {
     let Some(server) = server().await else {
@@ -284,7 +313,9 @@ async fn a_viewer_reads_and_changes_nothing() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn the_desktop_owner_domain_cannot_be_registered() {
     let Some(server) = server().await else {
@@ -301,7 +332,9 @@ async fn the_desktop_owner_domain_cannot_be_registered() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn spawn_rejects_ids_that_do_not_pair() {
     let Some(server) = server().await else {
@@ -360,7 +393,9 @@ async fn spawn_rejects_ids_that_do_not_pair() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn idempotency_keys_are_scoped_to_the_run() {
     let Some(server) = server().await else {
@@ -402,11 +437,13 @@ async fn idempotency_keys_are_scoped_to_the_run() {
         .await;
     assert_ne!(text(&foreign["id"]), text(&first["id"]));
 }
+}
 
 /// The hash Node's scryptSync produces for the throwaway password in the upgrade test below,
 /// captured from Node itself so the format under test is the imported one, not a paraphrase.
 const NODE_SCRYPT_FIXTURE: &str = "scrypt:v2:32768:8:1:00112233445566778899aabbccddeeff:de24605660a4b91dbbb44f3ddbd5ddc1c751aa666d79fc221a3a0c0d006fa4de8e9d82de87557bcdf939c7259db99a01755ae1a535f0a398f883b6d2e8bf31e8";
 
+guarded_test! {
 #[tokio::test]
 async fn imported_scrypt_accounts_sign_in_and_upgrade() {
     let Some(server) = server().await else {
@@ -467,7 +504,9 @@ async fn imported_scrypt_accounts_sign_in_and_upgrade() {
             .expect("hash check");
     assert!(upgraded, "a scrypt login must rehash to argon2");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn invites_carry_a_new_account_into_the_workspace() {
     let Some(server) = server().await else {
@@ -566,6 +605,7 @@ async fn invites_carry_a_new_account_into_the_workspace() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+}
 
 /// A claim can only succeed on an empty user table, so it gets its own throwaway database
 /// instead of racing the accounts every other case registers in the shared one.
@@ -596,6 +636,7 @@ async fn claim_server() -> Option<(Server, String, String)> {
     ))
 }
 
+guarded_test! {
 #[tokio::test]
 async fn claim_initializes_the_workspace_once() {
     let Some((server, admin_url, db_name)) = claim_server().await else {
@@ -653,7 +694,9 @@ async fn claim_initializes_the_workspace_once() {
             .await;
     }
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn projects_carry_the_command_center_shape() {
     let Some(server) = server().await else {
@@ -838,7 +881,9 @@ async fn projects_carry_the_command_center_shape() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn repositories_attach_sync_and_index_from_rust() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -1113,7 +1158,9 @@ async fn repositories_attach_sync_and_index_from_rust() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn workspace_files_git_shell_and_plugins() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -1324,7 +1371,9 @@ async fn workspace_files_git_shell_and_plugins() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn documents_crud_in_node_shapes() {
     let Some(server) = server().await else {
@@ -1472,6 +1521,7 @@ async fn documents_crud_in_node_shapes() {
         .await;
     assert_eq!(status, StatusCode::OK);
 }
+}
 
 fn init_git_repo(dir: &std::path::Path, files: &[(&str, &str)]) {
     std::fs::create_dir_all(dir).expect("repo dir");
@@ -1501,6 +1551,7 @@ fn init_git_repo(dir: &std::path::Path, files: &[(&str, &str)]) {
     assert!(git(&["commit", "-q", "-m", "initial"]), "git commit");
 }
 
+guarded_test! {
 #[tokio::test]
 async fn worktrees_attach_and_clone_from_rust() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -1776,6 +1827,7 @@ async fn worktrees_attach_and_clone_from_rust() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&clones);
 }
+}
 
 async fn read_until(response: &mut reqwest::Response, needle: &str, buffered: &mut String) {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -1791,6 +1843,7 @@ async fn read_until(response: &mut reqwest::Response, needle: &str, buffered: &m
     }
 }
 
+guarded_test! {
 #[tokio::test]
 async fn pty_sessions_are_owner_scoped_and_stream() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -1986,7 +2039,9 @@ async fn pty_sessions_are_owner_scoped_and_stream() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn notifications_and_incidents_flow() {
     let Some(server) = server().await else {
@@ -2116,6 +2171,7 @@ async fn notifications_and_incidents_flow() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+}
 
 /// A second account inside the owner's organization, with a chosen role, signed in for real:
 /// the password hash is copied from the owner's row, so the shared test password works.
@@ -2155,6 +2211,7 @@ async fn same_org_user(
     (user_id, text(&value["token"]))
 }
 
+guarded_test! {
 #[tokio::test]
 async fn approvals_budgets_and_policies_flow() {
     let Some(server) = server().await else {
@@ -2476,7 +2533,9 @@ async fn approvals_budgets_and_policies_flow() {
         "deleted seed stays deleted: {listed}"
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn human_memory_lifecycle_and_approved_immutability() {
     let Some(server) = server().await else {
@@ -2696,6 +2755,7 @@ async fn human_memory_lifecycle_and_approved_immutability() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+}
 
 async fn org_of(server: &Server, who: &Account) -> Uuid {
     sqlx::query_scalar::<_, Uuid>("SELECT organization_id FROM memberships WHERE user_id = $1")
@@ -2719,6 +2779,7 @@ async fn seed_agent(server: &Server, org: Uuid) -> Uuid {
     agent_id
 }
 
+guarded_test! {
 #[tokio::test]
 async fn brain_stream_sessions_turns_fork_delete_and_hunk_status() {
     let Some(server) = server().await else {
@@ -2959,7 +3020,9 @@ async fn brain_stream_sessions_turns_fork_delete_and_hunk_status() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn checkpoints_apply_diff_save_restore_and_truncate() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -3174,7 +3237,9 @@ async fn checkpoints_apply_diff_save_restore_and_truncate() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn task_cards_and_routines_lifecycle() {
     let Some(server) = server().await else {
@@ -3423,7 +3488,9 @@ async fn task_cards_and_routines_lifecycle() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn brain_plans_sessions_evidence_and_completion_flow() {
     let Some(server) = server().await else {
@@ -3894,7 +3961,9 @@ async fn brain_plans_sessions_evidence_and_completion_flow() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn brain_launch_validation_budget_and_missing_checkout() {
     let Some(server) = server().await else {
@@ -4003,7 +4072,9 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
         .await
         .expect("budget cleanup");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn verticals_seed_crud_and_core_protection() {
     let Some(server) = server().await else {
@@ -4202,7 +4273,9 @@ async fn verticals_seed_crud_and_core_protection() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn agent_market_catalog_yaml_and_team_agents() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -4420,7 +4493,9 @@ async fn agent_market_catalog_yaml_and_team_agents() {
     let _ = std::fs::remove_dir_all(&source_dir);
     std::env::remove_var("KEPLER_AGENT_SOURCES");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn audit_chain_records_vertical_changes_and_detects_tampering() {
     let Some(server) = server().await else {
@@ -4542,7 +4617,9 @@ async fn audit_chain_records_vertical_changes_and_detects_tampering() {
     assert_eq!(verified["valid"], false, "{verified}");
     assert_eq!(text(&verified["brokenAtId"]), genesis_id, "{verified}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn swarm_boards_list_and_read_from_disk_in_node_shapes() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -4659,7 +4736,9 @@ async fn swarm_boards_list_and_read_from_disk_in_node_shapes() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn storage_stats_match_the_panel_shape_from_rust_state() {
     let Some(server) = server().await else {
@@ -4708,7 +4787,9 @@ async fn storage_stats_match_the_panel_shape_from_rust_state() {
     assert_eq!(stats["mcpStdioPool"]["entries"], json!([]));
     assert!(stats["hostWorkspaceEnabled"].is_boolean(), "{stats}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn the_events_stream_sends_welcome_then_notification_frames() {
     std::env::set_var(
@@ -4822,7 +4903,9 @@ async fn the_events_stream_sends_welcome_then_notification_frames() {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn brain_notes_scopes_promote_and_plan_task_statuses() {
     let Some(server) = server().await else {
@@ -5007,7 +5090,9 @@ async fn brain_notes_scopes_promote_and_plan_task_statuses() {
     );
     assert_eq!(statuses["tasks"][0]["testVerified"], false, "{statuses}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn model_routes_seed_crud_resolve_and_isolation() {
     let Some(server) = server().await else {
@@ -5398,7 +5483,9 @@ async fn model_routes_seed_crud_resolve_and_isolation() {
         "{value}"
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn team_members_roster_crud_and_suspension() {
     let Some(server) = server().await else {
@@ -5568,6 +5655,7 @@ async fn team_members_roster_crud_and_suspension() {
         "{logged}"
     );
 }
+}
 
 // ---------------------------------------------------------------------------
 // IDE Store core (R7a)
@@ -5616,6 +5704,7 @@ fn store_find<'a>(items: &'a [Value], key: &str, wanted: &str) -> Option<&'a Val
     items.iter().find(|item| item[key] == wanted)
 }
 
+guarded_test! {
 #[tokio::test]
 async fn store_seeds_are_scoped_isolated_and_ordered() {
     let Some(server) = server().await else {
@@ -5748,7 +5837,9 @@ async fn store_seeds_are_scoped_isolated_and_ordered() {
         Some(20)
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn store_roles_and_the_mcp_command_gate() {
     let Some(server) = server().await else {
@@ -5886,7 +5977,9 @@ async fn store_roles_and_the_mcp_command_gate() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{hook}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn store_mcp_lifecycle_and_sealed_secrets() {
     let Some(server) = server().await else {
@@ -6118,7 +6211,9 @@ async fn store_mcp_lifecycle_and_sealed_secrets() {
         .as_array()
         .is_some_and(|items| items.iter().all(|item| item["id"] != plugin_id.as_str())));
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn store_plugin_companion_mirror_and_env_fallback() {
     // The env-fallback segment mutates a process env var; no other store
@@ -6336,7 +6431,9 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
     .expect("stripe companion");
     assert_eq!(stripe["endpointUrl"], "https://example.invalid/stripe-hook");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn store_hooks_crud_and_coercions() {
     let Some(server) = server().await else {
@@ -6493,6 +6590,7 @@ async fn store_hooks_crud_and_coercions() {
         .as_array()
         .is_some_and(|items| items.iter().all(|item| item["id"] != coerced_id.as_str())));
 }
+}
 
 #[derive(Default)]
 struct StubState {
@@ -6602,6 +6700,7 @@ async fn spawn_mcp_stub(
     url
 }
 
+guarded_test! {
 #[tokio::test]
 async fn store_http_probe_modern_and_legacy_against_a_stub() {
     // Probing a loopback stub needs the private-URL switch, read per call.
@@ -6678,7 +6777,9 @@ async fn store_http_probe_modern_and_legacy_against_a_stub() {
         "the session DELETE must close the legacy probe"
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn store_stdio_probe_python_fixture_and_no_config() {
     let Some(server) = server().await else {
@@ -6788,7 +6889,9 @@ async fn store_stdio_probe_python_fixture_and_no_config() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn store_plugin_action_gate_blocks_then_allows() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -6889,7 +6992,9 @@ async fn store_plugin_action_gate_blocks_then_allows() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn governor_decisions_policy_challenges_and_capabilities() {
     let Some(server) = server().await else {
@@ -7173,7 +7278,9 @@ async fn governor_decisions_policy_challenges_and_capabilities() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn integrations_configure_test_disconnect_and_backup() {
     let Some(server) = server().await else {
@@ -7441,7 +7548,9 @@ async fn integrations_configure_test_disconnect_and_backup() {
         "{logged}"
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn governor_skills_capabilities_and_model_roles() {
     let Some(server) = server().await else {
@@ -7897,7 +8006,9 @@ async fn governor_skills_capabilities_and_model_roles() {
     assert_eq!(cleared["route"]["configured"], false, "{cleared}");
     assert!(cleared["route"].get("endpointUrl").is_none(), "{cleared}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn governor_continuous_scan_and_benchmarks() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -8189,7 +8300,9 @@ async fn governor_continuous_scan_and_benchmarks() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn marketplace_search_install_and_desktop_registries() {
     let Some(server) = server().await else {
@@ -8484,7 +8597,9 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["extensions"].is_array(), "{body}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn herdr_fabric_a1_status_binding_register_reconcile_and_route_plan() {
     let Some(server) = server().await else {
@@ -8992,6 +9107,7 @@ async fn herdr_fabric_a1_status_binding_register_reconcile_and_route_plan() {
 
     std::env::remove_var("HERDR_SOCKET_PATH");
 }
+}
 
 fn err_of(value: &Value) -> String {
     value
@@ -9002,6 +9118,7 @@ fn err_of(value: &Value) -> String {
         .to_string()
 }
 
+guarded_test! {
 #[tokio::test]
 async fn autonomous_overview_probe_credentials_candidates_and_compare() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -9490,7 +9607,9 @@ async fn autonomous_overview_probe_credentials_candidates_and_compare() {
         "https://otel.example.com"
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn autonomous_mandates_closed_loop_and_daemon() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -10110,6 +10229,7 @@ async fn autonomous_mandates_closed_loop_and_daemon() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
 // ---------------------------------------------------------------------------
 // Visual workflows (R7-E): definitions, publish, schedule, runs, dispatch
@@ -10204,6 +10324,7 @@ async fn vw_seed_run(server: &Server, org: Uuid, workflow_id: &str, document: Va
     .expect("seed visual run");
 }
 
+guarded_test! {
 #[tokio::test]
 async fn visual_workflows_crud_publish_schedule_runs_retry_and_deliver() {
     let Some(server) = server().await else {
@@ -11282,7 +11403,9 @@ async fn visual_workflows_crud_publish_schedule_runs_retry_and_deliver() {
         "{value}"
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn visual_workflows_roles_and_cross_org_isolation() {
     let Some(server) = server().await else {
@@ -11603,7 +11726,9 @@ async fn visual_workflows_roles_and_cross_org_isolation() {
         "{value}"
     );
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn repo_study_browser_inspect_and_run_stop() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
@@ -11926,7 +12051,9 @@ async fn repo_study_browser_inspect_and_run_stop() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn agents_dual_shape_list_create_patch_delete() {
     let Some(server) = server().await else {
@@ -12059,7 +12186,9 @@ async fn agents_dual_shape_list_create_patch_delete() {
     assert_eq!(status, StatusCode::OK, "{deleted}");
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn agent_node_profile_fields_round_trip_and_caps() {
     let Some(server) = server().await else {
@@ -12246,7 +12375,9 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
     assert_eq!(vertical["maxConcurrentRuns"], 3);
     assert_eq!(vertical["maxCostPerRunUsd"].as_f64(), Some(10.0));
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn brain_stream_translator_streams_chat_turn_in_node_frames() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -12375,6 +12506,7 @@ async fn brain_stream_translator_streams_chat_turn_in_node_frames() {
     std::env::remove_var("KEPLER_MODEL_BASE_URL");
     std::env::remove_var("KEPLER_MODEL");
 }
+}
 
 // ---------------------------------------------------------------------------
 // Webhook receivers (pre-auth, HMAC-verified)
@@ -12435,6 +12567,7 @@ async fn webhook_call(
     (status, response.json().await.unwrap_or(Value::Null))
 }
 
+guarded_test! {
 #[tokio::test]
 async fn github_webhook_verifies_stales_signals_and_syncs_sessions() {
     let _guard = WEBHOOK_ENV_LOCK.lock().await;
@@ -12833,7 +12966,9 @@ async fn github_webhook_verifies_stales_signals_and_syncs_sessions() {
 
     std::env::remove_var("GITHUB_WEBHOOK_SECRET");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn eros_webhook_is_audit_only_and_signed() {
     let _guard = WEBHOOK_ENV_LOCK.lock().await;
@@ -12931,6 +13066,7 @@ async fn eros_webhook_is_audit_only_and_signed() {
     assert_eq!(signals, 0, "EROS webhooks create no portfolio signals");
 
     std::env::remove_var("EROS_WEBHOOK_SECRET");
+}
 }
 
 // ---------------------------------------------------------------------------
@@ -13101,6 +13237,7 @@ async fn vw_wait_grant_result(path: &Path, label: &str, ok: impl Fn(&Value) -> b
     panic!("grant result {label} never matched: {last}");
 }
 
+guarded_test! {
 #[tokio::test]
 async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_deliver() {
     let Some(server) = server().await else {
@@ -14192,6 +14329,7 @@ async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_delive
     std::env::remove_var("KEPLER_N8N_API_GUARD");
     let _ = std::fs::remove_file(&socket_path);
 }
+}
 
 // ---------------------------------------------------------------------------
 
@@ -14255,6 +14393,7 @@ fn plan_step<'a>(plan: &'a Value, step_id: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("step {step_id} in {plan}"))
 }
 
+guarded_test! {
 #[tokio::test]
 async fn phase9_intelligence_and_scheduler() {
     let Some(server) = server().await else {
@@ -14575,7 +14714,9 @@ async fn phase9_intelligence_and_scheduler() {
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn phase9_plan_lifecycle_and_delivery() {
     let Some(server) = server().await else {
@@ -15214,6 +15355,7 @@ async fn phase9_plan_lifecycle_and_delivery() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+}
 
 fn make_temp_git_repo() -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!("kepler-phase9-{}", Uuid::new_v4()));
@@ -15250,6 +15392,7 @@ fn make_temp_git_repo() -> std::path::PathBuf {
     root
 }
 
+guarded_test! {
 #[tokio::test]
 async fn phase9_workspaces_temp_repo_review_conflicts() {
     let Some(server) = server().await else {
@@ -15444,7 +15587,9 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
 
     let _ = std::fs::remove_dir_all(&repo_root);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn unknown_api_routes_are_404_without_a_fallback() {
     let Some(server) = server().await else {
@@ -15461,7 +15606,9 @@ async fn unknown_api_routes_are_404_without_a_fallback() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn register_sets_a_display_name_from_the_email() {
     let Some(server) = server().await else {
@@ -15481,7 +15628,9 @@ async fn register_sets_a_display_name_from_the_email() {
     assert_eq!(text(&body["user"]["name"]), local);
     assert_eq!(text(&body["user"]["role"]), "owner");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn explicit_evidence_stages_travel_on_existing_task_apis() {
     let Some(server) = server().await else {
@@ -15610,7 +15759,9 @@ async fn explicit_evidence_stages_travel_on_existing_task_apis() {
     assert_eq!(board["codeReportedDone"], true, "{board}");
     assert_eq!(board["planNotRun"], false, "{board}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn project_team_view_lists_available_agents_and_missing_team_is_404() {
     let Some(server) = server().await else {
@@ -15716,7 +15867,9 @@ async fn project_team_view_lists_available_agents_and_missing_team_is_404() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn board_presence_accepts_the_heartbeat_shape() {
     let Some(server) = server().await else {
@@ -15738,7 +15891,9 @@ async fn board_presence_accepts_the_heartbeat_shape() {
     assert_eq!(presence["peers"], json!([]), "{presence}");
     assert_eq!(presence["version"], 0, "{presence}");
 }
+}
 
+guarded_test! {
 #[tokio::test]
 async fn runs_command_center_compat_keeps_swarm_contract() {
     let Some(server) = server().await else {
@@ -15855,4 +16010,5 @@ async fn runs_command_center_compat_keeps_swarm_contract() {
     assert!(stopped_events
         .iter()
         .any(|event| event["step"] == "run_stopped"));
+}
 }
