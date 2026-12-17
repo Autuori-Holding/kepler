@@ -305,26 +305,58 @@ export function AgentsHubView({
     }
   }
 
+  const primaryTabs: ReadonlyArray<{ id: AgentsHubTab; label: string; count?: number }> = [
+    { id: 'team', label: 'Teams' },
+    { id: 'runs', label: 'Runs', count: activeRunCount },
+    { id: 'studio', label: 'Studio' },
+    { id: 'grid', label: 'Terminals', count: runtime.activePtyCount },
+  ];
+  const moreTabs: ReadonlyArray<{ id: AgentsHubTab; label: string }> = [
+    { id: 'verticals', label: `Specialists (${verticals.length})` },
+    { id: 'agents', label: `External agents (${effectiveAgents.length})` },
+    { id: 'teams', label: 'Edit teams' },
+    { id: 'herdr', label: `CLIs (${installedCliCount}/${runtime.herdrCatalog.length})` },
+    { id: 'market', label: 'Market' },
+  ];
+  const inMore = moreTabs.some((tab) => tab.id === activeTab);
+
   const nav = (
-      <div className="kp-agents-nav">
-        <button type="button" className="kp-ag-back-link" onClick={() => onOpenPlugins?.()}>Market</button>
-        <select
-          className="kp-agents-more"
-          aria-label="More agent sections"
-          value={activeTab}
-          onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
-        >
-          <option value="">More</option>
-          <option value="team">Project teams</option>
-          <option value="runs">Runs{activeRunCount > 0 ? ` (${activeRunCount})` : ''}</option>
-          <option value="teams">Edit teams</option>
-          <option value="studio">Agent studio</option>
-          <option value="agents">External agents ({effectiveAgents.length})</option>
-          <option value="verticals">Specialists ({verticals.length})</option>
-          <option value="herdr">CLIs ({installedCliCount}/{runtime.herdrCatalog.length})</option>
-          <option value="grid">Terminals ({runtime.activePtyCount})</option>
-        </select>
+    <div className="kp-agents-nav">
+      {onOpenPlugins && (
+        <button type="button" className="kp-ag-back-link" onClick={() => onOpenPlugins()}>
+          Market
+        </button>
+      )}
+      <div className="kp-ag-segmented" role="tablist" aria-label="Agent sections">
+        {primaryTabs.map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              className={`kp-ag-seg-btn ${selected ? 'active' : ''}`}
+              onClick={() => onTabChange(tab.id)}
+            >
+              {tab.label}
+              {typeof tab.count === 'number' && tab.count > 0 && <span className="cc-num"> {tab.count}</span>}
+            </button>
+          );
+        })}
       </div>
+      <select
+        className="kp-agents-more"
+        aria-label="More agent sections"
+        value={inMore ? activeTab : ''}
+        onChange={(event) => event.target.value && onTabChange(event.target.value as AgentsHubTab)}
+      >
+        <option value="">More</option>
+        {moreTabs.map((tab) => (
+          <option key={tab.id} value={tab.id}>{tab.label}</option>
+        ))}
+      </select>
+    </div>
   );
 
   if (activeTab === 'team') {

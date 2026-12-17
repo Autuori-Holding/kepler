@@ -21,7 +21,7 @@ function publish(next: HerdrSession[]): void {
 }
 
 async function read(): Promise<void> {
-  if (document.hidden) return;
+  if (document.hidden || typeof api.getHerdrStatus !== 'function') return;
   await api
     .getHerdrStatus()
     .then((next) => publish(liveSessions(next.sessions)))
@@ -57,6 +57,7 @@ export function forgetSession(id: string): void {
 
 // Choosing a worker in the sidebar opens it on the Agents screen, mounted or not.
 const OPEN_EVENT = 'kepler:open-session';
+export const OPEN_SESSION_EVENT = OPEN_EVENT;
 let wanted: string | null = null;
 
 export function askToOpenSession(id: string): void {

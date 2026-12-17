@@ -1,18 +1,26 @@
 // The board filtered by a tree: project, then role, then agent. Cards move by drag or by their menu.
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { MoreHorizontal } from 'lucide-react';
-import type { Agent, Project, Task, TaskStatus } from '../../../../shared/commandCenter';
+import type { Agent, Project, Repository, Task, TaskStatus } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import type { MenuNode } from '../cascadeMenu';
+import { taskAttention } from '../agentStatus';
 import { buildTaskTree, dependencyTree, filterTasks, type DependencyNode, type TaskFilter, type TreeBranch, type TreeMember } from '../taskTree';
 import { CascadeMenu } from '../components/CascadeMenu';
+import { AttentionGlyph, TaskStatusBadge } from '../components/AttentionBadge';
+import { TaskWorkspaceDialog } from '../components/TaskWorkspaceAction';
+import { useLiveSessions } from '../useLiveSessions';
+import { linkedTaskSession, openTaskSession } from '../taskWorkspace';
 import './taskTree.css';
 
 interface Props {
   tasks: Task[];
   projects: Project[];
+  repositories?: Repository[];
   agents: Agent[];
   initialFilter?: TaskFilter;
+  onToast?: (msg: string) => void;
+  onWorkspaceCreated?: () => void | Promise<void>;
   onMove: (taskId: string, status: TaskStatus) => Promise<void>;
   onAssign: (taskId: string, agentId: string) => Promise<void>;
   onOpen: (taskId: string) => void;
@@ -42,12 +50,14 @@ function Dependencies({ nodes }: { nodes: DependencyNode<Task>[] }): ReactElemen
   );
 }
 
-export function TaskTreeBoard({ tasks, projects, agents, initialFilter, onMove, onAssign, onOpen }: Props): ReactElement {
+export function TaskTreeBoard({ tasks, projects, repositories = [], agents, initialFilter, onToast, onWorkspaceCreated, onMove, onAssign, onOpen }: Props): ReactElement {
+  const sessions = useLiveSessions();
   const [teams, setTeams] = useState<Record<string, TreeMember[]>>({});
   const [names, setNames] = useState<Array<{ id: string; name: string }>>([]);
   const [filter, setFilter] = useState<TaskFilter>(initialFilter ?? {});
   const [over, setOver] = useState<TaskStatus | null>(null);
   const [menu, setMenu] = useState<{ task: Task; anchor: HTMLElement } | null>(null);
+  const [workspaceTask, setWorkspaceTask] = useState<Task | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
   useEffect(() => {
@@ -106,28 +116,39 @@ export function TaskTreeBoard({ tasks, projects, agents, initialFilter, onMove, 
     }));
   };
 
-  const menuNodes = (task: Task): MenuNode[] => [
-    { id: 'open', label: 'Open details', onSelect: () => onOpen(task.id) },
-    {
-      id: 'move',
-      label: 'Move to',
-      children: COLUMNS.map(([status, label]) => ({ id: `move:${status}`, label, checked: task.status === status, onSelect: () => void onMove(task.id, status) })),
-    },
-    {
-      id: 'assign',
-      label: 'Assign to',
-      children: [
-        {
-          id: 'assign:',
-          label: 'Unassigned',
-          section: 'Unassigned',
-          checked: !task.assigneeAgentId,
-          onSelect: () => void onAssign(task.id, ''),
+  const menuNodes = (task: Task): MenuNode[] => {
+    const linked = linkedTaskSession(task, sessions);
+    return [
+      {
+        id: 'workspace',
+        label: linked ? 'Open workspace' : 'Start workspace',
+        onSelect: () => {
+          if (linked) openTaskSession(linked);
+          else setWorkspaceTask(task);
         },
-        ...assignable(task),
-      ],
-    },
-  ];
+      },
+      { id: 'open', label: 'Open details', onSelect: () => onOpen(task.id) },
+      {
+        id: 'move',
+        label: 'Move to',
+        children: COLUMNS.map(([status, label]) => ({ id: `move:${status}`, label, checked: task.status === status, onSelect: () => void onMove(task.id, status) })),
+      },
+      {
+        id: 'assign',
+        label: 'Assign to',
+        children: [
+          {
+            id: 'assign:',
+            label: 'Unassigned',
+            section: 'Unassigned',
+            checked: !task.assigneeAgentId,
+            onSelect: () => void onAssign(task.id, ''),
+          },
+          ...assignable(task),
+        ],
+      },
+    ];
+  };
 
   return (
     <div className="kp-tree-board">
@@ -165,7 +186,7 @@ export function TaskTreeBoard({ tasks, projects, agents, initialFilter, onMove, 
               }}
             >
               <h3>
-                {label} <span>{list.length}</span>
+                <AttentionGlyph state={taskAttention(status)} /> {label} <span>{list.length}</span>
               </h3>
               {list.length === 0 && <p>Nothing here. Drag a card in.</p>}
               {list.map((task) => {
@@ -183,6 +204,7 @@ export function TaskTreeBoard({ tasks, projects, agents, initialFilter, onMove, 
                     <p className="kp-card-meta">
                       {task.key} · {task.priority} · {agentName(task.assigneeAgentId)}
                     </p>
+                    <TaskStatusBadge status={task.status} className="kp-card-status" />
                     {task.status === 'blocked' && task.blockedReason && <p className="kp-card-blocked">{task.blockedReason}</p>}
                     {needs.length > 0 && (
                       <details>
@@ -198,6 +220,14 @@ export function TaskTreeBoard({ tasks, projects, agents, initialFilter, onMove, 
         })}
       </div>
       {menu && <CascadeMenu anchor={menu.anchor} label={`Actions for ${menu.task.title}`} nodes={menuNodes(menu.task)} onClose={closeMenu} />}
+      <TaskWorkspaceDialog
+        task={workspaceTask}
+        projects={projects}
+        repositories={repositories}
+        onClose={() => setWorkspaceTask(null)}
+        onCreated={onWorkspaceCreated}
+        onToast={onToast}
+      />
     </div>
   );
 }
