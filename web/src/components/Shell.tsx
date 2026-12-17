@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { navigate, useRoute } from '../router';
 import { Brand } from './Brand';
-import { BrainIcon, LogOutIcon, MenuIcon, MoonIcon, ProjectsIcon, SunIcon } from './Icons';
+import { CommandPalette } from './CommandPalette';
+import { BrainIcon, LogOutIcon, MenuIcon, MoonIcon, ProjectsIcon, SearchIcon, SunIcon } from './Icons';
 
 type Theme = 'kepler-dark' | 'kepler-light';
 
@@ -115,6 +116,15 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="k-topbar__name">Command Center</span>
           </div>
           <div className="k-topbar__actions">
+            <CommandPalette
+              trigger={(open) => (
+                <button type="button" className="k-palette-trigger" onClick={open} aria-label="Search (Ctrl+K)">
+                  <SearchIcon size={15} />
+                  <span className="k-palette-trigger__label">Search</span>
+                  <kbd className="k-palette-trigger__keys">Ctrl K</kbd>
+                </button>
+              )}
+            />
             <span className="k-live-dot" title="Connected to the local API" />
             <button
               type="button"
