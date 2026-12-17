@@ -223,3 +223,66 @@ async fn brain_entries_are_ranked_by_relevance_not_only_by_recency() {
         "title match first: {value}"
     );
 }
+
+#[tokio::test]
+async fn brain_context_lists_the_titles_it_injects_not_only_a_count() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let marker = Uuid::new_v4().simple().to_string();
+
+    let (status, project) = server
+        .call(
+            Method::POST,
+            "/api/v1/projects",
+            Some(&owner.token),
+            json!({ "name": format!("ctx-{marker}") }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{project}");
+    let project_id = text(&project["id"]);
+
+    let (status, entry) = server
+        .call(
+            Method::POST,
+            "/api/v1/brain/entries",
+            Some(&owner.token),
+            json!({
+                "scope": "project",
+                "scope_id": project_id,
+                "kind": "context",
+                "title": format!("title-{marker}"),
+                "content": "body",
+            }),
+        )
+        .await;
+    assert!(status.is_success(), "{entry}");
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/brain/entries/{}", text(&entry["id"])),
+            Some(&owner.token),
+            json!({ "status": "active" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/context?projectId={project_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let listed: Vec<String> = value["context"]["scopedMemory"]
+        .as_array()
+        .expect("scopedMemory array")
+        .iter()
+        .map(|item| text(&item["title"]))
+        .collect();
+    assert!(listed.contains(&format!("title-{marker}")), "{listed:?}");
+    assert_eq!(value["context"]["scopedMemoryCount"], listed.len());
+}
