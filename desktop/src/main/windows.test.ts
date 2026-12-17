@@ -70,9 +70,9 @@ vi.mock('./trayHost', () => ({ trayHost: async () => true }));
 const { atLeast, closeWindows, dropPosition, fitFlight, mainWindow, openWindows, reloadPages, showMain, warmWindows, widened } = await import('./windows');
 
 describe('reloadPages', () => {
-  it('reloads the windows on yoji’s page, so they load the new deployment’s policy, and nothing else', () => {
+  it('reloads the windows on Kepler’s page, so they load the new deployment’s policy, and nothing else', () => {
     const page = (url: string, destroyed = false) => ({ isDestroyed: () => destroyed, webContents: { getURL: () => url, reload: vi.fn() } });
-    const pages = [page('app://yoji/index.html#/main'), page('app://yoji/index.html#/quick'), page('app://yoji/blank.html'), page('https://example.com/'), page('app://yoji/index.html#/main', true)];
+    const pages = [page('app://kepler/index.html#/main'), page('app://kepler/index.html#/quick'), page('app://kepler/blank.html'), page('https://example.com/'), page('app://kepler/index.html#/main', true)];
     const before = FakeBrowserWindow.all;
     FakeBrowserWindow.all = pages as never;
     try {
@@ -258,11 +258,11 @@ describe('the dropdown and quick add load once the main window has settled, not 
     expect(routes()).toEqual(warmed);
   });
 
-  it('loads every window from yoji’s page on app://yoji, never from a file', () => {
+  it('loads every window from Kepler’s page on app://kepler, never from a file', () => {
     openWindows('');
     vi.advanceTimersByTime(2_000);
     expect(FakeBrowserWindow.all.map((w) => w.loadURL.mock.calls[0][0] as string).sort()).toEqual(
-      warmed.map((route) => `app://yoji/index.html?view=${route.slice(1)}#${route}`).sort(),
+      warmed.map((route) => `app://kepler/index.html?view=${route.slice(1)}#${route}`).sort(),
     );
   });
 

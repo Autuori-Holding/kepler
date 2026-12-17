@@ -23,9 +23,9 @@ export function withFile(yml, file, sha512, size) {
 }
 
 function main() {
-  const { YOJI_SIGN_IDENTITY, APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER } = process.env;
-  if (!YOJI_SIGN_IDENTITY || !APPLE_API_KEY || !APPLE_API_KEY_ID || !APPLE_API_ISSUER) {
-    throw new Error('release-dmg needs YOJI_SIGN_IDENTITY, APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER.');
+  const { KEPLER_SIGN_IDENTITY, APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER } = process.env;
+  if (!KEPLER_SIGN_IDENTITY || !APPLE_API_KEY || !APPLE_API_KEY_ID || !APPLE_API_ISSUER) {
+    throw new Error('release-dmg needs KEPLER_SIGN_IDENTITY, APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER.');
   }
   const dist = join(import.meta.dirname, '..', 'dist');
   const dmgs = readdirSync(dist).filter((f) => f.endsWith('.dmg'));
@@ -33,7 +33,7 @@ function main() {
   const name = dmgs[0];
   const dmg = join(dist, name);
   const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'inherit' });
-  run('codesign', ['--force', '--sign', YOJI_SIGN_IDENTITY, '--timestamp', dmg]);
+  run('codesign', ['--force', '--sign', KEPLER_SIGN_IDENTITY, '--timestamp', dmg]);
   run('xcrun', ['notarytool', 'submit', dmg, '--key', APPLE_API_KEY, '--key-id', APPLE_API_KEY_ID, '--issuer', APPLE_API_ISSUER, '--wait']);
   run('xcrun', ['stapler', 'staple', dmg]);
   run('spctl', ['--assess', '--type', 'open', '--context', 'context:primary-signature', '--verbose', dmg]);

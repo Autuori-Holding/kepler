@@ -34,7 +34,7 @@ const callback = (provider: Provider) => httpAction(async (ctx, req) => {
   const name = NAMES[provider];
   const verifier = state ? await ctx.runMutation(internal.integrations.consumeState, { state, provider }) : null;
   if (verifier === null) {
-    return page(false, `Couldn't connect ${name}`, 'This link expired or was already used. Start again from yoji settings.');
+    return page(false, `Couldn't connect ${name}`, 'This link expired or was already used. Start again from Kepler settings.');
   }
   if (denied || !code) return page(false, `${name} wasn't connected`, 'Access was not granted. You can close this tab.');
   try {
@@ -42,9 +42,9 @@ const callback = (provider: Provider) => httpAction(async (ctx, req) => {
     await bindRow(ctx, 'connections', await ctx.runMutation(internal.integrations.saveConnection, { provider, ...connected }));
   } catch (e) {
     console.warn(`oauth ${provider}: ${e instanceof Error ? e.message : String(e)}`);
-    return page(false, `Couldn't connect ${name}`, 'Something went wrong. Try again from yoji settings.');
+    return page(false, `Couldn't connect ${name}`, 'Something went wrong. Try again from Kepler settings.');
   }
-  return page(true, 'Connected. You can close this tab.', `${name} is syncing to yoji.`);
+  return page(true, 'Connected. You can close this tab.', `${name} is syncing to kepler.`);
 });
 
 const http = httpRouter();

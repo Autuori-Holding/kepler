@@ -1,4 +1,4 @@
-// A rollout can replace the installed yoji (on a Mac, /Applications/yoji.app) while this one keeps running on the
+// A rollout can replace the installed Kepler (on a Mac, /Applications/kepler.app) while this one keeps running on the
 // app.asar it opened at launch, so it runs the old code until it's reopened. Each build carries an id twice: compiled
 // into this code, and beside app.asar as Resources/build-id. That file is outside the asar, so reading it shows what is
 // installed now, not what this process opened. When the two differ, the main window offers Restart to update.
@@ -50,7 +50,7 @@ export function watchBuild(running: string, resources: string, onChange: (ready:
 }
 
 /**
- * Reopens yoji on the installed build. Quitting, rather than leaving at once, lets every window write what it still
+ * Reopens Kepler on the installed build. Quitting, rather than leaving at once, lets every window write what it still
  * holds (drafts on pagehide, documents on beforeunload) and Chromium save localStorage; the exit is the backstop for a
  * quit that something holds up.
  */

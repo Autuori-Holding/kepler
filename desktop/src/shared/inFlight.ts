@@ -371,8 +371,8 @@ export function flightLink(row: Pick<FlightRow, 'key' | 'issue'>): string {
 }
 
 /**
- * What clicking a row looks for. An agent chat (`chat`) is a conversation yoji draws, so it opens there on its newest
- * message. A Captain's row (`captain`) is looked for in the Captain's chat, the only conversation yoji draws for its
+ * What clicking a row looks for. An agent chat (`chat`) is a conversation Kepler draws, so it opens there on its newest
+ * message. A Captain's row (`captain`) is looked for in the Captain's chat, the only conversation Kepler draws for its
  * crew: the newest message from the thread (`threads`, an issue's assigned threads) or, for an issue, naming its
  * code; with none there, `fallback` opens the thread (or the issue, with no thread on it) in Capy. Your own tasks have
  * no Captain chat, so they open in Capy (`web`).

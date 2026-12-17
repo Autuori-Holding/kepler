@@ -1,6 +1,6 @@
 // Overlap layout for one day column, ported from the mockup's layoutDay().
 // Overlapping blocks cascade with a 14px indent per level; blocks that start within
-// 30 minutes of a block they overlap sit side by side instead. When yoji sessions and
+// 30 minutes of a block they overlap sit side by side instead. When Kepler sessions and
 // Google events overlap each other, layoutTogether() puts them in side-by-side columns.
 
 export interface Span {

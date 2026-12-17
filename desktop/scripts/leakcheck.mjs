@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// pnpm leakcheck: the leak gate for the open-source export of yoji/.
+// pnpm leakcheck: the leak gate for the open-source export of kepler/.
 //
-// It scans the files the export would publish (tracked and new files under yoji/ that ossPaths.mjs publishes) with gitleaks and
+// It scans the files the export would publish (tracked and new files under kepler/ that ossPaths.mjs publishes) with gitleaks and
 // with the identifier denylist in private/leakcheck/denylist.json. Today's denylist hits are allowed per file and rule
 // by private/leakcheck/baseline.json, so a change fails only when a file gains a hit. --strict ignores the baseline,
 // which is how the export runs it. --update-baseline rewrites the baseline from the current tree. --dir <path> scans
 // every file under another directory instead, such as an export (ossExport.mjs) or an imported patch (ossImport.mjs),
 // always strictly.
 //
-// It fails on a file under yoji/ that ossPaths.mjs neither publishes nor leaves out, as the export does.
+// It fails on a file under kepler/ that ossPaths.mjs neither publishes nor leaves out, as the export does.
 //
 // Binary files (any file with a NUL byte, or one that starts like a format binaryText.mjs reads) get three checks. The
 // denylist runs over the text they carry outside their pixels and samples: image metadata, video and audio tags, font
@@ -53,11 +53,11 @@ const strict = args.includes('--strict') || !!DIR || PUBLIC;
 const update = args.includes('--update-baseline') && !DIR;
 const review = args.includes('--review-binaries') && !DIR;
 if (PUBLIC && (args.includes('--update-baseline') || args.includes('--review-binaries'))) {
-  console.log('leakcheck: skipped. The baseline and the binary review live in the private repository yoji is exported from.');
+  console.log('leakcheck: skipped. The baseline and the binary review live in the private repository kepler is exported from.');
   process.exit(0);
 }
 if (PUBLIC) console.log('leakcheck: the identifier denylist and the binary review live in the private repository, so this checkout gets the gitleaks scan only.');
-/** Where the files are read from: yoji/ itself, or the directory --dir names. */
+/** Where the files are read from: kepler/ itself, or the directory --dir names. */
 const SCAN = DIR ?? ROOT;
 
 const present = DIR
@@ -193,7 +193,7 @@ function gitleaks() {
     console.error('leakcheck: gitleaks is not installed. Install it (brew install gitleaks) and run again.');
     process.exit(2);
   }
-  const dir = mkdtempSync(join(tmpdir(), 'yoji-leakcheck-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kepler-leakcheck-'));
   try {
     // gitleaks reads a .gitleaksignore at the root it scans whatever --gitleaks-ignore-path says, so none is copied. The
     // denylist fails the gate on one anyway.

@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** A bare repo with one commit per file set, each made from scratch, and their ids. */
 function repoWith(...trees: Record<string, string>[]) {
-  const root = mkdtempSync(join(realpathSync(tmpdir()), 'yoji-workflows-'));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'kepler-workflows-'));
   dirs.push(root);
   const repo = join(root, 'repo.git');
   execFileSync('git', ['init', '-q', '--bare', repo], { env });

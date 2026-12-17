@@ -17,7 +17,7 @@ let quitting = false;
 app.on('before-quit', () => {
   quitting = true;
 });
-// yoji lives in the menu bar, so having no window open isn't a reason to quit. Without this, Electron quits the moment
+// Kepler lives in the menu bar, so having no window open isn't a reason to quit. Without this, Electron quits the moment
 // a switch to another account closes every window, before `openWindows` opens them again.
 app.on('window-all-closed', () => undefined);
 
@@ -60,7 +60,7 @@ let afterWarm: (() => void) | null = null;
 
 /**
  * Loads the dropdown and quick add in the background once the main window has loaded and settled, so they open
- * instantly without slowing yoji's start. Linux has no dropdown to warm: its tray icon opens the main window.
+ * instantly without slowing Kepler's start. Linux has no dropdown to warm: its tray icon opens the main window.
  * `then` runs at the same point, for other work that can wait for it.
  */
 export function warmWindows(then?: () => void): void {
@@ -107,7 +107,7 @@ function load(w: BrowserWindow, view: string): void {
 }
 
 /**
- * Windows hide instead of closing, so yoji keeps running in the menu bar or the tray. A Linux desktop with no tray host
+ * Windows hide instead of closing, so Kepler keeps running in the menu bar or the tray. A Linux desktop with no tray host
  * (GNOME without the AppIndicator extension) would leave nothing to bring the main window back, so there it minimizes.
  */
 function keepAlive(w: BrowserWindow): void {
@@ -150,14 +150,14 @@ const CHROME_H = 42;
 const captionButtons = () => ({ color: windowBg(), symbolColor: nativeTheme.shouldUseDarkColors ? '#f4f4f5' : '#2b2b29', height: CHROME_H });
 
 /**
- * The main window's frame. macOS draws the traffic lights into yoji's chrome row; Windows draws minimize, maximize and
+ * The main window's frame. macOS draws the traffic lights into Kepler's chrome row; Windows draws minimize, maximize and
  * close there, in the theme's colours, and the row drags the window as on the Mac (styles.css .chrome). Linux keeps its
  * desktop's own title bar, which every window manager draws and drags in its own way, and shows the menu bar on Alt.
  */
 const frame = (): BrowserWindowConstructorOptions =>
   mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: WINDOW_BUTTONS } : windows ? { titleBarStyle: 'hidden', titleBarOverlay: captionButtons() } : { autoHideMenuBar: true, icon: appIcon() };
 
-/** yoji's icon for Linux window lists and the About dialog; Windows and macOS take it from the app bundle. Packaged, it's unpacked
+/** Kepler's icon for Linux window lists and the About dialog; Windows and macOS take it from the app bundle. Packaged, it's unpacked
  * beside app.asar (electron-builder.cjs asarUnpack). */
 export const appIcon = (): string => join(__dirname, process.platform === 'linux' ? '../../resources/vdo.png' : '../../resources/icon.png').replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
 
@@ -242,7 +242,7 @@ export function mainWindow(): BrowserWindow {
   });
   main = w;
   keepAlive(w);
-  // Asked again whenever the window comes forward: the GNOME extension can load after yoji starts at login.
+  // Asked again whenever the window comes forward: the GNOME extension can load after Kepler starts at login.
   if (process.platform === 'linux') {
     checkTray();
     w.on('focus', checkTray);
@@ -357,7 +357,7 @@ export const hideDrop = (): void => {
 
 const QUICK_W = 690, MARGIN_X = 40, MARGIN_TOP = 24, MARGIN_BOTTOM = 64;
 let quick: BrowserWindow | null = null;
-let cameFromYoji = false;
+let cameFromKepler = false;
 
 export function quickWindow(): BrowserWindow {
   if (quick && !quick.isDestroyed()) return quick;
@@ -391,7 +391,7 @@ export function quickWindow(): BrowserWindow {
 export function showQuick(): void {
   const w = quickWindow();
   if (w.isVisible()) return hideQuick(true);
-  cameFromYoji = BrowserWindow.getAllWindows().some((x) => x !== w && x.isFocused());
+  cameFromKepler = BrowserWindow.getAllWindows().some((x) => x !== w && x.isFocused());
   hideDrop();
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const [, h] = w.getSize();
@@ -412,7 +412,7 @@ export function hideQuick(returnFocus: boolean): void {
   if (!quick || quick.isDestroyed() || !quick.isVisible()) return;
   quick.hide();
   quick.webContents.send('win:hidden');
-  if (returnFocus && !cameFromYoji && process.platform === 'darwin') app.hide();
+  if (returnFocus && !cameFromKepler && process.platform === 'darwin') app.hide();
 }
 
 /** Fits the dropdown or quick add window to its content. */
@@ -433,12 +433,12 @@ export function setTaskbarBadge(next: { image: NativeImage; text: string } | nul
 export const isQuick = (w: BrowserWindow | null): boolean => !!w && w === quick;
 export const isMain = (w: BrowserWindow | null | undefined): boolean => !!w && w === main;
 
-/** Reloads every window on yoji's own page from app://, so each gets the policy for the deployment it is on now (appProtocol.ts). */
+/** Reloads every window on Kepler's own page from app://, so each gets the policy for the deployment it is on now (appProtocol.ts). */
 export function reloadPages(): void {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && w.webContents.getURL().startsWith(APP_PAGE)) w.webContents.reload();
 }
 
-/** Sends to every window still on yoji's own page, never to a page that got in some other way (guard.ts). */
+/** Sends to every window still on Kepler's own page, never to a page that got in some other way (guard.ts). */
 export function broadcast(channel: string, payload: unknown): void {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && isAppUrl(w.webContents.getURL())) w.webContents.send(channel, payload);
 }

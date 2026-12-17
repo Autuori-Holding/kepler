@@ -1,8 +1,8 @@
-// Settings → MCP servers: remote MCP servers whose tools yoji Agent may call while it answers, like a docs search. A
+// Settings → MCP servers: remote MCP servers whose tools Kepler Agent may call while it answers, like a docs search. A
 // new server allows every tool it lists; the user can turn tools off, or a whole server (`disabled`), and picks which
 // allowed tools run without asking (`auto`); every other call is a card with Run (src/shared/toolTrust.ts). "Run
 // without asking" starts on only for read-only tools with no URL or free-text argument, and is never kept for a tool the
-// overlay's guard holds to asking. Tokens are sealed under YOJI_ENCRYPTION_KEY (convex/tokens.ts) and never leave
+// overlay's guard holds to asking. Tokens are sealed under KEPLER_ENCRYPTION_KEY (convex/tokens.ts) and never leave
 // internal functions. Built-in docs tools come from the private overlay (convex/overlay.ts `docs`), so the open-source
 // build has none; a deployment with them and an agent connection has them, unless they're switched off here.
 import { ConvexError, v } from 'convex/values';
@@ -29,10 +29,10 @@ export const toolSourceFields = {
   sealedUrl: v.optional(v.string()),
   /** Sealed (tokens.ts); empty for a server without a token. */
   token: v.string(),
-  /** The tools yoji Agent may call; every other tool on the server stays off. */
+  /** The tools Kepler Agent may call; every other tool on the server stays off. */
   tools: v.array(sourceTool),
   createdAt: v.number(),
-  /** Switched off in Settings: kept with its token and tools, but yoji Agent doesn't see it. */
+  /** Switched off in Settings: kept with its token and tools, but Kepler Agent doesn't see it. */
   disabled: v.optional(v.boolean()),
 };
 
@@ -68,7 +68,7 @@ export const status = userQuery({
 const guarded = (url: string, agent: boolean): boolean => !!convexOverlay.guard?.guards(url, agent);
 
 /**
- * What yoji Agent's loop needs each turn: every switched-on source with its sealed token and whether the overlay's guard
+ * What Kepler Agent's loop needs each turn: every switched-on source with its sealed token and whether the overlay's guard
  * covers it (`guarded`), and whether the built-in docs tools are on (`docs`).
  */
 export type AgentSources = { sources: (Pick<Source, '_id' | 'name' | 'url' | 'sealedUrl' | 'token' | 'tools'> & { guarded: boolean })[]; docs: boolean };

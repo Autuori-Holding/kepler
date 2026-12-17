@@ -1,9 +1,9 @@
-// Until yoji's page moved to app://yoji (appProtocol.ts) it loaded from file://, so what it kept in the browser lives
+// Until Kepler's page moved to app://kepler (appProtocol.ts) it loaded from file://, so what it kept in the browser lives
 // under that origin: localStorage (tabs, drafts, this device's settings) and IndexedDB (draft attachments, documents'
-// pending uploads). The first launch on app:// copies it across for every account's session before any yoji page loads.
+// pending uploads). The first launch on app:// copies it across for every account's session before any Kepler page loads.
 // IndexedDB goes first and localStorage last, so a session whose copy fails gets no drafts that point at attachments it
 // lacks. A session is copied once: one that failed is copied again at the next launch, and the file:// values win over
-// what app:// got in between. The file:// copy stays, for an older yoji opened on this computer.
+// what app:// got in between. The file:// copy stays, for an older Kepler opened on this computer.
 import { app, BrowserWindow, session } from 'electron';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,27 +54,27 @@ const readRecord = async (db: string, store: string, key: IDBValidKey): Promise<
   d.close();
   const blobs: Blob[] = [];
   const strip = (v: unknown): unknown => {
-    if (v instanceof Blob) return (blobs.push(v), { __yojiBlob: blobs.length - 1, type: v.type, ...(v instanceof File ? { name: v.name, lastModified: v.lastModified } : {}) });
+    if (v instanceof Blob) return (blobs.push(v), { __keplerBlob: blobs.length - 1, type: v.type, ...(v instanceof File ? { name: v.name, lastModified: v.lastModified } : {}) });
     if (Array.isArray(v)) return v.map(strip);
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)]));
     return v;
   };
   const shape = strip(value);
-  (window as unknown as { yojiBlobs: Blob[] }).yojiBlobs = blobs;
+  (window as unknown as { keplerBlobs: Blob[] }).keplerBlobs = blobs;
   return { shape, sizes: blobs.map((b) => b.size) };
 };
 
 /** Bytes start to end of the record's Blob `index`, in base64. */
 const readChunk = async (index: number, start: number, end: number): Promise<string> => {
-  const bytes = new Uint8Array(await (window as unknown as { yojiBlobs: Blob[] }).yojiBlobs[index]!.slice(start, end).arrayBuffer());
+  const bytes = new Uint8Array(await (window as unknown as { keplerBlobs: Blob[] }).keplerBlobs[index]!.slice(start, end).arrayBuffer());
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 };
 
 const addChunk = (index: number, chunk: string): void => {
-  const w = window as unknown as { yojiParts?: Uint8Array<ArrayBuffer>[][] };
-  ((w.yojiParts ??= [])[index] ??= []).push(Uint8Array.from(atob(chunk), (c) => c.charCodeAt(0)));
+  const w = window as unknown as { keplerParts?: Uint8Array<ArrayBuffer>[][] };
+  ((w.keplerParts ??= [])[index] ??= []).push(Uint8Array.from(atob(chunk), (c) => c.charCodeAt(0)));
 };
 
 const createStores = async (db: string, version: number, stores: Omit<Store, 'keys'>[]): Promise<void> => {
@@ -89,15 +89,15 @@ const createStores = async (db: string, version: number, stores: Omit<Store, 'ke
 /** Writes one record, its Blobs rebuilt from the chunks addChunk took. */
 const writeRecord = async (db: string, store: string, key: IDBValidKey, shape: unknown, inline: boolean): Promise<void> => {
   const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => ((r.onsuccess = () => ok(r.result)), (r.onerror = () => no(r.error))));
-  const w = window as unknown as { yojiParts?: Uint8Array<ArrayBuffer>[][] };
-  const parts = w.yojiParts ?? [];
-  w.yojiParts = [];
+  const w = window as unknown as { keplerParts?: Uint8Array<ArrayBuffer>[][] };
+  const parts = w.keplerParts ?? [];
+  w.keplerParts = [];
   const build = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(build);
     if (!v || typeof v !== 'object') return v;
-    if (!('__yojiBlob' in v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, build(x)]));
-    const b = v as { __yojiBlob: number; type: string; name?: string; lastModified?: number };
-    const bytes = parts[b.__yojiBlob] ?? [];
+    if (!('__keplerBlob' in v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, build(x)]));
+    const b = v as { __keplerBlob: number; type: string; name?: string; lastModified?: number };
+    const bytes = parts[b.__keplerBlob] ?? [];
     return b.name === undefined ? new Blob(bytes, { type: b.type }) : new File(bytes, b.name, { type: b.type, lastModified: b.lastModified });
   };
   const value = build(shape);
@@ -132,11 +132,11 @@ const run = async <T>(w: BrowserWindow, fn: (...args: never[]) => unknown, ...ar
   return r.ok;
 };
 
-/** Copies one session's file:// storage into app://yoji, from `page`, an empty file:// page. Leaves its windows in `opened`. */
+/** Copies one session's file:// storage into app://kepler, from `page`, an empty file:// page. Leaves its windows in `opened`. */
 async function copySession(partition: string, page: string, opened: BrowserWindow[]): Promise<void> {
   serveApp(partition ? session.fromPartition(partition) : session.defaultSession);
   // A file:// page can't reach its localStorage once the GrantFileProtocolExtraPrivileges fuse is off unless web
-  // security is off too. That page is an empty one yoji wrote, runs nothing and only lives for the copy.
+  // security is off too. That page is an empty one Kepler wrote, runs nothing and only lives for the copy.
   const open = (webSecurity: boolean) => {
     const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity, ...(partition ? { partition } : {}) } });
     opened.push(w);
@@ -180,7 +180,7 @@ function copiedSessions(): string[] | 'all' {
 }
 
 /**
- * Copies the file:// storage of every session not copied yet into app://yoji: `partitions` are the accounts'
+ * Copies the file:// storage of every session not copied yet into app://kepler: `partitions` are the accounts'
  * (accounts.ts), and the default session is always one. A session that fails is tried again at the next launch.
  */
 export async function copyFileStorage(partitions: string[]): Promise<void> {
@@ -189,8 +189,8 @@ export async function copyFileStorage(partitions: string[]): Promise<void> {
   const todo = [...new Set(['', ...partitions])].filter((p) => !done.includes(p));
   if (!todo.length) return;
   // With the fuse off, a file:// page inside app.asar doesn't load, so the old origin's page is written outside it.
-  const dir = mkdtempSync(join(tmpdir(), 'yoji-storage-'));
-  writeFileSync(join(dir, 'blank.html'), '<!doctype html>\n<title>yoji</title>\n');
+  const dir = mkdtempSync(join(tmpdir(), 'kepler-storage-'));
+  writeFileSync(join(dir, 'blank.html'), '<!doctype html>\n<title>kepler</title>\n');
   const page = pathToFileURL(join(dir, 'blank.html')).href;
   // Closing a file:// window makes the next file:// page fail to load, so every window stays until all sessions are done.
   const opened: BrowserWindow[] = [];
@@ -199,7 +199,7 @@ export async function copyFileStorage(partitions: string[]): Promise<void> {
       todo.map((p) =>
         copySession(p, page, opened).then(
           () => [p],
-          (e: unknown) => (console.warn(`yoji: couldn't copy storage from file:// for session "${p}"`, e), []),
+          (e: unknown) => (console.warn(`Kepler: couldn't copy storage from file:// for session "${p}"`, e), []),
         ),
       ),
     );

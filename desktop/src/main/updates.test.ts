@@ -19,12 +19,12 @@ describe('auto-update', () => {
   });
 
   it('stays off on Windows while the preview ships without app-update.yml', () => {
-    const resources = join('C:', 'yoji', 'resources');
+    const resources = join('C:', 'kepler', 'resources');
     expect(updatesOn(true, resources, reader({}), 'win32')).toBe(false);
   });
 
   it('stays off on Linux, even for a package that carries app-update.yml', () => {
-    const resources = join('/opt', 'yoji', 'resources');
+    const resources = join('/opt', 'kepler', 'resources');
     const feed = { [join(resources, 'app-update.yml')]: 'channel: preview' };
     expect(updatesOn(true, resources, reader(feed), 'linux')).toBe(false);
     expect(updatesOn(true, resources, reader({ ...feed, [join(resources, 'package-type')]: 'deb\n' }), 'linux')).toBe(false);

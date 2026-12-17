@@ -14,16 +14,16 @@ function github(...responses: [number, unknown][]) {
   return { calls, fetch };
 }
 
-const sync = { repo: 'example-org/yoji', token: 't', title: 'Sync from aaaaaaaaaaaa', body: 'body', branch: 'sync/aaaaaaaaaaaa' };
-const created = { number: 7, html_url: 'https://github.com/example-org/yoji/pull/7' };
+const sync = { repo: 'example-org/kepler', token: 't', title: 'Sync from aaaaaaaaaaaa', body: 'body', branch: 'sync/aaaaaaaaaaaa' };
+const created = { number: 7, html_url: 'https://github.com/example-org/kepler/pull/7' };
 
 describe('the sync pull request', () => {
   it('opens and labels a new one no release', async () => {
     const gh = github([201, created], [200, [{ name: 'no release' }]]);
     expect(await openSyncPull({ ...sync, noRelease: true, fetch: gh.fetch })).toEqual({ url: created.html_url, number: 7, existing: false, labelled: true });
     expect(gh.calls).toEqual([
-      { url: 'https://api.github.com/repos/example-org/yoji/pulls', method: 'POST', body: { title: sync.title, body: 'body', head: sync.branch, base: 'main', maintainer_can_modify: false } },
-      { url: 'https://api.github.com/repos/example-org/yoji/issues/7/labels', method: 'POST', body: { labels: ['no release'] } },
+      { url: 'https://api.github.com/repos/example-org/kepler/pulls', method: 'POST', body: { title: sync.title, body: 'body', head: sync.branch, base: 'main', maintainer_can_modify: false } },
+      { url: 'https://api.github.com/repos/example-org/kepler/issues/7/labels', method: 'POST', body: { labels: ['no release'] } },
     ]);
   });
 
@@ -31,9 +31,9 @@ describe('the sync pull request', () => {
     const gh = github([422, { errors: [{ message: 'A pull request already exists for example-org:sync/aaaaaaaaaaaa.' }] }], [200, [created]], [200, []]);
     expect(await openSyncPull({ ...sync, noRelease: true, fetch: gh.fetch })).toEqual({ url: created.html_url, number: 7, existing: true, labelled: true });
     expect(gh.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      'POST https://api.github.com/repos/example-org/yoji/pulls',
-      'GET https://api.github.com/repos/example-org/yoji/pulls?state=open&head=example-org%3Async%2Faaaaaaaaaaaa',
-      'POST https://api.github.com/repos/example-org/yoji/issues/7/labels',
+      'POST https://api.github.com/repos/example-org/kepler/pulls',
+      'GET https://api.github.com/repos/example-org/kepler/pulls?state=open&head=example-org%3Async%2Faaaaaaaaaaaa',
+      'POST https://api.github.com/repos/example-org/kepler/issues/7/labels',
     ]);
   });
 
@@ -53,13 +53,13 @@ describe('the sync pull request', () => {
     const pull = (ref: string, labels: string[]) => ({ head: { ref }, labels: labels.map((name) => ({ name })) });
     const gh = github([200, [pull('dependabot/npm', ['no release']), pull('sync/bbbbbbbbbbbb', ['no release'])]]);
     expect(await labelledSyncOpen({ repo: sync.repo, token: 't', fetch: gh.fetch })).toBe(true);
-    expect(gh.calls).toEqual([{ url: 'https://api.github.com/repos/example-org/yoji/pulls?state=open&per_page=100', method: 'GET' }]);
+    expect(gh.calls).toEqual([{ url: 'https://api.github.com/repos/example-org/kepler/pulls?state=open&per_page=100', method: 'GET' }]);
     expect(await labelledSyncOpen({ repo: sync.repo, token: 't', fetch: github([200, [pull('sync/bbbbbbbbbbbb', []), pull('feature', ['no release'])]]).fetch })).toBe(false);
     expect(await labelledSyncOpen({ repo: sync.repo, token: 't', fetch: github([200, []]).fetch })).toBe(false);
-    await expect(labelledSyncOpen({ repo: sync.repo, token: 't', fetch: github([403, {}]).fetch })).rejects.toThrow("GitHub didn't list example-org/yoji's open pull requests (403)");
+    await expect(labelledSyncOpen({ repo: sync.repo, token: 't', fetch: github([403, {}]).fetch })).rejects.toThrow("GitHub didn't list example-org/kepler's open pull requests (403)");
   });
 
-  it('labels unless YOJI_SYNC_NO_RELEASE says false', () => {
+  it('labels unless KEPLER_SYNC_NO_RELEASE says false', () => {
     for (const v of [undefined, '', 'true', '1', 'yes']) expect(noReleaseOn(v), String(v)).toBe(true);
     for (const v of ['false', 'FALSE', '0', 'off', 'no', ' false ']) expect(noReleaseOn(v), v).toBe(false);
   });

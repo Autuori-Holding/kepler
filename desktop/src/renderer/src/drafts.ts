@@ -20,11 +20,11 @@ export const drafts = new Drafts({
 
 /** This Mac, as the synced drafts it writes name it. */
 function device(): string {
-  const id = `mac-${newRequestId().slice('yoji-'.length)}`;
+  const id = `mac-${newRequestId().slice('kepler-'.length)}`;
   try {
-    const saved = localStorage.getItem('yoji.device');
+    const saved = localStorage.getItem('kepler.device');
     if (saved) return saved;
-    localStorage.setItem('yoji.device', id);
+    localStorage.setItem('kepler.device', id);
   } catch {}
   return id;
 }

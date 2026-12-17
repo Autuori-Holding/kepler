@@ -51,7 +51,7 @@ const google = (method: string, re: RegExp, route: Route) => routes.push([method
 const fail = (status: number, message: string) => () => new Response(JSON.stringify({ error: { message } }), { status });
 const writes = () => calls.filter((c) => c.method !== 'GET');
 const echo = (_: URL, init?: RequestInit) => ({ status: 'confirmed', ...JSON.parse(String(init?.body)) });
-/** Google accepts every write, the way a calendar with nothing of yoji's on it would. */
+/** Google accepts every write, the way a calendar with nothing of Kepler's on it would. */
 const accept = () => {
   google('POST', EVENTS, echo);
   google('PATCH', EVENTS, echo);
@@ -92,7 +92,7 @@ describe('task sessions on a Google calendar', () => {
     expect((await t.query(api.integrations.list, {})).calendars.map((c) => [c.name, c.sessions])).toEqual([['Mara', true], ['Holidays', undefined]]);
   });
 
-  it('creates an event for a new session, marked as yoji\'s, and patches it as the session is renamed and filled', async () => {
+  it('creates an event for a new session, marked as kepler\'s, and patches it as the session is renamed and filled', async () => {
     const { t, cal } = await setup();
     accept();
     await t.mutation(api.mirror.setCalendar, { id: cal });
@@ -107,7 +107,7 @@ describe('task sessions on a Google calendar', () => {
         end: at('2026-10-15T15:00:00Z'),
         status: 'confirmed',
         reminders: { useDefault: false },
-        extendedProperties: { private: { yojiSession: id } },
+        extendedProperties: { private: { keplerSession: id } },
       },
     })]);
     expect((await session(t, id))?.mirror).toEqual({ calendar: cal, eventId: hex(id), synced: expect.any(String) });
@@ -241,9 +241,9 @@ describe('task sessions on a Google calendar', () => {
     expect((await session(t, id))?.mirror?.eventId).toBe(hex(id));
   });
 
-  it('never syncs its own session events back into yoji', async () => {
+  it('never syncs its own session events back into kepler', async () => {
     const { t, conn } = await setup();
-    const own = { id: 'abc', summary: 'Website', status: 'confirmed', start: { dateTime: '2026-10-15T10:00:00-04:00' }, end: { dateTime: '2026-10-15T11:00:00-04:00' }, extendedProperties: { private: { yojiSession: 's1' } } };
+    const own = { id: 'abc', summary: 'Website', status: 'confirmed', start: { dateTime: '2026-10-15T10:00:00-04:00' }, end: { dateTime: '2026-10-15T11:00:00-04:00' }, extendedProperties: { private: { keplerSession: 's1' } } };
     const real = { ...own, id: 'real', summary: 'Design review', extendedProperties: undefined };
     expect(toEvent(own, 'America/New_York')).toBeNull();
     google('GET', /calendarList/, () => ({ items: [{ id: 'me@example.com', summary: 'Mara', backgroundColor: '#4285f4', primary: true, accessRole: 'owner', timeZone: 'America/New_York' }] }));

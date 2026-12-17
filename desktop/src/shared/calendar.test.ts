@@ -73,7 +73,7 @@ describe('calendar helpers', () => {
     expect(anytimeSubtasks(m, '2030-03-04')).toEqual([{ task: parent, item: parent.checklist[1], index: 1 }]);
   });
 
-  it('offers only enabled, writable calendars on accounts yoji may edit', () => {
+  it('offers only enabled, writable calendars on accounts Kepler may edit', () => {
     const conns: Connection[] = [{ _id: 'a', provider: 'google', label: 'me', status: 'active', canEdit: true }, { _id: 'b', provider: 'google', label: 'old', status: 'active' }];
     const cal = (id: string, f: Partial<Calendar>): Calendar => ({ _id: id, connectionId: 'a', calendarId: id, name: id, color: '#fff', enabled: true, primary: false, writable: true, ...f });
     const out = writableCalendars([cal('ok', {}), cal('off', { enabled: false }), cal('ro', { writable: false }), cal('other', { connectionId: 'b' })], conns);

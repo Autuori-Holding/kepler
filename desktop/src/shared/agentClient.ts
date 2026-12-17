@@ -1,4 +1,4 @@
-// yoji Agent from the apps: live chats and messages over the app's own Convex client, the calls its cards make,
+// Kepler Agent from the apps: live chats and messages over the app's own Convex client, the calls its cards make,
 // and which chat the panel or sheet shows. Desktop and phone render it their own way.
 import type { ConvexReactClient } from 'convex/react';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
@@ -55,7 +55,7 @@ export function useAgentMessages(conn: AgentConn | null, chatId: string | null):
 export type ModelStatus = FunctionReturnType<typeof api.models.status>;
 export type ModelKind = FunctionArgs<typeof api.models.check>['kind'];
 
-/** Which model answers yoji Agent and the drafts, and every connected provider (never a key). */
+/** Which model answers Kepler Agent and the drafts, and every connected provider (never a key). */
 export function useModelStatus(conn: AgentConn | null): ModelStatus | undefined {
   const store = useMemo(() => watch(conn, api.models.status, {}), [conn]);
   return useSyncExternalStore(store.subscribe, store.get);
@@ -86,12 +86,12 @@ export const webConnect = (c: AgentConn, apiKey: string) => c.client.action(api.
 export const webDisconnect = (c: AgentConn) => c.client.mutation(api.webSearch.disconnect, {});
 export const webSetEnabled = (c: AgentConn, enabled: boolean) => c.client.mutation(api.webSearch.setEnabled, { enabled });
 
-/** yoji Agent's own model pick, and whether its key is gone (convex/models.ts agentModel). */
+/** Kepler Agent's own model pick, and whether its key is gone (convex/models.ts agentModel). */
 export function useAgentModel(conn: AgentConn | null): FunctionReturnType<typeof api.models.agentModel> | undefined {
   const store = useMemo(() => watch(conn, api.models.agentModel, {}), [conn]);
   return useSyncExternalStore(store.subscribe, store.get);
 }
-/** Every model yoji Agent can pick, from each connected key's own list (calls each provider). */
+/** Every model Kepler Agent can pick, from each connected key's own list (calls each provider). */
 export const agentModelOptions = (c: AgentConn) => c.client.action(api.models.agentOptions, {});
 /** Picks the model new chats start on, and the effort new plain chats start at; null hands it back to the model in use. */
 export const agentModelSet = (c: AgentConn, pick: { provider: string; model: string; reasoning?: ReasoningMode } | null) =>
@@ -100,7 +100,7 @@ export const agentModelSet = (c: AgentConn, pick: { provider: string; model: str
 export type ToolSourcesStatus = FunctionReturnType<typeof api.toolSources.status>;
 export type ListedTool = FunctionReturnType<typeof api.toolSources.check>[number];
 
-/** MCP servers yoji Agent may call (never a token), and the deployment's built-in docs tools with whether they're on. */
+/** MCP servers Kepler Agent may call (never a token), and the deployment's built-in docs tools with whether they're on. */
 export function useToolSources(conn: AgentConn | null): ToolSourcesStatus | undefined {
   const store = useMemo(() => watch(conn, api.toolSources.status, {}), [conn]);
   return useSyncExternalStore(store.subscribe, store.get);
@@ -114,13 +114,13 @@ export const toolCheck = (c: AgentConn, url: string, token: string) => c.client.
 export const toolConnect = (c: AgentConn, name: string, url: string, token: string, tools?: string[], auto?: string[]) => c.client.action(api.toolSources.connect, { name, url, token, ...(tools ? { tools } : {}), ...(auto ? { auto } : {}) });
 export const toolList = (c: AgentConn, id: string) => c.client.action(api.toolSources.tools, { id: id as Id<'toolSources'> });
 export const toolAllow = (c: AgentConn, id: string, tools: string[], auto: string[]) => c.client.action(api.toolSources.setTools, { id: id as Id<'toolSources'>, tools, auto });
-/** Switches a server on or off; an off server keeps its token and tools, but yoji Agent doesn't see it. */
+/** Switches a server on or off; an off server keeps its token and tools, but Kepler Agent doesn't see it. */
 export const toolEnable = (c: AgentConn, id: string, enabled: boolean) => c.client.mutation(api.toolSources.setEnabled, { id: id as Id<'toolSources'>, enabled });
 /** Switches the built-in docs tools on or off. */
 export const toolDocs = (c: AgentConn, enabled: boolean) => c.client.mutation(api.toolSources.setDocs, { enabled });
 export const toolRemove = (c: AgentConn, id: string) => c.client.mutation(api.toolSources.remove, { id: id as Id<'toolSources'> });
 
-/** Settings › yoji Agent's standing instructions and skills (convex/agentGuidance.ts). */
+/** Settings › Kepler Agent's standing instructions and skills (convex/agentGuidance.ts). */
 export type AgentGuidanceSettings = FunctionReturnType<typeof api.agentGuidance.settings>;
 export type AgentSkill = AgentGuidanceSettings['skills'][number];
 export function useAgentGuidance(conn: AgentConn | null): AgentGuidanceSettings | undefined {
@@ -154,17 +154,17 @@ export const plainRead = (c: AgentConn, chatId: string) => c.client.mutation(api
 /** A model a picker chose, as the backend stores it: a connected provider's id, or the house model's, and the model on it. */
 export interface ChatPick { provider: string; model: string }
 
-/** Asks yoji Agent; a new chat (no chatId) starts on `model`: Settings › Chats' default, or what the Agents page's new chat picked. */
+/** Asks Kepler Agent; a new chat (no chatId) starts on `model`: Settings › Chats' default, or what the Agents page's new chat picked. */
 export const agentSend = (c: AgentConn, text: string, chatId: string | null, context: AgentContext | null, requestId?: string, model?: ChatPick | null) =>
   c.client.mutation(api.agent.send, { text, today: todayKey(), timezone: timezone(), language: lang(), ...(chatId ? { chatId } : {}), ...(context ? { context } : {}), ...(requestId ? { requestId } : {}), ...(model && !chatId ? { model } : {}) });
 export const agentApply = (c: AgentConn, messageId: string, cardId: string, skip: string[]) => c.client.mutation(api.agent.applyCard, { messageId, cardId, skip });
 export const agentDiscard = (c: AgentConn, messageId: string, cardId: string) => c.client.mutation(api.agent.discardCard, { messageId, cardId });
 export const agentUndo = (c: AgentConn, messageId: string, cardId: string) => c.client.mutation(api.agent.undoCard, { messageId, cardId });
-/** Send on a Slack card: posts it as you from yoji's own Slack app, with `text` when you edited it. Only a card's own sendKey sends. */
+/** Send on a Slack card: posts it as you from Kepler's own Slack app, with `text` when you edited it. Only a card's own sendKey sends. */
 export const agentSlackSend = (c: AgentConn, messageId: string, cardId: string, sendKey: string, text?: string) => c.client.action(api.agent.sendSlackCard, { messageId, cardId, sendKey, ...(text !== undefined ? { text } : {}) });
 /** Run on a tool card: runs the call its card shows on its source. Only a card's own key runs it. */
 export const agentToolRun = (c: AgentConn, messageId: string, cardId: string, sendKey: string) => c.client.action(api.agent.runToolCard, { messageId, cardId, sendKey });
-/** Send on a hand-off card that waits (the chat read text from outside yoji) or that Capy refused. Only a card's own key sends. */
+/** Send on a hand-off card that waits (the chat read text from outside Kepler) or that Capy refused. Only a card's own key sends. */
 export const agentHandoffSend = (c: AgentConn, messageId: string, cardId: string, sendKey: string) => c.client.action(api.agent.sendHandoffCard, { messageId, cardId, sendKey });
 /** Deletes a sent Slack card's message from Slack. */
 export const agentSlackDelete = (c: AgentConn, messageId: string, cardId: string) => c.client.action(api.agent.deleteSlackCard, { messageId, cardId });

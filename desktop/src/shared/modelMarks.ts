@@ -1,4 +1,4 @@
-// The marks of the companies that make the models yoji lists: the picker's groups and rows, and a plain chat's face. Keyed
+// The marks of the companies that make the models Kepler lists: the picker's groups and rows, and a plain chat's face. Keyed
 // by model id prefix (capyModels providerOf), naming files in src/shared/brands, so the Mac's ProviderMark and the phone's
 // ModelMark draw the same mark for the same model. Only model makers' marks live here, never an agent's. Where a company's models carry their own mark, that's the one shown:
 // Claude for Anthropic, Gemini for Google, Grok for xAI, Kimi for Moonshot AI, Hunyuan for Tencent and LongCat for Meituan. Thinking Machines

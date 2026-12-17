@@ -31,7 +31,7 @@ export function chatTakes(kind: string, model: string): ChatFileKind[] {
   return [];
 }
 
-/** The picker's filter for what a model reads, HEIC and AVIF included since yoji converts them to JPEG. */
+/** The picker's filter for what a model reads, HEIC and AVIF included since Kepler converts them to JPEG. */
 export const chatAccept = (takes: readonly ChatFileKind[]): string =>
   [...(takes.includes('image') ? ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/heic', 'image/heif', '.heic', '.heif'] : []), ...(takes.includes('pdf') ? ['application/pdf'] : [])].join(',');
 

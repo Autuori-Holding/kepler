@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// pnpm run setup: one command from a fresh clone to a running yoji.
+// pnpm run setup: one command from a fresh clone to a running kepler.
 //
 // 1. Checks Node, then runs pnpm install.
 // 2. Runs convex dev --once, which creates or links your Convex deployment and writes .env.local.
-// 3. Generates YOJI_ENCRYPTION_KEY and FILE_PROXY_SECRET and sets each one the deployment is missing, and on a local
-//    deployment sets YOJI_ALLOW_PRIVATE_URLS=1. It never overwrites a value that is already set. Values reach the Convex CLI on stdin, so they never show in a process list
-//    or in your shell history. A plain YOJI_CLAIM_CODE left from older yojis is removed: nothing reads it any more.
+// 3. Generates KEPLER_ENCRYPTION_KEY and FILE_PROXY_SECRET and sets each one the deployment is missing, and on a local
+//    deployment sets KEPLER_ALLOW_PRIVATE_URLS=1. It never overwrites a value that is already set. Values reach the Convex CLI on stdin, so they never show in a process list
+//    or in your shell history. A plain KEPLER_CLAIM_CODE left from older keplers is removed: nothing reads it any more.
 // 4. On a deployment with no owner yet, mints a claim code and prints it, here only (claim codes, below).
 // 5. Prints the deployment URL and offers to start pnpm dev.
 //
 // A local deployment ("Start without an account", or convex dev --local) runs only while convex dev does, and convex
 // dev --once stops it again. So on one, setup keeps convex dev running as long as setup runs, and says to keep
-// pnpm convex running whenever you use yoji.
+// pnpm convex running whenever you use kepler.
 //
 // pnpm run setup -- --new-claim-code [--prod] only mints and prints a fresh claim code: the way back in with every
 // device lost, on any OS. It replaces any earlier one.
@@ -36,12 +36,12 @@ export const MIN_NODE = 24;
 
 /** The deployment secrets setup creates. Neither is ever printed. */
 export const SECRETS = [
-  { name: 'YOJI_ENCRYPTION_KEY', make: () => randomBytes(32).toString('base64') },
+  { name: 'KEPLER_ENCRYPTION_KEY', make: () => randomBytes(32).toString('base64') },
   { name: 'FILE_PROXY_SECRET', make: () => randomBytes(32).toString('hex') },
 ];
 
-/** Where older yojis kept the claim code in plain text; setup removes it from a deployment that still has it. */
-export const LEGACY_CLAIM_VAR = 'YOJI_CLAIM_CODE';
+/** Where older keplers kept the claim code in plain text; setup removes it from a deployment that still has it. */
+export const LEGACY_CLAIM_VAR = 'KEPLER_CLAIM_CODE';
 
 /** A fresh claim code: 32 random bytes in hex. */
 export const newClaimCode = () => randomBytes(32).toString('hex');
@@ -90,12 +90,12 @@ export function missingSecrets(names) {
 }
 
 /**
- * What a local deployment (convex dev --local) also gets, unless it's already set: YOJI_ALLOW_PRIVATE_URLS=1, so model
+ * What a local deployment (convex dev --local) also gets, unless it's already set: KEPLER_ALLOW_PRIVATE_URLS=1, so model
  * and MCP servers on this computer and its network (Ollama, LM Studio) work. The backend can't tell a local deployment
  * from a public Docker backend with default origins, so it never assumes it.
  */
 export function localSettings(env, names) {
-  return localDeployment(env) && !names.has('YOJI_ALLOW_PRIVATE_URLS') ? [{ name: 'YOJI_ALLOW_PRIVATE_URLS', value: '1' }] : [];
+  return localDeployment(env) && !names.has('KEPLER_ALLOW_PRIVATE_URLS') ? [{ name: 'KEPLER_ALLOW_PRIVATE_URLS', value: '1' }] : [];
 }
 
 // pnpm and the Convex CLI are .cmd shims on Windows, which Node won't spawn without a shell. So pnpm runs from the script
@@ -177,7 +177,7 @@ export async function confirmClaims(io) {
   for (;;) {
     const s = await io.state();
     if (s.state === 'used') {
-      io.print(`\n✓ ${named(s.usedBy ?? approved)} signed in as this yoji's owner. The claim code is used up.\n`);
+      io.print(`\n✓ ${named(s.usedBy ?? approved)} signed in as this Kepler's owner. The claim code is used up.\n`);
       return 'used';
     }
     if (s.state === 'expired' || (s.state === 'live' && io.now() >= s.expiresAt)) {
@@ -197,7 +197,7 @@ export async function confirmClaims(io) {
     io.print(`\nSign-in request   ${named(next)} at ${clockS(next.at)}`);
     io.print(`Check number      ${next.check}   (the device shows the same number)`);
     io.print('Only say yes if you just entered the code on that device yourself.');
-    const yes = await io.ask(`Let it sign in as this yoji's owner? [y/N] `, next.until - io.now());
+    const yes = await io.ask(`Let it sign in as this Kepler's owner? [y/N] `, next.until - io.now());
     const result = await io.decide(next.id, yes === true);
     if (result === 'approved') {
       approved = next;
@@ -239,13 +239,13 @@ function runJson(args) {
   });
 }
 
-/** Removes a plain claim code an older yoji left in the deployment's environment. */
+/** Removes a plain claim code an older kepler left in the deployment's environment. */
 function dropLegacyClaim(prod) {
   const flag = prod ? ['--prod'] : [];
   const listed = run(convexCommand(['env', 'list', '--names-only', ...flag]), { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
   if (!envNames(listed.stdout).has(LEGACY_CLAIM_VAR)) return;
   run(convexCommand(['env', 'remove', LEGACY_CLAIM_VAR, ...flag]), { stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log(`  Removed the plain ${LEGACY_CLAIM_VAR} an older yoji left on the deployment. Claim codes are kept only as hashes now.`);
+  console.log(`  Removed the plain ${LEGACY_CLAIM_VAR} an older kepler left on the deployment. Claim codes are kept only as hashes now.`);
 }
 
 /** The children setup runs beside itself (pnpm dev, convex dev). */
@@ -346,7 +346,7 @@ async function mintAndShow({ prod, confirm }) {
   const minted = await runJson(claimCall('mint', { hash: claimHash(code), confirm }, prod));
   holdOutput(true);
   console.log(`  Claim code   ${code}\n`);
-  console.log(`  It works once, until ${clock(minted.expiresAt)} (an hour from now), and signs that device in as this yoji's owner.`);
+  console.log(`  It works once, until ${clock(minted.expiresAt)} (an hour from now), and signs that device in as this Kepler's owner.`);
   console.log(`  It isn't saved anywhere: the deployment keeps only a hash of it. Any earlier claim code no longer works.`);
   if (minted.owned) console.log('  After signing in, sign out any device you lost in Settings → Devices.');
   if (!confirm) {
@@ -383,13 +383,13 @@ function readEnvLocal() {
 /** Keeps a local backend setup started running until Ctrl-C, so the devices signed in to it can reach it. */
 async function keepBackend(backend, url) {
   if (!backend) return;
-  console.log(`\nThe local backend keeps running here, so yoji can reach ${url}. Press Ctrl-C to stop it. After that, run pnpm convex in a terminal whenever you use yoji.`);
+  console.log(`\nThe local backend keeps running here, so kepler can reach ${url}. Press Ctrl-C to stop it. After that, run pnpm convex in a terminal whenever you use kepler.`);
   await backend.done;
 }
 
 async function main() {
   if (!nodeOk(process.versions.node)) {
-    console.error(`setup: yoji needs Node ${MIN_NODE} or newer. This is Node ${process.versions.node}.`);
+    console.error(`setup: kepler needs Node ${MIN_NODE} or newer. This is Node ${process.versions.node}.`);
     process.exit(1);
   }
 
@@ -435,11 +435,11 @@ async function main() {
   const backend = await startLocalBackend(env);
   const { owned } = await runJson(['run', 'claim:deployment']);
 
-  console.log(`\nyoji is set up. On first launch the app asks for the Convex URL, then for ${owned ? 'a code' : 'the claim code, which creates your account'}:\n`);
+  console.log(`\nkepler is set up. On first launch the app asks for the Convex URL, then for ${owned ? 'a code' : 'the claim code, which creates your account'}:\n`);
   console.log(`  Convex URL   ${url ?? '(not found in .env.local; see the Convex output above)'}`);
   if (localDeployment(env)) {
     console.log(`\n  ${LOCAL_NOTE} Setup keeps it running until setup ends.`);
-    console.log('  After that, keep pnpm convex running in another terminal whenever you use yoji.');
+    console.log('  After that, keep pnpm convex running in another terminal whenever you use kepler.');
   }
   if (owned) {
     console.log('\n  This deployment already has an owner. Sign more devices in with a pairing code from Settings → Devices → Pair a device.');
@@ -452,13 +452,13 @@ async function main() {
     holdOutput(true);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     rl.on('SIGINT', () => void finish(130));
-    const answer = (await rl.question('Start yoji now with pnpm dev? [Y/n] ')).trim().toLowerCase();
+    const answer = (await rl.question('Start kepler now with pnpm dev? [Y/n] ')).trim().toLowerCase();
     rl.close();
     holdOutput(false);
     return answer === '' || answer === 'y' || answer === 'yes';
   };
   const runDev = async (dev) => {
-    console.log(`yoji keeps running here${backend ? ' with its local backend' : ''}. Quit it to end setup.`);
+    console.log(`kepler keeps running here${backend ? ' with its local backend' : ''}. Quit it to end setup.`);
     const code = await dev.done;
     if (backend) console.log('\nNext time, run pnpm convex in one terminal and pnpm dev in another.');
     await finish(code ?? 0);
@@ -467,13 +467,13 @@ async function main() {
   if (owned || !opts.confirm) {
     if (!owned) await mintAndShow(opts);
     if (await startNow()) await runDev(startChild(pnpmCommand(['dev'])));
-    console.log('Start yoji with: pnpm dev');
+    console.log('Start kepler with: pnpm dev');
     await keepBackend(backend, url);
     return;
   }
 
   const dev = (await startNow()) ? startChild(pnpmCommand(['dev'])) : null;
-  if (!dev) console.log('Start yoji in another terminal with pnpm dev, or open it on any device.\n');
+  if (!dev) console.log('Start kepler in another terminal with pnpm dev, or open it on any device.\n');
   const end = await mintAndShow(opts);
   if (dev) await runDev(dev);
   if (end !== 'used') await finish(1);

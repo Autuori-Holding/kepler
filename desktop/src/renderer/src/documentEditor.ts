@@ -48,7 +48,7 @@ export function matchingCommands(query: string, inTable = false): BlockCommand[]
 }
 
 export interface SlashState { items: BlockCommand[]; selected: number; range: Range; rect: DOMRect | null }
-export const slashKey = new PluginKey('yoji-document-slash');
+export const slashKey = new PluginKey('kepler-document-slash');
 
 export function selectBlock(editor: Editor, item: BlockCommand, range?: Range): void {
   if (range) editor.chain().focus().deleteRange(range).run();
@@ -57,9 +57,9 @@ export function selectBlock(editor: Editor, item: BlockCommand, range?: Range): 
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
-    yojiImages: { pickImage: () => ReturnType; pickFile: () => ReturnType };
-    yojiPages: { newPage: () => ReturnType };
-    yojiLinks: { editLink: () => ReturnType };
+    keplerImages: { pickImage: () => ReturnType; pickFile: () => ReturnType };
+    keplerPages: { newPage: () => ReturnType };
+    keplerLinks: { editLink: () => ReturnType };
   }
 }
 
@@ -73,7 +73,7 @@ export interface TaskMentions {
 }
 
 export interface MentionState { items: MentionItem[]; selected: number; range: Range; rect: DOMRect | null }
-export const mentionKey = new PluginKey('yoji-document-mention');
+export const mentionKey = new PluginKey('kepler-document-mention');
 
 const STATUS_SVG: Record<Status, string> = {
   backlog: '<circle cx="7" cy="7" r="5.6" fill="none" style="stroke:var(--icon)" stroke-width="1.4" stroke-dasharray="1.4 1.95"/>',
@@ -213,11 +213,11 @@ export function caretAfterDrag(state: EditorState): Transaction | null {
  */
 function blockHandles() {
   return Extension.create({
-    name: 'yojiBlockHandles',
+    name: 'keplerBlockHandles',
     addProseMirrorPlugins() {
       const editor = this.editor;
       return [new Plugin({
-        key: new PluginKey('yoji-block-handles'),
+        key: new PluginKey('kepler-block-handles'),
         view: (view) => {
           const page = (view.dom.closest('.docs-page') ?? view.dom.parentElement) as HTMLElement;
           const bar = document.createElement('div');
@@ -369,7 +369,7 @@ function pageLink({ pages, pageView, onNewPage }: RichOptions) {
       if (!onNewPage) return [];
       const editor = this.editor;
       return [new Plugin({
-        key: new PluginKey('yoji-new-page'),
+        key: new PluginKey('kepler-new-page'),
         state: {
           init: (_, state) => newPageCards(state, editor, onNewPage),
           apply: (tr, cards, _, state) => (tr.docChanged ? newPageCards(state, editor, onNewPage) : cards),
@@ -509,7 +509,7 @@ export interface RichOptions {
 
 export { MAX_FILE_BYTES };
 
-export const uploadsKey = new PluginKey<DecorationSet>('yoji-uploads');
+export const uploadsKey = new PluginKey<DecorationSet>('kepler-uploads');
 
 /** An upload's placeholder at `at`; clicks on its buttons (Retry, Remove) stay out of the editor. */
 export const uploadWidget = (at: number, id: string | object, dom: HTMLElement, side: number): Decoration =>
@@ -593,7 +593,7 @@ function fileAttachment(options: RichOptions) {
     },
     addProseMirrorPlugins() {
       return [new Plugin({
-        key: new PluginKey('yoji-file-open'),
+        key: new PluginKey('kepler-file-open'),
         props: {
           handleClickOn: (_view, _pos, node, _nodePos, event) => {
             if (node.type.name !== 'fileAttachment') return false;
@@ -619,7 +619,7 @@ function fileAttachment(options: RichOptions) {
 /** Paste, drop and the Image command upload pictures instead of embedding them as data. */
 function imageUpload(options: RichOptions) {
   return Extension.create({
-    name: 'yojiImages',
+    name: 'keplerImages',
     addCommands() {
       return {
         pickImage: () => ({ editor }) => {
@@ -663,7 +663,7 @@ function imageUpload(options: RichOptions) {
         },
         props: { decorations: (state) => uploadsKey.getState(state) },
       }), new Plugin({
-        key: new PluginKey('yoji-image-upload'),
+        key: new PluginKey('kepler-image-upload'),
         props: {
           handlePaste: (_view, event) => insertImages(editor, [...(event.clipboardData?.files ?? [])], upload, onError, undefined, options.keepUploads),
           handleDrop: (view, event) => {
@@ -682,10 +682,10 @@ function imageUpload(options: RichOptions) {
 /** Markdown pasted as plain text (a ChatGPT answer, a README) becomes blocks, headings past level 3 paste as level 3, and with `onTooLarge` a paste that would take the document past its size limit is refused whole. */
 function pasting(options: RichOptions) {
   return Extension.create({
-    name: 'yojiPaste',
+    name: 'keplerPaste',
     addProseMirrorPlugins() {
       return [new Plugin({
-        key: new PluginKey('yoji-paste'),
+        key: new PluginKey('kepler-paste'),
         props: {
           transformPastedHTML: (html) => html.replace(/<(\/?)h[4-6](?=[\s>])/gi, '<$1h3'),
           handlePaste: (view, event, slice) => {
@@ -716,7 +716,7 @@ function pasting(options: RichOptions) {
 /** ⌘K turns the selected text into a link, or edits the link the caret is in; anywhere else it falls through to the command menu. */
 function linkKey(options: RichOptions) {
   return Extension.create({
-    name: 'yojiLinks',
+    name: 'keplerLinks',
     addCommands() {
       return { editLink: () => () => { options.onLinkKey?.(); return !!options.onLinkKey; } };
     },

@@ -24,10 +24,10 @@ export type DraftEdit = DraftRow & { base: string };
 /**
  * Drafts whose text is kept in step between the Mac and phone apps through Convex: Captains and crew threads
  * (Capy threads, captainDraftKey) and agent chats (agents.ts draftKey with an agent chat). Nothing else matches: a Slack
- * thread or DM, an Asana task, yoji Agent and an edit box keep their drafts on the device. DM text is never stored
+ * thread or DM, an Asana task, Kepler Agent and an edit box keep their drafts on the device. DM text is never stored
  * (a product rule), so the Convex mutation checks this too and refuses any other key.
  */
-export const syncedDraft = (key: string): boolean => key.length <= 240 && new RegExp(`^yoji\\.draft\\.(capy:[\\w-]+|${CANVAS}_[\\w.-]+)$`).test(key);
+export const syncedDraft = (key: string): boolean => key.length <= 240 && new RegExp(`^kepler\\.draft\\.(capy:[\\w-]+|${CANVAS}_[\\w.-]+)$`).test(key);
 
 /** A draft nobody touched for this long is dropped, here (drafts.ts) and in Convex. */
 export const DRAFT_AGE = 30 * 24 * 3_600_000;
@@ -40,7 +40,7 @@ export const DRAFT_TEXT_MAX = 20_000;
 export const syncText = (text: string): string => (text.trim() ? text : '');
 
 /** Where each device keeps its bases, beside its drafts. */
-export const DRAFT_BASES_KEY = 'yoji.draftBases';
+export const DRAFT_BASES_KEY = 'kepler.draftBases';
 
 /**
  * What this device knows of one synced draft: the table's latest text (`server`, written at `at`), and `base`, the

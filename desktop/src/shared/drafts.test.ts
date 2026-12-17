@@ -38,20 +38,20 @@ describe('drafts survive switching conversations', () => {
   it('keeps the text and the attachment chip when you open another chat and come back', () => {
     const store = open(disk());
     store.set(halcyon, 'text', 'Use this key art');
-    store.set(halcyon, 'ups', (l) => [...l, pending('yoji-a')]);
+    store.set(halcyon, 'ups', (l) => [...l, pending('kepler-a')]);
     expect(store.get(bramble).ups).toEqual([]);
     store.set(bramble, 'text', 'Score it warm');
     const back = store.get(halcyon);
     expect(back.text).toBe('Use this key art');
-    expect(back.ups.map((u) => u.name)).toEqual(['yoji-a.png']);
+    expect(back.ups.map((u) => u.name)).toEqual(['kepler-a.png']);
   });
 
   it('lets an upload finish while you are in another chat', () => {
     const store = open(disk());
-    store.set(halcyon, 'ups', [pending('yoji-a')]);
+    store.set(halcyon, 'ups', [pending('kepler-a')]);
     store.get(bramble);
-    store.patchUpload(halcyon, 'yoji-a', { progress: 0.5 });
-    store.patchUpload(halcyon, 'yoji-a', { fileId: 'file_1', progress: 1, uploadedAt: now });
+    store.patchUpload(halcyon, 'kepler-a', { progress: 0.5 });
+    store.patchUpload(halcyon, 'kepler-a', { fileId: 'file_1', progress: 1, uploadedAt: now });
     expect(store.get(halcyon).ups[0]).toMatchObject({ fileId: 'file_1', progress: 1 });
   });
 
@@ -71,7 +71,7 @@ describe('drafts survive a relaunch', () => {
     const d = disk(), store = open(d);
     store.set(film, 'text', 'Ping @Lena about this');
     store.set(film, 'picked', [{ id: 'U1', name: 'Lena' }, { id: 'U2', name: 'Theo' }]);
-    store.set(film, 'ups', [{ ...pending('yoji-a'), fileId: 'up_1', progress: 1, uploadedAt: now, uri: 'file:///docs/chat-drafts/files/yoji-a.png' }, { ...pending('yoji-b'), progress: 0.4, error: 'offline' }]);
+    store.set(film, 'ups', [{ ...pending('kepler-a'), fileId: 'up_1', progress: 1, uploadedAt: now, uri: 'file:///docs/chat-drafts/files/kepler-a.png' }, { ...pending('kepler-b'), progress: 0.4, error: 'offline' }]);
     vi.runAllTimers();
     expect(d.raw).not.toMatch(/putUrl|https?:|blob:|error|offline/);
     now += 60_000;
@@ -79,16 +79,16 @@ describe('drafts survive a relaunch', () => {
     expect(again.text).toBe('Ping @Lena about this');
     expect(again.picked).toEqual([{ id: 'U1', name: 'Lena' }]);
     expect(again.ups).toEqual([
-      { id: 'yoji-a', name: 'yoji-a.png', type: 'image/png', bytes: 1000, progress: 1, fileId: 'up_1', uploadedAt: T0, uri: 'file:///docs/chat-drafts/files/yoji-a.png' },
-      { id: 'yoji-b', name: 'yoji-b.png', type: 'image/png', bytes: 1000, progress: 0 },
+      { id: 'kepler-a', name: 'kepler-a.png', type: 'image/png', bytes: 1000, progress: 1, fileId: 'up_1', uploadedAt: T0, uri: 'file:///docs/chat-drafts/files/kepler-a.png' },
+      { id: 'kepler-b', name: 'kepler-b.png', type: 'image/png', bytes: 1000, progress: 0 },
     ]);
   });
 
   it('keeps Slack and Asana files that upload on send', () => {
     const d = disk(), store = open(d), slack = draftKey({ _id: 'i4' });
-    store.set(slack, 'files', [{ id: 'yoji-f', name: 'notes.png', type: 'image/png', bytes: 20 }]);
+    store.set(slack, 'files', [{ id: 'kepler-f', name: 'notes.png', type: 'image/png', bytes: 20 }]);
     store.flush();
-    expect(open(d).get(slack).files).toEqual([{ id: 'yoji-f', name: 'notes.png', type: 'image/png', bytes: 20 }]);
+    expect(open(d).get(slack).files).toEqual([{ id: 'kepler-f', name: 'notes.png', type: 'image/png', bytes: 20 }]);
   });
 
   it('carries over the text drafts older builds kept on their own, once', () => {
@@ -103,7 +103,7 @@ describe('drafts survive a relaunch', () => {
 
   it('drops upload ids past their grant, and drafts nobody touched in a month', () => {
     const d = disk(), store = open(d);
-    store.set(halcyon, 'ups', [{ ...pending('yoji-a'), fileId: 'up_1', progress: 1, uploadedAt: now }]);
+    store.set(halcyon, 'ups', [{ ...pending('kepler-a'), fileId: 'up_1', progress: 1, uploadedAt: now }]);
     store.set(halcyon, 'text', 'keep me');
     store.set(bramble, 'text', 'old');
     store.flush();
@@ -118,7 +118,7 @@ describe('drafts clear on send and on remove', () => {
   it('leaves nothing behind once the text and chips are cleared for a send', () => {
     const d = disk(), store = open(d);
     store.set(halcyon, 'text', 'Ship it');
-    store.set(halcyon, 'ups', [{ ...pending('yoji-a'), fileId: 'up_1', progress: 1, uploadedAt: now }]);
+    store.set(halcyon, 'ups', [{ ...pending('kepler-a'), fileId: 'up_1', progress: 1, uploadedAt: now }]);
     store.flush();
     store.set(halcyon, 'text', '');
     store.set(halcyon, 'ups', []);
@@ -129,16 +129,16 @@ describe('drafts clear on send and on remove', () => {
 
   it('forgets a removed chip, and a patch for it after that does nothing', () => {
     const store = open(disk());
-    store.set(halcyon, 'ups', [pending('yoji-a'), pending('yoji-b')]);
-    store.set(halcyon, 'ups', (l) => l.filter((u) => u.id !== 'yoji-a'));
-    store.patchUpload(halcyon, 'yoji-a', { fileId: 'late' });
-    expect(store.get(halcyon).ups.map((u) => u.id)).toEqual(['yoji-b']);
-    expect(store.hasUpload(halcyon, 'yoji-a')).toBe(false);
+    store.set(halcyon, 'ups', [pending('kepler-a'), pending('kepler-b')]);
+    store.set(halcyon, 'ups', (l) => l.filter((u) => u.id !== 'kepler-a'));
+    store.patchUpload(halcyon, 'kepler-a', { fileId: 'late' });
+    expect(store.get(halcyon).ups.map((u) => u.id)).toEqual(['kepler-b']);
+    expect(store.hasUpload(halcyon, 'kepler-a')).toBe(false);
   });
 });
 
 describe('drafts stay per conversation', () => {
-  it(`keys Captains, ${CANVAS_NAME} chats, Slack items and yoji Agent chats apart`, () => {
+  it(`keys Captains, ${CANVAS_NAME} chats, Slack items and Kepler Agent chats apart`, () => {
     const keys = [captainDraftKey('a'), captainDraftKey('b'), film, draftKey({ _id: 'i4' }), agentDraftKey(null), agentDraftKey('chat1')];
     expect(new Set(keys).size).toBe(keys.length);
     const store = open(disk());

@@ -55,7 +55,7 @@ beforeEach(() => {
   brain.models = [];
   brain.reads = 0;
   brain.catalog = LIVE;
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
 });
 afterEach(() => {
   vi.unstubAllEnvs();

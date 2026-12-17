@@ -3,7 +3,7 @@ import { inline, outline, parseMarkdown, plainText, previewText, quoteRuns, slac
 
 describe('previewText', () => {
   it('drops Markdown and Slack bold like every other marker, and turns emoji codes into emoji', () => {
-    expect(previewText("**Correction on the key:** yoji shouldn't _hold_ `one`")).toBe("Correction on the key: yoji shouldn't hold one");
+    expect(previewText("**Correction on the key:** Kepler shouldn't _hold_ `one`")).toBe("Correction on the key: Kepler shouldn't hold one");
     expect(previewText(':test_tube: TEST review\nrequest')).toBe('🧪 TEST review request');
     expect(previewText('*Brand Designer* @Theo replied')).toBe('Brand Designer @Theo replied');
     expect(previewText('2 * 3 = 6, see [docs](https://x.dev)')).toBe('2 * 3 = 6, see docs');

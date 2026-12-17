@@ -1,5 +1,5 @@
 // Remote faces at the size they're drawn. Slack and Asana hand out a person's photo (and an app's icon) in a fixed set
-// of sizes, and yoji stores whichever one the API named, so a 48 px Slack photo ends up stretched over a 28 pt face on a
+// of sizes, and Kepler stores whichever one the API named, so a 48 px Slack photo ends up stretched over a 28 pt face on a
 // 2x Mac or a 36 pt one on a 3x phone. sizedAvatar asks the same host for the smallest size that covers the face in
 // device pixels. A URL it doesn't know comes back unchanged, and a face falls back to the stored URL when the sized one
 // doesn't load.

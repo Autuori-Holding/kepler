@@ -1,4 +1,4 @@
-// A small client for remote MCP servers (the streamable HTTP transport), for yoji Agent's tool sources: list a server's
+// A small client for remote MCP servers (the streamable HTTP transport), for Kepler Agent's tool sources: list a server's
 // tools when it's connected, then call the ones the user allowed. Each call opens its own session: initialize, then
 // one request, with the user's bearer token when they gave one.
 import { fetchText, MB } from '../net';
@@ -57,7 +57,7 @@ async function rpc(s: McpServer, session: string | null, message: { id?: number;
 /** Opens a session and runs `work` with a request function on it. */
 async function session<T>(s: McpServer, work: (request: (method: string, params?: unknown) => Promise<any>) => Promise<T>): Promise<T> {
   let id = 1;
-  const init = await rpc(s, null, { id: id++, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'yoji', version: '1' } } });
+  const init = await rpc(s, null, { id: id++, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'kepler', version: '1' } } });
   let sid = init.session;
   sid = (await rpc(s, sid, { method: 'notifications/initialized' })).session;
   return work(async (method, params) => (await rpc(s, sid, { id: id++, method, params })).result);

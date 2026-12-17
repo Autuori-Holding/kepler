@@ -70,7 +70,7 @@ let intent: ReturnType<typeof setTimeout> | undefined;
 /** The document last opened, marked in the list when you come back to it; and each folder's scroll position. */
 let lastOpened: string | null = null;
 const listScroll = new Map<string, { top: number; key?: string; offset?: number }>();
-const ORDER_KEY = 'yoji.documents-order', VIEW_KEY = 'yoji.documents-view';
+const ORDER_KEY = 'kepler.documents-order', VIEW_KEY = 'kepler.documents-view';
 /** The home shows paper cards, or the list; searching always shows the list. */
 type HomeView = 'cards' | 'list';
 const readView = (): HomeView => {
@@ -96,7 +96,7 @@ let early: { id: string; text: string; pastes?: { text: string; html: string; fi
 
 /** Where the caret and scroll were in each document, so reopening one puts you back where you left off. */
 interface Place { from: number; to: number; scroll: number }
-const PLACES_KEY = 'yoji.document-places', KEEP_PLACES = 60;
+const PLACES_KEY = 'kepler.document-places', KEEP_PLACES = 60;
 function readPlaces(): Record<string, Place> { try { return JSON.parse(localStorage.getItem(PLACES_KEY) || '{}') as Record<string, Place>; } catch { return {}; } }
 function placeOf(scope: string, id: string): Place | null { return readPlaces()[`${scope}:${id}`] ?? null; }
 function keepPlace(scope: string, id: string, place: Place): void {
@@ -609,7 +609,7 @@ function useNow(): number {
   return now;
 }
 
-function draftKey(scope: string, id: string): string { return `yoji.document-draft:${encodeURIComponent(scope)}:${id}`; }
+function draftKey(scope: string, id: string): string { return `kepler.document-draft:${encodeURIComponent(scope)}:${id}`; }
 function clearDraft(scope: string, id: string): void { try { localStorage.removeItem(draftKey(scope, id)); } catch {} }
 const isDraft = (value: unknown): value is DocumentDraft => !!value && typeof (value as DocumentDraft).title === 'string' && typeof (value as DocumentDraft).content === 'string';
 /** Unsaved edits kept on this Mac, with the revision and saved version they started from so they can merge with whatever was saved since. */
@@ -861,7 +861,7 @@ const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function Do
   </div>;
 });
 
-/** A Markdown file opened from Finder, in the same page as a yoji document. It lives on this Mac only: edits save back to the file, and a change another app makes reloads it, or asks when you've edited too. */
+/** A Markdown file opened from Finder, in the same page as a Kepler document. It lives on this Mac only: edits save back to the file, and a change another app makes reloads it, or asks when you've edited too. */
 function FileDocument({ path, onClose }: { path: string; onClose: () => void }): ReactElement {
   const t = useT();
   const [file, setFile] = useState<{ text: string; mtime: number } | { error: string } | null>(null);
@@ -888,7 +888,7 @@ function FileEditor({ path, initial, crumbs }: { path: string; initial: { text: 
   const [changed, setChanged] = useState<{ text: string | null; mtime: number } | null>(null);
   const extensions = useMemo(() => documentExtensions(setSlash, { markdownFile: true, blockHandles: true, onLinkKey: () => setLinkOpen(true) }), []);
   const options = useMemo(() => markdownOptions(getSchema(extensions), 'file'), [extensions]);
-  /** The file's text as yoji has it (always \n line endings), what's on disk, and the blocks the editor was last loaded from. */
+  /** The file's text as Kepler has it (always \n line endings), what's on disk, and the blocks the editor was last loaded from. */
   const format = useRef(fileFormat(initial.text)), text = useRef(plainText(initial.text)), disk = useRef({ text: text.current, mtime: initial.mtime });
   const [first] = useState(() => parseMarkdown(text.current, options));
   const source = useRef<MarkdownSource>(first.source), shown = useRef(text.current), loading = useRef(false);

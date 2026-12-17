@@ -14,25 +14,25 @@ export type UndoEntry = Infer<typeof undoEntry>;
 export type Mirror = Infer<typeof sessionMirror>;
 
 /**
- * An open development deployment: YOJI_DEV_OPEN is exactly "1" on a backend running on this machine (its
+ * An open development deployment: KEPLER_DEV_OPEN is exactly "1" on a backend running on this machine (its
  * CONVEX_CLOUD_URL is localhost), so every caller gets in. A cloud deployment never opens, whatever its variables say.
  */
 export function devOpen(): boolean {
-  return process.env.YOJI_DEV_OPEN === '1' && localBackend();
+  return process.env.KEPLER_DEV_OPEN === '1' && localBackend();
 }
 
 let warned = false;
 
 /**
- * yoji retired its shared access key, and the plain claim code that lived in YOJI_CLAIM_CODE, and never reads either
+ * Kepler retired its shared access key, and the plain claim code that lived in KEPLER_CLAIM_CODE, and never reads either
  * variable. A deployment that still sets one gets a warning per server instance, so the leftover can be removed; it
  * grants nothing either way.
  */
 function warnRetiredKey(): void {
   if (warned) return;
   warned = true;
-  if (process.env.YOJI_ACCESS_KEY !== undefined) console.warn('yoji ignores YOJI_ACCESS_KEY; remove it with npx convex env remove YOJI_ACCESS_KEY');
-  if (process.env.YOJI_CLAIM_CODE) console.warn('yoji ignores YOJI_CLAIM_CODE, since claim codes are kept only as hashes; remove it with npx convex env remove YOJI_CLAIM_CODE');
+  if (process.env.KEPLER_ACCESS_KEY !== undefined) console.warn('Kepler ignores KEPLER_ACCESS_KEY; remove it with npx convex env remove KEPLER_ACCESS_KEY');
+  if (process.env.KEPLER_CLAIM_CODE) console.warn('Kepler ignores KEPLER_CLAIM_CODE, since claim codes are kept only as hashes; remove it with npx convex env remove KEPLER_CLAIM_CODE');
 }
 
 /** The caller is signed in as the deployment's owner, on a session that still exists (signing a device out ends it). */
@@ -47,9 +47,9 @@ export async function isOwner(ctx: QueryCtx): Promise<boolean> {
 export const ownerCall = internalQuery({ args: {}, handler: (ctx): Promise<boolean> => isOwner(ctx) });
 
 /** What a caller without the owner's session hears. Clients match its start to show their sign-in screen. */
-export const SIGN_IN = 'Sign in to yoji. This needs your yoji account.';
+export const SIGN_IN = 'Sign in to Kepler. This needs your Kepler account.';
 
-/** yoji has one owner: every public function runs for the owner's signed-in session, or for anyone on an open development deployment. */
+/** Kepler has one owner: every public function runs for the owner's signed-in session, or for anyone on an open development deployment. */
 async function requireOwner(ctx: QueryCtx): Promise<void> {
   warnRetiredKey();
   if (devOpen() || (await isOwner(ctx))) return;

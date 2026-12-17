@@ -1,4 +1,4 @@
-# yoji docs
+# kepler docs
 
 ## Set up and run
 
@@ -10,7 +10,7 @@
 ## Agents
 
 - [agents.md](agents.md): connecting Capy, and the adapter interface for contributors.
-- [cards.md](cards.md): the yoji:ship and yoji:ask card markers agents use to ask you for decisions.
+- [cards.md](cards.md): the kepler:ship and kepler:ask card markers agents use to ask you for decisions.
 
 ## Project
 

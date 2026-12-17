@@ -50,7 +50,7 @@ const google = (method: string, re: RegExp, route: Route) => routes.push([method
 const fail = (status: number, message: string) => () => new Response(JSON.stringify({ error: { message } }), { status });
 const writes = () => calls.filter((c) => c.method !== 'GET' && !c.url.href.includes('oauth2'));
 
-/** Google echoes the event back with the fields yoji sent applied. */
+/** Google echoes the event back with the fields Kepler sent applied. */
 const echo = (id: string, base: object = {}) => (_: URL, init?: RequestInit) => ({ id, status: 'confirmed', htmlLink: `https://calendar.google.com/${id}`, summary: id, ...base, ...JSON.parse(String(init?.body)) });
 
 async function setup(opts: { scope?: string; role?: string; expiresAt?: number } = {}) {
@@ -83,7 +83,7 @@ const row = (t: ReturnType<typeof convexTest>, id: Id<'events'>) => t.run((ctx) 
 const settle = (t: ReturnType<typeof convexTest>) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
 describe('edit permissions', () => {
-  it('reports which connections and calendars yoji can edit', async () => {
+  it('reports which connections and calendars Kepler can edit', async () => {
     const { t, conn } = await setup();
     await t.run(async (ctx) => ctx.db.insert('connections', { provider: 'google', accountId: 'h', label: 'old@example.com', status: 'active', accessToken: await sealedBefore('x'), scope: READ, createdAt: NOW + 1 }));
     const list = await t.query(api.integrations.list, {});
@@ -359,7 +359,7 @@ describe('sync after an edit', () => {
     });
     expect(await row(t, ev)).toMatchObject({ start, end });
 
-    // A full sync right after: Google still serves the old time from a cache, yoji keeps the edit.
+    // A full sync right after: Google still serves the old time from a cache, Kepler keeps the edit.
     await t.action(internal.integrations.syncConnection, { id: conn });
     expect(await row(t, ev)).toMatchObject({ start, end });
 

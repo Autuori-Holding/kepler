@@ -25,13 +25,13 @@ const saved = new Set<string>();
 export async function fetchMedia(ses: Pick<Electron.Session, 'fetch'>, url: string): Promise<{ data: Buffer; type: string }> {
   const inline = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(url);
   if (inline) return { data: inline[2] ? Buffer.from(inline[3], 'base64') : Buffer.from(decodeURIComponent(inline[3])), type: inline[1] };
-  if (URL.parse(url)?.protocol !== 'https:') throw new Error('yoji saves pictures and videos only from https links');
+  if (URL.parse(url)?.protocol !== 'https:') throw new Error('Kepler saves pictures and videos only from https links');
   const res = await ses.fetch(url);
   if (!res.ok) throw new Error(`the server answered ${res.status}`);
   return { data: Buffer.from(await res.arrayBuffer()), type: (res.headers.get('content-type') ?? '').split(';')[0].trim() };
 }
 
-/** The file's own name when the URL ends in one, else "yoji image 2026-10-20 13.05.12.png". */
+/** The file's own name when the URL ends in one, else "kepler image 2026-10-20 13.05.12.png". */
 function fileName(url: string, type: string, kind: 'image' | 'video'): string {
   try {
     const last = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '').replace(/[/:\\]/g, '-');
@@ -40,7 +40,7 @@ function fileName(url: string, type: string, kind: 'image' | 'video'): string {
     // data: URLs and odd paths fall through to a dated name.
   }
   const d = new Date(), p = (n: number) => String(n).padStart(2, '0');
-  return `yoji ${kind} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}${EXT[type] ?? (kind === 'video' ? '.mp4' : '.png')}`;
+  return `Kepler ${kind} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}${EXT[type] ?? (kind === 'video' ? '.mp4' : '.png')}`;
 }
 
 const freePath = (dir: string, name: string): string => join(dir, freeName(name, (n) => existsSync(join(dir, n))));
@@ -52,7 +52,7 @@ const freePath = (dir: string, name: string): string => join(dir, freeName(name,
  */
 async function writeQuarantined(path: string, data: Buffer, from?: string): Promise<void> {
   await writeFile(path, data);
-  if (process.platform === 'darwin') await promisify(execFile)('/usr/bin/xattr', ['-w', 'com.apple.quarantine', `0081;${Math.floor(Date.now() / 1000).toString(16)};yoji;`, path]);
+  if (process.platform === 'darwin') await promisify(execFile)('/usr/bin/xattr', ['-w', 'com.apple.quarantine', `0081;${Math.floor(Date.now() / 1000).toString(16)};kepler;`, path]);
   if (process.platform === 'win32') {
     const site = URL.parse(from ?? '');
     await writeFile(`${path}:Zone.Identifier`, `[ZoneTransfer]\r\nZoneId=3\r\n${site?.protocol === 'https:' ? `HostUrl=${site.origin}\r\n` : ''}`);
@@ -73,13 +73,13 @@ async function download(w: BrowserWindow, url: string, kind: 'image' | 'video'):
 /** Puts the video on the clipboard as a file, so it pastes into Finder, Slack or Messages. */
 async function copyVideo(w: BrowserWindow, url: string): Promise<void> {
   const { data, type } = await fetchMedia(w.webContents.session, url);
-  const path = join(await mkdtemp(join(tmpdir(), 'yoji-')), fileName(url, type, 'video'));
+  const path = join(await mkdtemp(join(tmpdir(), 'kepler-')), fileName(url, type, 'video'));
   await writeQuarantined(path, data, url);
   await clipboard.write([new ClipboardItem({ 'electron application/osclipboard;format="public.file-url"': pathToFileURL(path).href })]);
   send(w, { kind: 'copied', what: 'Video' });
 }
 
-/** The main window's copy and download, asked for by yoji's own right-click menu (renderer/src/MediaMenu.tsx). */
+/** The main window's copy and download, asked for by Kepler's own right-click menu (renderer/src/MediaMenu.tsx). */
 export function mediaActions(w: BrowserWindow): void {
   const mine = (e: Electron.IpcMainEvent) => e.sender === w.webContents;
   ipcOn('media:copy', (e, { url, kind, x, y }: { url: string; kind: 'image' | 'video'; x: number; y: number }) => {
@@ -120,7 +120,7 @@ ipcHandle('file:download', async (e, { name, data, url }: { name: string; data?:
 export const PDF_BYTES = 20 * 1024 * 1024;
 
 /**
- * The PDF behind a Captain file's https link, for its first-page preview (renderer/src/Captains.tsx): yoji's page may
+ * The PDF behind a Captain file's https link, for its first-page preview (renderer/src/Captains.tsx): Kepler's page may
  * only talk to its deployment (csp.ts), so main fetches it. Null for anything that isn't a PDF of at most PDF_BYTES.
  */
 ipcHandle('file:pdf', async (e, url: unknown): Promise<ArrayBuffer | null> => {
@@ -155,7 +155,7 @@ ipcHandle('file:open', async (e, { name, data, url }: { name: string; data?: Arr
       if (!res.ok) return t('shell.media.badLink', { status: String(res.status) });
       bytes = Buffer.from(await res.arrayBuffer());
     }
-    const path = join(await mkdtemp(join(tmpdir(), 'yoji-open-')), safeFileName(String(name)));
+    const path = join(await mkdtemp(join(tmpdir(), 'kepler-open-')), safeFileName(String(name)));
     await writeQuarantined(path, bytes, url);
     if (!opensInApp(path)) {
       saved.add(path);

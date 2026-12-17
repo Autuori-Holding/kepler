@@ -17,7 +17,7 @@ const msg = (id: string, at: number, text: string, more: Partial<CaptainMessage>
 const note = (id: string, at: number, senderId: string, text = 'Report') => msg(id, at, text, { from: `Thread → ${captain.name}`, sender: { name: 'Thread', color: '#000' }, senderId });
 
 describe('flightSeek: what a row looks for', () => {
-  it(`opens an ${CANVAS_NAME} chat in yoji`, () => {
+  it(`opens an ${CANVAS_NAME} chat in kepler`, () => {
     expect(flightSeek(chatRow, canvasGroup, crew)).toEqual({ kind: 'chat', chat: `${CANVAS}:board1:chat1` });
   });
 

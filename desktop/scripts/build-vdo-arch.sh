@@ -9,8 +9,8 @@ if [[ $(uname -m) != x86_64 ]]; then
 fi
 
 export PATH="$root/node_modules/.bin:$PATH"
-export YOJI_RELEASE=0
-export YOJI_APP_ID=dev.kepler.desktop
+export KEPLER_RELEASE=0
+export KEPLER_APP_ID=dev.kepler.desktop
 
 npm run build:electron
 package_version=$(node -p "require('./package.json').version")

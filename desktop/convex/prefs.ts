@@ -85,7 +85,7 @@ export async function userLanguage(ctx: QueryCtx): Promise<Lang> {
 /** userLanguage for an action, such as the Captain summaries in capy.ts. */
 export const language = internalQuery({ args: {}, handler: (ctx): Promise<Lang> => userLanguage(ctx) });
 
-/** Your profile name, for what the server writes to models: yoji Agent's prompt and its tool results. */
+/** Your profile name, for what the server writes to models: Kepler Agent's prompt and its tool results. */
 export async function profileName(ctx: QueryCtx): Promise<string> {
   return (await ctx.db.query('prefs').withIndex('by_name', (q) => q.eq('name', PROFILE_PREFS.name)).unique())?.value ?? '';
 }

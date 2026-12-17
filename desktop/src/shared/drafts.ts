@@ -1,4 +1,4 @@
-// Unsent drafts, one per conversation (a Captain, an agent chat, a Slack thread or DM, an Asana task, a yoji Agent
+// Unsent drafts, one per conversation (a Captain, an agent chat, a Slack thread or DM, an Asana task, a Kepler Agent
 // chat): the text, the people picked in it, and its attachments. The store lives outside the composers, so switching
 // screens or chats keeps a draft, and an upload that is still running finishes while you're elsewhere. It is written
 // to disk (localStorage on the Mac, a file on the phone), so a draft also survives a relaunch.
@@ -24,7 +24,7 @@ export interface ChatDraft { text: string; picked: DraftMention[]; ups: DraftUpl
 export const EMPTY_DRAFT: ChatDraft = Object.freeze({ text: '', picked: [], ups: [], files: [], at: 0 }) as ChatDraft;
 
 /** Where the drafts are kept: one localStorage key on the Mac, one file's name on the phone. */
-export const DRAFTS_KEY = 'yoji.drafts';
+export const DRAFTS_KEY = 'kepler.drafts';
 /** The most conversations with a draft; the oldest go first. */
 export const DRAFT_LIMIT = 40;
 /** An upload id older than this is dropped, as the New chat sheet does: an agent grant lasts a day. */
@@ -33,11 +33,11 @@ export const UPLOAD_TTL = 23 * 3_600_000;
 export const COPY_BUDGET = 256 * 1024 * 1024;
 
 /** A Captain's draft. Same key the Mac used for the text alone, so those drafts carry over. */
-export const captainDraftKey = (id: string): string => `yoji.draft.capy:${id}`;
-/** A yoji Agent chat's draft; null is a new chat. */
-export const agentDraftKey = (chatId: string | null): string => `yoji.agent.${chatId ?? 'new'}`;
+export const captainDraftKey = (id: string): string => `kepler.draft.capy:${id}`;
+/** A Kepler Agent chat's draft; null is a new chat. */
+export const agentDraftKey = (chatId: string | null): string => `kepler.agent.${chatId ?? 'new'}`;
 /** A plain chat's draft (its attachments); null is a new chat. */
-export const plainDraftKey = (chatId: string | null): string => `yoji.plain.${chatId ?? 'new'}`;
+export const plainDraftKey = (chatId: string | null): string => `kepler.plain.${chatId ?? 'new'}`;
 
 export const draftEmpty = (d: ChatDraft): boolean => !d.text.trim() && !d.ups.length && !d.files.length;
 

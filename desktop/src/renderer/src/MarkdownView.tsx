@@ -1,4 +1,4 @@
-// The pieces Documents shares between yoji documents and Markdown files: the rich text / Markdown toggle and its
+// The pieces Documents shares between Kepler documents and Markdown files: the rich text / Markdown toggle and its
 // ⇧⌘M shortcut, the Markdown text view, and Copy as Markdown (Edit → Copy as Markdown, ⌥⇧⌘C, asks the open one).
 import type { Editor } from '@tiptap/react';
 import type { Schema } from '@tiptap/pm/model';
@@ -52,7 +52,7 @@ let copier: (() => void) | null = null;
 /** Edit → Copy as Markdown: the selection in the open document, or all of it. */
 export function copyActiveMarkdown(): void { copier?.(); }
 
-const MODE_KEY = 'yoji.document-markdown';
+const MODE_KEY = 'kepler.document-markdown';
 const readMode = (): boolean => { try { return localStorage.getItem(MODE_KEY) === '1'; } catch { return false; } };
 
 /**

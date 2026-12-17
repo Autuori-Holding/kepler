@@ -1,5 +1,5 @@
-// Capy's model catalog as yoji's model picker shows it. Capy is the main backend, so the list is Capy's own
-// (GET /v1/models, convex/capyModels.ts), never a list written into yoji: every model and provider Capy serves the
+// Capy's model catalog as Kepler's model picker shows it. Capy is the main backend, so the list is Capy's own
+// (GET /v1/models, convex/capyModels.ts), never a list written into kepler: every model and provider Capy serves the
 // key's owner shows up, with the reasoning efforts and modes each one takes. The Mac app, the phone app and Convex share this file.
 import { t, type Key } from './i18n';
 
@@ -32,7 +32,7 @@ export interface ModelChoice {
   modes?: { fast?: boolean; pro?: boolean; ultrafast?: boolean };
 }
 
-/** The defaults yoji keeps (convex/capyModels.ts): the workspace's, each agent's by Captain id, and the Capy project new chats and agents go in. */
+/** The defaults Kepler keeps (convex/capyModels.ts): the workspace's, each agent's by Captain id, and the Capy project new chats and agents go in. */
 export interface ModelDefaults {
   workspace: ModelChoice | null;
   agents: Record<string, ModelChoice>;
@@ -208,8 +208,8 @@ export function clampChoice(choice: ModelChoice, model: CapyModel): ModelChoice 
 }
 
 /**
- * The effort yoji runs a model at when nothing pins one: Medium, or the nearest level the model takes. Capy's API names
- * no default effort for a model (GET /v1/models lists only the efforts it takes), so yoji pins this one on every send
+ * The effort Kepler runs a model at when nothing pins one: Medium, or the nearest level the model takes. Capy's API names
+ * no default effort for a model (GET /v1/models lists only the efforts it takes), so Kepler pins this one on every send
  * and the pill names exactly what runs. A model with no levels besides `none` gets none.
  */
 export function defaultEffort(model: Pick<CapyModel, 'reasoningModes'>): ReasoningMode | undefined {

@@ -55,7 +55,7 @@ beforeEach(() => {
   overlay.scraped = [];
   overlay.refuse = false;
   firecrawlCalls = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
   vi.stubEnv('FIRECRAWL_API_KEY', '');
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Mac Inbox opens on its top row without reading it (#461). Scrolling that row's pane by hand, with a wheel, a
-// trackpad or a finger, reads it the way a click does; a scroll yoji makes itself (scrollTo, a layout shift) doesn't.
+// trackpad or a finger, reads it the way a click does; a scroll Kepler makes itself (scrollTo, a layout shift) doesn't.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -123,7 +123,7 @@ describe('Mac Inbox: scrolling the row it opens on reads it', () => {
     expect(state.reads).toEqual(['top']);
   });
 
-  it('leaves it unread when yoji scrolls the pane itself', () => {
+  it('leaves it unread when Kepler scrolls the pane itself', () => {
     act(() => doc().scrollTo({ top: 600 }));
     act(() => void doc().dispatchEvent(new Event('scroll', { bubbles: true })));
     expect(state.reads).toEqual([]);

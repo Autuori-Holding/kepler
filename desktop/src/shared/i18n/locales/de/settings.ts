@@ -354,7 +354,7 @@ export default {
   'settings.agent.personalInstructions': 'Persönliche Anweisungen',
   'settings.agent.workspaceView': 'Ansicht der Workspace-Anweisungen',
   'settings.agent.personalView': 'Ansicht der persönlichen Anweisungen',
-  'settings.agent.yojiDefault': 'Kepler-Standard',
+  'settings.agent.keplerDefault': 'Kepler-Standard',
   'settings.agent.write': 'Schreiben',
   'settings.agent.preview': 'Vorschau',
   'settings.agent.nothingYet': 'Noch nichts.',

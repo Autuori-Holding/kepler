@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXCLUDED } from './ossPaths.mjs';
 
-/** A file's text at a private commit, by its path relative to root (yoji/). */
+/** A file's text at a private commit, by its path relative to root (kepler/). */
 const showAt = (root, commit, path) => execFileSync('git', ['show', `${commit}:./${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** The entries of EXCLUDED in scripts/ossPaths.mjs at commit that current no longer has. It throws when it can't read them. */

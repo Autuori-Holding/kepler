@@ -48,7 +48,7 @@ const STORE = 'files';
 let opened: Promise<IDBDatabase> | null = null;
 function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open('yoji-drafts', 1);
+    const req = indexedDB.open('kepler-drafts', 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -278,7 +278,7 @@ async function openChip(u: Upload): Promise<void> {
  * The chips above a composer's text: a photo or video as a thumbnail that opens in the lightbox (paging through the
  * composer's photos and videos, like a sent message's); any other file as its PDF first page or kind, name, size and
  * type, which opens in the Mac's app for it. Each shows its upload progress, retry and remove. Enter and Space press
- * the focused chip's button here, before yoji's own Enter (open the selection) and Space (peek) shortcuts can take them.
+ * the focused chip's button here, before Kepler's own Enter (open the selection) and Space (peek) shortcuts can take them.
  */
 export function UploadChips({ up, disabled }: { up: Uploads; disabled?: boolean }): ReactElement | null {
   const t = useT();

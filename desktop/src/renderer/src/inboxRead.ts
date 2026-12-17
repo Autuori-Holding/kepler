@@ -1,8 +1,8 @@
 // When an Inbox item counts as read on Mac. Showing it never does: arriving in Inbox, an archive moving the pane on, a
 // filter change or a new item landing on top only puts a row on screen, so the row Inbox opens on stays unread. Picking a
-// row does, at once: a click on it, J/K or the arrows onto it, Enter on it, or a link from elsewhere (a notification, yoji
+// row does, at once: a click on it, J/K or the arrows onto it, Enter on it, or a link from elsewhere (a notification, Kepler
 // Agent). A right-click only selects, so its menu can still mark the row read or leave it. Scrolling the row on screen
-// by hand (wheel, trackpad or touch on its pane, past SCROLL_READ_PX) reads it too; a scroll yoji makes itself doesn't.
+// by hand (wheel, trackpad or touch on its pane, past SCROLL_READ_PX) reads it too; a scroll Kepler makes itself doesn't.
 
 interface Row { _id: string; read: boolean }
 

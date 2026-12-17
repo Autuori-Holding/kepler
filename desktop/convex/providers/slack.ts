@@ -9,7 +9,7 @@ const USER_CACHE = 300;
 const OWN_DAYS = 3;
 
 /**
- * The user scopes yoji's own Slack app asks for, the same list as docs/slack-app-manifest.yml. The token lives only in
+ * The user scopes Kepler's own Slack app asks for, the same list as docs/slack-app-manifest.yml. The token lives only in
  * this deployment. There is no bot, so no bot scopes. im:write opens a DM to send a new message to a person.
  */
 export const USER_SCOPES = ['search:read', 'users:read', 'channels:read', 'groups:read', 'files:read', 'files:write', 'chat:write', 'im:write', 'channels:history', 'groups:history', 'im:history', 'mpim:history', 'reactions:write', 'emoji:read'] as const;
@@ -20,14 +20,14 @@ export function authorizeUrl(state: string, clientId: string, challenge?: string
 }
 
 /**
- * How yoji reaches Slack: `direct` with yoji's own Slack token. `web` answers one Slack Web API method in Slack's own
+ * How Kepler reaches Slack: `direct` with Kepler's own Slack token. `web` answers one Slack Web API method in Slack's own
  * shape ({ ok, error, … }), so tests can stand in for Slack.
  */
 export interface SlackApi {
   web(method: string, params: Record<string, unknown>): Promise<any>;
 }
 
-/** Slack's file host: the only URL yoji sends a Slack token to outside slack.com/api. */
+/** Slack's file host: the only URL Kepler sends a Slack token to outside slack.com/api. */
 export const SLACK_FILE = /^https:\/\/files\.slack\.com\//;
 
 /** Methods Slack takes as a JSON POST; files.getUploadURLExternal takes a form, and the rest are GETs. */
@@ -69,7 +69,7 @@ export async function exchange(code: string, verifier?: string): Promise<Connect
   });
 }
 
-/** Revokes the user token yoji holds (auth.revoke), so it stops working at Slack too. */
+/** Revokes the user token Kepler holds (auth.revoke), so it stops working at Slack too. */
 export async function revoke(t: Tokens): Promise<void> {
   const r = await request('Slack', 'https://slack.com/api/auth.revoke', { method: 'POST', headers: { Authorization: `Bearer ${t.accessToken}` } });
   if (!r?.ok) throw new ProviderError(`Slack auth.revoke: ${r?.error ?? 'request failed'}`, 200);
@@ -142,7 +142,7 @@ const CHANNEL_ID = /^[CG][A-Z0-9]+$/, PERSON_ID = /^[UW][A-Z0-9]+$/;
 
 /**
  * The channels you're a member of, public and private, A to Z. Only channels: listing DMs would need im:read, which
- * yoji doesn't ask for, and a person is reached through `people` instead. `withPrivate` false asks for public ones
+ * Kepler doesn't ask for, and a person is reached through `people` instead. `withPrivate` false asks for public ones
  * only, for a token without groups:read, which Slack refuses the whole list for.
  */
 export async function channels(s: SlackApi, withPrivate = true): Promise<SlackTarget[]> {
@@ -158,8 +158,8 @@ export async function channels(s: SlackApi, withPrivate = true): Promise<SlackTa
 }
 
 /**
- * Posts a message yoji Agent wrote as you: into a channel, or into your DM with a person, which conversations.open finds
- * or starts (im:write). Slack draws the text with Sent using yoji under it (signedBlocks); `text` stays the plain
+ * Posts a message Kepler Agent wrote as you: into a channel, or into your DM with a person, which conversations.open finds
+ * or starts (im:write). Slack draws the text with Sent using Kepler under it (signedBlocks); `text` stays the plain
  * fallback notifications show. Returns where it went, its ts and its link.
  */
 export async function send(s: SlackApi, to: Pick<SlackTarget, 'kind' | 'id'>, text: string): Promise<{ channel: string; ts: string; permalink?: string }> {
@@ -167,7 +167,7 @@ export async function send(s: SlackApi, to: Pick<SlackTarget, 'kind' | 'id'>, te
   let channel = to.id;
   if (to.kind === 'person') {
     const r = await s.web('conversations.open', { users: to.id });
-    if (!r?.ok) throw new ProviderError(r?.error === 'missing_scope' ? 'Reconnect Slack in Settings so yoji can start DMs (it needs the im:write scope)' : `Slack: ${r?.error ?? 'couldn’t open the DM'}`, 200);
+    if (!r?.ok) throw new ProviderError(r?.error === 'missing_scope' ? 'Reconnect Slack in Settings so Kepler can start DMs (it needs the im:write scope)' : `Slack: ${r?.error ?? 'couldn’t open the DM'}`, 200);
     channel = String(r.channel?.id ?? '');
   }
   const r = await s.web('chat.postMessage', { channel, text, blocks: signedBlocks(text) });
@@ -247,7 +247,7 @@ export interface ThreadMessage {
 }
 /**
  * A file on a message. Images carry proxied `thumb`/`full` URLs (Slack's own need the user's token); other files open in Slack.
- * `stream` is a video's signed yoji URL for its Slack file (served by /slack/file), which plays with no Slack token.
+ * `stream` is a video's signed Kepler URL for its Slack file (served by /slack/file), which plays with no Slack token.
  */
 export interface Attachment { id: string; name: string; kind: 'image' | 'video' | 'file'; thumb?: string; full?: string; width?: number; height?: number; size?: number; url?: string; stream?: string }
 /**
@@ -319,7 +319,7 @@ export const EDIT_SCOPE_HINT = `Reconnect Slack in Settings to allow editing and
 /** Whether the token's granted scopes allow editing your messages; a connection that never recorded its scopes is let through, and Slack's own missing_scope says otherwise. */
 export const canEdit = (scope: string | undefined): boolean => scope === undefined || scope.split(/[ ,]/).includes(EDIT_SCOPE);
 
-/** Whether a raw Slack message is the connected user's own: posted by them (from Slack or through yoji), not by an app. */
+/** Whether a raw Slack message is the connected user's own: posted by them (from Slack or through Kepler), not by an app. */
 export const ownMessage = (m: any, me: string | undefined): boolean => Boolean(me && m?.user === me && !m.subtype?.startsWith('bot'));
 
 /** The people a message's text already @mentions, so an edit keeps them as real mentions. */
@@ -370,7 +370,7 @@ export async function customEmoji(s: SlackApi): Promise<EmojiPairs> {
     if (name && typeof target === 'string' && /^https?:\/\//.test(target) && out.length < EMOJI_MAX) out.push([name, target]);
     else skipped.push(name);
   }
-  if (skipped.length) console.warn(`slack: left out ${skipped.length} custom emoji yoji can't show (no name or image, or past ${EMOJI_MAX}): ${skipped.slice(0, 5).map((n) => JSON.stringify(n.slice(0, 40))).join(', ')}`);
+  if (skipped.length) console.warn(`slack: left out ${skipped.length} custom emoji Kepler can't show (no name or image, or past ${EMOJI_MAX}): ${skipped.slice(0, 5).map((n) => JSON.stringify(n.slice(0, 40))).join(', ')}`);
   return out;
 }
 
@@ -472,7 +472,7 @@ async function attachmentsOf(s: SlackApi, files: any[] | undefined, sign: (url: 
 
 /**
  * Who to picture for a message: a per-message icon override, else the person who posted it (also when they
- * posted through an app like yoji), else the bot's own icon.
+ * posted through an app like Kepler), else the bot's own icon.
  */
 const avatarOf = (m: any, users: SlackUsers): string | undefined => {
   const icon = (i: any) => i?.image_48 ?? i?.image_72 ?? i?.image_36 ?? i?.image_64;
@@ -480,7 +480,7 @@ const avatarOf = (m: any, users: SlackUsers): string | undefined => {
 };
 
 /**
- * Who wrote a message: the person as yoji knows them, else the profile Slack attached to the message (the only name
+ * Who wrote a message: the person as Kepler knows them, else the profile Slack attached to the message (the only name
  * for a Slack Connect user users.info can't read), else the app that posted it, and only then their bare id.
  */
 export const authorOf = (m: any, users: SlackUsers): string =>
@@ -495,7 +495,7 @@ export type SlackUsers = Record<string, { name: string; avatar?: string }>;
  */
 export interface SlackMeta { userId: string; teamId: string; users?: SlackUsers; emojiList?: EmojiPairs; emoji?: Record<string, string>; emojiAt?: number; reactionsAt?: number }
 
-/** You on this Slack connection, as yoji names you on your own messages: your name and picture, once the sync knows them. */
+/** You on this Slack connection, as Kepler names you on your own messages: your name and picture, once the sync knows them. */
 export const selfOf = (meta: Partial<SlackMeta> | undefined): { name: string; avatar?: string } | undefined => (meta?.userId ? meta.users?.[meta.userId] : undefined);
 
 /** Slack mrkdwn to plain text, with user mentions resolved to names. */
@@ -580,7 +580,7 @@ export function mentionItem(m: any, channel: string, users: SlackUsers, context:
 /**
  * What a channel or private-channel message event (message.channels, message.groups) means for `me`: 'mention' when
  * someone else's message mentions you (what sync's mention search finds), 'reply' when it is someone else's reply in a
- * thread (which matters only in a thread yoji follows), else null. Edits, deletions and joins are left to sync.
+ * thread (which matters only in a thread Kepler follows), else null. Edits, deletions and joins are left to sync.
  */
 export function channelEvent(m: any, me: string): 'mention' | 'reply' | null {
   if (m?.type !== 'message' || (m.channel_type !== 'channel' && m.channel_type !== 'group') || !m.ts || !m.channel) return null;
@@ -589,7 +589,7 @@ export function channelEvent(m: any, me: string): 'mention' | 'reply' | null {
   return m.thread_ts && m.thread_ts !== m.ts ? 'reply' : null;
 }
 
-/** One message from an event as a thread message (author, avatar, plain text), with the people it taught yoji. */
+/** One message from an event as a thread message (author, avatar, plain text), with the people it taught Kepler. */
 export async function eventMessage(s: SlackApi, m: any, known: SlackUsers, me?: string): Promise<{ message: ThreadMessage; users: SlackUsers }> {
   const r = await messagesOf(s, [m], known, me);
   return { message: r.messages[0]!, users: r.users };
@@ -699,10 +699,10 @@ export function reactionItems(own: any[], found: Map<string, ThreadMessage>, use
   return out;
 }
 
-/** Apps whose Slack DMs repeat what yoji already gets from them directly. */
+/** Apps whose Slack DMs repeat what Kepler already gets from them directly. */
 const MUTED_DM_APPS = new Set(['asana', 'google calendar']);
 
-/** Whether a DM is from an app yoji already covers (its bot name, or the app user's name). */
+/** Whether a DM is from an app Kepler already covers (its bot name, or the app user's name). */
 export function mutedDm(m: any, users: SlackUsers): boolean {
   const name = String(m.bot_profile?.name ?? m.username ?? (m.user && users[m.user]?.name) ?? '').toLowerCase();
   return MUTED_DM_APPS.has(name);
@@ -732,7 +732,7 @@ export function dmItem(m: any, channel: string, group: boolean, users: SlackUser
 export async function knowUser(s: SlackApi, users: SlackUsers, id: string | undefined, profile?: any): Promise<void> {
   if (!id || users[id]) return;
   if (!storableKey(id)) {
-    console.warn(`slack: left out a person whose id yoji can't store: ${JSON.stringify(id.slice(0, 40))}`);
+    console.warn(`slack: left out a person whose id Kepler can't store: ${JSON.stringify(id.slice(0, 40))}`);
     return;
   }
   const u = (await api(s, 'users.info', { user: id }).catch(() => null))?.user;
@@ -741,7 +741,7 @@ export async function knowUser(s: SlackApi, users: SlackUsers, id: string | unde
 }
 
 /**
- * Who a DM conversation is with, for a row stored before yoji could name them: the newest message someone else wrote
+ * Who a DM conversation is with, for a row stored before Kepler could name them: the newest message someone else wrote
  * (in `threadTs`'s thread when the row points into one), read the way opening the DM reads it. No text is returned.
  */
 export async function dmAuthor(s: SlackApi, meta: SlackMeta, channel: string, threadTs?: string): Promise<{ author: string; authorAvatar?: string } | null> {

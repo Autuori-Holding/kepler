@@ -17,7 +17,7 @@ const write = (root: string, path: string, text: string) => {
 };
 const dirs: string[] = [];
 const temp = (name: string) => {
-  const dir = mkdtempSync(join(TMP, `yoji-sync-gate-${name}-`));
+  const dir = mkdtempSync(join(TMP, `kepler-sync-gate-${name}-`));
   dirs.push(dir);
   return dir;
 };
@@ -30,28 +30,28 @@ const denylist = (patterns: string[]) => JSON.stringify({ rules: patterns.map((p
 describe('the last sync\'s gate', () => {
   it('names the EXCLUDED entries a later list dropped, and reads the denylist as it was', () => {
     const top = temp('repo');
-    write(top, 'yoji/scripts/ossPaths.mjs', "export const EXCLUDED = [\n  'mobile/',\n  'private/',\n  'site/',\n];\n");
-    write(top, 'yoji/private/leakcheck/denylist.json', denylist([NAME]));
+    write(top, 'kepler/scripts/ossPaths.mjs', "export const EXCLUDED = [\n  'mobile/',\n  'private/',\n  'site/',\n];\n");
+    write(top, 'kepler/private/leakcheck/denylist.json', denylist([NAME]));
     git(top, 'init', '-q', '--template=', '-b', 'main');
     git(top, 'add', '-A');
     git(top, 'commit', '-q', '-m', 'gate');
     const sha = git(top, 'rev-parse', 'HEAD');
-    const yoji = join(top, 'yoji');
-    expect(droppedExclusions(yoji, sha, ['mobile/', 'private/', 'site/', 'video/'])).toEqual([]);
-    expect(droppedExclusions(yoji, sha, ['mobile/'])).toEqual(['private/', 'site/']);
-    const path = denylistAt(yoji, sha, temp('out'));
+    const kepler = join(top, 'kepler');
+    expect(droppedExclusions(kepler, sha, ['mobile/', 'private/', 'site/', 'video/'])).toEqual([]);
+    expect(droppedExclusions(kepler, sha, ['mobile/'])).toEqual(['private/', 'site/']);
+    const path = denylistAt(kepler, sha, temp('out'));
     expect(readFileSync(path, 'utf8')).toBe(denylist([NAME]));
   });
 
   it('throws when the commit has no EXCLUDED list or no denylist', () => {
     const top = temp('repo');
-    write(top, 'yoji/scripts/ossPaths.mjs', 'export const OTHER = [];\n');
+    write(top, 'kepler/scripts/ossPaths.mjs', 'export const OTHER = [];\n');
     git(top, 'init', '-q', '--template=', '-b', 'main');
     git(top, 'add', '-A');
     git(top, 'commit', '-q', '-m', 'no gate');
     const sha = git(top, 'rev-parse', 'HEAD');
-    expect(() => droppedExclusions(join(top, 'yoji'), sha)).toThrow(/has no EXCLUDED list/);
-    expect(() => denylistAt(join(top, 'yoji'), sha, temp('out'))).toThrow();
+    expect(() => droppedExclusions(join(top, 'kepler'), sha)).toThrow(/has no EXCLUDED list/);
+    expect(() => denylistAt(join(top, 'kepler'), sha, temp('out'))).toThrow();
   });
 });
 
@@ -59,55 +59,55 @@ describe('oss:sync with the last sync\'s gate', () => {
   /** A private monorepo first-imported into a bare public repo, with the real sync scripts and a stub gitleaks. */
   let fixture = '';
   beforeAll(() => {
-    fixture = mkdtempSync(join(TMP, 'yoji-sync-gate-fixture-'));
+    fixture = mkdtempSync(join(TMP, 'kepler-sync-gate-fixture-'));
     const top = join(fixture, 'mono');
-    const yoji = join(top, 'yoji');
-    mkdirSync(join(yoji, 'scripts'), { recursive: true });
+    const kepler = join(top, 'kepler');
+    mkdirSync(join(kepler, 'scripts'), { recursive: true });
     for (const f of ['ossSync.mjs', 'ossSyncGate.mjs', 'ossSyncPull.mjs', 'ossSyncTitles.mjs', 'ossWorkflows.mjs', 'releaseVersion.mjs', 'releaseAuto.mjs', 'ossExport.mjs', 'ossFirstImport.mjs', 'ossPaths.mjs', 'leakcheck.mjs', 'binaryText.mjs', 'leakText.mjs']) {
-      copyFileSync(join(import.meta.dirname, f), join(yoji, 'scripts', f));
+      copyFileSync(join(import.meta.dirname, f), join(kepler, 'scripts', f));
     }
-    write(yoji, 'private/leakcheck/denylist.json', denylist([NAME]));
-    write(yoji, 'package.json', '{\n  "name": "yoji",\n  "version": "0.1.0"\n}\n');
-    write(yoji, 'src/app.ts', 'export const app = 1;\n');
-    for (const f of ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.github/dependabot.yml']) write(yoji, f, '# guard\n');
-    for (const f of MAC_ONLY_DOCS) write(yoji, f, `${MAC_ONLY}\n`);
-    write(yoji, 'site/index.html', '<p>site</p>\n');
+    write(kepler, 'private/leakcheck/denylist.json', denylist([NAME]));
+    write(kepler, 'package.json', '{\n  "name": "kepler",\n  "version": "0.1.0"\n}\n');
+    write(kepler, 'src/app.ts', 'export const app = 1;\n');
+    for (const f of ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.github/dependabot.yml']) write(kepler, f, '# guard\n');
+    for (const f of MAC_ONLY_DOCS) write(kepler, f, `${MAC_ONLY}\n`);
+    write(kepler, 'site/index.html', '<p>site</p>\n');
     git(top, 'init', '-q', '--template=', '-b', 'main');
     git(top, 'add', '-A');
-    git(top, 'commit', '-q', '-m', 'yoji');
+    git(top, 'commit', '-q', '-m', 'kepler');
     git(top, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
     write(fixture, 'bin/gitleaks', '#!/bin/sh\n[ "$1" = version ] && exit 0\nwhile [ $# -gt 0 ]; do [ "$1" = --report-path ] && echo "[]" > "$2"; shift; done\n');
     chmodSync(join(fixture, 'bin', 'gitleaks'), 0o755);
-    const target = join(fixture, 'target', 'yoji.git');
+    const target = join(fixture, 'target', 'kepler.git');
     git(top, 'init', '-q', '--bare', '--template=', '-b', 'main', target);
-    const imported = spawnSync(process.execPath, [join(yoji, 'scripts', 'ossFirstImport.mjs'), 'HEAD', '--push', target, '--out', join(fixture, 'import')], { cwd: yoji, encoding: 'utf8', env: env({ PATH: `${join(fixture, 'bin')}${delimiter}${process.env.PATH}`, GH_TOKEN: '', YOJI_SYNC_TOKEN: '' }) });
+    const imported = spawnSync(process.execPath, [join(kepler, 'scripts', 'ossFirstImport.mjs'), 'HEAD', '--push', target, '--out', join(fixture, 'import')], { cwd: kepler, encoding: 'utf8', env: env({ PATH: `${join(fixture, 'bin')}${delimiter}${process.env.PATH}`, GH_TOKEN: '', KEPLER_SYNC_TOKEN: '' }) });
     if (imported.status !== 0) throw new Error(imported.stderr);
   }, slow(60_000));
   afterAll(() => rmSync(fixture, { recursive: true, force: true }));
 
   /** A copy of the fixture with one more private commit, and the dry-run sync of it. */
-  function syncAfter(title: string, change: (yoji: string) => void) {
+  function syncAfter(title: string, change: (kepler: string) => void) {
     const dir = temp('mono');
     cpSync(fixture, dir, { recursive: true });
     const top = join(dir, 'mono');
-    const yoji = join(top, 'yoji');
-    change(yoji);
+    const kepler = join(top, 'kepler');
+    change(kepler);
     git(top, 'add', '-A');
     git(top, 'commit', '-q', '-m', title);
-    return spawnSync(process.execPath, [join(yoji, 'scripts', 'ossSync.mjs'), 'HEAD', '--dry-run'], { cwd: yoji, encoding: 'utf8', env: env({ PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}`, YOJI_PUBLIC_REMOTE: join(dir, 'target', 'yoji.git'), YOJI_SYNC_TOKEN: '' }) });
+    return spawnSync(process.execPath, [join(kepler, 'scripts', 'ossSync.mjs'), 'HEAD', '--dry-run'], { cwd: kepler, encoding: 'utf8', env: env({ PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}`, KEPLER_PUBLIC_REMOTE: join(dir, 'target', 'kepler.git'), KEPLER_SYNC_TOKEN: '' }) });
   }
 
   it('syncs a change both gates pass', () => {
-    const res = syncAfter('yoji: a second file', (yoji) => write(yoji, 'src/b.ts', 'export const b = 2;\n'));
+    const res = syncAfter('kepler: a second file', (kepler) => write(kepler, 'src/b.ts', 'export const b = 2;\n'));
     expect(res.stderr).toBe('');
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain('- yoji: a second file');
+    expect(res.stdout).toContain('- kepler: a second file');
   }, slow(60_000));
 
   it('refuses a commit that drops a denylist rule and adds what it caught', () => {
-    const res = syncAfter('yoji: credits', (yoji) => {
-      write(yoji, 'private/leakcheck/denylist.json', denylist([]));
-      write(yoji, 'src/credits.ts', `export const by = '${NAME}';\n`);
+    const res = syncAfter('kepler: credits', (kepler) => {
+      write(kepler, 'private/leakcheck/denylist.json', denylist([]));
+      write(kepler, 'src/credits.ts', `export const by = '${NAME}';\n`);
     });
     expect(res.status).toBe(1);
     expect(res.stderr).toMatch(/src\/credits.ts:1\s+personal-name/);
@@ -115,8 +115,8 @@ describe('oss:sync with the last sync\'s gate', () => {
   }, slow(60_000));
 
   it('refuses a commit that drops an EXCLUDED entry the last sync had', () => {
-    const res = syncAfter('yoji: publish the site', (yoji) => {
-      const paths = join(yoji, 'scripts', 'ossPaths.mjs');
+    const res = syncAfter('kepler: publish the site', (kepler) => {
+      const paths = join(kepler, 'scripts', 'ossPaths.mjs');
       writeFileSync(paths, readFileSync(paths, 'utf8').replace("  'site/',\n", '').replace('export const PUBLISHED = [\n', "export const PUBLISHED = [\n  'site/**',\n"));
     });
     expect(res.status).toBe(1);
@@ -124,9 +124,9 @@ describe('oss:sync with the last sync\'s gate', () => {
   }, slow(60_000));
 
   it('leaves out a title only the last sync\'s denylist flags', () => {
-    const res = syncAfter(`yoji: notes for ${NAME}`, (yoji) => {
-      write(yoji, 'private/leakcheck/denylist.json', denylist([]));
-      write(yoji, 'src/c.ts', 'export const c = 3;\n');
+    const res = syncAfter(`kepler: notes for ${NAME}`, (kepler) => {
+      write(kepler, 'private/leakcheck/denylist.json', denylist([]));
+      write(kepler, 'src/c.ts', 'export const c = 3;\n');
     });
     expect(res.stderr).toBe('');
     expect(res.status).toBe(0);

@@ -28,7 +28,7 @@ describe('inTextField: where ⌘Z, ⌃Z and single-letter keys belong to the fie
     for (const target of [el('INPUT'), el('TEXTAREA'), el('SELECT'), el('DIV', { role: 'combobox' }), composer, el('SPAN', {}, el('P', {}, composer))]) expect(inTextField(target as unknown as EventTarget)).toBe(true);
   });
 
-  it('is false on a button, an In flight row or the page itself, so yoji takes the key', () => {
+  it('is false on a button, an In flight row or the page itself, so Kepler takes the key', () => {
     const panel = el('ASIDE', { class: 'flight' });
     for (const target of [el('BUTTON', { class: 'flight-row' }, panel), panel, el('BODY')]) expect(inTextField(target as unknown as EventTarget)).toBe(false);
     expect(inTextField(null)).toBe(false);

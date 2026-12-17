@@ -45,7 +45,7 @@ describe(`replies to a chat from an older ${CANVAS_NAME} workspace`, () => {
     expect(goneChat(undefined, `${CANVAS_NAME}: This canvas chat does not exist`)).toBe(true);
     expect(goneChat(undefined, `${CANVAS_NAME}: This chat does not belong to the canvas.`)).toBe(true);
     expect(goneChat(undefined, `${CANVAS_NAME}: You have used your session hours for this month.`)).toBe(false);
-    expect(goneChat(undefined, `${CANVAS_NAME} 401: sign in to ${CANVAS_NAME} again from yoji settings`)).toBe(false);
+    expect(goneChat(undefined, `${CANVAS_NAME} 401: sign in to ${CANVAS_NAME} again from Kepler settings`)).toBe(false);
     expect(goneChat('lumen_chat_not_found', `${CANVAS_NAME}: This canvas chat does not exist.`)).toBe(true);
     expect(goneChat('lumen_canvas_not_found', `${CANVAS_NAME}: Studio worded this some new way.`)).toBe(true);
     expect(goneChat('lumen_chat_not_on_canvas', `${CANVAS_NAME}: whatever`)).toBe(true);
@@ -55,9 +55,9 @@ describe(`replies to a chat from an older ${CANVAS_NAME} workspace`, () => {
     expect(goneChat('lumen_not_found', `${CANVAS_NAME}: Not found.`)).toBe(false);
   });
   it('continues the unsent text as a new canvas named after the old one', () => {
-    expect(continueArgs('  Make it shorter ', 'yoji-c1', 'Launch video › Chat 2')).toEqual({ args: { requestId: 'yoji-c1', brief: 'Make it shorter', title: 'Launch video' } });
-    expect(continueArgs('x', 'yoji-c1')).toEqual({ args: { requestId: 'yoji-c1', brief: 'x' } });
-    expect(continueArgs(' ', 'yoji-c1')).toEqual({ error: `Write a brief for ${CANVAS_NAME}.` });
+    expect(continueArgs('  Make it shorter ', 'kepler-c1', 'Launch video › Chat 2')).toEqual({ args: { requestId: 'kepler-c1', brief: 'Make it shorter', title: 'Launch video' } });
+    expect(continueArgs('x', 'kepler-c1')).toEqual({ args: { requestId: 'kepler-c1', brief: 'x' } });
+    expect(continueArgs(' ', 'kepler-c1')).toEqual({ error: `Write a brief for ${CANVAS_NAME}.` });
   });
 });
 
@@ -71,8 +71,8 @@ describe('start failures', () => {
     expect(startFailure(json('rate_limited', 'You have used your session hours for this month.'))).toEqual({ kind: 'quota', message: `${CANVAS_NAME} can’t start a session: You have used your session hours for this month.` });
     expect(startFailure(`${CANVAS_NAME}: The team is at its limit of concurrent sessions. Try again shortly.`)).toMatchObject({ kind: 'quota' });
     expect(startFailure(json('upstream_error', `${CANVAS_NAME} is starting. Try again when your hosted session is ready.`))).toMatchObject({ kind: 'starting' });
-    expect(startFailure(`${CANVAS_NAME} 401: sign in to ${CANVAS_NAME} again from yoji settings`)).toMatchObject({ kind: 'signin' });
-    expect(startFailure(`${CANVAS_NAME}: MCP error -32602: Tool lumen_chat_start not found`)).toMatchObject({ kind: 'other', message: expect.stringMatching(/hasn’t turned on new chats for yoji/) });
+    expect(startFailure(`${CANVAS_NAME} 401: sign in to ${CANVAS_NAME} again from Kepler settings`)).toMatchObject({ kind: 'signin' });
+    expect(startFailure(`${CANVAS_NAME}: MCP error -32602: Tool lumen_chat_start not found`)).toMatchObject({ kind: 'other', message: expect.stringMatching(/hasn’t turned on new chats for Kepler/) });
     expect(startFailure(`${CANVAS_NAME}: This endpoint does not exist.`)).toMatchObject({ kind: 'starting', message: expect.stringMatching(/Restart the session/) });
     expect(startFailure(`${CANVAS_NAME} 500: boom`)).toEqual({ kind: 'other', message: `${CANVAS_NAME} 500: boom` });
     expect(startFailure(`Uncaught ConvexError: ${CANVAS_NAME}: weird`)).toEqual({ kind: 'other', message: `${CANVAS_NAME} didn’t start the chat: weird` });
@@ -93,7 +93,7 @@ describe('a provisional start in Agents', () => {
   });
   it(`once ${CANVAS_NAME}’s first turn arrives, the brief sits above it and the turn sets the state`, () => {
     const turn = row('t1', { kind: 'ready', body: 'Here it is', createdAt: 950, read: false });
-    const [chat] = chatList([{ ...start, kind: 'ready', title: 'Started from yoji', [CANVAS]: { ...start[CANVAS]!, start: { requestId: 'r1', reconciledAt: 960 } } }, turn], 1000);
+    const [chat] = chatList([{ ...start, kind: 'ready', title: 'Started from kepler', [CANVAS]: { ...start[CANVAS]!, start: { requestId: 'r1', reconciledAt: 960 } } }, turn], 1000);
     expect(chat).toMatchObject({ state: 'ready', unread: true, line: 'Here it is' });
     expect(chatEntries(chat!).map((e) => (e.kind === 'you' ? e.text : e.turn._id))).toEqual(['Make a plushie ad', 't1']);
   });

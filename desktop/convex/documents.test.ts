@@ -89,12 +89,12 @@ describe('documents CRUD', () => {
   it('requires the owner’s sign-in on every public operation', async () => {
     const t = convexTest(schema, modules);
     const id = await t.mutation(create, {});
-    vi.stubEnv('YOJI_DEV_OPEN', '');
-    await expect(t.query(list, {})).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.query(get, { id })).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.mutation(create, {})).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.mutation(update, { id, title: 'No', content: EMPTY_DOCUMENT, revision: 0 })).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.mutation(remove, { id, revision: 0 })).rejects.toThrow(/^Sign in to yoji/);
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
+    await expect(t.query(list, {})).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.query(get, { id })).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.mutation(create, {})).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.mutation(update, { id, title: 'No', content: EMPTY_DOCUMENT, revision: 0 })).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.mutation(remove, { id, revision: 0 })).rejects.toThrow(/^Sign in to Kepler/);
     vi.unstubAllEnvs();
     expect(await t.query(get, { id })).not.toBeNull();
   });

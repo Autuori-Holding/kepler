@@ -125,7 +125,7 @@ describe('oauth state', () => {
     const ok = await t.fetch(`/oauth/google/callback?code=the-code&state=${state}`);
     expect(ok.status).toBe(200);
     const okHtml = await ok.text();
-    expect(okHtml).toContain('<h1>Connected. You can close this tab.</h1><p>Google Calendar is syncing to yoji.</p>');
+    expect(okHtml).toContain('<h1>Connected. You can close this tab.</h1><p>Google Calendar is syncing to kepler.</p>');
     expect(okHtml).not.toMatch(/[\u2013\u2014]/);
     expect(okHtml).not.toMatch(/border-radius:50%/);
     expect(okHtml).toContain(`<main><svg class="mark" viewBox="0 0 16 16" width="16.45" height="15" aria-hidden="true">${MARK_PETALS.map((p) => `<path d="${p.d}"/>`).join('')}</svg><h1>`);
@@ -186,7 +186,7 @@ describe('oauth state', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const res = await t.fetch(`/oauth/google/callback?code=the-code&state=${state}`);
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain('Something went wrong. Try again from yoji settings.');
+    expect(await res.text()).toContain('Something went wrong. Try again from Kepler settings.');
     expect(warn.mock.calls.flat().join(' ')).toContain('Calendar access wasn');
     expect((await t.query(api.integrations.list, {})).connections).toHaveLength(0);
     warn.mockRestore();
@@ -234,7 +234,7 @@ describe('oauth state', () => {
     const res = await t.fetch(`/oauth/slack/callback?code=bad&state=${state}`);
     expect(res.status).toBe(400);
     const html = await res.text();
-    expect(html).toContain('Something went wrong. Try again from yoji settings.');
+    expect(html).toContain('Something went wrong. Try again from Kepler settings.');
     expect(html).not.toContain('invalid_code');
     expect(warn.mock.calls.flat().join(' ')).toContain('Slack: invalid_code');
     warn.mockRestore();
@@ -242,7 +242,7 @@ describe('oauth state', () => {
   });
 });
 
-describe('connecting the Yoji Slack app', () => {
+describe('connecting the Kepler Slack app', () => {
   const slackConnect = (user: string): [RegExp, Route][] => [
     [/slack\.com\/api\/oauth\.v2\.access/, (_, init) => {
       const body = new URLSearchParams(String(init?.body));
@@ -623,7 +623,7 @@ describe('slack and asana sync', () => {
       expect(calls.some((c) => c.includes('search.messages'))).toBe(false);
     });
 
-    it('drops channel messages that are yours, mention nobody, or reply in a thread yoji does not follow, before reading anything', async () => {
+    it('drops channel messages that are yours, mention nobody, or reply in a thread Kepler does not follow, before reading anything', async () => {
       const { t } = await setup();
       expect(await post(t, { channel_type: 'channel', channel: 'C1', user: 'U2', ts: at(-3), text: 'lunch?' })).toBe(200);
       expect(await post(t, { channel_type: 'group', channel: 'G1', user: 'U1', ts: at(-2), text: 'note to <@U1>' })).toBe(200);
@@ -1360,7 +1360,7 @@ describe(CANVAS, () => {
     expect((await chat()).queued).toBeUndefined();
   });
 
-  it(`adds a message ${CANVAS_NAME} queued and yoji sent, to the turn that was running, even when the sync reads it first`, async () => {
+  it(`adds a message ${CANVAS_NAME} queued and Kepler sent, to the turn that was running, even when the sync reads it first`, async () => {
     const t = convexTest(schema, modules);
     const id = await connection(t, CANVAS, { expiresAt: NOW + 3_600_000 });
     mockFetch([mcp()]);

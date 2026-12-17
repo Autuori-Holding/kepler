@@ -4,15 +4,15 @@ import { withFile } from './release-dmg.mjs';
 const feed = [
   'version: 0.2.0',
   'files:',
-  '  - url: yoji-0.2.0-arm64-mac.zip',
+  '  - url: kepler-0.2.0-arm64-mac.zip',
   '    sha512: zipsha',
   '    size: 100',
   '    blockMapSize: 9',
-  '  - url: yoji-0.2.0-arm64.dmg',
+  '  - url: kepler-0.2.0-arm64.dmg',
   '    sha512: oldsha',
   '    size: 200',
   '    blockMapSize: 8',
-  'path: yoji-0.2.0-arm64-mac.zip',
+  'path: kepler-0.2.0-arm64-mac.zip',
   'sha512: zipsha',
   "releaseDate: '2026-11-15T00:00:00.000Z'",
   '',
@@ -20,7 +20,7 @@ const feed = [
 
 describe('release-dmg', () => {
   it('rewrites only the dmg entry, and drops its stale block map size', () => {
-    expect(withFile(feed, 'yoji-0.2.0-arm64.dmg', 'newsha', 321)).toBe(feed.replace('    sha512: oldsha\n    size: 200\n    blockMapSize: 8', '    sha512: newsha\n    size: 321'));
+    expect(withFile(feed, 'kepler-0.2.0-arm64.dmg', 'newsha', 321)).toBe(feed.replace('    sha512: oldsha\n    size: 200\n    blockMapSize: 8', '    sha512: newsha\n    size: 321'));
   });
 
   it('fails when the feed has no entry for the file', () => {

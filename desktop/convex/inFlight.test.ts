@@ -48,7 +48,7 @@ describe('in flight', () => {
     vi.setSystemTime(Date.parse('2026-11-11T17:10:00Z'));
     const t = await capyTest();
     const crews: Record<string, object[] | null> = {
-      cap1: [thread('th_a', 'yoji: in-flight panel', 'working'), thread('th_b', 'yoji: focus mode', 'waiting'), thread('th_c', 'yoji: pins', 'idle'), thread('th_d', 'Old', 'working', true)],
+      cap1: [thread('th_a', 'Kepler: in-flight panel', 'working'), thread('th_b', 'Kepler: focus mode', 'waiting'), thread('th_c', 'Kepler: pins', 'idle'), thread('th_d', 'Old', 'working', true)],
       cap2: [thread('th_e', `${CANVAS_NAME}: canvas drag`, 'working'), { ...thread('th_q', `${CANVAS_NAME}: queued`, 'idle'), queuedAt: '2026-11-11T17:06:00Z' }],
     };
     const calls = capy(crews);
@@ -62,7 +62,7 @@ describe('in flight', () => {
     expect((await t.query(api.capy.captains, {})).map((c) => c.id).sort()).toEqual(['cap1', 'cap2', 'cap3']);
 
     calls.length = 0;
-    crews.cap1 = [thread('th_a', 'yoji: in-flight panel', 'idle'), thread('th_b', 'yoji: focus mode', 'working')];
+    crews.cap1 = [thread('th_a', 'Kepler: in-flight panel', 'idle'), thread('th_b', 'Kepler: focus mode', 'working')];
     await t.action(api.capy.refreshFlight, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(calls.filter((c) => c.includes('/messages'))).toEqual([]);
@@ -73,7 +73,7 @@ describe('in flight', () => {
     vi.useFakeTimers();
     const t = await capyTest();
     const many = Array.from({ length: 44 }, (_, n) => thread(`th_${n}`, `Crew ${n}`, 'idle'));
-    const crews: Record<string, object[] | null> = { cap1: [thread('th_a', 'yoji: in-flight panel', 'working'), thread('th_old', 'Old', 'idle', true), ...many], cap2: [thread('th_e', `${CANVAS_NAME}: canvas drag`, 'idle')] };
+    const crews: Record<string, object[] | null> = { cap1: [thread('th_a', 'Kepler: in-flight panel', 'working'), thread('th_old', 'Old', 'idle', true), ...many], cap2: [thread('th_e', `${CANVAS_NAME}: canvas drag`, 'idle')] };
     const issue = (id: string, state: string, type: string, assignees: [string, string][]) => ({ id, code: id.toUpperCase(), title: `${id} title`, state: { id: `st_${state}`, name: state, type }, updatedAt: '2026-11-16T18:00:00Z', assignees: assignees.map(([kind, aid]) => ({ kind, id: aid, code: null })) });
     let issues = [
       issue('is1', 'In review', 'open', [['thread', 'th_a']]),
@@ -119,7 +119,7 @@ describe('in flight', () => {
     vi.useFakeTimers();
     const t = await capyTest();
     await t.run(async (ctx) => ctx.db.insert('crewIssues', { id: 'is1', code: 'IS1', title: 'Kept', state: 'In review', at: 1, captainId: 'cap1', threads: ['th_a'] }));
-    capy({ cap1: [thread('th_a', 'yoji: in-flight panel', 'idle')], cap2: [] });
+    capy({ cap1: [thread('th_a', 'Kepler: in-flight panel', 'idle')], cap2: [] });
     await t.action(api.capy.refreshFlight, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await t.query(api.capy.crewIssues, {})).map((r) => r.code)).toEqual(['IS1']);
@@ -128,7 +128,7 @@ describe('in flight', () => {
   it('keeps a Captain’s rows when its crew can’t be read', async () => {
     vi.useFakeTimers();
     const t = await capyTest();
-    const crews: Record<string, object[] | null> = { cap1: [thread('th_a', 'yoji: in-flight panel', 'working')], cap2: [thread('th_e', `${CANVAS_NAME}: canvas drag`, 'working')] };
+    const crews: Record<string, object[] | null> = { cap1: [thread('th_a', 'Kepler: in-flight panel', 'working')], cap2: [thread('th_e', `${CANVAS_NAME}: canvas drag`, 'working')] };
     capy(crews);
     await t.action(api.capy.refreshFlight, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -319,7 +319,7 @@ describe('in flight', () => {
 
   it('says when your tasks couldn’t be read, and still stores what could be', async () => {
     vi.useFakeTimers();
-    capy({ cap1: [thread('th_a', 'yoji: in-flight panel', 'working')], cap2: [] });
+    capy({ cap1: [thread('th_a', 'Kepler: in-flight panel', 'working')], cap2: [] });
     const t = await capyTest();
     expect(await t.action(api.capy.refreshFlight, {})).toBe('Couldn’t read your Capy tasks');
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -378,7 +378,7 @@ describe('In flight Done', () => {
   it('keeps a crew thread’s hide while it stays in flight, however much it does, and drops it once the thread leaves, so its next run shows', async () => {
     vi.useFakeTimers();
     const t = await capyTest();
-    const crews: Record<string, object[] | null> = { cap1: [thread('th_a', 'yoji: in-flight panel', 'working'), thread('th_b', 'yoji: focus mode', 'working')], cap2: [] };
+    const crews: Record<string, object[] | null> = { cap1: [thread('th_a', 'Kepler: in-flight panel', 'working'), thread('th_b', 'Kepler: focus mode', 'working')], cap2: [] };
     capy(crews);
     const hides = async () => (await t.query(api.capy.flightHides, {})).map((h) => h.row).sort();
     await t.action(api.capy.refreshFlight, {});
@@ -386,7 +386,7 @@ describe('In flight Done', () => {
     await t.mutation(api.capy.hideFlight, { row: 'th_b', at: 1, status: 'working' });
     await t.mutation(api.capy.hideFlight, { row: `${CANVAS}:ch1`, at: 7, status: 'working' });
 
-    crews.cap1 = [{ ...thread('th_a', 'yoji: in-flight panel', 'working'), lastActivityAt: '2026-11-11T17:09:00Z' }, thread('th_b', 'yoji: focus mode', 'idle')];
+    crews.cap1 = [{ ...thread('th_a', 'Kepler: in-flight panel', 'working'), lastActivityAt: '2026-11-11T17:09:00Z' }, thread('th_b', 'Kepler: focus mode', 'idle')];
     await t.action(api.capy.refreshFlight, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await hides()).toEqual([`${CANVAS}:ch1`, 'th_a']);

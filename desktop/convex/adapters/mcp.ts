@@ -1,5 +1,5 @@
-// A generic MCP agent: any agent that speaks yoji's agent-chat tool contract over MCP (Streamable HTTP, a bearer token).
-// The transport is shared with yoji's other MCP calls; the chat itself (turn events, sends, answers, uploads and media)
+// A generic MCP agent: any agent that speaks Kepler's agent-chat tool contract over MCP (Streamable HTTP, a bearer token).
+// The transport is shared with Kepler's other MCP calls; the chat itself (turn events, sends, answers, uploads and media)
 // lives in providers/canvas.ts, driven by the connection's config: its URL and its tool map. The agent is one config of it.
 import type { AgentAdapter, AgentCapabilities, AgentConn, AgentEvent, AgentThreadState } from '../../src/shared/agentAdapter';
 import { ProviderError } from '../providers/shared';
@@ -25,7 +25,7 @@ const agentOf = (conn: AgentConn<McpAgentConfig>): McpAgent => {
 
 const STATUS = { working: 'working', ready: 'idle', question: 'waiting', failed: 'failed' } as const;
 
-/** Each chat's state from its newest turn in the feed. The feed carries no read state, so yoji keeps its own (unread is never set here). */
+/** Each chat's state from its newest turn in the feed. The feed carries no read state, so Kepler keeps its own (unread is never set here). */
 function threadsOf(items: chat.CanvasItem[]): AgentThreadState[] {
   const newest = new Map<string, chat.CanvasItem>();
   for (const i of items) {

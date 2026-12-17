@@ -1,4 +1,4 @@
-// Which attachments yoji hands to a Mac app, and the name it writes them under. A file's name comes from whoever sent
+// Which attachments Kepler hands to a Mac app, and the name it writes them under. A file's name comes from whoever sent
 // it (Slack, Asana, an agent, a document), so it is cleaned first and its kind is read from the cleaned name.
 import { extname } from 'node:path';
 import { UNSAFE_NAME_CHARS } from '../shared/downloads';
@@ -18,7 +18,7 @@ const OPENS = new Set([
 /** Kinds Windows Office opens with their macros (legacy .doc, .xls, .ppt) or embedded objects (.rtf): only shown in Explorer there. */
 const HELD_ON_WINDOWS = new Set(['doc', 'xls', 'ppt', 'rtf']);
 
-/** Whether yoji opens a file of this (already cleaned) name in the computer's app for its kind. */
+/** Whether Kepler opens a file of this (already cleaned) name in the computer's app for its kind. */
 export function opensInApp(name: string): boolean {
   const kind = extname(name).slice(1).toLowerCase();
   return OPENS.has(kind) && !(process.platform === 'win32' && HELD_ON_WINDOWS.has(kind));

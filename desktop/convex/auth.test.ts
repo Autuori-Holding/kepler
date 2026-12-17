@@ -26,10 +26,10 @@ type T = ReturnType<Deployment['withIdentity']>;
 /** Mints a claim code the way pnpm run setup does: only its hash reaches the deployment. `confirm` false is --no-confirm. */
 const mint = async (t: Deployment, code: string, confirm = false) => t.mutation(internal.claim.mint, { hash: await claimHash(code), confirm });
 
-/** A deployment with Convex Auth's signing key, a --no-confirm claim code `claimCode` (none when omitted), and YOJI_DEV_OPEN off. */
+/** A deployment with Convex Auth's signing key, a --no-confirm claim code `claimCode` (none when omitted), and KEPLER_DEV_OPEN off. */
 async function deployment(claimCode?: string): Promise<Deployment> {
   vi.stubEnv('JWT_PRIVATE_KEY', jwtKey);
-  vi.stubEnv('YOJI_DEV_OPEN', '');
+  vi.stubEnv('KEPLER_DEV_OPEN', '');
   const t = convexTest(schema, modules);
   if (claimCode) await mint(t, claimCode);
   return t;
@@ -61,7 +61,7 @@ async function refused(t: T, message: RegExp, args: Record<string, unknown> = {}
   await expect(t.action(api.voice.transcribe, { ...args, audio: new ArrayBuffer(0), mimeType: 'audio/wav' } as never)).rejects.toThrow(message);
 }
 
-const SIGN_IN = /^Sign in to yoji/;
+const SIGN_IN = /^Sign in to Kepler/;
 const WRONG = /didn’t work/;
 const CLAIM = 'claim-1234';
 
@@ -120,9 +120,9 @@ describe('the claim code', () => {
     expect([await count(t, 'users'), await count(t, 'owner'), await count(t, 'authSessions')]).toEqual([1, 1, 2]);
   });
 
-  it('ignores a plain YOJI_CLAIM_CODE an older yoji left on the deployment: it claims nothing, owner or not', async () => {
+  it('ignores a plain KEPLER_CLAIM_CODE an older Kepler left on the deployment: it claims nothing, owner or not', async () => {
     const t = await deployment();
-    vi.stubEnv('YOJI_CLAIM_CODE', 'legacy-claim');
+    vi.stubEnv('KEPLER_CLAIM_CODE', 'legacy-claim');
     expect(await t.query(api.account.status, {})).toEqual({ hasOwner: false, signedIn: false, claimNeedsCode: true });
     await expect(signIn(t, 'legacy-claim')).rejects.toThrow(/--new-claim-code/);
     await t.run(async (ctx) => {
@@ -148,19 +148,19 @@ describe('the claim code', () => {
     const t = await deployment();
     const res = await t.fetch('/');
     expect(res.status).toBe(404);
-    expect(await res.text()).not.toMatch(/yoji|planner/i);
+    expect(await res.text()).not.toMatch(/Kepler|planner/i);
   });
 
   it('lets an open development deployment on a local backend be claimed without a code', async () => {
     const t = await deployment();
-    vi.stubEnv('YOJI_DEV_OPEN', '1');
+    vi.stubEnv('KEPLER_DEV_OPEN', '1');
     const { as } = await signIn(t, '');
     expect(await as.query(api.account.status, {})).toMatchObject({ hasOwner: true, signedIn: true });
   });
 
-  it('never opens the claim on a cloud deployment, YOJI_DEV_OPEN or not', async () => {
+  it('never opens the claim on a cloud deployment, KEPLER_DEV_OPEN or not', async () => {
     const t = await deployment();
-    vi.stubEnv('YOJI_DEV_OPEN', '1');
+    vi.stubEnv('KEPLER_DEV_OPEN', '1');
     vi.stubEnv('CONVEX_CLOUD_URL', 'https://happy-otter-123.convex.cloud');
     await expect(signIn(t, '')).rejects.toThrow(/--new-claim-code/);
     expect(await count(t, 'owner')).toBe(0);
@@ -264,7 +264,7 @@ describe('pairing codes', () => {
 });
 
 describe('starting pairing takes the session’s refresh token', () => {
-  it('refuses a device that sends none, as a yoji from before the proof does, and says to update', async () => {
+  it('refuses a device that sends none, as a Kepler from before the proof does, and says to update', async () => {
     const t = await deployment(CLAIM);
     const mac = await signIn(t, CLAIM);
     await expect(mac.as.mutation(api.pairing.start, {})).rejects.toThrow(PAIR_UPDATE);
@@ -444,7 +444,7 @@ describe('confirming a claim in the setup terminal', () => {
 
   it('keeps a device’s name and platform as one plain line, so they can’t redraw the setup prompt or a sign-in notice', async () => {
     const { t, state } = await confirmable();
-    const spoof = 'Ada’s Mac\x1b[2K\x1b[1A\rCheck number      ４８２１\u202e\u200b\x1b]0;yoji\x07  ' + 'x'.repeat(80);
+    const spoof = 'Ada’s Mac\x1b[2K\x1b[1A\rCheck number      ４８２１\u202e\u200b\x1b]0;kepler\x07  ' + 'x'.repeat(80);
     await waits(t, CLAIM, { device: spoof, platform: 'darwin\nCheck number 1234' });
     const [req] = (await state()).waiting;
     expect(req.device).toBe(`Ada’s Mac Check number 4821 ${'x'.repeat(64 - 'Ada’s Mac Check number 4821 '.length)}`);
@@ -607,9 +607,9 @@ describe('a deployment from before codes', () => {
     await uses(as);
   });
 
-  it('a deployment that still sets YOJI_ACCESS_KEY ignores it: it claims nothing and opens nothing', async () => {
+  it('a deployment that still sets KEPLER_ACCESS_KEY ignores it: it claims nothing and opens nothing', async () => {
     const t = await deployment(CLAIM);
-    vi.stubEnv('YOJI_ACCESS_KEY', 'legacy-secret');
+    vi.stubEnv('KEPLER_ACCESS_KEY', 'legacy-secret');
     await expect(signIn(t, 'legacy-secret')).rejects.toThrow(/claim code/);
     await refused(t, /Unexpected field `key`/, { key: 'legacy-secret' });
     await refused(t, SIGN_IN);

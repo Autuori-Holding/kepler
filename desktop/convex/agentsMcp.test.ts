@@ -132,7 +132,7 @@ describe('MCP agent adapter', () => {
 
   it('names the agent in its transport errors', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
-    await expect(mcpAdapter.sync(conn)).rejects.toThrow('Helper 401: sign in to Helper again from yoji settings');
+    await expect(mcpAdapter.sync(conn)).rejects.toThrow('Helper 401: sign in to Helper again from Kepler settings');
   });
 });
 

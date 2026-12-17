@@ -22,7 +22,7 @@ function parsed(body: string): any {
 /**
  * Slack's Events API, on behalf of the user. DMs (message.im, message.mpim) land in the inbox the moment they're sent.
  * Channel messages (message.channels, message.groups) come for every channel you're in, so most are dropped here
- * without a database read: only a message that mentions you, or someone's reply in a thread yoji follows, is ingested.
+ * without a database read: only a message that mentions you, or someone's reply in a thread Kepler follows, is ingested.
  * The sync stays the fallback for anything an event misses.
  */
 export const receive = httpAction(async (ctx, req) => {
@@ -65,7 +65,7 @@ async function connection(ctx: QueryCtx, accountId: string): Promise<Doc<'connec
   return (await ctx.db.query('connections').withIndex('by_provider', (q) => q.eq('provider', 'slack')).collect()).find((c) => c.accessToken && c.accountId.endsWith(user)) ?? null;
 }
 
-/** The inbox item through which yoji follows this channel thread for the event's account (inbox.followedThread), if any. */
+/** The inbox item through which Kepler follows this channel thread for the event's account (inbox.followedThread), if any. */
 export const threadItem = internalQuery({
   args: { accountId: v.string(), channel: v.string(), threadTs: v.string() },
   handler: async (ctx, { accountId, channel, threadTs }): Promise<Id<'inbox'> | null> => {
@@ -85,7 +85,7 @@ export const ingest = internalAction({
 
 /**
  * One channel message event (slack.channelEvent): a mention of you becomes its Inbox item, the way sync's mention search
- * would make it; someone's reply in a thread yoji follows brings that thread's item back (inbox.threadReply), and a
+ * would make it; someone's reply in a thread Kepler follows brings that thread's item back (inbox.threadReply), and a
  * reply in a thread you started enters the Inbox (inbox.authoredThreadReply), as sync's thread reads would.
  */
 export const ingestChannel = internalAction({

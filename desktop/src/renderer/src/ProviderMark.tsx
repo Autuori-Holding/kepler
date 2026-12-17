@@ -1,4 +1,4 @@
-// The marks of the agents and model companies yoji shows. Settings › Agents, first run and the agent chat faces draw
+// The marks of the agents and model companies Kepler shows. Settings › Agents, first run and the agent chat faces draw
 // Capy and the canvas agent; the model picker and a plain chat's face draw the company behind its model (src/shared/modelMarks.ts). The logos are
 // their owners' marks from src/shared/brands (brands.ts), so every build, the open-source one included, shows them.
 import type { ReactElement } from 'react';

@@ -1,4 +1,4 @@
-// This Mac's sign-in to its yoji account (Convex Auth, convex/auth.ts).
+// This Mac's sign-in to its Kepler account (Convex Auth, convex/auth.ts).
 //
 // The main process holds the refresh token and hands every window only the short-lived access token (auth:token), so
 // no page ever sees the refresh token. A claim sign-in waiting for the owner's yes keeps its code and request secret here
@@ -191,8 +191,8 @@ const missing = (e: unknown): boolean => /Could not find public function/.test(e
 
 /**
  * The first-run server step. Asks the deployment for account:status, which needs no sign-in; a deployment without it
- * is told apart by data:snapshot, which every yoji has had: there, an older yoji; missing too, a Convex deployment
- * without yoji. Anything else never answered as Convex, so it's unreachable from here.
+ * is told apart by data:snapshot, which every Kepler has had: there, an older Kepler; missing too, a Convex deployment
+ * without Kepler. Anything else never answered as Convex, so it's unreachable from here.
  */
 export async function checkServer(input: string): Promise<ServerCheck> {
   const url = deploymentUrl(input);
@@ -211,7 +211,7 @@ export async function checkServer(input: string): Promise<ServerCheck> {
         () => true,
         (e2: unknown) => !missing(e2),
       );
-      return older ? { ok: false, error: t('shell.signIn.olderServer') } : { ok: false, error: t('shell.signIn.noYoji'), noYoji: true };
+      return older ? { ok: false, error: t('shell.signIn.olderServer') } : { ok: false, error: t('shell.signIn.noKepler'), noKepler: true };
     }
   } catch {
     return { ok: false, error: t('shell.signIn.unreachableHost', { host }) };

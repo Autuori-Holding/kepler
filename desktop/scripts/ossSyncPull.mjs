@@ -1,5 +1,5 @@
 // The sync's pull request on firecrawl/yoji (ossSync.mjs). It opens "Sync from <short sha>" from the pushed sync branch,
-// or finds the open one that branch already has, and labels it `no release` while YOJI_SYNC_NO_RELEASE is on (the
+// or finds the open one that branch already has, and labels it `no release` while KEPLER_SYNC_NO_RELEASE is on (the
 // default) or an open sync pull request already has that label, so merging a sync releases nothing until a maintainer
 // turns releasing on, and a maintainer's no release choice carries over to the next sync.
 import { NO_RELEASE } from './releaseAuto.mjs';

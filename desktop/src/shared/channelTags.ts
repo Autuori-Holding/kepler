@@ -1,6 +1,6 @@
 // Slack channels tagged in a composer: typing # opens a picker of the channels you're in, and the one you pick sits in
 // the text as a chip, "#name", that Backspace deletes whole. A sent message carries each chip as Slack's own channel
-// reference, <#C123|name>, so whoever reads it (yoji Agent, a Captain, Slack itself) gets the exact channel id and not a
+// reference, <#C123|name>, so whoever reads it (Kepler Agent, a Captain, Slack itself) gets the exact channel id and not a
 // name to guess from. The Mac and phone composers share this; convex/inbox.ts slackChannels lists the channels.
 
 /** A channel the picker offers: its Slack id, its name without the #, and whether it's private (drawn with a lock). */

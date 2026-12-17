@@ -348,7 +348,7 @@ export default {
   'settings.agent.personalInstructions': 'Instructions personnelles',
   'settings.agent.workspaceView': 'Affichage des instructions de l’espace de travail',
   'settings.agent.personalView': 'Affichage des instructions personnelles',
-  'settings.agent.yojiDefault': 'Par défaut de Kepler',
+  'settings.agent.keplerDefault': 'Par défaut de Kepler',
   'settings.agent.write': 'Écrire',
   'settings.agent.preview': 'Aperçu',
   'settings.agent.nothingYet': 'Rien pour l’instant.',

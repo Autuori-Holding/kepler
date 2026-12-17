@@ -52,7 +52,7 @@ export type { ChatTurn };
 /**
  * One reply from the active model provider: its text, whether a Claude model wrote it, and its cost when known. With
  * no provider active it is the overlay's model on the agent connection's token, and null without either. `use: 'agent'`
- * runs on yoji Agent's model for that chat (its own pick, else Settings › Chats' default); everything else, task drafts
+ * runs on Kepler Agent's model for that chat (its own pick, else Settings › Chats' default); everything else, task drafts
  * and Captain summaries, on Settings › Chats' default too. `tools` (a plain chat's web tools) run as the provider's own
  * tool calls, or on the text protocol (models.textTools) for the house model and a server that refuses tool calls.
  */

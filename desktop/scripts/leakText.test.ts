@@ -53,7 +53,7 @@ describe('leakText', () => {
 
   it('leaves alone words that only touch a name, and random-looking runs', () => {
     for (const line of [
-      'pending(\'yoji-phone\') and api.phone',
+      'pending(\'kepler-phone\') and api.phone',
       'lumen-wares-ish, the lumen warehouse, and illumen-ware',
       'sha512-Xrhys9QzK+/aRHYSb2Q== 4f9a1c2e8b7d6a5f3c2b1a0f9e8d7c6b5a4f3e2d',
       'a b c d e f, zed quokkas',

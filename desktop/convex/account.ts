@@ -50,7 +50,7 @@ export const me = userQuery({
 
 /**
  * Saves the owner's name and email: first run's About you step, and Add email in Settings → Profile. The name is the
- * profile's (account.me, and what yoji Agent calls you); the email labels the account on every device. Signing in
+ * profile's (account.me, and what Kepler Agent calls you); the email labels the account on every device. Signing in
  * never uses either. A field left out stays as it is.
  */
 export const setDetails = userMutation({

@@ -78,7 +78,7 @@ export default {
   'calendar.card.copyFailed': 'コピーできませんでした',
   'calendar.card.allDayDays': { other: '終日 · {count}日間' },
   'calendar.card.zone': '{range}（{place}）',
-  'calendar.card.yojiSession': 'Keplerセッション',
+  'calendar.card.keplerSession': 'Keplerセッション',
   'calendar.card.alsoOnGoogle': 'Google Calendarにもあります',
 
   'calendar.choice.type': '種類',
@@ -86,10 +86,10 @@ export default {
   'calendar.choice.event': 'イベント',
   'calendar.choice.calendar': 'カレンダー',
   'calendar.choice.sessionGoogle': 'セッション · Google Calendarにも表示',
-  'calendar.choice.sessionYoji': 'セッション · Keplerのみ',
+  'calendar.choice.sessionKepler': 'セッション · Keplerのみ',
   'calendar.choice.eventPick': 'イベント · カレンダーを選択',
   'calendar.choice.alsoShow': 'Google Calendarにも表示',
-  'calendar.choice.onlyYojiNote': 'Keplerにのみ表示されます。セッションをGoogle Calendarに表示するには、設定 → 連携でカレンダーを選んでください。',
+  'calendar.choice.onlyKeplerNote': 'Keplerにのみ表示されます。セッションをGoogle Calendarに表示するには、設定 → 連携でカレンダーを選んでください。',
 
   'calendar.new.tasks': 'タスク',
   'calendar.new.addsTo': 'Google Calendarの{calendar}にイベントを追加します。',

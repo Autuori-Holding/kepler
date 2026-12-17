@@ -56,19 +56,19 @@ describe('firecrawl/yoji pull request guards', () => {
 
 describe('the private-only scripts in a public checkout', () => {
   it('skip with a note instead of crashing, because firecrawl/yoji has no private/', () => {
-    const yoji = mkdtempSync(join(realpathSync(tmpdir()), 'yoji-public-'));
+    const kepler = mkdtempSync(join(realpathSync(tmpdir()), 'kepler-public-'));
     try {
-      mkdirSync(join(yoji, 'scripts'));
-      for (const f of ['ossPaths.mjs', 'ossExport.mjs', 'ossSync.mjs', 'ossSyncGate.mjs', 'ossSyncPull.mjs', 'ossSyncTitles.mjs', 'ossFirstImport.mjs', 'ossImport.mjs', 'ossHistory.mjs', 'binaryText.mjs', 'leakText.mjs', 'ossWorkflows.mjs', 'releaseAuto.mjs', 'releaseVersion.mjs']) copyFileSync(join(__dirname, f), join(yoji, 'scripts', f));
-      execFileSync('git', ['init', '-q'], { cwd: yoji });
+      mkdirSync(join(kepler, 'scripts'));
+      for (const f of ['ossPaths.mjs', 'ossExport.mjs', 'ossSync.mjs', 'ossSyncGate.mjs', 'ossSyncPull.mjs', 'ossSyncTitles.mjs', 'ossFirstImport.mjs', 'ossImport.mjs', 'ossHistory.mjs', 'binaryText.mjs', 'leakText.mjs', 'ossWorkflows.mjs', 'releaseAuto.mjs', 'releaseVersion.mjs']) copyFileSync(join(__dirname, f), join(kepler, 'scripts', f));
+      execFileSync('git', ['init', '-q'], { cwd: kepler });
       for (const [file, name] of [['ossExport.mjs', 'oss:export'], ['ossSync.mjs', 'oss:sync'], ['ossFirstImport.mjs', 'oss:first-import'], ['ossImport.mjs', 'oss:import'], ['ossHistory.mjs', 'oss:history']]) {
-        const res = spawnSync(process.execPath, [join(yoji, 'scripts', file), 'HEAD'], { cwd: yoji, encoding: 'utf8', env: { ...process.env, YOJI_SYNC_TOKEN: '' } });
+        const res = spawnSync(process.execPath, [join(kepler, 'scripts', file), 'HEAD'], { cwd: kepler, encoding: 'utf8', env: { ...process.env, KEPLER_SYNC_TOKEN: '' } });
         expect(res.stderr).toBe('');
         expect(res.status).toBe(0);
         expect(res.stdout).toContain(`${name}: skipped. It runs only in the private repository`);
       }
     } finally {
-      rmSync(yoji, { recursive: true, force: true });
+      rmSync(kepler, { recursive: true, force: true });
     }
   });
 
@@ -96,7 +96,7 @@ describe('the export allowlist', () => {
     expect(unlisted(['src/a.ts', 'private/x.json', 'Mobile/app.json', 'docs/new-spec.md', 'notes/todo.md'])).toEqual(['docs/new-spec.md', 'notes/todo.md']);
   });
 
-  it.skipIf(!privateCheckout(join(__dirname, '..')))('lists or leaves out every file tracked under yoji/, in the private repo the export comes from', () => {
+  it.skipIf(!privateCheckout(join(__dirname, '..')))('lists or leaves out every file tracked under kepler/, in the private repo the export comes from', () => {
     const tracked = execFileSync('git', ['ls-files', '-z', '.'], { cwd: join(__dirname, '..'), encoding: 'utf8' }).split('\0').filter(Boolean);
     expect(tracked.length).toBeGreaterThan(0);
     expect(unlisted(tracked)).toEqual([]);

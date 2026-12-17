@@ -182,10 +182,10 @@ describe('voice.transcribe', () => {
 
   it('needs the owner’s sign-in, for transcribing and for the key', async () => {
     const t = convexTest(schema, modules);
-    vi.stubEnv('YOJI_DEV_OPEN', '');
-    await expect(t.action(api.voice.transcribe, { audio: clip([1]), mimeType: 'audio/wav' })).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.action(api.voice.connectElevenLabs, { apiKey: 'sk_fictional_key' })).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.mutation(api.voice.disconnectElevenLabs, {})).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.query(api.voice.status, {})).rejects.toThrow(/^Sign in to yoji/);
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
+    await expect(t.action(api.voice.transcribe, { audio: clip([1]), mimeType: 'audio/wav' })).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.action(api.voice.connectElevenLabs, { apiKey: 'sk_fictional_key' })).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.mutation(api.voice.disconnectElevenLabs, {})).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.query(api.voice.status, {})).rejects.toThrow(/^Sign in to Kepler/);
   });
 });

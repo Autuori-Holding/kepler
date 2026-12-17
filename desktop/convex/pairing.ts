@@ -28,10 +28,10 @@ const WELL_FORMED = new RegExp(`^[${ALPHABET}]{8}$`);
 export const WRONG_CODE = 'That code didn’t work. Codes last 10 minutes and work once.';
 /** The one answer to a wrong code on a deployment with no owner, whether or not a claim code was minted, so a guess can't tell. */
 export const WRONG_CLAIM = 'Enter the claim code that pnpm run setup printed to create this deployment’s owner account. Without one, run pnpm run setup -- --new-claim-code.';
-/** What a device that starts pairing without its refresh token hears: a yoji from before the proof, which can't send it. */
-export const PAIR_UPDATE = 'Update yoji on this device to pair a new device.';
+/** What a device that starts pairing without its refresh token hears: a Kepler from before the proof, which can't send it. */
+export const PAIR_UPDATE = 'Update Kepler on this device to pair a new device.';
 /** What a device hears when the refresh token it sent isn't this session's, or has expired. */
-export const PAIR_REFUSED = 'yoji couldn’t confirm this device’s sign-in, so it can’t pair a new device. Sign out and sign in again, then try again.';
+export const PAIR_REFUSED = 'Kepler couldn’t confirm this device’s sign-in, so it can’t pair a new device. Sign out and sign in again, then try again.';
 
 /** A typed pairing code as the canonical 8 characters: case, spaces and dashes don't matter, and I/L read as 1, O as 0. */
 export const normalizeCode = (s: string): string => s.toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
@@ -109,7 +109,7 @@ async function holdsSession(ctx: MutationCtx, sessionId: Id<'authSessions'> | nu
 /**
  * Starts pairing a device: a fresh code that replaces any earlier one. The code is returned only here, never stored.
  * `refreshToken` is this session's refresh token, the proof that the device's own sign-in asked (the file's header).
- * It's optional only so a yoji from before the proof hears to update instead of a validation error.
+ * It's optional only so a Kepler from before the proof hears to update instead of a validation error.
  */
 export const start = userMutation({
   args: { refreshToken: v.optional(v.string()) },

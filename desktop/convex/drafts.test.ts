@@ -51,9 +51,9 @@ describe('drafts:put and drafts:list', () => {
     expect(await t.query(api.drafts.list, {})).toEqual([{ conv: halcyon, text: '', updatedAt: NOW - 10, device: 'phone' }]);
   });
 
-  it('refuses Slack threads, DMs, Asana tasks, yoji Agent and edit drafts, and stores nothing', async () => {
+  it('refuses Slack threads, DMs, Asana tasks, Kepler Agent and edit drafts, and stores nothing', async () => {
     const t = convexTest(schema, modules);
-    for (const conv of [draftKey({ _id: 'kx1slackthread' }), draftKey({ _id: 'kx1slackdm' }), 'yoji.agent.new', `~edit:${halcyon}`, 'yoji.draft.capy_jam_halcyon'])
+    for (const conv of [draftKey({ _id: 'kx1slackthread' }), draftKey({ _id: 'kx1slackdm' }), 'kepler.agent.new', `~edit:${halcyon}`, 'kepler.draft.capy_jam_halcyon'])
       await expect(t.mutation(api.drafts.put, row(conv, 'private text', NOW))).rejects.toThrow(/Slack and DM drafts stay on the device/);
     expect(await t.run((ctx) => ctx.db.query('drafts').collect())).toEqual([]);
   });
@@ -66,10 +66,10 @@ describe('drafts:put and drafts:list', () => {
   });
 
   it('needs the owner’s sign-in', async () => {
-    vi.stubEnv('YOJI_DEV_OPEN', '');
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
     const t = convexTest(schema, modules);
-    await expect(t.mutation(api.drafts.put, row(halcyon, 'x', NOW))).rejects.toThrow(/^Sign in to yoji/);
-    await expect(t.query(api.drafts.list, {})).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.mutation(api.drafts.put, row(halcyon, 'x', NOW))).rejects.toThrow(/^Sign in to Kepler/);
+    await expect(t.query(api.drafts.list, {})).rejects.toThrow(/^Sign in to Kepler/);
   });
 });
 
@@ -125,15 +125,15 @@ describe('drafts:edit', () => {
 
   it('refuses Slack threads, DMs and other unsynced drafts, and text over the limit', async () => {
     const t = convexTest(schema, modules);
-    for (const conv of [draftKey({ _id: 'kx1slackthread' }), draftKey({ _id: 'kx1slackdm' }), 'yoji.agent.new', `~edit:${halcyon}`])
+    for (const conv of [draftKey({ _id: 'kx1slackthread' }), draftKey({ _id: 'kx1slackdm' }), 'kepler.agent.new', `~edit:${halcyon}`])
       await expect(t.mutation(api.drafts.edit, edit(conv, '', 'private text', NOW))).rejects.toThrow(/Slack and DM drafts stay on the device/);
     await expect(t.mutation(api.drafts.edit, edit(halcyon, '', 'x'.repeat(20_001), NOW))).rejects.toThrow(/too long/);
     expect(await t.run((ctx) => ctx.db.query('drafts').collect())).toEqual([]);
   });
 
   it('needs the owner’s sign-in', async () => {
-    vi.stubEnv('YOJI_DEV_OPEN', '');
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
     const t = convexTest(schema, modules);
-    await expect(t.mutation(api.drafts.edit, edit(halcyon, '', 'x', NOW))).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.mutation(api.drafts.edit, edit(halcyon, '', 'x', NOW))).rejects.toThrow(/^Sign in to Kepler/);
   });
 });

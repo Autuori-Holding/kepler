@@ -1,4 +1,4 @@
-// Voice input on Mac: the recorder behind yoji Agent's mic, its waveform and its timer. Audio stays in memory: it
+// Voice input on Mac: the recorder behind Kepler Agent's mic, its waveform and its timer. Audio stays in memory: it
 // is recorded in segments of at most ~1.8 MB (a fresh MediaRecorder each, so every segment is a whole file), each
 // sent to Convex for transcription as it closes, then dropped. Behaviour follows Capy.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type RefObject } from 'react';
@@ -273,7 +273,7 @@ export const micIcon = (
 );
 export const spinner = <span className="ya-spin" aria-hidden="true" />;
 
-/** The mic in a chat composer other than yoji Agent's: records, then puts the transcript where the cursor was. */
+/** The mic in a chat composer other than Kepler Agent's: records, then puts the transcript where the cursor was. */
 export interface Dictation {
   voice: Voice;
   listen: (hold?: boolean) => void;

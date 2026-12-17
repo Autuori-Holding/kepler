@@ -177,7 +177,7 @@ export function ProviderCard({ p, list, children }: { p: (typeof PROVIDERS)[numb
   );
 }
 
-/** "Show task sessions on": off, or one of the calendars yoji can write to. */
+/** "Show task sessions on": off, or one of the calendars Kepler can write to. */
 function SessionCalendar({ calendars, connections, source }: { calendars: Calendar[]; connections: Connection[]; source: IntegrationsSource }): ReactElement | null {
   const t = useT();
   const choices = writableCalendars(calendars, connections);
@@ -333,7 +333,7 @@ function ColorPop({ anchor, current, onPick, onClose }: { anchor: DOMRect; curre
   );
 }
 
-/** Asks before a Disconnect that throws something away: what leaves yoji, and that nothing changes at the other end. */
+/** Asks before a Disconnect that throws something away: what leaves Kepler, and that nothing changes at the other end. */
 export function ConfirmDisconnect({ name, text, onConfirm, onCancel, verb = 'disconnect' }: { name: string; text: string; onConfirm: () => void; onCancel: () => void; verb?: 'disconnect' | 'delete' }): ReactElement {
   const ok = useRef<HTMLButtonElement>(null);
   const t = useT();

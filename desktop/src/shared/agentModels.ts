@@ -125,7 +125,7 @@ export function agentModelList(status: AgentModelStatus, options: AgentModelOpti
   return { list: { items: items.sort(composerOrder(catalog)), default: { modelId: fallback, source: 'settings' } }, refs, value };
 }
 
-/** Why yoji Agent isn't on its pick, in words, or null while it is (or nothing was picked). */
+/** Why Kepler Agent isn't on its pick, in words, or null while it is (or nothing was picked). */
 export function agentModelNote(status: AgentModelStatus | undefined, state: AgentModelState | null | undefined): string | null {
   if (!state?.pick || !state.missing) return null;
   const { kind, name, model: pick } = state.pick, fallback = status?.active?.model;
@@ -179,7 +179,7 @@ export function chatMaker(status: AgentModelStatus | undefined, state: AgentMode
   return at.kind && FIRST_PARTY.includes(at.kind) ? at.kind : null;
 }
 
-/** Which model yoji Agent uses and where it runs, in words: through the house model's name, "your Anthropic key", "your server at ollama.local:11434". */
+/** Which model Kepler Agent uses and where it runs, in words: through the house model's name, "your Anthropic key", "your server at ollama.local:11434". */
 function usesLine(model: string, kind: string, name: string, baseUrl?: string): string {
   if (kind === 'house') return t('agents.panel.model.usesHouse', { model, name });
   if (kind !== 'openaiCompatible') return t('agents.panel.model.usesKey', { model, name });
@@ -191,7 +191,7 @@ function usesLine(model: string, kind: string, name: string, baseUrl?: string): 
 }
 
 /**
- * The page's one line on which model yoji Agent answers with and where it comes from: its pick while that still works,
+ * The page's one line on which model Kepler Agent answers with and where it comes from: its pick while that still works,
  * else the model in use. "Uses Claude Sonnet through Brain", "Uses claude-opus-4-5 through your Anthropic key".
  */
 export function agentModelLine(status: AgentModelStatus | undefined, state: AgentModelState | null | undefined): string | null {

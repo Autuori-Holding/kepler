@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanCaptainText } from './captains';
 import { shipAsks, shipDecision, shipMarkers, shipReply, shipRows, stripShip } from './ship';
 
-const marker = (o: object) => `<!-- yoji:ship ${JSON.stringify(o)} -->`;
+const marker = (o: object) => `<!-- kepler:ship ${JSON.stringify(o)} -->`;
 const a = { repo: 'lumen/site', number: 244, title: 'Speaker and seek bar', sha: 'abc1234def', summary: 'Adds a speaker toggle and a seek bar to Captain audio.' };
 const b = { repo: 'lumen/engine', number: 14961, title: 'Smoothness-read loop fix', summary: 'Stops the read loop from spinning.' };
 const msg = `Two PRs are ready.\n\n${marker(a)}\n${marker(b)}\n\nSay ship or hold.`;
@@ -16,18 +16,18 @@ describe('ship markers', () => {
   });
 
   it('skips broken, incomplete and repeated markers, and fills a missing title', () => {
-    const text = ['<!-- yoji:ship {not json} -->', marker({ repo: 'nope', number: 1 }), marker({ repo: 'a/b', number: 0 }), marker({ repo: 'a/b', number: 3, sha: 'zz' }), marker({ repo: 'a/b', number: 3, title: 'again' })].join('\n');
+    const text = ['<!-- kepler:ship {not json} -->', marker({ repo: 'nope', number: 1 }), marker({ repo: 'a/b', number: 0 }), marker({ repo: 'a/b', number: 3, sha: 'zz' }), marker({ repo: 'a/b', number: 3, title: 'again' })].join('\n');
     expect(shipAsks(text)).toEqual([{ repo: 'a/b', number: 3, title: 'a/b#3', summary: '' }]);
     expect(shipAsks('No markers here, and <!-- a plain comment -->.')).toEqual([]);
   });
 
   it('reads a marker that names the PR with "pr", whatever text comes before it', () => {
     const card = [{ repo: 'lumen/engine', number: 16495, title: 'lumen/engine#16495', summary: '' }];
-    const m = '<!-- yoji:ship {"repo":"lumen/engine","pr":16495} -->';
+    const m = '<!-- kepler:ship {"repo":"lumen/engine","pr":16495} -->';
     expect(shipAsks(`[engine#16495](https://github.com/lumen/engine/pull/16495) adds Grid Star Countdown. Nobody has watched it at full speed yet.\n${m}`)).toEqual(card);
     expect(shipAsks(`Two sentences on one line. Then the marker: ${m}`)).toEqual(card);
     expect(shipAsks(`Ship it? ${m} Thanks.`)).toEqual(card);
-    expect(shipAsks('<!--yoji:ship{"repo":"lumen/engine","pr":16495}-->')).toEqual(card);
+    expect(shipAsks('<!--kepler:ship{"repo":"lumen/engine","pr":16495}-->')).toEqual(card);
   });
 
   it('takes the PR from "number", "pr" or "url", as a number, "#N", "owner/name#N" or a GitHub link', () => {
@@ -46,16 +46,16 @@ describe('ship markers', () => {
   });
 
   it('says why it skipped each broken marker', () => {
-    const text = ['<!-- yoji:ship {not json} -->', '<!-- yoji:ship ["a/b", 3] -->', marker({ repo: 'a/b' }), marker({ repo: 'a/b', pr: 'soon' }), marker({ pr: 7 }), marker({ repo: 'nope', number: 1 }), marker({ repo: 'a/b', number: 3, url: 'https://github.com/a/b/pull/4' }), marker({ repo: 'a/b', url: 'https://github.com/c/d/pull/3' }), marker({ repo: 'a/b', pr: 3 })].join('\n');
+    const text = ['<!-- kepler:ship {not json} -->', '<!-- kepler:ship ["a/b", 3] -->', marker({ repo: 'a/b' }), marker({ repo: 'a/b', pr: 'soon' }), marker({ pr: 7 }), marker({ repo: 'nope', number: 1 }), marker({ repo: 'a/b', number: 3, url: 'https://github.com/a/b/pull/4' }), marker({ repo: 'a/b', url: 'https://github.com/c/d/pull/3' }), marker({ repo: 'a/b', pr: 3 })].join('\n');
     const { asks, broken } = shipMarkers(text);
     expect(asks).toEqual([{ repo: 'a/b', number: 3, title: 'a/b#3', summary: '' }]);
     expect(broken.map((b) => b.slice(b.lastIndexOf('-->: ') + 5))).toEqual(['not JSON', 'not a JSON object', 'no "number", "pr" or "url"', 'no PR number in "number", "pr" or "url"', 'no "repo"', '"repo" isn\'t owner/name', 'its fields name different pull requests', 'its fields name different pull requests']);
     expect(shipMarkers(msg).broken).toEqual([]);
-    expect(stripShip(text)).not.toContain('yoji:ship');
+    expect(stripShip(text)).not.toContain('kepler:ship');
   });
 
   it('never shows the markers as text', () => {
-    expect(stripShip(msg)).not.toContain('yoji:ship');
+    expect(stripShip(msg)).not.toContain('kepler:ship');
     expect(cleanCaptainText(`<@user_01ABC> ${msg}`)).toBe('Two PRs are ready.\n\n\n\n\nSay ship or hold.');
   });
 

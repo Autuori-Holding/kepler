@@ -42,8 +42,8 @@ beforeEach(() => {
   firecrawlStatus = 200;
   overlay.messages = [];
   overlay.replies = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
-  vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
   vi.stubEnv('FIRECRAWL_API_KEY', '');
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const c = { url: String(input), auth: new Headers(init?.headers).get('authorization'), body: init?.body ? JSON.parse(String(init.body)) : undefined };

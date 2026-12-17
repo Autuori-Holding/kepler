@@ -1,5 +1,5 @@
 // The model picker's backend (Settings → General → New agents panel). The catalog is Capy's own (GET /v1/models),
-// read through the Capy connection, so every model and provider Capy serves shows up without yoji listing any. yoji
+// read through the Capy connection, so every model and provider Capy serves shows up without Kepler listing any. Kepler
 // keeps the defaults: the workspace's (new chats), each agent's (a Captain's, which its crew threads inherit in Capy),
 // and the Capy project new chats and agents are made in.
 import { v, type Infer } from 'convex/values';

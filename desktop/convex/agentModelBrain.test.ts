@@ -1,6 +1,6 @@
 // @vitest-environment edge-runtime
 /// <reference types="vite/client" />
-// yoji Agent's model picker offers each of the overlay's own models (sonnet, opus and haiku here), keeps the
+// Kepler Agent's model picker offers each of the overlay's own models (sonnet, opus and haiku here), keeps the
 // one picked, and runs the next reply on it. Before, the overlay had one model, so the picker listed only that.
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +28,7 @@ const ENC = btoa(String.fromCharCode(...new Uint8Array(32).fill(5)));
 
 beforeEach(() => {
   brain.models = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -49,7 +49,7 @@ async function ask(t: ReturnType<typeof convexTest>, text: string) {
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
-describe('House models in the yoji Agent picker', () => {
+describe('House models in the Kepler Agent picker', () => {
   it('lists every house model with its name, and the status names the one in use', async () => {
     const t = await setup();
     expect(await t.action(api.models.agentOptions, {})).toEqual([{ provider: 'brain', kind: 'house', name: 'Brain', active: true, models: ['sonnet', 'opus', 'haiku'], labels: { sonnet: 'Claude Sonnet', opus: 'Claude Opus', haiku: 'Claude Haiku' } }]);

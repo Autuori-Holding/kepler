@@ -43,7 +43,7 @@ span.mpk-mark{display:grid;place-items:center}
 .mpk-loading{display:flex;flex-direction:column;gap:12px;padding:12px 14px}
 .mpk-skel{display:block;height:12px;border-radius:4px;background:linear-gradient(90deg,var(--section) 0%,var(--shine) 50%,var(--section) 100%);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
 .mpk-skel-pill{width:96px;height:10px}
-/* A pick that isn't in effect (yoji Agent's key was removed): a small orange dot before the chevron; the tooltip says why. */
+/* A pick that isn't in effect (kepler Agent's key was removed): a small orange dot before the chevron; the tooltip says why. */
 .mpk-note{flex:none;width:6px;height:6px;border-radius:3px;background:var(--orange)}
 /* Effort and modes: one compact row of quiet text buttons; the picked one gets the hover fill. */
 .mpk-foot{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px;border-top:1px solid var(--b1)}

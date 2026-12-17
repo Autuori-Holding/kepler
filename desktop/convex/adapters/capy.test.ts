@@ -26,7 +26,7 @@ describe('capy adapter', () => {
   it('sends the key with a time limit and never after a redirect', async () => {
     const seen: RequestInit[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_input: string, init: RequestInit) => (seen.push(init), new Response('', { status: 307, headers: { location: 'https://elsewhere.example/captains' } }))));
-    await expect(capyAdapter.sync(conn())).rejects.toThrow('Capy answered with a redirect, which yoji doesn’t follow');
+    await expect(capyAdapter.sync(conn())).rejects.toThrow('Capy answered with a redirect, which Kepler doesn’t follow');
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ redirect: 'manual' });
     expect(seen[0]!.signal).toBeInstanceOf(AbortSignal);

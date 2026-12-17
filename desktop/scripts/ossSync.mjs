@@ -15,14 +15,14 @@
 //
 // It never writes .github/workflows, which the sync App has no permission for (ossWorkflows.mjs). The sync branch keeps
 // public main's workflow files as they are, the pull request lists each one it held back, and the full patch goes to
-// YOJI_SYNC_HELD_BACK when that names a file, for a maintainer to land by hand.
+// KEPLER_SYNC_HELD_BACK when that names a file, for a maintainer to land by hand.
 //
-// It labels the pull request `no release` (ossSyncPull.mjs) unless YOJI_SYNC_NO_RELEASE is false, which the maintainer
+// It labels the pull request `no release` (ossSyncPull.mjs) unless KEPLER_SYNC_NO_RELEASE is false, which the maintainer
 // sets when releasing is turned on, so until then a merged sync never releases. It also labels it when an open sync pull
 // request already has the label, so a maintainer's no release choice carries over to the sync that supersedes it. A no
 // release sync keeps public main's version in package.json (syncVersion), so main never names a version with no release.
 //
-// It pushes and opens the pull request with YOJI_SYNC_TOKEN, a GitHub App installation token that can write only to
+// It pushes and opens the pull request with KEPLER_SYNC_TOKEN, a GitHub App installation token that can write only to
 // firecrawl/yoji. --dry-run, or no token, does everything up to the push and prints the pull request instead.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,14 +38,14 @@ import { compareVersions, nextVersion, parseVersion, syncVersion, versionOf, wit
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 privateOnly(ROOT, 'oss:sync');
-const REPO = process.env.YOJI_PUBLIC_REPO ?? 'firecrawl/yoji';
-const REMOTE = process.env.YOJI_PUBLIC_REMOTE ?? `https://github.com/${REPO}.git`;
+const REPO = process.env.KEPLER_PUBLIC_REPO ?? 'firecrawl/yoji';
+const REMOTE = process.env.KEPLER_PUBLIC_REMOTE ?? `https://github.com/${REPO}.git`;
 const args = process.argv.slice(2);
 const rev = args.find((a) => !a.startsWith('--')) ?? 'HEAD';
-const token = process.env.YOJI_SYNC_TOKEN ?? '';
+const token = process.env.KEPLER_SYNC_TOKEN ?? '';
 const dry = args.includes('--dry-run') || !token;
-let noRelease = noReleaseOn(process.env.YOJI_SYNC_NO_RELEASE);
-if (!token) console.log('oss:sync: YOJI_SYNC_TOKEN is not set, so this is a dry run.');
+let noRelease = noReleaseOn(process.env.KEPLER_SYNC_NO_RELEASE);
+if (!token) console.log('oss:sync: KEPLER_SYNC_TOKEN is not set, so this is a dry run.');
 
 const git = (cwd, a, env = process.env) => execFileSync('git', a, { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
 // The token reaches git as a header, never in a URL, so no log or error message can show it.
@@ -56,7 +56,7 @@ const auth = token
 const top = git(ROOT, ['rev-parse', '--show-toplevel']);
 const sha = git(top, ['rev-parse', '--verify', `${rev}^{commit}`]);
 const short = sha.slice(0, 12);
-const out = mkdtempSync(join(tmpdir(), 'yoji-sync-'));
+const out = mkdtempSync(join(tmpdir(), 'kepler-sync-'));
 
 class Refusal extends Error {}
 
@@ -79,7 +79,7 @@ async function sync() {
 
   const held = base ? workflowChanges(repo, 'main', 'export') : [];
   if (held.length) {
-    if (process.env.YOJI_SYNC_HELD_BACK) writeFileSync(process.env.YOJI_SYNC_HELD_BACK, git(top, ['--git-dir', repo, 'diff', '--binary', '--no-renames', 'main', 'export', '--', '.github/workflows/']) + '\n');
+    if (process.env.KEPLER_SYNC_HELD_BACK) writeFileSync(process.env.KEPLER_SYNC_HELD_BACK, git(top, ['--git-dir', repo, 'diff', '--binary', '--no-renames', 'main', 'export', '--', '.github/workflows/']) + '\n');
     commitExport(repo, withBaseWorkflows(repo, 'main', 'export', join(repo, 'workflow-index')));
     console.log(`oss:sync: held back ${held.length} workflow change${held.length === 1 ? '' : 's'}: ${held.map((c) => `${c.path} (${c.status})`).join(', ')}`);
   }
@@ -171,7 +171,7 @@ function commitExport(repo, tree) {
   git(top, ['--git-dir', repo, 'update-ref', 'refs/heads/export', commit]);
 }
 
-/** The private commit the public main last came from: its "Sync from <sha>" or "Import yoji from <sha>" squash commit. */
+/** The private commit the public main last came from: its "Sync from <sha>" or "Import kepler from <sha>" squash commit. */
 function lastSynced(message) {
   const from = syncedFrom(message);
   if (!from) return null;
@@ -198,7 +198,7 @@ function lastGate(from) {
 }
 
 /**
- * The pull request body: the private changes to published files under yoji/ since the last sync, one title each, oldest
+ * The pull request body: the private changes to published files under kepler/ since the last sync, one title each, oldest
  * first (ossSyncTitles.mjs). A title the leak gate flags, with this commit's denylist or the last sync's, is left out and
  * counted instead, and a gate that can't answer stops the sync.
  */
@@ -216,7 +216,7 @@ function describe(from, version, next, held, lastDenylist) {
       ? `The sync labels this \`no release\`, so merging it releases nothing and package.json stays at v${version}. To release v${next} instead, remove the label and run the sync again: it writes v${next}, and merging that tags it and builds, signs and publishes the release (docs/releasing.md).`
       : `Merging this releases v${version}: it tags the merge and builds, signs and publishes the release (docs/releasing.md). To merge it without a release, add the label \`no release\` first.`,
     '',
-    from ? `The private changes to yoji since the last sync:` : 'The latest private changes to yoji (no earlier sync found):',
+    from ? `The private changes to kepler since the last sync:` : 'The latest private changes to kepler (no earlier sync found):',
     '',
     ...(kept.length ? kept.map((t) => `- ${t}`) : ['- (none with a publishable title)']),
     ...(flagged.size ? ['', `${flagged.size} more change${flagged.size === 1 ? '' : 's'} with a title the leak gate flags.`] : []),

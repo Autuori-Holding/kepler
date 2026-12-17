@@ -30,15 +30,15 @@ describe('who gets in', () => {
     () => t.action(api.voice.transcribe, { ...args, audio: new ArrayBuffer(0), mimeType: 'audio/wav' } as never),
   ];
 
-  it('warns once that YOJI_ACCESS_KEY is ignored, and the key opens nothing', async () => {
+  it('warns once that KEPLER_ACCESS_KEY is ignored, and the key opens nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubEnv('YOJI_DEV_OPEN', '');
-    vi.stubEnv('YOJI_ACCESS_KEY', 'secret');
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
+    vi.stubEnv('KEPLER_ACCESS_KEY', 'secret');
     const t = convexTest(schema, modules);
-    for (const call of calls(t)) await expect(call()).rejects.toThrow(/^Sign in to yoji/);
+    for (const call of calls(t)) await expect(call()).rejects.toThrow(/^Sign in to Kepler/);
     for (const call of calls(t, { key: 'secret' })) await expect(call()).rejects.toThrow(/Unexpected field `key`/);
-    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('YOJI_ACCESS_KEY'));
-    expect(lines).toEqual(['yoji ignores YOJI_ACCESS_KEY; remove it with npx convex env remove YOJI_ACCESS_KEY']);
+    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('KEPLER_ACCESS_KEY'));
+    expect(lines).toEqual(['Kepler ignores KEPLER_ACCESS_KEY; remove it with npx convex env remove KEPLER_ACCESS_KEY']);
     warn.mockRestore();
   });
 
@@ -51,19 +51,19 @@ describe('who gets in', () => {
     expect(await t.action(api.voice.transcribe, { audio: new ArrayBuffer(0), mimeType: 'audio/wav' })).toEqual({ ok: false, code: 'empty_transcript' });
   });
 
-  it('refuses every query, mutation and action without a sign-in unless YOJI_DEV_OPEN is exactly "1"', async () => {
+  it('refuses every query, mutation and action without a sign-in unless KEPLER_DEV_OPEN is exactly "1"', async () => {
     const t = await setup();
     for (const open of [undefined, '', '0', 'true', 'yes', ' 1', '1 ']) {
-      vi.stubEnv('YOJI_DEV_OPEN', open);
-      for (const call of calls(t)) await expect(call()).rejects.toThrow(/^Sign in to yoji/);
+      vi.stubEnv('KEPLER_DEV_OPEN', open);
+      for (const call of calls(t)) await expect(call()).rejects.toThrow(/^Sign in to Kepler/);
     }
   });
 
-  it('never opens a deployment that isn’t on this machine, whatever YOJI_DEV_OPEN says', async () => {
+  it('never opens a deployment that isn’t on this machine, whatever KEPLER_DEV_OPEN says', async () => {
     const t = await setup();
     for (const url of ['https://happy-otter-123.convex.cloud', 'https://localhost.evil.example', 'http://127.0.0.1.nip.io:3210', '', 'not a url']) {
       vi.stubEnv('CONVEX_CLOUD_URL', url);
-      for (const call of calls(t)) await expect(call()).rejects.toThrow(/^Sign in to yoji/);
+      for (const call of calls(t)) await expect(call()).rejects.toThrow(/^Sign in to Kepler/);
     }
     for (const url of ['http://127.0.0.1:3210', 'http://localhost:3210', 'http://[::1]:3210']) {
       vi.stubEnv('CONVEX_CLOUD_URL', url);

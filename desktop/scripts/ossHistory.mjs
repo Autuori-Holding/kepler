@@ -3,8 +3,8 @@
 // its current files, which is everything a visitor can read once it is public (private/first-import.md, step 6). It
 // reads only. It fails when:
 //
-//   - any commit any ref reaches (branches, tags and refs/pull/*) is authored or committed by anyone but yoji export
-//     <export@yoji.invalid>, the sync App (yoji-sync[bot]), GitHub's own web-flow, or an identity listed in
+//   - any commit any ref reaches (branches, tags and refs/pull/*) is authored or committed by anyone but kepler export
+//     <export@kepler.invalid>, the sync App (kepler-sync[bot]), GitHub's own web-flow, or an identity listed in
 //     private/leakcheck/history.json (the maintainer, Dependabot);
 //   - a commit is dated in a zone other than UTC. A merge GitHub wrote and signed on the web takes the zone of whoever
 //     merged it, so for one of those the zone is only a note;
@@ -18,7 +18,7 @@
 // identity is listed when its name and its email are both on one entry.
 //
 // The email rule also allows GitHub's noreply addresses here, which stand in for an account's own email. It
-// mirrors the repository into a temp dir, so it needs read access (YOJI_SYNC_TOKEN, GH_TOKEN or git's own credentials),
+// mirrors the repository into a temp dir, so it needs read access (KEPLER_SYNC_TOKEN, GH_TOKEN or git's own credentials),
 // and gh signed in for the pages. Output names the commit, file, pull request and rule, never the matched text.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -33,8 +33,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The identities a public commit may carry besides the listed ones: the export, the sync App, and GitHub's web-flow. */
 export const IDENTITIES = [
-  { name: EXPORT_IDENT.GIT_AUTHOR_NAME, email: /^export@yoji\.invalid$/ },
-  { name: 'yoji-sync[bot]', email: /^\d+\+yoji-sync\[bot\]@users\.noreply\.github\.com$/ },
+  { name: EXPORT_IDENT.GIT_AUTHOR_NAME, email: /^export@kepler\.invalid$/ },
+  { name: 'kepler-sync[bot]', email: /^\d+\+kepler-sync\[bot\]@users\.noreply\.github\.com$/ },
   { name: 'GitHub', email: /^noreply@github\.com$/ },
 ];
 const WEB_FLOW = IDENTITIES[2];
@@ -106,7 +106,7 @@ export function historyProblems(gitDir, denylist, listed = []) {
   for (const c of commits) {
     const allowed = (name, email) => isListed(listed, name, email) || IDENTITIES.some((i) => i.name === name && i.email.test(email));
     const wrong = [...(allowed(c.an, c.ae) ? [] : ['author']), ...(allowed(c.cn, c.ce) ? [] : ['committer'])];
-    if (wrong.length) identity.push(`${c.sha}  its ${wrong.join(' and ')} ${wrong.length > 1 ? "aren't" : "isn't"} yoji export, yoji-sync[bot], GitHub or a listed identity`);
+    if (wrong.length) identity.push(`${c.sha}  its ${wrong.join(' and ')} ${wrong.length > 1 ? "aren't" : "isn't"} kepler export, kepler-sync[bot], GitHub or a listed identity`);
     const zones = [...new Set([c.ad, c.cd].map((d) => d.split(' ')[1]))].filter((z) => z !== '+0000');
     const webMerge = c.cn === WEB_FLOW.name && WEB_FLOW.email.test(c.ce) && signed.has(c.full);
     if (zones.length) (webMerge ? notes : identity).push(`${c.sha}  dated ${zones.join(' and ')}, not +0000${webMerge ? ', in a merge GitHub made on the web' : ''}`);
@@ -199,10 +199,10 @@ function main() {
   const denylist = JSON.parse(readFileSync(join(ROOT, 'private', 'leakcheck', 'denylist.json'), 'utf8'));
   const allowList = join(ROOT, 'private', 'leakcheck', 'history.json');
   const listed = existsSync(allowList) ? JSON.parse(readFileSync(allowList, 'utf8')).identities : [];
-  const token = process.env.YOJI_SYNC_TOKEN || process.env.GH_TOKEN || '';
+  const token = process.env.KEPLER_SYNC_TOKEN || process.env.GH_TOKEN || '';
   const auth = token ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` } : {};
 
-  const dir = mkdtempSync(join(tmpdir(), 'yoji-history-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kepler-history-'));
   try {
     const mirror = join(dir, 'mirror.git');
     const clone = spawnSync('git', ['clone', '-q', '--mirror', remote, mirror], { encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...auth } });
@@ -214,7 +214,7 @@ function main() {
     const history = historyProblems(mirror, denylist, listed);
     let items;
     try {
-      items = pages(repo, process.env.YOJI_GH || 'gh');
+      items = pages(repo, process.env.KEPLER_GH || 'gh');
     } catch (e) {
       console.error(`oss:history: ${e.message}`);
       return 2;

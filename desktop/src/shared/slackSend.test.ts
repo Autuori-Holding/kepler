@@ -51,9 +51,9 @@ describe('resolveTarget', () => {
 });
 
 describe('the Slack message', () => {
-  it('is the text in a section, with Sent using yoji in a context block under it', () => {
+  it('is the text in a section, with Sent using Kepler in a context block under it', () => {
     expect(signedBlocks('Ship it *today*')).toEqual([{ type: 'section', text: { type: 'mrkdwn', text: 'Ship it *today*' } }, { type: 'context', elements: [{ type: 'mrkdwn', text: SIGNATURE }] }]);
-    expect(SIGNATURE).toBe('Sent using *yoji*');
+    expect(SIGNATURE).toBe('Sent using *kepler*');
     expect(targetLabel({ kind: 'channel', name: 'launch' })).toBe('#launch');
     expect(targetLabel({ kind: 'person', name: 'Ana Ruiz' })).toBe('Ana Ruiz');
   });

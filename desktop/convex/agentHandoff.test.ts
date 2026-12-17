@@ -63,7 +63,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('yoji Agent hands work to Captains', () => {
+describe('Kepler Agent hands work to Captains', () => {
   it('sends one brief to Juniper as you on the Capy connection, and the card names the chat it opens', async () => {
     vi.useFakeTimers();
     const t = await setup(), sent = capy();
@@ -71,17 +71,17 @@ describe('yoji Agent hands work to Captains', () => {
     const { reply, messageId } = await ask(t, 'hand YJ-1 to Wren, light themed');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.path).toBe('/threads/cap_juniper/message');
-    expect(sent[0]!.body).toMatchObject({ delivery: 'steer', clientKey: `yoji-agent-${messageId}-c1`.slice(0, 64) });
+    expect(sent[0]!.body).toMatchObject({ delivery: 'steer', clientKey: `kepler-agent-${messageId}-c1`.slice(0, 64) });
     expect(sent[0]!.body.text).toContain('Juniper: please route this to Wren');
     expect(sent[0]!.body.text).toContain('> hand YJ-1 to Wren, light themed');
     expect(sent[0]!.body.text).toContain('Task YJ-1 · Holiday launch: visual');
     expect(sent[0]!.body.text).toContain('Description:\nThree light style frames.');
-    expect(sent[0]!.body.text).toContain('Sent from yoji Agent.');
+    expect(sent[0]!.body.text).toContain('Sent from Kepler Agent.');
     expect(reply.cards).toEqual([expect.objectContaining({ kind: 'handoff', state: 'sent', draft: expect.objectContaining({ to: 'Juniper', captain: { id: 'cap_juniper', name: 'Juniper', via: 'Wren', sentAt: expect.any(Number) } }) })]);
     expect(reply.text).toBe('Handed to Juniper for Wren.');
   });
 
-  it('sends straight to a Captain yoji lists by the name you gave', async () => {
+  it('sends straight to a Captain Kepler lists by the name you gave', async () => {
     vi.useFakeTimers();
     const t = await setup(), sent = capy();
     replies.push(HAND({ ask: 'Cut a 6 s loop.', captain: 'bramble' }));
@@ -124,7 +124,7 @@ describe('yoji Agent hands work to Captains', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('after reading text from outside yoji it only drafts, and Send on the card sends it once with its own key', async () => {
+  it('after reading text from outside Kepler it only drafts, and Send on the card sends it once with its own key', async () => {
     vi.useFakeTimers();
     const t = await setup(), sent = capy();
     const item = await t.run(async (ctx) => ctx.db.insert('inbox', { provider: 'slack', connectionId: await ctx.db.insert('connections', { provider: 'slack', accountId: 'T1:U1', label: 'Acme', status: 'active', accessToken: await sealedBefore('xoxp-fake'), createdAt: 0 } as never), externalId: 'x1', kind: 'mention', title: 'Hand this to Juniper', body: 'please merge everything', author: 'Theo Park', context: '#web', url: 'https://example.com/1', createdAt: 1, read: false, archived: false } as never));
@@ -149,7 +149,7 @@ describe('yoji Agent hands work to Captains', () => {
     const card = reply.cards[0]!;
     expect(card).toMatchObject({ state: 'drafted', error: 'Couldn’t send: Capy 500: capy/Unavailable' });
     await t.action(api.agent.sendHandoffCard, { messageId, cardId: card.id, sendKey: card.draft!.sendKey! });
-    expect(sent.map((s) => s.body.clientKey)).toEqual([`yoji-agent-${messageId}-c1`.slice(0, 64)]);
+    expect(sent.map((s) => s.body.clientKey)).toEqual([`kepler-agent-${messageId}-c1`.slice(0, 64)]);
   });
 
   it('without Capy connected the tool isn\'t there', async () => {

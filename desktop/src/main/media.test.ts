@@ -36,8 +36,8 @@ describe('fetchMedia', () => {
 
   it('refuses every other scheme before it fetches', async () => {
     const ses = session();
-    for (const url of ['file:///etc/passwd', 'FILE:///Users/sam/.ssh/id_ed25519', 'file://localhost/etc/hosts', 'yoji://media/1', 'x-custom:thing', 'http://127.0.0.1:3210/api/storage/1', 'http://localhost:8080/admin', 'http://cdn.example.com/a.png', 'blob:https://cdn.example.com/1', 'javascript:alert(1)', 'about:blank', 'ftp://example.com/a.png', '/etc/passwd', 'not a url', '']) {
-      await expect(fetchMedia(ses, url), url).rejects.toThrow('yoji saves pictures and videos only from https links');
+    for (const url of ['file:///etc/passwd', 'FILE:///Users/sam/.ssh/id_ed25519', 'file://localhost/etc/hosts', 'kepler://media/1', 'x-custom:thing', 'http://127.0.0.1:3210/api/storage/1', 'http://localhost:8080/admin', 'http://cdn.example.com/a.png', 'blob:https://cdn.example.com/1', 'javascript:alert(1)', 'about:blank', 'ftp://example.com/a.png', '/etc/passwd', 'not a url', '']) {
+      await expect(fetchMedia(ses, url), url).rejects.toThrow('Kepler saves pictures and videos only from https links');
     }
     expect(ses.fetch).not.toHaveBeenCalled();
   });
@@ -54,14 +54,14 @@ describe('the window’s Download menu item', () => {
     mediaActions(w as never);
     on.get('media:download')!({ sender: w.webContents }, { url: 'file:///etc/passwd', kind: 'image' });
     await vi.waitFor(() => expect(send).toHaveBeenCalled());
-    expect(send).toHaveBeenCalledWith('media', { kind: 'error', text: 'Couldn’t download the image: yoji saves pictures and videos only from https links' });
+    expect(send).toHaveBeenCalledWith('media', { kind: 'error', text: 'Couldn’t download the image: Kepler saves pictures and videos only from https links' });
     expect(ses.fetch).not.toHaveBeenCalled();
   });
 });
 
 describe('a chat file saved to Downloads', () => {
   it('drops the invisible characters that could disguise its extension', async () => {
-    paths.downloads = mkdtempSync(join(tmpdir(), 'yoji-downloads-'));
+    paths.downloads = mkdtempSync(join(tmpdir(), 'kepler-downloads-'));
     const saved = await handle.get('file:download')!({ sender: {} }, { name: 'invoice\u202Efdp.command', data: new TextEncoder().encode('bytes').buffer });
     expect(saved).toEqual({ path: join(paths.downloads, 'invoicefdp.command'), name: 'invoicefdp.command' });
     expect(readdirSync(paths.downloads)).toEqual(['invoicefdp.command']);
@@ -81,7 +81,7 @@ describe('the Mark of the Web on Windows', () => {
 
   it('marks a download as from the internet, naming the https site it came from', async () => {
     runOn('win32');
-    paths.downloads = mkdtempSync(join(tmpdir(), 'yoji-downloads-'));
+    paths.downloads = mkdtempSync(join(tmpdir(), 'kepler-downloads-'));
     const fetched = (await handle.get('file:download')!({ sender: { session: session() } }, { name: 'invoice.pdf.exe', url: 'https://files.example.com/f/1/invoice.pdf.exe?sig=abc' })) as { path: string };
     expect(fetched.path).toBe(join(paths.downloads, 'invoice.pdf.exe'));
     expect(streams.get(`${fetched.path}:Zone.Identifier`)).toBe('[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://files.example.com\r\n');
@@ -127,7 +127,7 @@ describe('a Captain PDF’s preview bytes', () => {
 
   it('answers null for any other link, without fetching it', async () => {
     const ses = from(pdf);
-    for (const url of ['http://files.example.com/plan.pdf', 'http://127.0.0.1:3210/api/storage/1', 'file:///etc/passwd', 'data:application/pdf;base64,JVBERi0=', 'blob:app://yoji/1', 'javascript:alert(1)', 'not a url', '', 42, null]) expect(await read(ses, url), String(url)).toBeNull();
+    for (const url of ['http://files.example.com/plan.pdf', 'http://127.0.0.1:3210/api/storage/1', 'file:///etc/passwd', 'data:application/pdf;base64,JVBERi0=', 'blob:app://kepler/1', 'javascript:alert(1)', 'not a url', '', 42, null]) expect(await read(ses, url), String(url)).toBeNull();
     expect(ses.fetch).not.toHaveBeenCalled();
   });
 

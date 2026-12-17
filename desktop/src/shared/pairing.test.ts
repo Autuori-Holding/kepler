@@ -4,11 +4,11 @@ import { refusedSignIn, startPairing, typedServer } from './pairing';
 
 describe('refusedSignIn', () => {
   it('matches the text convex/lib.ts SIGN_IN throws', () => {
-    expect(refusedSignIn('Sign in to yoji. This needs your yoji account.')).toBe(true);
+    expect(refusedSignIn('Sign in to Kepler. This needs your Kepler account.')).toBe(true);
   });
   it('ignores other errors and nothing', () => {
-    expect(refusedSignIn('Can’t reach your yoji server')).toBe(false);
-    expect(refusedSignIn('Please sign in to yoji')).toBe(false);
+    expect(refusedSignIn('Can’t reach your Kepler server')).toBe(false);
+    expect(refusedSignIn('Please sign in to kepler')).toBe(false);
     expect(refusedSignIn(null)).toBe(false);
     expect(refusedSignIn('')).toBe(false);
   });
@@ -42,7 +42,7 @@ describe('startPairing', () => {
   });
 
   it('passes on every other refusal without asking again', async () => {
-    const refused = Object.assign(new Error('Uncaught ConvexError'), { data: 'Update yoji on this device to pair a new device.' });
+    const refused = Object.assign(new Error('Uncaught ConvexError'), { data: 'Update Kepler on this device to pair a new device.' });
     const start = vi.fn(async () => {
       throw refused;
     });

@@ -305,7 +305,7 @@ export const upsertDm = internalMutation({
   },
 });
 
-/** You wrote in a DM conversation (in Slack or yoji), so everything before it is read. */
+/** You wrote in a DM conversation (in Slack or Kepler), so everything before it is read. */
 export const dmAnswered = internalMutation({
   args: { accountId: v.string(), channel: v.string(), ts: v.string() },
   handler: async (ctx, { accountId, channel, ts }) => {
@@ -410,7 +410,7 @@ export const reply = userAction({
       }
       if (item.provider === CANVAS) {
         if (!item[CANVAS]) throw new Error(`Can’t tell which ${CANVAS_NAME} chat this came from`);
-        if (blobs.length) throw new Error(`${CANVAS_NAME} replies take attachments uploaded to ${CANVAS_NAME}, not through yoji`);
+        if (blobs.length) throw new Error(`${CANVAS_NAME} replies take attachments uploaded to ${CANVAS_NAME}, not through kepler`);
         const problem = sendProblem(body, attachments);
         if (problem) throw new Error(problem);
         const saved = await ctx.runMutation(internal.inbox.saveCanvasSend, { id, requestId: requestId ?? crypto.randomUUID(), text: body, files: attachments });
@@ -470,12 +470,12 @@ export const seeThread = userMutation({
   },
 });
 
-/** The Slack connection a yoji Agent message goes out on, with yoji's own token for it; one without a token can't send. */
+/** The Slack connection a Kepler Agent message goes out on, with Kepler's own token for it; one without a token can't send. */
 export async function ownSlack(ctx: ActionCtx): Promise<{ c: Doc<'connections'>; token: string }> {
   const rows = await ctx.runQuery(internal.inbox.slackConnections, {});
   const c = rows.find((r) => r.accessToken) ?? rows[0];
   if (!c) throw new ConvexError('Connect Slack in Settings → Integrations first');
-  if (!c.accessToken) throw new ConvexError('Connect your Slack app in Settings → Integrations to send from yoji');
+  if (!c.accessToken) throw new ConvexError('Connect your Slack app in Settings → Integrations to send from kepler');
   return { c, token: await accessToken(ctx, c) };
 }
 
@@ -567,7 +567,7 @@ async function conversation(ctx: ActionCtx, token: string, item: Doc<'inbox'>, c
   return value.messages;
 }
 
-/** The last messages of an item's Slack conversation as short lines for yoji Agent; empty when it isn't Slack or Slack won't say. */
+/** The last messages of an item's Slack conversation as short lines for Kepler Agent; empty when it isn't Slack or Slack won't say. */
 export async function threadLines(ctx: ActionCtx, id: string, me?: string): Promise<string[]> {
   try {
     const { item, c, token } = await itemAndToken(ctx, id);
@@ -602,7 +602,7 @@ export const unnamedDms = internalQuery({
 });
 
 /**
- * Names the person on each Slack DM row stored before yoji could (a Slack Connect user users.info can't read showed as
+ * Names the person on each Slack DM row stored before Kepler could (a Slack Connect user users.info can't read showed as
  * "Slack"): one conversation read per row, no text kept. Run once with `npx convex run inbox:backfillDmAuthors`.
  */
 export const backfillDmAuthors = internalAction({
@@ -771,8 +771,8 @@ export const slackConnections = internalQuery({
 });
 
 /**
- * The item through which yoji follows a Slack thread, the way the sync's followThreads does: the newest unarchived
- * mention or thread item of the last FOLLOW_FOR in that thread, or null when yoji doesn't follow it.
+ * The item through which Kepler follows a Slack thread, the way the sync's followThreads does: the newest unarchived
+ * mention or thread item of the last FOLLOW_FOR in that thread, or null when Kepler doesn't follow it.
  */
 export async function followedThread(ctx: QueryCtx, accountId: string, channel: string, threadTs: string): Promise<Id<'inbox'> | null> {
   const prefix = `${accountId}:${channel}:`, since = Date.now() - slack.FOLLOW_FOR;
@@ -806,7 +806,7 @@ export const threadReply = internalMutation({
     if (!item || item.archived) return null;
     const at = Math.round(Number(latest.ts) * 1000);
     const own = (await ctx.db.query('inbox').withIndex('by_created', (q) => q.gte('createdAt', at - 60_000)).collect()).some((i) => i._id !== id && i.externalId.endsWith(`:${latest.ts}`));
-    // Replies from before yoji followed this thread are recorded quietly, so turning this on doesn't resurface old threads.
+    // Replies from before Kepler followed this thread are recorded quietly, so turning this on doesn't resurface old threads.
     const stale = at < Date.now() - 20 * 60_000;
     if (own || stale || seenReply(item, latest.ts)) return ctx.db.patch(id, { latest: { ...latest, text: latest.text.slice(0, 500) } });
     await ctx.db.patch(id, { latest: { ...latest, text: latest.text.slice(0, 500) }, read: false, createdAt: Math.max(item.createdAt, at), snoozedUntil: undefined });
@@ -1234,7 +1234,7 @@ const QUEUE_WINDOW = 2 * TURN_LIMIT;
 
 /**
  * The rows applyQueue works on: the connection's recent ones, plus any older row of a queued message's chat that already
- * shows that message (you replied to a chat idle for hours just as a turn yoji hasn't read yet started), so it's marked
+ * shows that message (you replied to a chat idle for hours just as a turn Kepler hasn't read yet started), so it's marked
  * Queued where it is instead of drawn a second time.
  */
 async function queueRows(ctx: MutationCtx, connectionId: Id<'connections'>, queue: readonly Infer<typeof queueOp>[]) {

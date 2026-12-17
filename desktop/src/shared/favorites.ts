@@ -1,6 +1,6 @@
 // Favorites: the agent conversations you keep at the top of the sidebar, one click from opening on their own. A favorite
 // is a conversation's key, the one the Agents list already gives it: a Captain (capy:), a Capy chat (capychat:), an
-// agent chat (<agent id>:), or a yoji Agent chat (yoji:); any other key is dropped when the list is read. The list is yours
+// agent chat (<agent id>:), or a Kepler Agent chat (kepler:); any other key is dropped when the list is read. The list is yours
 // rather than one device's, so it lives in the prefs table as JSON (convex/prefs.ts) beside a copy in this Mac's
 // localStorage. Pins are separate: a pin orders a row inside the Agents list, a favorite puts it in the sidebar.
 import type { Chat } from './agents';
@@ -15,8 +15,8 @@ export const MAX_FAVORITES = 20;
 /** A key longer than this isn't one of ours. */
 const MAX_KEY = 300;
 
-export type FavoriteKind = 'captain' | 'capychat' | typeof CANVAS | 'yoji';
-const PREFIX: Record<string, FavoriteKind> = { capy: 'captain', capychat: 'capychat', [CANVAS]: CANVAS, yoji: 'yoji' };
+export type FavoriteKind = 'captain' | 'capychat' | typeof CANVAS | 'kepler';
+const PREFIX: Record<string, FavoriteKind> = { capy: 'captain', capychat: 'capychat', [CANVAS]: CANVAS, kepler: 'kepler' };
 
 /** Which kind of conversation a key names, or null for anything that can't be a favorite (a task, a document, New chat). */
 export function favoriteKind(key: string): FavoriteKind | null {
@@ -26,8 +26,8 @@ export function favoriteKind(key: string): FavoriteKind | null {
   return PREFIX[key.slice(0, at)] ?? null;
 }
 
-/** The key a yoji Agent chat goes by among favorites. */
-export const yojiChatKey = (chatId: string): string => `yoji:${chatId}`;
+/** The key a Kepler Agent chat goes by among favorites. */
+export const keplerChatKey = (chatId: string): string => `kepler:${chatId}`;
 
 /** The list a stored value holds: favorite keys in order, without repeats or anything else, at most MAX_FAVORITES. */
 export function parseFavorites(raw: string | null | undefined): string[] {
@@ -78,27 +78,27 @@ export function movedFavorite(list: readonly string[], key: string, before: stri
   return next.every((k, i) => k === list[i]) ? list : next;
 }
 
-/** A yoji Agent chat as agent:chats lists it, as far as a favorite needs. */
-export interface FavoriteYojiChat { _id: string; title: string; updatedAt: number; working?: boolean; repliedAt?: number }
+/** A Kepler Agent chat as agent:chats lists it, as far as a favorite needs. */
+export interface FavoriteKeplerChat { _id: string; title: string; updatedAt: number; working?: boolean; repliedAt?: number }
 
 /** Where each kind of conversation comes from; null while that list hasn't loaded, or isn't asked for. */
 export interface FavoriteSources {
   captains: readonly Captain[] | null;
   canvas: readonly Chat[] | null;
   capyChats: readonly CapyChat[] | null;
-  yoji: readonly FavoriteYojiChat[] | null;
+  kepler: readonly FavoriteKeplerChat[] | null;
 }
 
 export type FavoriteRow =
   | { key: string; kind: 'captain'; title: string; captain: Captain }
   | { key: string; kind: CanvasId; title: string; chat: Chat }
   | { key: string; kind: 'capychat'; title: string; capyChat: CapyChat }
-  | { key: string; kind: 'yoji'; title: string; yoji: FavoriteYojiChat };
+  | { key: string; kind: 'kepler'; title: string; kepler: FavoriteKeplerChat };
 
 /**
  * The rows the sidebar draws, in the list's order: each favorite whose conversation is there and not archived. One
  * that's archived, deleted or not loaded yet draws nothing and stays in the list, so moving it out of Archived brings
- * its row back; deleting a yoji Agent chat also takes it out of the list (removeFavorite in the panel's History).
+ * its row back; deleting a Kepler Agent chat also takes it out of the list (removeFavorite in the panel's History).
  */
 export function favoriteRows(list: readonly string[], s: FavoriteSources): FavoriteRow[] {
   const rows: FavoriteRow[] = [];
@@ -113,9 +113,9 @@ export function favoriteRows(list: readonly string[], s: FavoriteSources): Favor
     } else if (kind === 'capychat') {
       const c = s.capyChats?.find((x) => x.id === id);
       if (c && !c.archived) rows.push({ key, kind, title: c.title, capyChat: c });
-    } else if (kind === 'yoji') {
-      const c = s.yoji?.find((x) => x._id === id);
-      if (c) rows.push({ key, kind, title: c.title || 'New chat', yoji: c });
+    } else if (kind === 'kepler') {
+      const c = s.kepler?.find((x) => x._id === id);
+      if (c) rows.push({ key, kind, title: c.title || 'New chat', kepler: c });
     }
   }
   return rows;
@@ -123,7 +123,7 @@ export function favoriteRows(list: readonly string[], s: FavoriteSources): Favor
 
 /** Which lists the sidebar has to read for these favorites, so it asks for nothing it won't draw. */
 export function favoriteNeeds(list: readonly string[]): Record<FavoriteKind, boolean> {
-  const need: Record<FavoriteKind, boolean> = { captain: false, capychat: false, [CANVAS]: false, yoji: false };
+  const need: Record<FavoriteKind, boolean> = { captain: false, capychat: false, [CANVAS]: false, kepler: false };
   for (const key of list) {
     const kind = favoriteKind(key);
     if (kind) need[kind] = true;

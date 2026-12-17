@@ -48,8 +48,8 @@ describe('pairDevice', () => {
   });
 
   it('hands back why pairing couldn’t start', async () => {
-    pairingCode.mockResolvedValueOnce('Update yoji on this device to pair a new device.');
-    expect(await pairDevice(null)).toEqual({ error: 'Update yoji on this device to pair a new device.' });
+    pairingCode.mockResolvedValueOnce('Update Kepler on this device to pair a new device.');
+    expect(await pairDevice(null)).toEqual({ error: 'Update Kepler on this device to pair a new device.' });
   });
 
   it('shows one dialog at a time: a second ask while it’s open shares its answer', async () => {

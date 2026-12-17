@@ -209,7 +209,7 @@ export function TaskBody({ t: task }: { t: Task }) {
                 draggable={editingSubtask !== i}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('application/x-yoji-subtask', String(i));
+                  e.dataTransfer.setData('application/x-kepler-subtask', String(i));
                   setDrag({ from: i, to: i });
                 }}
                 onDragOver={(e) => {

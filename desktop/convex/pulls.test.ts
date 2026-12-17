@@ -18,10 +18,10 @@ const pulls: Record<number, object> = {
   611: { state: 'open', merged: false, merged_at: null, created_at: iso(6), base: { ref: 'main' } },
 };
 const main = [
-  { sha: '0692bc4aaaaaaa', commit: { message: 'yoji: remove task counters everywhere (#627)', committer: { date: iso(75) } } },
-  { sha: '1648c01bbbbbbb', commit: { message: 'yoji: inbox images load through a signed, expiring link (#623)\n\nBody that mentions (#611)', committer: { date: iso(74) } } },
-  { sha: '1d6c190ccccccc', commit: { message: 'yoji: hide the pin on pinned rows until hover (#624)', committer: { date: iso(73) } } },
-  { sha: '2c2bd7edddddd', commit: { message: 'Revert "yoji: old thing (#611)" (#640)', committer: { date: iso(72) } } },
+  { sha: '0692bc4aaaaaaa', commit: { message: 'Kepler: remove task counters everywhere (#627)', committer: { date: iso(75) } } },
+  { sha: '1648c01bbbbbbb', commit: { message: 'Kepler: inbox images load through a signed, expiring link (#623)\n\nBody that mentions (#611)', committer: { date: iso(74) } } },
+  { sha: '1d6c190ccccccc', commit: { message: 'Kepler: hide the pin on pinned rows until hover (#624)', committer: { date: iso(73) } } },
+  { sha: '2c2bd7edddddd', commit: { message: 'Revert "Kepler: old thing (#611)" (#640)', committer: { date: iso(72) } } },
 ];
 
 /** GitHub's API over `pulls` and `main`, plus Capy's for one Captain whose transcript holds `items`; returns the GitHub calls with the auth header each carried. */
@@ -108,7 +108,7 @@ describe('reading pull requests from GitHub', () => {
 });
 
 describe('a Captain chat shows where each ship card’s pull request stands', () => {
-  const card = (n: number) => `<!-- yoji:ship {"repo":"lumen/site","number":${n},"title":"PR ${n}","sha":"abcdef1"} -->`;
+  const card = (n: number) => `<!-- kepler:ship {"repo":"lumen/site","number":${n},"title":"PR ${n}","sha":"abcdef1"} -->`;
   const items = [
     { id: '01M89J00000000000000000001', source: 'assistant', text: `Ship or hold?\n${[601, 623, 624, 610, 611].map(card).join('\n')}`, createdAt: iso(60) },
     { id: '01M89J00000000000000000002', source: 'user', text: 'ship it on lumen/site#601', authorName: 'Mara Quinn', sender: null, createdAt: iso(61) },

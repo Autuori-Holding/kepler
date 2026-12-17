@@ -12,34 +12,34 @@ vi.mock('electron', () => ({
 const { APP_PAGE, appFile, holdPages, pagesReach, registerAppScheme, rendererDir, serveApp } = await import('./appProtocol');
 const { rendererCsp } = await import('./csp');
 
-const ROOT = resolve('/Applications/yoji.app/Contents/Resources/app.asar/out/renderer');
+const ROOT = resolve('/Applications/kepler.app/Contents/Resources/app.asar/out/renderer');
 
 describe('appFile', () => {
-  it('serves yoji’s page and its assets from the renderer folder', () => {
+  it('serves Kepler’s page and its assets from the renderer folder', () => {
     expect(appFile(APP_PAGE, ROOT)).toBe(join(ROOT, 'index.html'));
     expect(appFile(`${APP_PAGE}#/quick`, ROOT)).toBe(join(ROOT, 'index.html'));
-    expect(appFile('app://yoji/assets/pdf.worker.min-Bx1.mjs?v=1', ROOT)).toBe(join(ROOT, 'assets', 'pdf.worker.min-Bx1.mjs'));
-    expect(appFile('app://yoji/assets/My%20Font.woff2', ROOT)).toBe(join(ROOT, 'assets', 'My Font.woff2'));
+    expect(appFile('app://kepler/assets/pdf.worker.min-Bx1.mjs?v=1', ROOT)).toBe(join(ROOT, 'assets', 'pdf.worker.min-Bx1.mjs'));
+    expect(appFile('app://kepler/assets/My%20Font.woff2', ROOT)).toBe(join(ROOT, 'assets', 'My Font.woff2'));
   });
 
   it('never reaches a file outside the renderer folder', () => {
-    for (const url of ['app://yoji/../../../../etc/passwd', 'app://yoji/%2e%2e/%2e%2e/%2e%2e/etc/passwd', 'app://yoji/%2fetc%2fpasswd'])
+    for (const url of ['app://kepler/../../../../etc/passwd', 'app://kepler/%2e%2e/%2e%2e/%2e%2e/etc/passwd', 'app://kepler/%2fetc%2fpasswd'])
       expect(appFile(url, ROOT), url).toBe(join(ROOT, 'etc', 'passwd'));
     for (const url of [
-      'app://yoji/..%2f..%2f..%2f..%2fetc%2fpasswd',
-      'app://yoji/assets/..%2f..%2f..%2fmain%2findex.js',
-      'app://yoji/..%5c..%5c..%5cmain%5cindex.js',
-      'app://yoji/index.html%00.png',
-      'app://yoji/%E0%A4%A',
-      'app://yoji/',
-      'app://yoji',
+      'app://kepler/..%2f..%2f..%2f..%2fetc%2fpasswd',
+      'app://kepler/assets/..%2f..%2f..%2fmain%2findex.js',
+      'app://kepler/..%5c..%5c..%5cmain%5cindex.js',
+      'app://kepler/index.html%00.png',
+      'app://kepler/%E0%A4%A',
+      'app://kepler/',
+      'app://kepler',
     ])
       expect(appFile(url, ROOT), url).toBeNull();
-    expect(appFile('app://yoji/..%2frenderer-old%2findex.html', ROOT)).toBeNull();
+    expect(appFile('app://kepler/..%2frenderer-old%2findex.html', ROOT)).toBeNull();
   });
 
-  it('answers only app://yoji', () => {
-    for (const url of ['app://halcyon/index.html', 'file:///etc/passwd', pathToFileURL(join(ROOT, 'index.html')).href, 'https://yoji/index.html', 'yoji://yoji/index.html', 'not a url'])
+  it('answers only app://kepler', () => {
+    for (const url of ['app://halcyon/index.html', 'file:///etc/passwd', pathToFileURL(join(ROOT, 'index.html')).href, 'https://kepler/index.html', 'kepler://kepler/index.html', 'not a url'])
       expect(appFile(url, ROOT), url).toBeNull();
   });
 });
@@ -59,9 +59,9 @@ describe('the app: scheme', () => {
     expect((await serve({ url: `${APP_PAGE}#/` })).status).toBe(200);
     expect(fetched.at(-1)).toBe(pathToFileURL(join(rendererDir(), 'index.html')).href);
     fetched.length = 0;
-    for (const url of ['app://yoji/..%2f..%2f..%2fetc%2fpasswd', 'app://yoji/..%2f..%2fmain%2findex.js', 'app://halcyon/index.html']) expect((await serve({ url })).status, url).toBe(404);
+    for (const url of ['app://kepler/..%2f..%2f..%2fetc%2fpasswd', 'app://kepler/..%2f..%2fmain%2findex.js', 'app://halcyon/index.html']) expect((await serve({ url })).status, url).toBe(404);
     expect(fetched).toEqual([]);
-    expect((await serve({ url: 'app://yoji/assets/missing.js' })).status).toBe(404);
+    expect((await serve({ url: 'app://kepler/assets/missing.js' })).status).toBe(404);
   });
 
   it('sends every file with the policy for the deployment this computer is on, and says when that changed', async () => {
@@ -69,20 +69,20 @@ describe('the app: scheme', () => {
     const csp = async (url: string) => (await serve({ url })).headers.get('Content-Security-Policy');
     expect(await csp(APP_PAGE)).toBe(rendererCsp(''));
     expect(pagesReach('https://bright-otter-214.convex.cloud')).toBe(true);
-    for (const url of [APP_PAGE, 'app://yoji/blank.html', 'app://yoji/assets/pdf.worker.min-Bx1.mjs']) expect(await csp(url), url).toBe(rendererCsp('https://bright-otter-214.convex.cloud'));
+    for (const url of [APP_PAGE, 'app://kepler/blank.html', 'app://kepler/assets/pdf.worker.min-Bx1.mjs']) expect(await csp(url), url).toBe(rendererCsp('https://bright-otter-214.convex.cloud'));
     expect(pagesReach('https://bright-otter-214.convex.cloud/')).toBe(false);
     expect(pagesReach('http://127.0.0.1:3210')).toBe(true);
     expect(await csp(APP_PAGE)).toContain('connect-src \'self\' blob: data: http://127.0.0.1:3210 ws://127.0.0.1:3210;');
     pagesReach('');
   });
 
-  it('holds yoji’s page until the storage copy is done, but never the blank page the copy uses', async () => {
+  it('holds Kepler’s page until the storage copy is done, but never the blank page the copy uses', async () => {
     const serve = handlers.get('app')!;
     let done!: () => void;
     holdPages(new Promise<void>((r) => (done = r)));
     let page = false;
     void serve({ url: APP_PAGE }).then(() => (page = true));
-    expect((await serve({ url: 'app://yoji/blank.html' })).status).toBe(200);
+    expect((await serve({ url: 'app://kepler/blank.html' })).status).toBe(200);
     await new Promise((r) => setTimeout(r, 10));
     expect(page).toBe(false);
     done();

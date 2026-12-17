@@ -9,7 +9,7 @@ import { parseMarkdown } from './markdown';
 import { withRefs } from './refs';
 import type { Captain } from './captains';
 
-// The opt-in Capy server (Settings → Agents → Capy → Advanced). Empty, every link is what yoji built before it existed;
+// The opt-in Capy server (Settings → Agents → Capy → Advanced). Empty, every link is what Kepler built before it existed;
 // set, every link is on its web address, and links on capy.ai still parse. example.com stands in for any other Capy.
 
 const SERVER = { web: 'https://capy.example.com', api: 'https://api.capy.example.com/api/v1' };
@@ -24,7 +24,7 @@ const linkOf = (text: string) => {
   return b?.kind === 'p' ? b.parts.flatMap((p) => (p.kind === 'link' ? [p.url] : []))[0] : undefined;
 };
 
-/** Every Capy page yoji builds, for one set of ids. */
+/** Every Capy page Kepler builds, for one set of ids. */
 const everyLink = async () => ({
   captain: captainUrl('jam_1'),
   issue: capyIssueUrl('ORB-47'),
@@ -50,7 +50,7 @@ const everyLink = async () => ({
 afterEach(() => setCapyWeb(null));
 
 describe('the Capy server setting', () => {
-  it('empty, builds exactly the links yoji built before it existed', async () => {
+  it('empty, builds exactly the links Kepler built before it existed', async () => {
     expect(capyWeb()).toBe('https://capy.ai');
     expect(await everyLink()).toEqual({
       captain: 'https://capy.ai/thread/jam_1',

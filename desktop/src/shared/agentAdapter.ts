@@ -1,4 +1,4 @@
-// The agent adapter contract (OSS design §2.3). Every agent yoji connects (Capy, or an MCP agent such as the canvas agent) is one
+// The agent adapter contract (OSS design §2.3). Every agent Kepler connects (Capy, or an MCP agent such as the canvas agent) is one
 // adapter, run in Convex actions (convex/adapters/). The apps draw threads and events, and ask an adapter's
 // capabilities what the chat may offer, so no screen knows which backend it talks to.
 
@@ -9,7 +9,7 @@ export type AgentKind = 'capy' | 'mcp';
 
 /** What an adapter can do; the chat hides anything its connection can't. */
 export interface AgentCapabilities {
-  /** Can begin a new thread from yoji. */
+  /** Can begin a new thread from Kepler. */
   start: boolean;
   /** Can send files. */
   attachments: boolean;
@@ -73,7 +73,7 @@ export interface AgentEvent {
   files?: AgentFile[];
   /** The sender, for role 'other'. */
   senderId?: string;
-  /** The clientKey yoji sent the message under, so an outbox copy and the agent's copy are one message. */
+  /** The clientKey Kepler sent the message under, so an outbox copy and the agent's copy are one message. */
   clientKey?: string;
   /** A question from the agent: the choices it offers, and you answer with one of them. */
   options?: string[];

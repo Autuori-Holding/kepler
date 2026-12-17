@@ -13,7 +13,7 @@ const links = (text: string) => {
   return out;
 };
 
-/** Where a link in agent text opens once yoji has asked Capy, with a resolver that knows LUM-7302 and ORB-4. */
+/** Where a link in agent text opens once Kepler has asked Capy, with a resolver that knows LUM-7302 and ORB-4. */
 const opens = (url: string) => {
   const code = capyCodeOf(url);
   return code ? capyCodePage(code, async (c) => (c === 'LUM-7302' ? { issue: c } : c === 'ORB-4' ? { thread: 'jam_01KCAPTAIN' } : c === 'HAL-4495' ? { thread: 'jam_01KCREW' } : null)) : Promise.resolve(url);
@@ -87,7 +87,7 @@ describe('capyCodePage', () => {
     expect(resolve).toHaveBeenCalledTimes(2);
   });
 
-  it('opens the threads list without asking before yoji is connected', async () => {
+  it('opens the threads list without asking before Kepler is connected', async () => {
     expect(await capyCodePage('ORB-904', undefined)).toBe(capyThreads());
   });
 });

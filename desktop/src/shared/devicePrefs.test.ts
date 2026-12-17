@@ -9,53 +9,53 @@ const storage = (init: Record<string, string>) => {
 describe('device prefs across accounts', () => {
   it('carries the look of the app and keeps each account’s own filters, folds and project tab', () => {
     const work = storage({
-      'yoji.display': JSON.stringify({ density: 'comfortable', sideW: 280, layout: 'board', filters: { project: ['p-work'] }, folded: { done: true }, pjTab: 'p-work' }),
-      'yoji.document-markdown': '1',
-      'yoji.split': '{"left":"work-tab"}',
-      'yoji.tabs': 'work tabs',
+      'kepler.display': JSON.stringify({ density: 'comfortable', sideW: 280, layout: 'board', filters: { project: ['p-work'] }, folded: { done: true }, pjTab: 'p-work' }),
+      'kepler.document-markdown': '1',
+      'kepler.split': '{"left":"work-tab"}',
+      'kepler.tabs': 'work tabs',
     });
-    const home = storage({ 'yoji.display': JSON.stringify({ density: 'compact', filters: { project: ['p-home'] }, pjTab: 'p-home' }), 'yoji.calendarChip': 'hidden', 'yoji.tabs': 'home tabs' });
+    const home = storage({ 'kepler.display': JSON.stringify({ density: 'compact', filters: { project: ['p-home'] }, pjTab: 'p-home' }), 'kepler.calendarChip': 'hidden', 'kepler.tabs': 'home tabs' });
     applySeed(deviceSeed(work.getItem), home);
-    expect(JSON.parse(home.m.get('yoji.display')!)).toEqual({ density: 'comfortable', sideW: 280, layout: 'board', filters: { project: ['p-home'] }, pjTab: 'p-home' });
-    expect(home.m.get('yoji.document-markdown')).toBe('1');
-    expect(home.m.has('yoji.calendarChip')).toBe(false);
-    expect(home.m.get('yoji.tabs')).toBe('home tabs');
-    expect(home.m.has('yoji.split')).toBe(false);
+    expect(JSON.parse(home.m.get('kepler.display')!)).toEqual({ density: 'comfortable', sideW: 280, layout: 'board', filters: { project: ['p-home'] }, pjTab: 'p-home' });
+    expect(home.m.get('kepler.document-markdown')).toBe('1');
+    expect(home.m.has('kepler.calendarChip')).toBe(false);
+    expect(home.m.get('kepler.tabs')).toBe('home tabs');
+    expect(home.m.has('kepler.split')).toBe(false);
   });
 
   it('leaves a new account’s storage alone when there is nothing to carry, and survives damaged values', () => {
     const fresh = storage({});
     applySeed({}, fresh);
     expect(fresh.m.size).toBe(0);
-    applySeed(deviceSeed(storage({ 'yoji.display': 'not json' }).getItem), fresh);
-    expect(fresh.m.has('yoji.display')).toBe(false);
+    applySeed(deviceSeed(storage({ 'kepler.display': 'not json' }).getItem), fresh);
+    expect(fresh.m.has('kepler.display')).toBe(false);
   });
 
   it('seeds once per switch, so a window opened later keeps what changed since', () => {
     const home = storage({});
-    const seed = { at: 100, values: deviceSeed(storage({ 'yoji.display': JSON.stringify({ density: 'compact' }) }).getItem) };
+    const seed = { at: 100, values: deviceSeed(storage({ 'kepler.display': JSON.stringify({ density: 'compact' }) }).getItem) };
     applySwitchSeed(seed, home);
-    expect(JSON.parse(home.m.get('yoji.display')!)).toEqual({ density: 'compact' });
-    home.setItem('yoji.display', JSON.stringify({ density: 'comfortable' }));
+    expect(JSON.parse(home.m.get('kepler.display')!)).toEqual({ density: 'compact' });
+    home.setItem('kepler.display', JSON.stringify({ density: 'comfortable' }));
     applySwitchSeed(seed, home);
-    expect(JSON.parse(home.m.get('yoji.display')!)).toEqual({ density: 'comfortable' });
+    expect(JSON.parse(home.m.get('kepler.display')!)).toEqual({ density: 'comfortable' });
     applySwitchSeed({ at: 0, values: {} }, storage({}));
     applySwitchSeed({ ...seed, at: 200 }, home);
-    expect(JSON.parse(home.m.get('yoji.display')!)).toEqual({ density: 'compact' });
+    expect(JSON.parse(home.m.get('kepler.display')!)).toEqual({ density: 'compact' });
   });
 
   // What one account keeps locally never reaches another. Each account's windows have their own
   // storage (main/accounts.ts), and a switch carries over only DEVICE_KEYS, so none of these may be among them.
   it.each([
-    ['DraftSync drafts', 'yoji.drafts'],
-    ['draft sync bases', 'yoji.draftBases'],
-    ['unsent sends', 'yoji.sends.capy:thread-1'],
-    ['the profile', 'yoji.profile'],
-    ['agent tabs', 'yoji.agentTabs'],
-    ['document places', 'yoji.document-places'],
+    ['DraftSync drafts', 'kepler.drafts'],
+    ['draft sync bases', 'kepler.draftBases'],
+    ['unsent sends', 'kepler.sends.capy:thread-1'],
+    ['the profile', 'kepler.profile'],
+    ['agent tabs', 'kepler.agentTabs'],
+    ['document places', 'kepler.document-places'],
   ])('never carries %s (%s) into another account', (_what, key) => {
     expect(DEVICE_KEYS).not.toContain(key);
-    const left = storage({ [key]: 'from the account being left', 'yoji.display': JSON.stringify({ density: 'compact' }) });
+    const left = storage({ [key]: 'from the account being left', 'kepler.display': JSON.stringify({ density: 'compact' }) });
     const next = storage({ [key]: 'the next account’s own' });
     applySwitchSeed({ at: 1, values: deviceSeed(left.getItem) }, next);
     expect(next.m.get(key)).toBe('the next account’s own');

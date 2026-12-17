@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fileKey, freshLinks, linkHour, LINK_WINDOW_MS, refusesWindow, relinked } from './fileLinks';
 
-const SITE = 'https://yoji-test.convex.site';
+const SITE = 'https://kepler-test.convex.site';
 const slack = (u: string, e: number, s = 'sig') => `${SITE}/slack/file?c=conn1&u=${u}&e=${e}&s=${s}`;
 const image = (f: string, e: number, s = 'sig') => `${SITE}/inbox/image?f=${f}&e=${e}&s=${s}`;
 

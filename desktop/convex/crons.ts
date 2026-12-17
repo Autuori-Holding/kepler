@@ -8,7 +8,7 @@ const crons = cronJobs();
 crons.interval('keep syncs and Captain polls going', { minutes: 10 }, internal.integrations.keepSyncing, {});
 
 // Reads where each issue In flight lists really stands in Capy, for both apps, and closes finished ones (reconcile.ts),
-// dry unless YOJI_RECONCILE is on: 144 runs a day whether or not an app is open.
+// dry unless KEPLER_RECONCILE is on: 144 runs a day whether or not an app is open.
 crons.interval('check In flight issues against Capy', { minutes: 10 }, internal.reconcile.check, {});
 
 export default crons;

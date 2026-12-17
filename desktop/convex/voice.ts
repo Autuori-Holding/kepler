@@ -1,4 +1,4 @@
-// Voice input for yoji's composers. The app records a segment, this action holds it in memory just long enough to hand
+// Voice input for Kepler's composers. The app records a segment, this action holds it in memory just long enough to hand
 // it to a speech-to-text service, and answers the text. The audio is never written anywhere. The service is ElevenLabs
 // Scribe on the key connected in Settings › Integrations, else the overlay's transcriber (convex/overlay.ts) when the
 // deployment has one that can answer, else Gemini Flash on the deployment's GEMINI_API_KEY. With none, voice isn't set up.

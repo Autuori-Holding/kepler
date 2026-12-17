@@ -56,12 +56,12 @@ describe('the calendar date across launches in America/New_York', () => {
     expect(wednesday.visDays().map((d) => dayOf(d.getTime()))).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']);
   });
 
-  it('forgets a date an older yoji stored for the calendar tab', async () => {
-    localStorage.setItem('yoji.tabs', JSON.stringify({ version: 1, tabs: [{ kind: 'cal' }], active: 'cal' }));
-    localStorage.setItem('yoji.tabViews', JSON.stringify({ version: 1, views: { cal: { calView: 'week', anchor: local(12, 7, 0).getTime() } } }));
+  it('forgets a date an older Kepler stored for the calendar tab', async () => {
+    localStorage.setItem('kepler.tabs', JSON.stringify({ version: 1, tabs: [{ kind: 'cal' }], active: 'cal' }));
+    localStorage.setItem('kepler.tabViews', JSON.stringify({ version: 1, views: { cal: { calView: 'week', anchor: local(12, 7, 0).getTime() } } }));
     const app = await launch(local(11, 25, 7, 30));
     expect(dayOf(app.openAt())).toBe('2026-11-25');
-    expect(localStorage.getItem('yoji.tabViews')).toBe(JSON.stringify({ version: 1, views: { cal: { calView: 'week' } } }));
+    expect(localStorage.getItem('kepler.tabViews')).toBe(JSON.stringify({ version: 1, views: { cal: { calView: 'week' } } }));
   });
 
   it('keeps where you went when you switch away and back in the same run', async () => {

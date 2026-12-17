@@ -21,7 +21,7 @@ let listed: unknown[];
 
 beforeEach(() => {
   listed = SDK_TOOLS;
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
   vi.stubGlobal('fetch', vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
     const m = JSON.parse(String(init?.body));
     if (m.id === undefined) return new Response(null, { status: 202 });

@@ -1,6 +1,6 @@
 // Whether a Linux desktop shows tray icons. Electron's Tray registers a StatusNotifierItem, which only appears when a
 // StatusNotifierWatcher runs (KDE, Xfce, Cinnamon, Ubuntu's GNOME with its AppIndicator extension). Stock GNOME has
-// none, and nothing tells the app its icon is invisible, so yoji asks the session bus.
+// none, and nothing tells the app its icon is invisible, so Kepler asks the session bus.
 import { execFile } from 'node:child_process';
 
 const WATCHER = 'org.kde.StatusNotifierWatcher';
@@ -25,7 +25,7 @@ export const xembedTray = (env: NodeJS.ProcessEnv): boolean => env.XDG_SESSION_T
 /**
  * True when tray icons show, false when they can't (a GNOME or Wayland session with no StatusNotifierWatcher), null
  * when it can't tell (neither gdbus nor dbus-send ran). Always true off Linux. Asked again each time: the GNOME
- * extension can load after yoji starts at login.
+ * extension can load after Kepler starts at login.
  */
 export async function trayHost(env: NodeJS.ProcessEnv = process.env): Promise<boolean | null> {
   if (process.platform !== 'linux') return true;

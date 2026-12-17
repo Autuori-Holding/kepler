@@ -9,7 +9,7 @@ import { withFiles } from './uploads';
 import { CANVAS, CANVAS_NAME, type CanvasId } from './canvasAgent';
 import { t } from './i18n';
 export type AgentId = CanvasId;
-/** An agent yoji works with; each app supplies avatar from its own image assets. */
+/** An agent Kepler works with; each app supplies avatar from its own image assets. */
 export interface Agent<Avatar = unknown> { id: AgentId; name: string; avatar: Avatar }
 export const AGENTS: Record<AgentId, Omit<Agent, 'avatar'>> = { [CANVAS]: { id: CANVAS, name: CANVAS_NAME } };
 let home = '';
@@ -106,7 +106,7 @@ export const chatKey = (ref: ChatRef): string => `${CANVAS}:${ref.canvasId}:${re
 export const chatKeyOf = (item: Pick<InboxItem, typeof CANVAS>): string | undefined => (item[CANVAS] ? chatKey(item[CANVAS]) : undefined);
 
 /** Where a reply box keeps its unsent text: one per agent chat, else per Inbox item (letters, digits, `.`, `_` and `-` only, for the phone keychain). */
-export const draftKey = (item: Pick<InboxItem, '_id' | typeof CANVAS>): string => `yoji.draft.${chatKeyOf(item) ?? item._id}`.replace(/[^\w.-]/g, '_');
+export const draftKey = (item: Pick<InboxItem, '_id' | typeof CANVAS>): string => `kepler.draft.${chatKeyOf(item) ?? item._id}`.replace(/[^\w.-]/g, '_');
 
 /** An unsent reply: its text and the people picked from @ suggestions in it. */
 export interface Draft { text: string; picked: { id: string; name: string }[] }

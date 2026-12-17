@@ -1,6 +1,6 @@
 # Weekly, grouped update pull requests for autcir/kepler: one for npm packages and one for GitHub Actions.
 #
-# This file is the open-source repository's Dependabot config: the export publishes yoji/ as the repository root, so it
+# This file is the open-source repository's Dependabot config: the export publishes kepler/ as the repository root, so it
 # applies there as .github/dependabot.yml. A Dependabot pull request lands like any other contribution (CONTRIBUTING.md,
 # How contributions land). The cooldown keeps a release out until it is a week old, like pnpm's minimumReleaseAge.
 version: 2

@@ -4,7 +4,7 @@ import { ConfirmDialog } from '../components/UiStates';
 import type { OpenVsxExtension } from '../../../../shared/workspaceTools';
 
 export function OpenVsxCatalog() {
-  const bridge = window.yoji?.workspaceEditor;
+  const bridge = window.kepler?.workspaceEditor;
   const [query, setQuery] = useState('');
   const [entries, setEntries] = useState<OpenVsxExtension[]>();
   const [installed, setInstalled] = useState<string[]>();

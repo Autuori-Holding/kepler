@@ -133,7 +133,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (memoryToken) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
   }
-  const desktop = window.yoji?.requestCommandCenter;
+  const desktop = window.kepler?.requestCommandCenter;
   let status: number;
   let text: string;
   if (desktop) {
@@ -567,7 +567,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
   async chooseAndAttachLocalRepository(projectId: string) {
-    const editor = window.yoji?.workspaceEditor;
+    const editor = window.kepler?.workspaceEditor;
     const localPath = editor ? await editor.chooseRepository() : undefined;
     if (localPath === null) return null;
     return api.attachLocalRepository({ projectId, ...(localPath ? { localPath } : { useWorkspaceRoot: true }) });
@@ -1649,9 +1649,9 @@ export async function streamBrainTurn(
     }
   };
 
-  // In the desktop app a relative fetch goes to app://yoji, which serves no API: the stream has to take the
+  // In the desktop app a relative fetch goes to app://kepler, which serves no API: the stream has to take the
   // same authenticated bridge as every other call, and the main process forwards its chunks as they arrive.
-  const desktopStream = window.yoji?.streamCommandCenter;
+  const desktopStream = window.kepler?.streamCommandCenter;
   if (desktopStream) {
     const id = `brain-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const feed = makeSseParser(handleFrame);
@@ -1725,13 +1725,13 @@ export async function streamRunEvents(
     }
   };
 
-  const desktopStream = window.yoji?.streamCommandCenter;
+  const desktopStream = window.kepler?.streamCommandCenter;
   if (desktopStream) {
     if (signal?.aborted) return;
     const id = `run-${runId}-${Date.now().toString(36)}`;
     const feed = makeSseParser(handle);
     // The card closes when the run ends or the page changes: stop the bridge, not only the waiting.
-    const cancel = (): void => window.yoji?.cancelCommandCenterStream?.(id);
+    const cancel = (): void => window.kepler?.cancelCommandCenterStream?.(id);
     signal?.addEventListener('abort', cancel, { once: true });
     try {
       await desktopStream(
@@ -1815,10 +1815,10 @@ export function connectRealtimeStream(
     controller = new AbortController();
     const headers: Record<string, string> = { 'X-Kepler-Client': '1' };
     if (memoryToken) headers.Authorization = `Bearer ${memoryToken}`;
-    const desktopStream = window.yoji?.streamCommandCenter;
+    const desktopStream = window.kepler?.streamCommandCenter;
     try {
       if (desktopStream) {
-        // Same reason as the brain stream: a relative fetch in the app asks app://yoji, not the workspace.
+        // Same reason as the brain stream: a relative fetch in the app asks app://kepler, not the workspace.
         desktopId = `events-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
         emit({ type: 'open' });
         const feed = makeSseParser(handle);
@@ -1856,7 +1856,7 @@ export function connectRealtimeStream(
     emit({ type: 'close' });
     if (timer) clearTimeout(timer);
     controller?.abort();
-    if (desktopId) window.yoji?.cancelCommandCenterStream?.(desktopId);
+    if (desktopId) window.kepler?.cancelCommandCenterStream?.(desktopId);
   };
 }
 
@@ -1895,7 +1895,7 @@ export function connectWebPtyStream(
 
   void (async () => {
     try {
-      const desktopStream = window.yoji?.streamCommandCenter;
+      const desktopStream = window.kepler?.streamCommandCenter;
       if (desktopStream) {
         const feed = makeSseParser(handle);
         await desktopStream(
@@ -1932,7 +1932,7 @@ export function connectWebPtyStream(
 
   return () => {
     controller.abort();
-    window.yoji?.cancelCommandCenterStream?.(streamId);
+    window.kepler?.cancelCommandCenterStream?.(streamId);
   };
 }
 

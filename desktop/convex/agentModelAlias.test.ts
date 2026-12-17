@@ -31,7 +31,7 @@ const ENC = btoa(String.fromCharCode(...new Uint8Array(32).fill(5)));
 
 beforeEach(() => {
   brain.models = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
 });
 afterEach(() => {
   vi.unstubAllEnvs();

@@ -7,7 +7,7 @@ import { CAPY_SERVER_MOVED } from './adapters/capy';
 import { sealedBefore } from './sealed.fixture';
 
 // The opt-in Capy server (Settings → Agents → Capy → Advanced) on the backend. Left out, every request and stored value
-// is what yoji sent and stored before it existed. Set, every Capy call goes to its API, its stock avatars come from its
+// is what Kepler sent and stored before it existed. Set, every Capy call goes to its API, its stock avatars come from its
 // web address, and the key is sealed with its API address, so the key never goes anywhere else. example.com stands in
 // for any other Capy.
 
@@ -28,8 +28,8 @@ function capy(good = 'capy-saved') {
 }
 
 beforeEach(() => {
-  vi.stubEnv('YOJI_DEV_OPEN', '1');
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', btoa(String.fromCharCode(...new Uint8Array(32).fill(5))));
+  vi.stubEnv('KEPLER_DEV_OPEN', '1');
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', btoa(String.fromCharCode(...new Uint8Array(32).fill(5))));
 });
 
 afterEach(() => {
@@ -49,7 +49,7 @@ describe('Capy with no Capy server set', () => {
     const saved = (await row(t))!;
     expect(Object.keys(saved).sort()).toEqual(['_creationTime', '_id', 'createdAt', 'kind', 'label', 'secret', 'status', 'updatedAt']);
     expect(saved).toMatchObject({ kind: 'capy', label: 'Capy', status: 'active' });
-    expect(saved.secret).toMatch(/^yoji-enc:v3:/);
+    expect(saved.secret).toMatch(/^kepler-enc:v3:/);
     const [listed] = await t.query(api.agents.connections, {});
     expect(listed).not.toHaveProperty('server');
     calls.length = 0;
@@ -84,7 +84,7 @@ describe('Capy with a Capy server set', () => {
     await t.action(api.agents.connectCapy, { apiKey: 'capy-saved', server: { web: 'https://capy.example.com/', api: 'https://api.capy.example.com/api/v1/' } });
     const saved = (await row(t))!;
     expect(saved.server).toEqual(SERVER);
-    expect(saved.secret).toMatch(/^yoji-enc:v3:/);
+    expect(saved.secret).toMatch(/^kepler-enc:v3:/);
     expect(saved.secret).not.toContain('capy-saved');
     expect(await t.query(api.agents.connections, {})).toMatchObject([{ kind: 'capy', server: SERVER }]);
     const [c] = await t.action(api.capy.list, {});

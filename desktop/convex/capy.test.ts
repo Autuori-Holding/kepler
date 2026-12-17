@@ -35,7 +35,7 @@ function capy(crew: object[] = []) {
       : p.endsWith('/digest') ? { markdown: '' }
       : p.endsWith('/crew') ? { items: crew }
       : p.endsWith('/messages') ? { items }
-      : p === '/threads/jam_peer' ? { id: 'jam_peer', title: `New ${CANVAS_NAME} chat from yoji` }
+      : p === '/threads/jam_peer' ? { id: 'jam_peer', title: `New ${CANVAS_NAME} chat from Kepler` }
       : null;
     return new Response(body ? JSON.stringify(body) : '', { status: body ? 200 : 404 });
   }));
@@ -54,9 +54,9 @@ describe('captain view', () => {
     const view = await t.action(api.capy.view, { id: 'cap1' });
     expect(view.messages).toEqual([
       { id: 'm1', mine: true, text: 'what are you working on', at: Date.parse('2026-10-21T17:00:00Z') },
-      { id: 'm2', mine: false, from: `New ${CANVAS_NAME} chat from yoji → Halcyon`, sender: { name: `New ${CANVAS_NAME} chat from yoji`, color: faceColor('jam_peer') }, senderId: 'jam_peer', text: 'Heads-up from ORB-16 on the deploy guard.', at: Date.parse('2026-10-21T17:01:00Z') },
+      { id: 'm2', mine: false, from: `New ${CANVAS_NAME} chat from Kepler → Halcyon`, sender: { name: `New ${CANVAS_NAME} chat from Kepler`, color: faceColor('jam_peer') }, senderId: 'jam_peer', text: 'Heads-up from ORB-16 on the deploy guard.', at: Date.parse('2026-10-21T17:01:00Z') },
       { id: 'm3', mine: false, text: 'Thanks, noted.', at: Date.parse('2026-10-21T17:02:00Z') },
-      { id: 'm3b', mine: false, from: `New ${CANVAS_NAME} chat from yoji → Halcyon`, sender: { name: `New ${CANVAS_NAME} chat from yoji`, color: faceColor('jam_peer') }, senderId: 'jam_peer', text: 'Bramble here.', at: Date.parse('2026-10-21T17:03:30Z') },
+      { id: 'm3b', mine: false, from: `New ${CANVAS_NAME} chat from Kepler → Halcyon`, sender: { name: `New ${CANVAS_NAME} chat from Kepler`, color: faceColor('jam_peer') }, senderId: 'jam_peer', text: 'Bramble here.', at: Date.parse('2026-10-21T17:03:30Z') },
       { id: 'm4', mine: true, qa: [{ q: 'How should we restart?', a: 'Wait, then restart once' }], text: '**Q:** How should we restart?\n**A:** Wait, then restart once', at: Date.parse('2026-10-21T17:04:00Z') },
     ]);
     expect(calls.filter((c) => c.endsWith('/threads/jam_peer'))).toHaveLength(1);

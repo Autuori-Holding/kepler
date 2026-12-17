@@ -1,4 +1,4 @@
-// Ask yoji's outbox: your questions, and your Stops, kept on this device until the server has them, the way #278 keeps
+// Ask Kepler's outbox: your questions, and your Stops, kept on this device until the server has them, the way #278 keeps
 // Captain sends. A question is saved here before the box clears; while the connection is down it reads "Waiting for
 // connection…" under your message, and it goes once when the connection is back, after a quit or a crash too, under its
 // requestId, so a send that went out but never answered can't make a second turn (convex/agent.ts send). A Stop is kept

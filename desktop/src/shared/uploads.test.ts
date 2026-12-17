@@ -102,9 +102,9 @@ describe('sending with attachments', () => {
       captainUpload: async (a: unknown) => (calls.push(['capy', a]), { fileId: 'file_1', url: 'https://capy/put', expiresAt: '' }),
       plainUpload: async () => (calls.push(['plain']), 'https://convex/upload'),
     };
-    expect(await grantUpload(source, CANVAS, up({ id: 'yoji-1' }))).toEqual({ ok: true, fileId: 'up1', putUrl: 'https://agent.example/put' });
+    expect(await grantUpload(source, CANVAS, up({ id: 'kepler-1' }))).toEqual({ ok: true, fileId: 'up1', putUrl: 'https://agent.example/put' });
     expect(await grantUpload(source, 'capy', up())).toEqual({ ok: true, fileId: 'file_1', putUrl: 'https://capy/put' });
-    expect(calls).toEqual([[CANVAS, { requestId: 'yoji-1', name: 'a.png', mimeType: 'image/png', bytes: 5 }], ['capy', { name: 'a.png', mediaType: 'image/png', sizeBytes: 5 }]]);
+    expect(calls).toEqual([[CANVAS, { requestId: 'kepler-1', name: 'a.png', mimeType: 'image/png', bytes: 5 }], ['capy', { name: 'a.png', mediaType: 'image/png', sizeBytes: 5 }]]);
     const refusing = { ...source, chatUpload: async () => ({ ok: false as const, failure: { kind: 'quota' as const, message: `${CANVAS_NAME} can’t start a session.` } }) };
     expect(await grantUpload(refusing, CANVAS, up())).toEqual({ ok: false, message: `${CANVAS_NAME} can’t start a session.` });
   });

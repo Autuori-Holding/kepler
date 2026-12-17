@@ -22,12 +22,12 @@ export function authorizeUrl(state: string, clientId: string, challenge?: string
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
-/** Revokes yoji's grant at Google: the refresh token when there is one, which ends its access tokens with it. */
+/** Revokes Kepler's grant at Google: the refresh token when there is one, which ends its access tokens with it. */
 export async function revoke(t: Tokens): Promise<void> {
   await request('Google', 'https://oauth2.googleapis.com/revoke', form({ token: t.refreshToken || t.accessToken }));
 }
 
-/** Whether a granted scope string lets yoji change events (the full calendar scope also does). */
+/** Whether a granted scope string lets Kepler change events (the full calendar scope also does). */
 export const canEditEvents = (scope: string | undefined): boolean =>
   !!scope && scope.split(' ').some((s) => s === EVENTS || s === 'https://www.googleapis.com/auth/calendar');
 
@@ -187,13 +187,13 @@ export function plainText(html: string): string {
     .trim();
 }
 
-/** The private extended property marking events yoji made to show a task session; syncs skip them. */
-export const SESSION_PROPERTY = 'yojiSession';
+/** The private extended property marking events Kepler made to show a task session; syncs skip them. */
+export const SESSION_PROPERTY = 'keplerSession';
 
 /**
  * Normalizes one Google event. All-day events keep their calendar dates (Google's end date is
  * exclusive, so endDay is the day before it); timed events get day keys in `tz`.
- * Cancelled events, working-location markers and yoji's own task-session events are dropped.
+ * Cancelled events, working-location markers and Kepler's own task-session events are dropped.
  */
 export function toEvent(e: any, tz: string): EventInput | null {
   if (!e?.id || e.status === 'cancelled' || e.eventType === 'workingLocation' || e.extendedProperties?.private?.[SESSION_PROPERTY]) return null;

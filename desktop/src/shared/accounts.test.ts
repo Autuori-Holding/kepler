@@ -15,12 +15,12 @@ describe('accounts', () => {
     expect(deploymentUrl(' Calm-Heron-877 ')).toBe('https://calm-heron-877.convex.cloud');
     expect(deploymentUrl('localhost')).toBe('localhost');
     expect(deploymentName('https://calm-heron-877.convex.cloud')).toBe('calm-heron-877');
-    expect(deploymentName('https://yoji.example.com')).toBe('yoji.example.com');
+    expect(deploymentName('https://kepler.example.com')).toBe('kepler.example.com');
   });
 
   it('takes https anywhere, and http only for a backend on this computer', () => {
-    for (const url of ['https://calm-heron-877.convex.cloud', 'https://yoji.example.com:8443', 'http://127.0.0.1:3210', 'http://127.4.5.6:3210', 'http://localhost:3210', 'http://[::1]:3210', 'HTTP://LOCALHOST:3210']) expect(deploymentUrlProblem(url), url).toBeNull();
-    for (const url of ['http://my-server:3210', 'http://192.168.1.20:3210', 'http://10.0.0.5', 'http://yoji.example.com', 'http://localhost.example.com:3210', 'http://127.0.0.1.example.com', 'http://[::2]:3210']) expect(deploymentUrlProblem(url), url).toBe('http');
+    for (const url of ['https://calm-heron-877.convex.cloud', 'https://kepler.example.com:8443', 'http://127.0.0.1:3210', 'http://127.4.5.6:3210', 'http://localhost:3210', 'http://[::1]:3210', 'HTTP://LOCALHOST:3210']) expect(deploymentUrlProblem(url), url).toBeNull();
+    for (const url of ['http://my-server:3210', 'http://192.168.1.20:3210', 'http://10.0.0.5', 'http://kepler.example.com', 'http://localhost.example.com:3210', 'http://127.0.0.1.example.com', 'http://[::2]:3210']) expect(deploymentUrlProblem(url), url).toBe('http');
     for (const url of ['localhost', 'yourdeployment', '', 'ftp://example.com', 'file:///etc/hosts', 'ws://127.0.0.1:3210']) expect(deploymentUrlProblem(url), url).toBe('notUrl');
   });
 
@@ -71,8 +71,8 @@ describe('accounts', () => {
 
   it('takes only an email as an email, so a deployment kept in its place reads as no email', () => {
     expect(emailAddress(' mara@example.com ')).toBe('mara@example.com');
-    expect(emailAddress('Mara+Yoji@Example.com')).toBe('mara+yoji@example.com');
-    for (const bad of ['https://bright-otter-214.convex.cloud', 'bright-otter-214', 'bright-otter-214.eu-west-1', 'https://mara@example.com/yoji', 'mara@localhost', '', null, undefined, 7]) expect(emailAddress(bad)).toBeNull();
+    expect(emailAddress('Mara+Kepler@Example.com')).toBe('mara+kepler@example.com');
+    for (const bad of ['https://bright-otter-214.convex.cloud', 'bright-otter-214', 'bright-otter-214.eu-west-1', 'https://mara@example.com/kepler', 'mara@localhost', '', null, undefined, 7]) expect(emailAddress(bad)).toBeNull();
     const stored = { active: 'a1', list: [{ id: 'a1', url: 'https://bright-otter-214.convex.cloud', email: 'https://bright-otter-214.convex.cloud', name: '', title: '', lastUsedAt: 1 }, { id: 'a2', url: 'https://calm-heron-877.convex.cloud', email: 'bright-otter-214', name: '', title: '', lastUsedAt: 2 }, { id: 'a3', url: 'https://swift-lynx-5.convex.cloud', email: 'mara@example.com', name: '', title: '', lastUsedAt: 3 }] };
     expect(parseAccounts(stored).list.map((a) => a.email)).toEqual([null, null, 'mara@example.com']);
   });

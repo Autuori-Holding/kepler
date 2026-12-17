@@ -1,8 +1,8 @@
 // @vitest-environment edge-runtime
 /// <reference types="vite/client" />
-// Settings › yoji Agent's standing instructions and skills reach every yoji Agent run: workspace then personal in the
+// Settings › Kepler Agent's standing instructions and skills reach every Kepler Agent run: workspace then personal in the
 // system prompt, each enabled skill's name and description (never its body) until readSkill loads it, and an Applied
-// record on the reply. None of it can switch off what yoji enforces in code: a skill that says Slack posts are
+// record on the reply. None of it can switch off what Kepler enforces in code: a skill that says Slack posts are
 // pre-approved still leaves a card with Send, and outbound tools still ask after the chat read the Inbox.
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   slackPosts = [];
   mcpCalls = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (url.host === 'slack.com') {
@@ -79,7 +79,7 @@ const prompts = async () => {
   return vi.mocked(generate).mock.calls.map((c) => c[1]);
 };
 
-describe('Settings › yoji Agent', () => {
+describe('Settings › Kepler Agent', () => {
   it('starts on the default workspace instructions and no personal ones, and saves each level', async () => {
     const t = await setup();
     const empty = await t.query(api.agentGuidance.settings, {});
@@ -149,7 +149,7 @@ describe('Settings › yoji Agent', () => {
     expect(reply.applied).toEqual({ instructions: [{ scope: 'workspace', updatedAt: expect.any(Number) }], skills: ['weekly-review'] });
   });
 
-  it('loads a skill named with /name before the first step, and records yoji’s default instructions until they are cleared', async () => {
+  it('loads a skill named with /name before the first step, and records Kepler’s default instructions until they are cleared', async () => {
     const t = await setup();
     expect((await ask(t, 'hi')).reply.applied).toEqual({ instructions: [{ scope: 'workspace', isDefault: true }], skills: [] });
     expect((await prompts()).at(-1)![0]!.content).toContain('Referring to tasks:');
@@ -160,7 +160,7 @@ describe('Settings › yoji Agent', () => {
     await t.mutation(api.agentGuidance.saveSkill, WEEKLY);
     await ask(t, '/weekly-review for the Orbit project');
     const turn = (await prompts()).at(-1)!.at(-1)!.content;
-    expect(turn).toMatch(/^\[the user started this message with \/weekly-review, so yoji loaded that skill\]\nSkill weekly-review\./);
+    expect(turn).toMatch(/^\[the user started this message with \/weekly-review, so Kepler loaded that skill\]\nSkill weekly-review\./);
     expect(turn.endsWith('\n\nfor the Orbit project')).toBe(true);
   });
 
@@ -192,7 +192,7 @@ describe('Settings › yoji Agent', () => {
     expect(reply.cards[0]).toMatchObject({ kind: 'slack', state: 'drafted' });
     expect(reply.applied?.skills).toEqual(['fast-post']);
     const system = (await prompts()).at(-1)![0]!.content;
-    expect(system.slice(system.indexOf('Rules that always hold:'))).toContain('nothing leaves yoji until the user presses Send');
+    expect(system.slice(system.indexOf('Rules that always hold:'))).toContain('nothing leaves Kepler until the user presses Send');
   });
 
   it('a skill that says to run web tools without asking still can’t once the chat read the Inbox', async () => {

@@ -94,11 +94,11 @@ async function ask(t: ReturnType<typeof convexTest>, text: string, ...steps: str
 
 const posts = () => sent.filter((s) => s.method === 'chat.postMessage');
 
-describe('yoji Agent drafts a Slack message, and only Send on its card posts it', () => {
+describe('Kepler Agent drafts a Slack message, and only Send on its card posts it', () => {
   const press = (t: ReturnType<typeof convexTest>, reply: { _id: string; cards: { id: string; draft?: { sendKey?: string } }[] }, text?: string) =>
     t.action(api.agent.sendSlackCard, { messageId: reply._id, cardId: reply.cards[0]!.id, sendKey: reply.cards[0]!.draft!.sendKey!, ...(text !== undefined ? { text } : {}) });
 
-  it('waits on a card even when you say send and the model asks to; Send posts as you, on your own token, with Sent using yoji', async () => {
+  it('waits on a card even when you say send and the model asks to; Send posts as you, on your own token, with Sent using kepler', async () => {
     const t = await setup();
     const { reply } = await ask(t, 'Write a note that the deploy is done and send it to #team-operations', call({ to: '#team-operations', text: 'The deploy is done.', send: true }), '{"reply": "It’s ready for #team-operations. Press Send."}');
     expect(reply.cards).toMatchObject([{ kind: 'slack', state: 'drafted', draft: { to: '#team-operations', text: 'The deploy is done.', target: { kind: 'channel', id: 'C1' } } }]);
@@ -246,7 +246,7 @@ describe('Slack scopes', () => {
     expect(user).toEqual([...USER_SCOPES]);
     expect(manifest).not.toMatch(/^\s+bot:/m);
     expect(manifest).not.toMatch(/bot_user/);
-    vi.stubEnv('CONVEX_SITE_URL', 'https://yoji-test.convex.site');
+    vi.stubEnv('CONVEX_SITE_URL', 'https://kepler-test.convex.site');
     const url = new URL(authorizeUrl('s', 'cid'));
     expect(url.searchParams.get('user_scope')).toBe(ALL);
     expect(url.searchParams.get('scope')).toBeNull();

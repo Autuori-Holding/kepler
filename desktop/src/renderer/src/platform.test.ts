@@ -4,7 +4,7 @@ import { catalogs } from '../../shared/i18n/locales';
 import { onThis, thisDevice } from './platform';
 
 describe('thisDevice', () => {
-  it('names the computer yoji runs on by its platform, as the Mac in a browser', () => {
+  it('names the computer Kepler runs on by its platform, as the Mac in a browser', () => {
     setLanguage('en');
     expect(thisDevice('mac')).toBe('This Mac');
     expect(thisDevice('windows')).toBe('This PC');
@@ -24,7 +24,7 @@ describe('thisDevice', () => {
   });
 });
 
-/** Each message that names the computer yoji runs on, as its Mac, PC and computer wordings. */
+/** Each message that names the computer Kepler runs on, as its Mac, PC and computer wordings. */
 const NAMED: [Key, Key, Key][] = [
   ['settings.profile.accountsMac', 'settings.profile.accountsPc', 'settings.profile.accountsComputer'],
   ['settings.profile.accountsNote', 'settings.profile.accountsNotePc', 'settings.profile.accountsNoteComputer'],

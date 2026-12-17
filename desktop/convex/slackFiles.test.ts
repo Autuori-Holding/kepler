@@ -14,7 +14,7 @@ const schema = defineSchema({ ...base.tables, ...integrationTables });
 const modules = import.meta.glob('./**/*.ts');
 const NOW = Date.parse('2026-11-14T18:00:00Z');
 const MENTION = `${Math.floor(NOW / 1000) - 3600}.000100`;
-const SITE = 'https://yoji-test.convex.site';
+const SITE = 'https://kepler-test.convex.site';
 const FILES = 'https://files.slack.com/files-pri/T1-F1';
 const VIDEO = { id: 'V1', title: 'clip.mov', mimetype: 'video/quicktime', size: 1000, mode: 'hosted', url_private: `${FILES}/clip.mov`, mp4: 'https://files.slack.com/files-tmb/T1-V1/clip.mp4', thumb_video: 'https://files.slack.com/files-tmb/T1-V1/thumb.jpg', thumb_video_w: 640, thumb_video_h: 360, permalink: 'https://example.slack.com/files/V1' };
 const image = (id: string, url: string, size = 1000) => ({ id, title: `${id}.png`, mimetype: 'image/png', size, mode: 'hosted', url_private: url, original_w: 800, original_h: 600 });
@@ -162,7 +162,7 @@ describe('/inbox/image', () => {
 
   it('still shows images on rows stored with a permanent storage URL, through a signed link instead', async () => {
     const { t, id } = await setup();
-    const legacy = 'https://yoji-test.convex.cloud/api/storage/old-permanent-link';
+    const legacy = 'https://kepler-test.convex.cloud/api/storage/old-permanent-link';
     await t.run(async (ctx) => {
       const storageId = await ctx.storage.store(new Blob([new Uint8Array(7)], { type: 'image/jpeg' }));
       const row = { provider: 'slack', connectionId: id, kind: 'dm', title: 'Lunch?', body: 'Lunch?', author: 'Mira Okafor', context: 'Direct message', url: 'https://example.slack.com/archives/D1/p1', createdAt: NOW, read: false };

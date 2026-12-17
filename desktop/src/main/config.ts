@@ -5,12 +5,12 @@
 // ID the Keychain asks for permission again after every Mac rebuild, and a Linux desktop with no keyring has nothing
 // better.
 //
-// Before yoji accounts, a computer kept a shared access key here: accessKeyEnc and accessKeyPlain in settings.json,
+// Before Kepler accounts, a computer kept a shared access key here: accessKeyEnc and accessKeyPlain in settings.json,
 // and userData/access-key. Nothing accepts it any more, so loading the settings deletes all three.
 import { app, safeStorage, type Rectangle } from 'electron';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_THEME, type Theme, type Welcome, type YojiConfig } from '../shared/bridge';
+import { DEFAULT_THEME, type Theme, type Welcome, type KeplerConfig } from '../shared/bridge';
 import { isTheme } from '../shared/theme';
 import { languagePref } from '../shared/i18n';
 import { defaultShortcut } from '../shared/quickShortcut';
@@ -51,7 +51,7 @@ export function sealing(): boolean {
 /**
  * Whether a secret sealed now can still be read after a crash. On Windows, Chromium keeps the DPAPI-wrapped key that
  * safeStorage seals with in userData/Local State, and writes that file some seconds after the profile's first seal: a
- * yoji killed before then comes back with a new key and can't read what it sealed. So until Local State holds the key,
+ * Kepler killed before then comes back with a new key and can't read what it sealed. So until Local State holds the key,
  * session.ts and accounts.ts keep their plain files beside the sealed copies, and a later launch removes them.
  */
 export function sealKept(): boolean {
@@ -97,7 +97,7 @@ export function loadSettings(): void {
   dropLocalAgents();
 }
 
-/** Deletes the shared access key a computer kept before yoji accounts. A disk that refuses is tried again next launch. */
+/** Deletes the shared access key a computer kept before Kepler accounts. A disk that refuses is tried again next launch. */
 function dropLegacyKey(): void {
   const legacy = stored as Stored & { accessKeyEnc?: unknown; accessKeyPlain?: unknown };
   try {
@@ -109,7 +109,7 @@ function dropLegacyKey(): void {
   } catch {}
 }
 
-/** Deletes the Claude Code and Codex settings a Mac kept while yoji ran them (localAgents, connectedAgents, agentFolders). */
+/** Deletes the Claude Code and Codex settings a Mac kept while Kepler ran them (localAgents, connectedAgents, agentFolders). */
 function dropLocalAgents(): void {
   const legacy = stored as Stored & { localAgents?: unknown; connectedAgents?: unknown; agentFolders?: unknown };
   if (!('localAgents' in legacy) && !('connectedAgents' in legacy) && !('agentFolders' in legacy)) return;
@@ -128,7 +128,7 @@ function write(): void {
   writeFileSync(file(), JSON.stringify(stored, null, 2));
 }
 
-export function settings(): YojiConfig {
+export function settings(): KeplerConfig {
   return {
     convexUrl: stored.convexUrl,
     shortcut: stored.shortcut,
@@ -142,7 +142,7 @@ export function settings(): YojiConfig {
   };
 }
 
-export function saveSettings(patch: Partial<YojiConfig>): void {
+export function saveSettings(patch: Partial<KeplerConfig>): void {
   stored = { ...stored, ...patch };
   write();
 }

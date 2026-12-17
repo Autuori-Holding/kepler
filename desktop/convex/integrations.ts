@@ -453,7 +453,7 @@ async function saveDetails(ctx: MutationCtx, connectionId: Id<'connections'>, ca
 
 /**
  * Replaces one calendar's synced window: upserts what Google returned and deletes the rest.
- * Rows a yoji edit holds past `fetchedAt` (when this sync asked Google) are left as they are.
+ * Rows a Kepler edit holds past `fetchedAt` (when this sync asked Google) are left as they are.
  * An event's guests, organizer and notes go to eventDetails, written only when their hash (the row's `detail`) changes,
  * so a sync reads no details and an unchanged one writes none.
  */
@@ -629,14 +629,14 @@ export async function withImages(ctx: ActionCtx, c: Doc<'connections'>, token: s
   return out;
 }
 
-/** DM items into the inbox, one row per conversation, with their images copied on yoji's own token. */
+/** DM items into the inbox, one row per conversation, with their images copied on Kepler's own token. */
 async function saveDms(ctx: ActionCtx, c: Doc<'connections'>, token: string, dms: { ts: string; item: InboxInput }[]): Promise<void> {
   if (!dms.length) return;
   const items = await withImages(ctx, c, token, dms.map((d) => d.item));
   await ctx.runMutation(internal.inbox.upsertDm, { connectionId: c._id, accountId: c.accountId, dms: dms.map((d, i) => ({ ts: d.ts, item: items[i]! })) });
 }
 
-/** One Slack sync on yoji's own token: mentions, DMs, the threads you're in and reactions to your messages. Returns the connection's new meta. */
+/** One Slack sync on Kepler's own token: mentions, DMs, the threads you're in and reactions to your messages. Returns the connection's new meta. */
 async function syncSlack(ctx: ActionCtx, c: Doc<'connections'>, token: string, recent: (i: InboxInput) => boolean): Promise<Record<string, unknown>> {
   const s = slack.direct(token), m = (c.meta ?? {}) as slack.SlackMeta;
   const r = await slack.fetchInbox(s, m);

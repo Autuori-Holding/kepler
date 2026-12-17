@@ -1,4 +1,4 @@
-// Repeated tool-call breaker, shared by every gateway and every tool loop (plain Chats' web tools and yoji Agent).
+// Repeated tool-call breaker, shared by every gateway and every tool loop (plain Chats' web tools and Kepler Agent).
 // A model that keeps asking for the exact same tool with the exact same arguments gets the same answer; after
 // REPEAT_LIMIT such calls in one turn the breaker trips, tells the model to stop, and the loop gets one last turn
 // with no tools to answer from what it already has. A call whose result changed is progress and resets its count;

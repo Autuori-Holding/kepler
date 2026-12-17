@@ -1,7 +1,7 @@
 // Inbox read state, mirrored to where each item came from, and read back from there during sync.
-// Slack: a DM you read or archive in yoji is marked read in Slack too (conversations.mark), with the im:write scope
-// yoji already asks for. Group DMs need mpim:write and channel mentions and threads need channels:write and
-// groups:write, which yoji doesn't ask for, so those stay as they are in Slack.
+// Slack: a DM you read or archive in Kepler is marked read in Slack too (conversations.mark), with the im:write scope
+// Kepler already asks for. Group DMs need mpim:write and channel mentions and threads need channels:write and
+// groups:write, which Kepler doesn't ask for, so those stay as they are in Slack.
 // Asana: read, unread and archive set the matching Asana Inbox notifications' read state (Notifications API). Asana's
 // API can't archive a notification, so an item archived here is only read there. Each Asana sync reads Asana's Inbox
 // back (integrations.ts), and an item already read in Asana is marked read here (readInAsana).
@@ -21,8 +21,8 @@ const MARK_DELAY = 3000;
 const hasScope = (scope: string | undefined, want: string, unknown: boolean) => (scope === undefined ? unknown : scope.split(/[ ,]/).includes(want));
 
 /**
- * Where a DM's Slack read cursor goes: just past the newest message yoji showed (createdAt is that message's ts, rounded
- * to the ms). Null for anything yoji can't mark: channel mentions and threads, and group DMs without mpim:write.
+ * Where a DM's Slack read cursor goes: just past the newest message Kepler showed (createdAt is that message's ts, rounded
+ * to the ms). Null for anything Kepler can't mark: channel mentions and threads, and group DMs without mpim:write.
  */
 export function slackMark(item: Pick<Doc<'inbox'>, 'provider' | 'kind' | 'externalId' | 'url' | 'createdAt' | 'context'>, scope: string | undefined): { channel: string; ts: string } | null {
   if (item.provider !== 'slack' || item.kind !== 'dm') return null;
@@ -35,7 +35,7 @@ export function slackMark(item: Pick<Doc<'inbox'>, 'provider' | 'kind' | 'extern
 /** Whether changing an item's read state means anything at its source. */
 const mirrors = (item: Doc<'inbox'>, read: boolean) => (item.provider === 'asana' ? !!asana.notificationRef(item.externalId) : read && item.provider === 'slack' && item.kind === 'dm');
 
-/** After yoji changed items' read state (`before` is how they were): sends the change to Slack and Asana a moment later. */
+/** After Kepler changed items' read state (`before` is how they were): sends the change to Slack and Asana a moment later. */
 export async function markSource(ctx: MutationCtx, before: Doc<'inbox'>[], read: boolean): Promise<void> {
   const ids = before.filter((i) => i.read !== read && mirrors(i, read)).map((i) => i._id);
   if (ids.length) await ctx.scheduler.runAfter(MARK_DELAY, internal.inboxSource.mark, { ids, read });
@@ -76,7 +76,7 @@ export const mark = internalAction({
 
 /**
  * During the Asana sync, with the newest page of your Asana Inbox: an unread item whose Asana notifications are all read
- * there is marked read here too, and the drift is logged. Unread in Asana never makes an item unread here; yoji's own
+ * there is marked read here too, and the drift is logged. Unread in Asana never makes an item unread here; Kepler's own
  * sync brings an item back when something new happens on it.
  */
 export const readInAsana = internalMutation({
@@ -92,7 +92,7 @@ export const readInAsana = internalMutation({
       marked++;
     }
     if (marked) {
-      console.log(`asana drift: ${marked} ${marked === 1 ? 'item was' : 'items were'} read in Asana but unread in yoji, now read`);
+      console.log(`asana drift: ${marked} ${marked === 1 ? 'item was' : 'items were'} read in Asana but unread in Kepler, now read`);
       await nudgePush(ctx);
     }
     return marked;

@@ -1,4 +1,4 @@
-// A reply's turn: one scheduled action (plainChats.run for a plain chat, agent.run for yoji Agent) that runs on the
+// A reply's turn: one scheduled action (plainChats.run for a plain chat, agent.run for Kepler Agent) that runs on the
 // server, so leaving the chat, closing the window or switching tabs never stops it. A run that ends without finishing its
 // reply (a crash outside its own error handling, a deploy, Convex's ten-minute action limit) would leave the reply
 // working for good, and every later message in that chat refused as still answering. So each reply keeps its run's id

@@ -6,8 +6,8 @@
 //      request started from (a patch to it would overwrite private changes; a maintainer ports those by hand),
 //   2. leakcheck --dir finds a secret or a denylisted identifier in a file it adds or changes (file, line and rule only),
 //   3. a commit has no DCO sign-off by its author.
-// Then it applies the change under yoji/ on a branch from origin/main as one commit, authored by the pull request's
-// first author with every other author as a co-author and every sign-off kept, pushes yoji-import-<N> and opens
+// Then it applies the change under kepler/ on a branch from origin/main as one commit, authored by the pull request's
+// first author with every other author as a co-author and every sign-off kept, pushes kepler-import-<N> and opens
 // "Import firecrawl/yoji#N" here. --dry-run stops after the commit, prints it and throws it away.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,8 +18,8 @@ import { privateOnly, published } from './ossPaths.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 privateOnly(ROOT, 'oss:import');
-const REPO = process.env.YOJI_PUBLIC_REPO ?? 'firecrawl/yoji';
-const REMOTE = process.env.YOJI_PUBLIC_REMOTE ?? `https://github.com/${REPO}.git`;
+const REPO = process.env.KEPLER_PUBLIC_REPO ?? 'firecrawl/yoji';
+const REMOTE = process.env.KEPLER_PUBLIC_REMOTE ?? `https://github.com/${REPO}.git`;
 const args = process.argv.slice(2);
 const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const n = args.find((a, i) => /^\d+$/.test(a) && args[i - 1] !== '--base');
@@ -31,7 +31,7 @@ const dry = args.includes('--dry-run');
 
 const git = (a, input) => execFileSync('git', a, { input, encoding: 'utf8', maxBuffer: 1 << 28 });
 const top = git(['-C', ROOT, 'rev-parse', '--show-toplevel']).trim();
-const work = mkdtempSync(join(tmpdir(), `yoji-import-${n}-`));
+const work = mkdtempSync(join(tmpdir(), `kepler-import-${n}-`));
 const pub = join(work, 'public.git');
 const wt = join(work, 'tree');
 const P = (...a) => git(['--git-dir', pub, ...a]);
@@ -76,7 +76,7 @@ function main() {
   for (let i = 0; i < changes.length; i += 2) files.push({ status: changes[i], path: changes[i + 1] });
   const refused = files.flatMap(({ path }) => {
     if (!published(path)) return [`  ${path}  isn't published by the export (scripts/ossPaths.mjs), so it can't come in from ${REPO}`];
-    return pubRef(`${from}:${path}`) === ref(`${base}:yoji/${path}`) ? [] : [`  ${path}  differs between ${REPO} and the private tree; port it by hand`];
+    return pubRef(`${from}:${path}`) === ref(`${base}:kepler/${path}`) ? [] : [`  ${path}  differs between ${REPO} and the private tree; port it by hand`];
   });
   if (refused.length) fail(`${REPO}#${n} touches files it can't import:\n${refused.join('\n')}`);
 
@@ -91,10 +91,10 @@ function main() {
   const leak = spawnSync(process.execPath, [join(ROOT, 'scripts', 'leakcheck.mjs'), '--dir', gate], { stdio: 'inherit' });
   if (leak.status !== 0) fail(`the leak gate failed on ${REPO}#${n}, so nothing was imported. Ask the contributor to change the lines above.`);
 
-  // Apply under yoji/ as one commit with the contributor as author.
+  // Apply under kepler/ as one commit with the contributor as author.
   git(['-C', top, 'worktree', 'add', '-q', '--detach', wt, base]);
   added = true;
-  git(['-C', wt, 'apply', '--index', '--binary', '--directory=yoji'], P('diff', '--binary', '--no-renames', from, head));
+  git(['-C', wt, 'apply', '--index', '--binary', '--directory=kepler'], P('diff', '--binary', '--no-renames', from, head));
   const author = commits[0];
   const coauthors = [...new Map(commits.filter((c) => c.email.toLowerCase() !== author.email.toLowerCase()).map((c) => [c.email.toLowerCase(), `Co-authored-by: ${c.name} <${c.email}>`])).values()];
   const signed = [...new Set(commits.flatMap((c) => signoffs(c.body).map((s) => s.line)))];
@@ -104,10 +104,10 @@ function main() {
   console.log(git(['-C', wt, 'show', '--stat', '--format=fuller', 'HEAD']));
   if (dry) return console.log('oss:import: dry run, so nothing was pushed.');
 
-  const branch = `yoji-import-${n}`;
+  const branch = `kepler-import-${n}`;
   git(['-C', wt, 'push', '-q', 'origin', `HEAD:refs/heads/${branch}`]);
   const body = [
-    `Imports [${REPO}#${n}](https://github.com/${REPO}/pull/${n}) at ${head.slice(0, 12)} under yoji/, authored by its contributor (DCO sign-offs kept).`,
+    `Imports [${REPO}#${n}](https://github.com/${REPO}/pull/${n}) at ${head.slice(0, 12)} under kepler/, authored by its contributor (DCO sign-offs kept).`,
     '',
     `oss:import checked that it touches no left-out path and no file whose private copy differs from the public one, that the leak gate passes on every file it adds or changes, and that every commit is signed off. Once this merges, the next sync carries it to ${REPO}; close the public pull request with a link to that sync.`,
   ].join('\n');

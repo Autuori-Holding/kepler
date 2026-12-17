@@ -24,7 +24,7 @@ export const CAPY_CONNECTION = 'capy';
 const same = (a: object, b: object) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 const bare = <T extends { _id: unknown; _creationTime: unknown }>({ _id, _creationTime, ...rest }: T) => rest;
 
-/** A Captain as an agent thread, with yoji's cleared, pinned and answered word on it. */
+/** A Captain as an agent thread, with Kepler's cleared, pinned and answered word on it. */
 export const captainThread = (c: Captain): Thread => ({
   connectionId: CAPY_CONNECTION,
   kind: 'capy',

@@ -20,8 +20,8 @@ function capy(good = 'capy-saved') {
 }
 
 beforeEach(() => {
-  vi.stubEnv('YOJI_DEV_OPEN', '1');
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', btoa(String.fromCharCode(...new Uint8Array(32).fill(7))));
+  vi.stubEnv('KEPLER_DEV_OPEN', '1');
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', btoa(String.fromCharCode(...new Uint8Array(32).fill(7))));
   vi.stubEnv('CAPY_API_URL', 'https://capy.invalid/api/v1');
 });
 
@@ -47,14 +47,14 @@ describe('Capy key in Settings → Agents', () => {
     expect(await row(t)).toBeNull();
     await t.action(api.agents.connectCapy, { apiKey: '  capy-saved \n' });
     const saved = (await row(t))!;
-    expect(saved.secret).toMatch(/^yoji-enc:v3:/);
+    expect(saved.secret).toMatch(/^kepler-enc:v3:/);
     expect(saved.secret).not.toContain('capy-saved');
     auths.length = 0;
     await t.action(api.capy.list, {});
     expect(auths).toEqual(['Bearer capy-saved']);
     const list = await t.query(api.agents.connections, {});
     expect(list[0]).toMatchObject({ id: saved._id, kind: 'capy', label: 'Capy', status: 'active' });
-    expect(JSON.stringify(list)).not.toContain('yoji-enc');
+    expect(JSON.stringify(list)).not.toContain('kepler-enc');
   });
 
   it('stays disconnected after Disconnect until a key is saved again', async () => {
@@ -68,8 +68,8 @@ describe('Capy key in Settings → Agents', () => {
 });
 describe('a Capy action', () => {
   it('opens the saved key for a signed-in owner, and refuses anyone else before calling Capy', async () => {
-    vi.stubEnv('YOJI_DEV_OPEN', '');
-    vi.stubEnv('YOJI_ACCESS_KEY', 'legacy-secret');
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
+    vi.stubEnv('KEPLER_ACCESS_KEY', 'legacy-secret');
     const t = convexTest(schema, modules), auths = capy();
     const { userId, session } = await t.run(async (ctx) => {
       const userId = await ctx.db.insert('users', { email: 'owner@example.com' });
@@ -80,12 +80,12 @@ describe('a Capy action', () => {
     await t.withIdentity({ subject: `${userId}|${session}` }).action(api.capy.list, {});
     expect(auths).toEqual(['Bearer capy-saved']);
     await expect(t.action(api.capy.list, { key: 'legacy-secret' } as never)).rejects.toThrow(/Unexpected field `key`/);
-    await expect(t.action(api.capy.list, {})).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.action(api.capy.list, {})).rejects.toThrow(/^Sign in to Kepler/);
     expect(auths).toHaveLength(1);
   });
 
   it('turns a caller with no sign-in away before reading Capy’s row', async () => {
-    vi.stubEnv('YOJI_DEV_OPEN', '');
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
     const t = convexTest(schema, modules), auths = capy();
     const { userId, session } = await t.run(async (ctx) => {
       const userId = await ctx.db.insert('users', { email: 'owner@example.com' });
@@ -94,7 +94,7 @@ describe('a Capy action', () => {
     });
     await t.mutation(internal.agents.saveCapy, { secret: await sealedBefore('capy-saved') });
     const read = vi.spyOn((await import('./agents')).capyLoad as unknown as { _handler: (...a: unknown[]) => unknown }, '_handler');
-    await expect(t.action(api.capy.list, {})).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.action(api.capy.list, {})).rejects.toThrow(/^Sign in to Kepler/);
     expect(read).not.toHaveBeenCalled();
     await t.withIdentity({ subject: `${userId}|${session}` }).action(api.capy.list, {});
     expect(read).toHaveBeenCalledTimes(1);

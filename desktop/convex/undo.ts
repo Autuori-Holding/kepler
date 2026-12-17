@@ -15,7 +15,7 @@ export const restore = userMutation({
   handler: (ctx, { entries }) => restoreEntries(ctx, entries),
 });
 
-/** What restore does, for yoji Agent's change cards too. */
+/** What restore does, for Kepler Agent's change cards too. */
 export async function restoreEntries(ctx: MutationCtx, entries: UndoEntry[]): Promise<{ remap: Record<string, string> }> {
   const remap: Record<string, string> = {};
   const touched: string[] = [], gone: Mirror[] = [];

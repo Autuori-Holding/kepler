@@ -62,7 +62,7 @@ export function WorkspaceToolsView({
   async function installUpdate(version: string) {
     setInstallingUpdate(true);
     try {
-      const result = await window.yoji?.installWorkspaceUpdate?.(version);
+      const result = await window.kepler?.installWorkspaceUpdate?.(version);
       if (result) setUpdateMessage(`Kepler ${result.version} installed. Quit and reopen Kepler when ready.`);
     } catch (error) {
       setUpdateMessage(error instanceof Error ? error.message : 'Could not verify the update.');
@@ -222,7 +222,7 @@ export function WorkspaceToolsView({
                     <a href={updates.update.url} target="_blank" rel="noreferrer" className="cc-btn cc-btn-sm">
                       Download Kepler {updates.update.version}
                     </a>
-                    {updates.autoInstallSupported && updates.update.verifiedInstallationAvailable && window.yoji?.installWorkspaceUpdate && (
+                    {updates.autoInstallSupported && updates.update.verifiedInstallationAvailable && window.kepler?.installWorkspaceUpdate && (
                       <button
                         type="button"
                         className="cc-btn cc-btn-primary cc-btn-sm"

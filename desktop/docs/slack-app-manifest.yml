@@ -1,9 +1,9 @@
-# Slack app manifest for yoji. Create the app from it at https://api.slack.com/apps → Create New App → From a manifest,
-# after replacing <your-deployment> in both URLs (see docs/slack.md). yoji acts only as you, with a user token, so the
-# app has no bot. The user scopes match the ones yoji asks for when you connect (convex/providers/slack.ts).
+# Slack app manifest for kepler. Create the app from it at https://api.slack.com/apps → Create New App → From a manifest,
+# after replacing <your-deployment> in both URLs (see docs/slack.md). kepler acts only as you, with a user token, so the
+# app has no bot. The user scopes match the ones kepler asks for when you connect (convex/providers/slack.ts).
 display_information:
-  name: yoji
-  description: Your Slack mentions and DMs in yoji's Inbox, and replies and new messages from it.
+  name: kepler
+  description: Your Slack mentions and DMs in Kepler's Inbox, and replies and new messages from it.
   background_color: "#1a1a1a"
 oauth_config:
   redirect_urls:

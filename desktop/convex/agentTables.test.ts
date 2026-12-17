@@ -12,7 +12,7 @@ const threads = (t: ReturnType<typeof convexTest>) => t.run(async (ctx) => (awai
 const items = (t: ReturnType<typeof convexTest>) => t.run(async (ctx) => (await ctx.db.query('agentWorkItems').collect()).map(({ _id, _creationTime, ...r }) => r));
 
 describe('agentThreads and agentWorkItems mirror the Capy tables', () => {
-  it('backfills Captains, crews in flight and issues once, with yoji\'s pinned and cleared word, and writes nothing the second time', async () => {
+  it('backfills Captains, crews in flight and issues once, with kepler\'s pinned and cleared word, and writes nothing the second time', async () => {
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
       await ctx.db.insert('captains', cap('c1', { needsYou: true, crewCount: 1 }));

@@ -1,4 +1,4 @@
-// What yoji notifies you about, one setting for every device (Convex prefs): each source you turned off. Convex leaves
+// What Kepler notifies you about, one setting for every device (Convex prefs): each source you turned off. Convex leaves
 // those out of phone pushes (push.ts) and the Mac out of its notifications (src/main/notify.ts). New sign-ins always
 // notify. Each device also has its own switch and Pause, which stay on the device.
 import { CANVAS } from './canvasAgent';

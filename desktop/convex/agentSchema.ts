@@ -1,5 +1,5 @@
-// yoji Agent's tables: chats, their messages (a reply's change cards live on it), saved playbooks, and what Settings ›
-// yoji Agent adds to every run: standing instructions and skills (convex/agentGuidance.ts).
+// Kepler Agent's tables: chats, their messages (a reply's change cards live on it), saved playbooks, and what Settings ›
+// Kepler Agent adds to every run: standing instructions and skills (convex/agentGuidance.ts).
 import { defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { reasoningMode } from './integrationsSchema';
@@ -48,7 +48,7 @@ export const agentDraft = v.object({
 /**
  * A card: what the agent changed (applied, with its undo), wants to change (proposed, with the calls Apply runs),
  * drafted (a reply or handoff that only the user sends, a Slack message waiting on Send, a source tool call waiting
- * on Run, or a brief for a Captain waiting on Send), or sent (a Slack message yoji posted as the user, undone once
+ * on Run, or a brief for a Captain waiting on Send), or sent (a Slack message Kepler posted as the user, undone once
  * deleted from Slack; a tool call that ran; or a brief handed to a Captain).
  */
 export const agentCard = v.object({
@@ -76,7 +76,7 @@ export const agentContext = v.object({
   ids: v.optional(v.array(v.string())),
 });
 
-/** What a reply ran with from Settings › yoji Agent: the levels of standing instructions it had and the skills it loaded. */
+/** What a reply ran with from Settings › Kepler Agent: the levels of standing instructions it had and the skills it loaded. */
 export const agentApplied = v.object({
   instructions: v.array(v.object({ scope: v.union(v.literal('workspace'), v.literal('personal')), updatedAt: v.optional(v.number()), isDefault: v.optional(v.boolean()) })),
   skills: v.array(v.string()),
@@ -102,7 +102,7 @@ export const agentTables = {
     updatedAt: v.number(),
     /** The model this chat runs on (convex/models.ts AgentPick), as it started; none follows Settings › Chats. */
     model: v.optional(v.object({ provider: v.string(), kind: v.string(), model: v.string() })),
-    /** A plain chat with a model in Agents › Chats (convex/plainChats.ts), with no tools; yoji Agent's own chats leave it out. */
+    /** A plain chat with a model in Agents › Chats (convex/plainChats.ts), with no tools; Kepler Agent's own chats leave it out. */
     plain: v.optional(v.boolean()),
     /** A plain chat's reasoning effort, from its composer or Settings › Chats' default; none runs at the provider's own. */
     reasoning: v.optional(reasoningMode),
@@ -124,7 +124,7 @@ export const agentTables = {
     context: v.optional(agentContext),
     today: v.optional(v.string()),
     timezone: v.optional(v.string()),
-    /** The sending device's language (src/shared/i18n), which yoji Agent answers in. */
+    /** The sending device's language (src/shared/i18n), which Kepler Agent answers in. */
     language: v.optional(v.string()),
     /** When the reply finished, so the apps can say how long it worked. */
     doneAt: v.optional(v.number()),
@@ -134,7 +134,7 @@ export const agentTables = {
     runId: v.optional(v.id('_scheduled_functions')),
     /** On a reply: it stalled (its run ended without finishing it, or it outlived TURN_LEASE_MS), so it was ended as an error. */
     stalled: v.optional(v.boolean()),
-    /** On a reply: it read text from outside yoji (Inbox, docs, a tool's answer), so later turns ask before outbound tools too. */
+    /** On a reply: it read text from outside Kepler (Inbox, docs, a tool's answer), so later turns ask before outbound tools too. */
     untrusted: v.optional(v.boolean()),
     /** On a reply: the standing instructions and skills it ran with, for its Applied note. */
     applied: v.optional(agentApplied),

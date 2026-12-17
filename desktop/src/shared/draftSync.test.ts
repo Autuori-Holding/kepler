@@ -85,11 +85,11 @@ afterEach(() => vi.useRealTimers());
 describe('which drafts sync', () => {
   it(`syncs Captains, crew threads and ${CANVAS_NAME} chats only`, () => {
     expect([halcyon, crew, film].map(syncedDraft)).toEqual([true, true, true]);
-    expect(film).toBe(`yoji.draft.${CANVAS}_cv_orbit_ch_film`);
+    expect(film).toBe(`kepler.draft.${CANVAS}_cv_orbit_ch_film`);
   });
 
-  it('never syncs a Slack thread, a DM, an Asana task, yoji Agent or an edit box', () => {
-    for (const key of [slackThread, slackDm, draftKey({ _id: 'kx1asana' }), agentDraftKey(null), agentDraftKey('chat1'), `~edit:${halcyon}`, 'yoji.draft.capy_jam_x', `yoji.draft.${CANVAS}`])
+  it('never syncs a Slack thread, a DM, an Asana task, Kepler Agent or an edit box', () => {
+    for (const key of [slackThread, slackDm, draftKey({ _id: 'kx1asana' }), agentDraftKey(null), agentDraftKey('chat1'), `~edit:${halcyon}`, 'kepler.draft.capy_jam_x', `kepler.draft.${CANVAS}`])
       expect(syncedDraft(key)).toBe(false);
   });
 
@@ -137,7 +137,7 @@ describe('writes', () => {
     const db = convex(), mac = device('mac'), phone = device('phone');
     db.join(mac.sync);
     db.join(phone.sync);
-    mac.store.set(film, 'ups', [pending('yoji-a')]);
+    mac.store.set(film, 'ups', [pending('kepler-a')]);
     await type(mac.store, film, 'Use this frame');
     await vi.advanceTimersByTimeAsync(DRAFT_DEBOUNCE);
     mac.store.set(film, 'ups', []);
@@ -197,12 +197,12 @@ describe('Mac and phone', () => {
     db.join(phone.sync);
     await type(mac.store, film, 'Cut it to 12 seconds');
     await vi.advanceTimersByTimeAsync(DRAFT_DEBOUNCE);
-    phone.store.set(film, 'ups', [pending('yoji-phone')]);
+    phone.store.set(film, 'ups', [pending('kepler-phone')]);
     expect(phone.store.get(film).text).toBe('Cut it to 12 seconds');
     mac.store.set(film, 'text', '');
     await vi.advanceTimersByTimeAsync(0);
     expect(db.rows.get(film)?.text).toBe('');
-    expect(phone.store.get(film)).toMatchObject({ text: '', ups: [{ id: 'yoji-phone' }] });
+    expect(phone.store.get(film)).toMatchObject({ text: '', ups: [{ id: 'kepler-phone' }] });
   });
 
   it('clears a sent draft from the other device and it stays cleared', async () => {

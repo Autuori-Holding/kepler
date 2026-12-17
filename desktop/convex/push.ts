@@ -4,7 +4,7 @@
 // notified items you've since read or archived, so the phone can take those notifications down.
 //
 // Each phone is bound to the signed-in session that registered it. A phone whose session has ended, or that has no
-// session (one added with the retired access key, or before yoji kept track), is dropped before the next push, so
+// session (one added with the retired access key, or before Kepler kept track), is dropped before the next push, so
 // signing a device out also cuts off any phone it added. Settings → Devices lists the phones, with Remove.
 import { getAuthSessionId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
@@ -97,7 +97,7 @@ export async function forgetSession(ctx: MutationCtx, sessionId: Id<'authSession
 
 /**
  * Drops the phones nobody can vouch for any more: one whose session ended, however it ended, and one with no session,
- * which the retired access key or an app from before yoji kept track added. A signed-in phone binds itself again
+ * which the retired access key or an app from before Kepler kept track added. A signed-in phone binds itself again
  * whenever the app opens. Only an open development deployment keeps phones without a session.
  */
 async function liveTokens(ctx: MutationCtx): Promise<Doc<'pushTokens'>[]> {

@@ -12,7 +12,7 @@ import { request as httpsRequest } from 'node:https';
 import { join } from 'node:path';
 import { showAcknowledgements } from './acknowledgements';
 import { fileOpener, isMarkdownFile, OpenedFiles, readMarkdown, saveMarkdown, watchMarkdown } from './markdownFiles';
-import type { ConfigState, FlightRoom, NavEvent, SignInResult, YojiConfig } from '../shared/bridge';
+import type { ConfigState, FlightRoom, NavEvent, SignInResult, KeplerConfig } from '../shared/bridge';
 import { trayState, type TrayIcon } from '../shared/menubar';
 import { chatKey } from '../shared/agents';
 import { canvasChatRef } from '../shared/canvasLink';
@@ -48,11 +48,11 @@ import { startUpdates, updatesOn } from './updates';
 import { appIcon, broadcast, closeWindows, fitFlight, fitWindow, hideDrop, hideQuick, isMain, isQuick, openWindows, paintWindows, readStorage, reloadPages, setPartition, setTaskbarBadge, showMain, showQuick, toggleDrop, warmWindows } from './windows';
 
 /** The app id (scripts/buildConfig.cjs), set by electron.vite.config.ts. */
-declare const __YOJI_APP_ID__: string;
+declare const __KEPLER_APP_ID__: string;
 /** This build's id (electron.vite.config.ts), also installed beside app.asar as Resources/build-id (bundle.ts). */
-declare const __YOJI_BUILD__: string;
+declare const __KEPLER_BUILD__: string;
 
-// A packaged yoji never starts with a debugger switch (guard.ts), on any OS. Chromium reads them only after this script
+// A packaged Kepler never starts with a debugger switch (guard.ts), on any OS. Chromium reads them only after this script
 // runs, so they're stripped first and the process leaves before the DevTools server or any window would start.
 const debugSwitches = refuseDebugSwitches(app.commandLine);
 if (debugSwitches.length) {
@@ -60,7 +60,7 @@ if (debugSwitches.length) {
   app.exit(1);
 }
 
-// A second launch (a vdo:// link, a Markdown file, `yoji --quick-add`) hands its arguments to the running yoji
+// A second launch (a vdo:// link, a Markdown file, `kepler --quick-add`) hands its arguments to the running Kepler
 // (second-instance below) and leaves at once. app.quit() would let it start up first, connect, schedule its own
 // notifications and open its own windows before it quit.
 app.setPath('userData', join(app.getPath('appData'), 'KEPLER'));
@@ -73,7 +73,7 @@ adoptRuntimeCredential();
 
 const mac = process.platform === 'darwin', windows = process.platform === 'win32', linux = process.platform === 'linux';
 // Windows files notifications and the taskbar button under this id; the installer's Start menu shortcut carries the same one.
-if (windows) app.setAppUserModelId(__YOJI_APP_ID__);
+if (windows) app.setAppUserModelId(__KEPLER_APP_ID__);
 // On Wayland an app can only have a global shortcut through the desktop's GlobalShortcuts portal (KDE Plasma 6, GNOME 48).
 if (linux) app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
 
@@ -284,7 +284,7 @@ function applyLoginItem(on: boolean): void {
   else app.setLoginItemSettings({ openAtLogin: on });
 }
 
-async function setConfig(input: Partial<YojiConfig>): Promise<ConfigState> {
+async function setConfig(input: Partial<KeplerConfig>): Promise<ConfigState> {
   const before = settings(), patch = { ...input };
   // Another deployment is another account: it opens on its own storage, so nothing local carries into it.
   if (patch.convexUrl && before.convexUrl && accountsState().active && deploymentUrl(patch.convexUrl) !== deploymentUrl(before.convexUrl)) {
@@ -336,7 +336,7 @@ function editAction(action: 'undo' | 'redo') {
   return (_item: unknown, base: BaseWindow | undefined) => {
     const w = base instanceof BrowserWindow ? base : BrowserWindow.getFocusedWindow();
     if (!w) return;
-    // The main window decides: text undo in a field, yoji's undo everywhere else.
+    // The main window decides: text undo in a field, Kepler's undo everywhere else.
     if (isMain(w)) w.webContents.send('nav', { type: action } satisfies NavEvent);
     else if (action === 'undo') w.webContents.undo();
     else w.webContents.redo();
@@ -381,10 +381,10 @@ function buildMenu(): void {
 
 /* ---------- IPC ---------- */
 
-// Every channel answers only yoji's own top frame (guard.ts), so config:get and auth:token never reach another page.
+// Every channel answers only Kepler's own top frame (guard.ts), so config:get and auth:token never reach another page.
 
 ipcHandle('config:get', () => state());
-ipcHandle('config:set', (_e, patch: Partial<YojiConfig>) => setConfig(patch));
+ipcHandle('config:set', (_e, patch: Partial<KeplerConfig>) => setConfig(patch));
 // The refresh token stays here; a window only ever gets the short-lived access token.
 ipcHandle('auth:token', (e, force: boolean) => (e.sender.session === storageOf(activePartition()) ? authToken(force === true) : Promise.resolve(null)));
 /** What finishes the sign-in waiting for the owner's yes: Setup's, or Add account's, which also moves to the account. */
@@ -436,7 +436,7 @@ ipcHandle('accounts:signOut', async (_e, id: string) => {
     return !!r;
   }, () => storageOf(partition).clearStorageData().catch(() => undefined));
 });
-// Sync, so the preload can seed a new account's storage before the page reads it; anything but yoji's own page gets nothing.
+// Sync, so the preload can seed a new account's storage before the page reads it; anything but Kepler's own page gets nothing.
 ipcMain.on('accounts:seed', (e) => {
   let mine = false;
   try {
@@ -545,8 +545,8 @@ function openLink(url: string): boolean {
 }
 
 /**
- * What Windows and Linux hand yoji on its command line, where macOS sends open-file and open-url events instead: the
- * Markdown files you opened with yoji, a vdo:// link, and `--quick-add` (what a Wayland desktop's own keyboard
+ * What Windows and Linux hand Kepler on its command line, where macOS sends open-file and open-url events instead: the
+ * Markdown files you opened with Kepler, a vdo:// link, and `--quick-add` (what a Wayland desktop's own keyboard
  * shortcut runs, since apps there can't grab one themselves). Answers whether any of them did something.
  */
 function openArgs(args: string[], cwd?: string): boolean {
@@ -568,14 +568,14 @@ app.on('second-instance', (_e, argv, cwd) => {
 });
 app.on('activate', () => showMain());
 
-// macOS sends vdo:// links here, also on a cold launch; Windows and Linux start yoji with the link (openArgs).
+// macOS sends vdo:// links here, also on a cold launch; Windows and Linux start Kepler with the link (openArgs).
 if (app.isPackaged) app.setAsDefaultProtocolClient('vdo');
 app.on('open-url', (e, url) => {
   e.preventDefault();
   openLink(url);
 });
 
-// yoji's page is served from app:// (appProtocol.ts), a scheme that has to be registered before `ready`.
+// Kepler's page is served from app:// (appProtocol.ts), a scheme that has to be registered before `ready`.
 registerAppScheme();
 
 // Window backgrounds follow the theme, so a window never flashes the other one while it loads.
@@ -594,7 +594,7 @@ void app.whenReady().then(() => {
   loadSession();
   loadAccounts();
   setPartition(activePartition());
-  // The first launch on app:// copies what the file:// page stored before yoji's page loads (fileStorage.ts).
+  // The first launch on app:// copies what the file:// page stored before Kepler's page loads (fileStorage.ts).
   if (!devServer()) holdPages(copyFileStorage(allPartitions()));
   onSessionChange(() => {
     syncActive();
@@ -609,7 +609,7 @@ void app.whenReady().then(() => {
   app.setAboutPanelOptions({ applicationName: 'Kepler', applicationVersion: app.getVersion(), version: '', iconPath: appIcon() });
   buildMenu();
   tray = new Tray(glyph());
-  // Linux trays differ in what a click does and can't say where the icon is, so there a click opens yoji and the
+  // Linux trays differ in what a click does and can't say where the icon is, so there a click opens Kepler and the
   // context menu (refreshTrayPc) holds the rest. Windows opens the dropdown above the taskbar and the menu on a right-click.
   tray.on('click', () => tray && (linux ? showMain() : toggleDrop(tray.getBounds())));
   if (windows) tray.on('right-click', () => trayMenu && tray?.popUpContextMenu(trayMenu));
@@ -617,7 +617,7 @@ void app.whenReady().then(() => {
   refreshTray();
   shortcutError = registerShortcut(settings().shortcut, showQuick);
   connect();
-  // Quick add from `yoji --quick-add` opens on its own, without the main window.
+  // Quick add from `kepler --quick-add` opens on its own, without the main window.
   if (!launchArgs.includes('--quick-add')) showMain();
   files.ready();
   openArgs(launchArgs);
@@ -626,8 +626,8 @@ void app.whenReady().then(() => {
     refreshTray();
   });
   startUpdates();
-  if (watchesBuild(app.isPackaged, __YOJI_BUILD__, updatesOn(app.isPackaged, process.resourcesPath))) {
-    const build = watchBuild(__YOJI_BUILD__, process.resourcesPath, (ready) => {
+  if (watchesBuild(app.isPackaged, __KEPLER_BUILD__, updatesOn(app.isPackaged, process.resourcesPath))) {
+    const build = watchBuild(__KEPLER_BUILD__, process.resourcesPath, (ready) => {
       updateReady = ready;
       buildMenu();
       broadcast('config:changed', state());

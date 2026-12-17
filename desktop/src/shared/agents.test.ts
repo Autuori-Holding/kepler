@@ -360,8 +360,8 @@ describe('the Inbox rule', () => {
 
 describe('drafts', () => {
   it(`keeps one draft per ${CANVAS_NAME} chat and per Inbox item, under a keychain-safe key`, () => {
-    expect(draftKey({ _id: 'i1', [CANVAS]: { canvasId: 'c:1', chatId: 'ch 2' } as never })).toBe(`yoji.draft.${CANVAS}_c_1_ch_2`);
-    expect(draftKey({ _id: 'k97abc' })).toBe('yoji.draft.k97abc');
+    expect(draftKey({ _id: 'i1', [CANVAS]: { canvasId: 'c:1', chatId: 'ch 2' } as never })).toBe(`kepler.draft.${CANVAS}_c_1_ch_2`);
+    expect(draftKey({ _id: 'k97abc' })).toBe('kepler.draft.k97abc');
   });
   it('reads a saved draft, and an empty one from nothing or junk', () => {
     expect(readDraft(JSON.stringify({ text: 'hi @Lena', picked: [{ id: 'U1', name: 'Lena' }] }))).toEqual({ text: 'hi @Lena', picked: [{ id: 'U1', name: 'Lena' }] });

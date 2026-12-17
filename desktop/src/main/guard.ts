@@ -1,4 +1,4 @@
-// What yoji's windows may do: stay on yoji's own page, hand links to the browser, talk to the main process only from
+// What Kepler's windows may do: stay on Kepler's own page, hand links to the browser, talk to the main process only from
 // that page's top frame, and use only the permissions the app needs. A link or file dropped on a window, a redirect,
 // or a page that gets in some other way never reaches the bridge or a permission.
 import { app, ipcMain, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebFrameMain } from 'electron';
@@ -6,12 +6,12 @@ import { APP_PAGE } from './appProtocol';
 
 /**
  * DevTools exist in development only. In a packaged build the console would reach the bridge, which acts as your
- * signed-in yoji with no Keychain prompt, so no menu item, shortcut or `openDevTools()` may open them.
+ * signed-in Kepler with no Keychain prompt, so no menu item, shortcut or `openDevTools()` may open them.
  */
 export const devToolsAllowed = !app.isPackaged;
 
 /**
- * Chromium switches that attach a debugger (CDP over a port or a pipe, V8 flags, DevTools on every page) or run yoji's
+ * Chromium switches that attach a debugger (CDP over a port or a pipe, V8 flags, DevTools on every page) or run Kepler's
  * processes under another program. A packaged build refuses to start with any of them, since each one reaches the
  * bridge as DevTools would. Node's --inspect flags are refused by the EnableNodeCliInspectArguments fuse as well.
  */
@@ -46,13 +46,13 @@ export function refuseDebugSwitches(commandLine: Pick<Electron.CommandLine, 'has
   return found;
 }
 
-/** The dev server's URL when yoji runs in development with one, else undefined. */
+/** The dev server's URL when Kepler runs in development with one, else undefined. */
 export const devServer = (): string | undefined => (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) || undefined;
 
-/** yoji's own page: the dev server in development, else index.html on app://yoji (appProtocol.ts). */
+/** Kepler's own page: the dev server in development, else index.html on app://kepler (appProtocol.ts). */
 export const appHome = (): string => devServer() ?? APP_PAGE;
 
-/** Whether `url` is yoji's own page (any route in its hash): app://yoji/index.html, or in development the dev server's origin. */
+/** Whether `url` is Kepler's own page (any route in its hash): app://kepler/index.html, or in development the dev server's origin. */
 export function isAppUrl(url: string | undefined, home = appHome()): boolean {
   try {
     const u = new URL(url ?? ''), h = new URL(home);
@@ -63,7 +63,7 @@ export function isAppUrl(url: string | undefined, home = appHome()): boolean {
   }
 }
 
-/** The top frame of a yoji page, the only sender the main process listens to. */
+/** The top frame of a Kepler page, the only sender the main process listens to. */
 export const isAppFrame = (frame: Pick<WebFrameMain, 'parent' | 'url'> | null | undefined, home = appHome()): boolean => !!frame && !frame.parent && isAppUrl(frame.url, home);
 
 const EXTERNAL = new Set(['http:', 'https:', 'mailto:']);
@@ -104,15 +104,15 @@ const sentByApp = (e: IpcMainEvent | IpcMainInvokeEvent): boolean => {
   }
 };
 
-/** ipcMain.handle that answers only yoji's own top frame; anything else gets a rejection. */
+/** ipcMain.handle that answers only Kepler's own top frame; anything else gets a rejection. */
 export function ipcHandle<A extends unknown[], R>(channel: string, fn: (e: IpcMainInvokeEvent, ...args: A) => R): void {
   ipcMain.handle(channel, (e, ...args) => {
-    if (!sentByApp(e)) throw new Error(`${channel} is only available to yoji`);
+    if (!sentByApp(e)) throw new Error(`${channel} is only available to kepler`);
     return fn(e, ...(args as A));
   });
 }
 
-/** ipcMain.on that hears only yoji's own top frame. */
+/** ipcMain.on that hears only Kepler's own top frame. */
 export function ipcOn<A extends unknown[]>(channel: string, fn: (e: IpcMainEvent, ...args: A) => void): void {
   ipcMain.on(channel, (e, ...args) => {
     if (sentByApp(e)) fn(e, ...(args as A));
@@ -122,7 +122,7 @@ export function ipcOn<A extends unknown[]>(channel: string, fn: (e: IpcMainEvent
 /** The microphone (voice), copying to the clipboard and fullscreen video; nothing else is ever granted. */
 const GRANTED = new Set(['media', 'clipboard-sanitized-write', 'fullscreen']);
 
-/** Installs the guards on every window yoji makes, and the permission handlers on its session. Call before any window. */
+/** Installs the guards on every window Kepler makes, and the permission handlers on its session. Call before any window. */
 export function guardWindows(isWorkspacePreview: (contents: Electron.WebContents) => boolean = () => false): void {
   app.on('web-contents-created', (_e, wc) => {
     if (isWorkspacePreview(wc)) return;

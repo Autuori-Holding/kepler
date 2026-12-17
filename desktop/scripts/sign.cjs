@@ -1,12 +1,12 @@
-// Flips yoji's Electron fuses on every platform (fusesFor below), then, on a Mac, signs the packed app with the configured Developer ID
+// Flips Kepler's Electron fuses on every platform (fusesFor below), then, on a Mac, signs the packed app with the configured Developer ID
 // certificate (scripts/buildConfig.cjs) and hardened runtime. Falls back to the local signing
 // identity, then ad-hoc, on machines without it. With APPLE_API_KEY (the path to an App Store
 // Connect API key), APPLE_API_KEY_ID and APPLE_API_ISSUER set, it then notarizes the app and
 // staples the ticket, before electron-builder packs the dmg and zip around it.
 //
-// A release build (YOJI_RELEASE=1) is left unsigned here: the release workflow builds it with no signing keys, then
+// A release build (KEPLER_RELEASE=1) is left unsigned here: the release workflow builds it with no signing keys, then
 // scripts/release-mac.sh runs `node scripts/sign.cjs <app>` on the maintainer's Mac, which signs only as the team in
-// YOJI_TEAM_ID, checks the signature's team, and notarizes (signRelease below).
+// KEPLER_TEAM_ID, checks the signature's team, and notarizes (signRelease below).
 //
 // The fuses are flipped here rather than through electron-builder's electronFuses option,
 // because electron-builder flips those after afterPack and would break this signature.
@@ -35,24 +35,24 @@ exports.default = async function sign(context) {
   }
   let identity = '-';
   if (signIdentity && hasIdentity(signIdentity)) identity = signIdentity;
-  else if (hasIdentity('yoji Local Signing')) identity = 'yoji Local Signing';
-  console.log(`  • signing yoji (${context.packager.appInfo.id}) with ${identity === '-' ? 'an ad-hoc signature' : `"${identity}"`}`);
+  else if (hasIdentity('kepler Local Signing')) identity = 'kepler Local Signing';
+  console.log(`  • signing kepler (${context.packager.appInfo.id}) with ${identity === '-' ? 'an ad-hoc signature' : `"${identity}"`}`);
   const notary = notaryKey();
   if (!identity.startsWith('Developer ID Application:')) {
-    if (notary) throw new Error(`Notarizing needs a Developer ID certificate in the keychain, and ${signIdentity ? `"${signIdentity}" isn't there` : 'YOJI_SIGN_IDENTITY is not set'}.`);
+    if (notary) throw new Error(`Notarizing needs a Developer ID certificate in the keychain, and ${signIdentity ? `"${signIdentity}" isn't there` : 'KEPLER_SIGN_IDENTITY is not set'}.`);
     execFileSync('codesign', ['--force', '--deep', '--sign', identity, app], { stdio: 'inherit' });
     return;
   }
   signDeveloperId(app, identity);
   if (!notary) return;
-  console.log('  • notarizing yoji with notarytool and stapling the ticket');
+  console.log('  • notarizing kepler with notarytool and stapling the ticket');
   await notarize({ appPath: app, ...notary });
 };
 
 /**
  * The fuses every build ships with, on every platform: no ELECTRON_RUN_AS_NODE, NODE_OPTIONS or --inspect, cookies
  * encrypted on disk with the OS key safeStorage uses, the app loads only from app.asar, and a file:// page gets no more
- * than a browser gives it (yoji's own page loads from app://, src/main/appProtocol.ts). Electron validates app.asar against the integrity hash electron-builder embeds on macOS
+ * than a browser gives it (Kepler's own page loads from app://, src/main/appProtocol.ts). Electron validates app.asar against the integrity hash electron-builder embeds on macOS
  * (Info.plist) and Windows (an exe resource) only. Linux has no embedded asar integrity, so a Linux build's app.asar is
  * protected by the install folder's permissions alone, and the fuse stays off there because Electron ignores it.
  */
@@ -74,9 +74,9 @@ const teamIn = (identity) => /\(([A-Z0-9]{10})\)$/.exec(identity || '')?.[1] || 
 /** Why a release build can't be signed with this app id, identity and team, or null when it can. */
 function releaseProblem({ appId, identity, teamId, privateBuild }) {
   if (appId !== RELEASE_APP_ID) return `Releases ship as ${RELEASE_APP_ID}, and this app is ${appId || 'unnamed'}.`;
-  if (!/^[A-Z0-9]{10}$/.test(teamId)) return 'Set YOJI_TEAM_ID to the 10-character Apple team id that signs releases.';
-  if (!identity.startsWith('Developer ID Application: ')) return 'YOJI_SIGN_IDENTITY must be a Developer ID Application identity.';
-  if (teamIn(identity) !== teamId) return `YOJI_SIGN_IDENTITY "${identity}" isn't on team YOJI_TEAM_ID (${teamId}).`;
+  if (!/^[A-Z0-9]{10}$/.test(teamId)) return 'Set KEPLER_TEAM_ID to the 10-character Apple team id that signs releases.';
+  if (!identity.startsWith('Developer ID Application: ')) return 'KEPLER_SIGN_IDENTITY must be a Developer ID Application identity.';
+  if (teamIn(identity) !== teamId) return `KEPLER_SIGN_IDENTITY "${identity}" isn't on team KEPLER_TEAM_ID (${teamId}).`;
   if (teamIn(privateBuild.signIdentity) === teamId) return `Team ${teamId} signs this repo's private builds (private/build.json). Releases need their own team.`;
   return null;
 }
@@ -84,24 +84,24 @@ exports.releaseProblem = releaseProblem;
 
 /**
  * Signs, checks and notarizes a release build that the release workflow's build job packed, on the maintainer's Mac
- * (scripts/release-mac.sh): `YOJI_RELEASE=1 node scripts/sign.cjs <app>`. It signs only as YOJI_SIGN_IDENTITY on team YOJI_TEAM_ID, and
+ * (scripts/release-mac.sh): `KEPLER_RELEASE=1 node scripts/sign.cjs <app>`. It signs only as KEPLER_SIGN_IDENTITY on team KEPLER_TEAM_ID, and
  * refuses to notarize unless codesign then reports that team.
  */
 async function signRelease(app) {
-  if (!release) throw new Error('node scripts/sign.cjs <app> signs official releases only, with YOJI_RELEASE=1.');
-  if (!app) throw new Error('usage: node scripts/sign.cjs <path to yoji.app>');
+  if (!release) throw new Error('node scripts/sign.cjs <app> signs official releases only, with KEPLER_RELEASE=1.');
+  if (!app) throw new Error('usage: node scripts/sign.cjs <path to kepler.app>');
   const appId = execFileSync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(app, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim();
   const problem = releaseProblem({ appId, identity: signIdentity, teamId, privateBuild });
   if (problem) throw new Error(problem);
   if (!hasIdentity(signIdentity)) throw new Error(`"${signIdentity}" isn't in the keychain.`);
   const notary = notaryKey();
   if (!notary) throw new Error('Releases are notarized: set APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER.');
-  console.log(`  • signing the yoji release (${appId}) with "${signIdentity}"`);
+  console.log(`  • signing the kepler release (${appId}) with "${signIdentity}"`);
   signDeveloperId(app, signIdentity);
   const details = spawnSync('codesign', ['-dv', '--verbose=2', app], { encoding: 'utf8' });
   const signedBy = /^TeamIdentifier=(.*)$/m.exec(`${details.stdout}\n${details.stderr}`)?.[1] || 'none';
-  if (signedBy !== teamId) throw new Error(`codesign reports team ${signedBy}, not YOJI_TEAM_ID (${teamId}). Not notarizing.`);
-  console.log('  • notarizing the yoji release with notarytool and stapling the ticket');
+  if (signedBy !== teamId) throw new Error(`codesign reports team ${signedBy}, not KEPLER_TEAM_ID (${teamId}). Not notarizing.`);
+  console.log('  • notarizing the kepler release with notarytool and stapling the ticket');
   await notarize({ appPath: app, ...notary });
 }
 

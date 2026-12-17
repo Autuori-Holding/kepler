@@ -1,6 +1,6 @@
 import type { InboxComment, ThreadMessage } from './integrations';
 
-/** Whether a Slack message can be edited or deleted from yoji: the backend marks yours when the token allows it. */
+/** Whether a Slack message can be edited or deleted from kepler: the backend marks yours when the token allows it. */
 export const canChangeMessage = (m: Pick<ThreadMessage, 'editable'>): boolean => !!m.editable;
 
 /** Whether an Asana comment on the item is yours (and known by its story, so it can be changed). */

@@ -17,7 +17,7 @@ function CodeSurface({ file, projectId, onEdit, jump, onDefinition }: {
   file: WorkspaceText; projectId?: string; onEdit: (text: string) => void; jump?: { path: string; line: number };
   onDefinition: (location: WorkspaceDefinition) => void;
 }) {
-  const languageBridge = window.yoji?.workspaceEditor;
+  const languageBridge = window.kepler?.workspaceEditor;
   const [languageResult, setLanguageResult] = useState<(WorkspaceLanguageResult & { source: string; from: number; to: number })>();
   const [definitions, setDefinitions] = useState<WorkspaceDefinition[]>();
   const [webHover, setWebHover] = useState<{ symbol: string; signature: string; documentation?: string; definedIn: string; line: number } | null>(null);
@@ -302,7 +302,7 @@ export function WorkspaceEditorView({
   onOpenPreview,
   active: isViewActive = true,
 }: WorkspaceEditorProps) {
-  const bridge = window.yoji?.workspaceEditor;
+  const bridge = window.kepler?.workspaceEditor;
   const [root, setRoot] = useState('');
   const [directory, setDirectory] = useState('');
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);

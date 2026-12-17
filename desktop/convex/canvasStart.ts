@@ -1,4 +1,4 @@
-// New agent chat from yoji. start calls chat_start with the draft's requestId, so a double tap or a
+// New agent chat from Kepler. start calls chat_start with the draft's requestId, so a double tap or a
 // retry reaches the agent as one start, then inserts a provisional row for the chat: it carries your brief
 // and shows Working… at once. The agent’s events stay the truth: each sync reconciles the provisional row
 // with the chat's first real turn, and calls out a start the agent never reported.
@@ -21,7 +21,7 @@ export const START_SILENCE = 15 * 60_000;
 
 const startPrefix = (accountId: string) => `${accountId}:start:`;
 
-/** The hosted session yoji last saw a turn from; the agent's canvas list needs it. */
+/** The hosted session Kepler last saw a turn from; the agent's canvas list needs it. */
 export const latestSession = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -68,7 +68,7 @@ export const upload = userAction({
     const checked = attachType({ name, type: a.mimeType, size: a.bytes });
     if ('error' in checked) return bad(checked.error);
     const c = await ctx.runQuery(internal.ai.canvasConnection, {});
-    if (!c) return { ok: false, failure: { kind: 'signin', message: `Connect ${CANVAS_NAME} in yoji settings first.` } };
+    if (!c) return { ok: false, failure: { kind: 'signin', message: `Connect ${CANVAS_NAME} in Kepler settings first.` } };
     try {
       const r = await canvasAgent.uploadCreate(canvasAgent.agentOf(c, await accessToken(ctx, c)), { requestId: a.requestId, name, mimeType: checked.type, bytes: Math.round(a.bytes) });
       return { ok: true, uploadId: r.uploadId, putUrl: r.putUrl, expiresAt: r.expiresAt };
@@ -94,7 +94,7 @@ export const start = userAction({
     if (attachments.length > ATTACH_MAX) return bad(`${CANVAS_NAME} takes at most ${ATTACH_MAX} attachments.`);
     if (attachments.some((x) => !UUID.test(x.uploadId))) return bad('An attachment didn’t finish uploading. Remove it and attach it again.');
     const c = await ctx.runQuery(internal.ai.canvasConnection, {});
-    if (!c) return { ok: false, failure: { kind: 'signin', message: `Connect ${CANVAS_NAME} in yoji settings first.` } };
+    if (!c) return { ok: false, failure: { kind: 'signin', message: `Connect ${CANVAS_NAME} in Kepler settings first.` } };
     let r: { canvasId: string; chatId: string; sessionId: string; url: string };
     try {
       r = await canvasAgent.startChat(canvasAgent.agentOf(c, await accessToken(ctx, c)), { requestId: a.requestId, brief, ...(title ? { title } : {}), ...(a.canvasId ? { canvasId: a.canvasId } : {}), ...(a.projectId ? { projectId: a.projectId } : {}), ...(attachments.length ? { attachments } : {}) });
@@ -150,7 +150,7 @@ export const provisional = internalMutation({
  * A reconciled start: it only carries your brief now, and the agent's turns carry the work. Its kind is no longer
  * working, so nothing that reads kinds (the session check, the running count, older apps) takes it for a live turn.
  */
-const SETTLED = { kind: 'ready', title: 'Started from yoji', body: '' } as const;
+const SETTLED = { kind: 'ready', title: 'Started from kepler', body: '' } as const;
 
 export async function reconcileStarts(ctx: MutationCtx, accountId: string): Promise<void> {
   const prefix = startPrefix(accountId), now = Date.now();

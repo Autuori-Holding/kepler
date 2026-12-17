@@ -11,7 +11,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 const temp = (name: string) => {
-  const dir = mkdtempSync(join(realpathSync(tmpdir()), `yoji-leakcheck-${name}-`));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), `kepler-leakcheck-${name}-`));
   dirs.push(dir);
   return dir;
 };
@@ -24,16 +24,16 @@ const chunk = (type: string, data: Buffer) => Buffer.concat([u32(data.length), B
 const png = (text = '') => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', Buffer.alloc(13)), ...(text ? [chunk('tEXt', Buffer.from(`Author\0${text}`))] : []), chunk('IDAT', Buffer.alloc(8)), chunk('IEND', Buffer.alloc(0))]);
 const sha = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
 
-/** A yoji/ with the real leak gate, a denylist naming one person, a stub gitleaks, and an export tree to scan. */
+/** A kepler/ with the real leak gate, a denylist naming one person, a stub gitleaks, and an export tree to scan. */
 function gate() {
-  const yoji = temp('yoji');
+  const kepler = temp('kepler');
   for (const f of ['leakcheck.mjs', 'binaryText.mjs', 'leakText.mjs', 'ossPaths.mjs']) {
-    mkdirSync(join(yoji, 'scripts'), { recursive: true });
-    copyFileSync(join(import.meta.dirname, f), join(yoji, 'scripts', f));
+    mkdirSync(join(kepler, 'scripts'), { recursive: true });
+    copyFileSync(join(import.meta.dirname, f), join(kepler, 'scripts', f));
   }
   const denylist = JSON.stringify({ rules: [{ id: 'personal-name', pattern: NAME, note: 'a person' }], paths: [] });
-  write(yoji, 'private/leakcheck/denylist.json', denylist);
-  write(yoji, 'private/leakcheck/baseline.json', '{}\n');
+  write(kepler, 'private/leakcheck/denylist.json', denylist);
+  write(kepler, 'private/leakcheck/baseline.json', '{}\n');
   const bin = temp('bin');
   write(bin, 'gitleaks', '#!/bin/sh\n[ "$1" = version ] && exit 0\nwhile [ $# -gt 0 ]; do [ "$1" = --report-path ] && echo "[]" > "$2"; shift; done\n');
   chmodSync(join(bin, 'gitleaks'), 0o755);
@@ -44,10 +44,10 @@ function gate() {
     write(bin, 'gitleaks', `#!/bin/sh\n[ "$1" = version ] && exit 0\necho "$@" > "${join(bin, 'args')}"\nls -A >> "${join(bin, 'args')}"\nwhile [ $# -gt 0 ]; do [ "$1" = --report-path ] && echo "[]" > "$2"; shift; done\n`);
     return () => readFileSync(join(bin, 'args'), 'utf8').trim();
   };
-  const run = (...args: string[]) => spawnSync(process.execPath, [join(yoji, 'scripts', 'leakcheck.mjs'), ...args], { cwd: yoji, encoding: 'utf8', env });
+  const run = (...args: string[]) => spawnSync(process.execPath, [join(kepler, 'scripts', 'leakcheck.mjs'), ...args], { cwd: kepler, encoding: 'utf8', env });
   const scan = () => run('--dir', tree);
-  const review = (files: Record<string, Buffer>) => write(yoji, 'private/leakcheck/binaries.json', JSON.stringify(Object.fromEntries(Object.entries(files).map(([p, b]) => [p, sha(b)]))));
-  return { yoji, tree, denylist, run, scan, review, gitleaksArgs };
+  const review = (files: Record<string, Buffer>) => write(kepler, 'private/leakcheck/binaries.json', JSON.stringify(Object.fromEntries(Object.entries(files).map(([p, b]) => [p, sha(b)]))));
+  return { kepler, tree, denylist, run, scan, review, gitleaksArgs };
 }
 
 describe('leakcheck', () => {
@@ -102,9 +102,9 @@ describe('leakcheck', () => {
   });
 
   it('scans a symlink as the path it points at, and never follows one into a directory', () => {
-    const { yoji, tree, scan } = gate();
+    const { kepler, tree, scan } = gate();
     symlinkSync(`../private/${NAME}.md`, join(tree, 'src', 'notes.md'));
-    symlinkSync(join(yoji, 'private'), join(tree, 'src', 'config'));
+    symlinkSync(join(kepler, 'private'), join(tree, 'src', 'config'));
     const res = scan();
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('  src/notes.md:1  personal-name');
@@ -131,39 +131,39 @@ describe('leakcheck', () => {
   });
 
   it.skipIf(process.platform === 'win32')('runs gitleaks with the private config, or the default rules without one, and no ignore file or inline allow from the tree', () => {
-    const { yoji, tree, scan, gitleaksArgs } = gate();
+    const { kepler, tree, scan, gitleaksArgs } = gate();
     const args = gitleaksArgs();
     write(tree, '.gitleaks.toml', '[allowlist]\n');
     write(tree, '.gitleaksignore', 'src/app.ts:github-pat:1\n');
     scan();
     expect(args().split('\n').slice(1).sort()).toEqual(['.gitleaks.toml', 'src']);
-    expect(args()).toMatch(/ --config \S+\/yoji-leakcheck-[^/]+\/gitleaks\.toml --gitleaks-ignore-path \S+\/yoji-leakcheck-[^/]+\/no-ignore --ignore-gitleaks-allow /);
-    write(yoji, 'private/leakcheck/gitleaks.toml', '[extend]\nuseDefault = true\n');
+    expect(args()).toMatch(/ --config \S+\/kepler-leakcheck-[^/]+\/gitleaks\.toml --gitleaks-ignore-path \S+\/kepler-leakcheck-[^/]+\/no-ignore --ignore-gitleaks-allow /);
+    write(kepler, 'private/leakcheck/gitleaks.toml', '[extend]\nuseDefault = true\n');
     scan();
-    expect(args()).toContain(`--config ${join(yoji, 'private', 'leakcheck', 'gitleaks.toml')} --gitleaks-ignore-path `);
+    expect(args()).toContain(`--config ${join(kepler, 'private', 'leakcheck', 'gitleaks.toml')} --gitleaks-ignore-path `);
   });
 
   it('records the reviewed binaries with --review-binaries, which then pass', () => {
-    const { yoji, run } = gate();
+    const { kepler, run } = gate();
     const image = png();
-    write(yoji, 'resources/shot.png', image);
-    execFileSync('git', ['init', '-q'], { cwd: yoji });
+    write(kepler, 'resources/shot.png', image);
+    execFileSync('git', ['init', '-q'], { cwd: kepler });
     expect(run().status).toBe(1);
     const res = run('--review-binaries');
     expect(res.status).toBe(0);
     expect(res.stdout).toContain('1 binary files recorded as reviewed, 1 of them new or changed:\n  resources/shot.png');
-    expect(JSON.parse(readFileSync(join(yoji, 'private/leakcheck/binaries.json'), 'utf8'))).toEqual({ 'resources/shot.png': sha(image) });
+    expect(JSON.parse(readFileSync(join(kepler, 'private/leakcheck/binaries.json'), 'utf8'))).toEqual({ 'resources/shot.png': sha(image) });
     expect(run().status).toBe(0);
   });
   it('runs gitleaks alone in a public checkout, which has no private/', () => {
-    const { yoji, tree, run, scan } = gate();
-    rmSync(join(yoji, 'private'), { recursive: true, force: true });
+    const { kepler, tree, run, scan } = gate();
+    rmSync(join(kepler, 'private'), { recursive: true, force: true });
     write(tree, 'assets/shot.png', png());
     let res = scan();
     expect(res.status).toBe(0);
     expect(res.stdout).toContain('this checkout gets the gitleaks scan only');
     expect(res.stdout).toMatch(/leakcheck: \d+ files pass the gitleaks scan\./);
-    execFileSync('git', ['init', '-q'], { cwd: yoji });
+    execFileSync('git', ['init', '-q'], { cwd: kepler });
     expect(run('--strict').status).toBe(0);
     res = run('--review-binaries');
     expect(res.status).toBe(0);
@@ -186,15 +186,15 @@ describe('leakcheck', () => {
   });
 
   it('fails on a file the export neither publishes nor leaves out, and skips one it leaves out in any case', () => {
-    const { yoji, run } = gate();
-    execFileSync('git', ['init', '-q'], { cwd: yoji });
-    write(yoji, 'src/app.ts', 'export const app = 1;\n');
-    write(yoji, 'PRIVATE/notes.md', 'by ' + NAME + '\n');
+    const { kepler, run } = gate();
+    execFileSync('git', ['init', '-q'], { cwd: kepler });
+    write(kepler, 'src/app.ts', 'export const app = 1;\n');
+    write(kepler, 'PRIVATE/notes.md', 'by ' + NAME + '\n');
     expect(run().status).toBe(0);
-    write(yoji, 'notes/todo.md', 'ship it\n');
+    write(kepler, 'notes/todo.md', 'ship it\n');
     const res = run();
     expect(res.status).toBe(1);
-    expect(res.stderr).toContain('this file is under yoji/ but neither published nor left out:\n  notes/todo.md\n');
+    expect(res.stderr).toContain('this file is under kepler/ but neither published nor left out:\n  notes/todo.md\n');
     expect(res.stderr).not.toContain('PRIVATE');
   });
 

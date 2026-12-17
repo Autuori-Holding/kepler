@@ -46,8 +46,8 @@ async function launch(signed: boolean) {
 }
 
 beforeEach(() => {
-  userData = mkdtempSync(join(tmpdir(), 'yoji-config-'));
-  resources = mkdtempSync(join(tmpdir(), 'yoji-resources-'));
+  userData = mkdtempSync(join(tmpdir(), 'kepler-config-'));
+  resources = mkdtempSync(join(tmpdir(), 'kepler-resources-'));
   Object.defineProperty(process, 'resourcesPath', { value: resources, configurable: true });
   encryption = { available: true, fails: false, backend: 'gnome_libsecret' };
   packaged = true;
@@ -160,7 +160,7 @@ describe('secret storage on Windows and Linux', () => {
     expect(signed.secretsInFile()).toBe(false);
   });
 
-  it('says nothing on a Mac running yoji from source (pnpm dev)', async () => {
+  it('says nothing on a Mac running Kepler from source (pnpm dev)', async () => {
     packaged = false;
     expect((await launch(true)).secretsInFile()).toBe(false);
     expect((await launch(false)).secretsInFile()).toBe(false);

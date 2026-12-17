@@ -15,8 +15,8 @@ export type Theme = 'system' | 'light' | 'dark';
  */
 export type Welcome = 'flow' | 'checklist' | 'done';
 
-/** What the first-run flow learns from a deployment before anyone signs in: yoji is on it, and whether it has an owner. */
-export type ServerCheck = { ok: true; url: string; hasOwner: boolean; claimNeedsCode: boolean } | { ok: false; error: string; noYoji?: true };
+/** What the first-run flow learns from a deployment before anyone signs in: Kepler is on it, and whether it has an owner. */
+export type ServerCheck = { ok: true; url: string; hasOwner: boolean; claimNeedsCode: boolean } | { ok: false; error: string; noKepler?: true };
 
 /**
  * A claim code's sign-in waiting for the owner's yes in the setup terminal (shared/claim.ts), as a window sees it: the
@@ -35,7 +35,7 @@ export type SignInResult = string | null | { wait: SignInWait };
 /** What Pair a device hears back: the code and when it expires, why not in words to show, or null when the person said no. */
 export type PairingStart = { code: string; expiresAt: number } | { error: string } | null;
 
-export interface YojiConfig {
+export interface KeplerConfig {
   convexUrl: string;
   /** An Electron accelerator, e.g. "Control+Space". */
   shortcut: string;
@@ -51,20 +51,20 @@ export interface YojiConfig {
   language?: LanguagePref;
 }
 
-export interface ConfigState extends YojiConfig {
+export interface ConfigState extends KeplerConfig {
   /** Set when the global shortcut couldn't be registered. */
   shortcutError: string | null;
-  /** The yoji account this Mac is signed in to, or null. */
+  /** The Kepler account this Mac is signed in to, or null. */
   account: string | null;
   /** A saved sign-in couldn't be read on this launch (the Keychain refused). */
   sessionUnreadable: boolean;
   /** A Windows or Linux computer with no keyring, so sign-ins are unencrypted files only this account can read. */
   secretsInFile: boolean;
-  /** The yoji accounts on this Mac and the active one (shared/accounts.ts). */
+  /** The Kepler accounts on this Mac and the active one (shared/accounts.ts). */
   accounts: Accounts;
   /** When this Mac last switched accounts, so the new windows can say so once the account has loaded. */
   switchedAt: number;
-  /** A different yoji is installed under this running one (a rollout replaced the app), so a restart runs it. */
+  /** A different Kepler is installed under this running one (a rollout replaced the app), so a restart runs it. */
   updateReady: boolean;
 }
 
@@ -91,7 +91,7 @@ export type MarkdownFileRead = { ok: true; text: string; mtime: number } | { ok:
 /** A save: the file's new modified time, what another app saved there meanwhile (`conflict`), or why it couldn't be saved. */
 export type MarkdownFileWrite = { ok: true; mtime: number } | { ok: false; conflict: true; text: string; mtime: number } | { ok: false; conflict?: undefined; error: string };
 
-/** What came of a right-click on a picture or video, or of opening an attachment of a kind yoji won't open (`held`). */
+/** What came of a right-click on a picture or video, or of opening an attachment of a kind Kepler won't open (`held`). */
 export type MediaEvent = { kind: 'saved'; path: string; name: string } | { kind: 'held'; path: string; name: string } | { kind: 'copied'; what: string } | { kind: 'error'; text: string };
 
 /** The main window's widths In flight needs: never narrower than `min`, and grown to `want` (within the screen). */
@@ -100,7 +100,7 @@ export interface FlightRoom { min: number; want: number }
 /** The computer the app runs on; 'web' is the renderer in a plain browser (pnpm dev:web). */
 export type OS = 'mac' | 'windows' | 'linux' | 'web';
 
-export interface YojiBridge {
+export interface KeplerBridge {
   workspaceEditor?: WorkspaceEditorBridge;
   installWorkspaceUpdate?: (version: string) => Promise<{ version: string }>;
   workspaceBrowser?: WorkspaceBrowserBridge;
@@ -133,7 +133,7 @@ export interface YojiBridge {
   /** A Linux Wayland session, where the quick add shortcut goes through the desktop (Settings explains). */
   readonly wayland: boolean;
   getConfig(): Promise<ConfigState>;
-  saveConfig(patch: Partial<YojiConfig>): Promise<ConfigState>;
+  saveConfig(patch: Partial<KeplerConfig>): Promise<ConfigState>;
   onConfig(cb: (c: ConfigState) => void): () => void;
   onNav(cb: (e: NavEvent) => void): () => void;
   /** Shows the main window, optionally navigating it. */
@@ -172,7 +172,7 @@ export interface YojiBridge {
   downloadFile(name: string, from: ArrayBuffer | string): Promise<{ path: string; name: string } | { error: string }>;
   /** The PDF behind an https link, fetched by the main process since the page reaches only its deployment (src/main/csp.ts); null when it isn't one. */
   readPdf(url: string): Promise<ArrayBuffer | null>;
-  /** A short-lived access token for this Mac's yoji account, or null while it isn't signed in. */
+  /** A short-lived access token for this Mac's Kepler account, or null while it isn't signed in. */
   authToken(force: boolean): Promise<string | null>;
   /**
    * Signs in to the deployment at url (or the saved one) with a code: the claim code, which creates its owner account
@@ -188,17 +188,17 @@ export interface YojiBridge {
   finishSignIn(): Promise<string | null>;
   /** Stops waiting for the owner's answer and takes the request back, so setup stops asking about it. */
   cancelSignIn(): Promise<void>;
-  /** Asks the deployment at url whether yoji is on it and whether it has an owner yet, without saving anything. */
+  /** Asks the deployment at url whether Kepler is on it and whether it has an owner yet, without saving anything. */
   checkServer(url: string): Promise<ServerCheck>;
   /**
-   * Puts yoji on the Convex deployment at url with a deploy key from its dashboard (or a self-hosted backend's admin key)
+   * Puts Kepler on the Convex deployment at url with a deploy key from its dashboard (or a self-hosted backend's admin key)
    * and signs this computer in as its owner. The key is used for this setup only and never saved. Answers null once
    * signed in, or why not.
    */
   setUpDeployment(input: { url: string; key: string }): Promise<string | null>;
   /** Calls back as each part of setUpDeployment starts. */
   onSetupStep(cb: (step: SetupStep) => void): () => void;
-  /** Signs this Mac out of its yoji account. */
+  /** Signs this Mac out of its Kepler account. */
   signOut(): Promise<void>;
   /**
    * Starts pairing a new device on this Mac's account, after the person says yes in a dialog the main process shows.
@@ -220,7 +220,7 @@ export interface YojiBridge {
   watchMarkdownFile(path: string, cb: (file: { text: string | null; mtime: number }) => void): () => void;
   /** Shows a Markdown file opened from Finder in Finder. */
   revealMarkdownFile(path: string): void;
-  /** Quits and reopens yoji on the installed build, once `updateReady` says there's a different one. */
+  /** Quits and reopens Kepler on the installed build, once `updateReady` says there's a different one. */
   restartToUpdate(): void;
 }
 

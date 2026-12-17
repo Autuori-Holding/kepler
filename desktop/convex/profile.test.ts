@@ -39,8 +39,8 @@ describe('profile prefs', () => {
 
   it('still need the owner', async () => {
     const t = deployment();
-    vi.stubEnv('YOJI_DEV_OPEN', '');
-    await expect(t.mutation(api.prefs.set, { name: 'profileName', value: 'Mallory' })).rejects.toThrow(/^Sign in to yoji/);
+    vi.stubEnv('KEPLER_DEV_OPEN', '');
+    await expect(t.mutation(api.prefs.set, { name: 'profileName', value: 'Mallory' })).rejects.toThrow(/^Sign in to Kepler/);
   });
 
   it('can be set from the CLI for a rollout, overwriting what a device filled in', async () => {
@@ -53,7 +53,7 @@ describe('profile prefs', () => {
     await expect(t.mutation(internal.prefs.setProfile, { photo: 'not a photo' })).rejects.toThrow(/Invalid photo/);
   });
 
-  it('give yoji Agent the name it reads', async () => {
+  it('give Kepler Agent the name it reads', async () => {
     const t = deployment();
     expect((await t.query(internal.agent.world, { today: '2026-11-15' })).me).toBe('');
     await t.mutation(internal.prefs.setProfile, { name: 'Ada Lovelace' });

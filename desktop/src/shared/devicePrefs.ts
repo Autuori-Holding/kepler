@@ -4,10 +4,10 @@
 // tasks, projects or tabs (filters, folded groups, the project tab, split panes) stays with its account.
 
 /** Keys carried over whole. */
-const WHOLE = ['yoji.split.beta', 'yoji.document-markdown', 'yoji.documents-view', 'yoji.calendarChip'];
+const WHOLE = ['kepler.split.beta', 'kepler.document-markdown', 'kepler.documents-view', 'kepler.calendarChip'];
 
 /** The display prefs (store.ts PREFS_KEY) carried over field by field; the rest of that object stays the account's. */
-const DISPLAY_KEY = 'yoji.display';
+const DISPLAY_KEY = 'kepler.display';
 const DISPLAY = ['layout', 'group', 'order', 'hidden', 'showEmpty', 'showSubtasks', 'display', 'density', 'weekStart', 'timeFormat', 'sideHidden', 'sideW', 'flight', 'agentListW'];
 
 export const DEVICE_KEYS = [...WHOLE, DISPLAY_KEY];
@@ -38,7 +38,7 @@ export interface SwitchSeed {
   values: Record<string, string | null>;
 }
 
-const SEEDED_KEY = 'yoji.seededAt';
+const SEEDED_KEY = 'kepler.seededAt';
 
 /** Applies a switch's seed once per switch, so a window opened later on the same account keeps what changed since. */
 export function applySwitchSeed({ at, values }: SwitchSeed, storage: Write): void {

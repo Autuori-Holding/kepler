@@ -21,7 +21,7 @@ const pointer = (type: string, clientX: number) => new MouseEvent(type, { bubble
 
 describe('Mac tab strip drop', () => {
   it.each([2, 3])('clears the neighbours’ drag offsets and transition before the tabs reorder, dropping on slot %i', async (slot) => {
-    localStorage.setItem('yoji.tabs', serializeTabs({ tabs: [{ kind: 'agents' }, { kind: 'inbox' }, { kind: 'tasks' }, { kind: 'cal' }], active: 'agents' }));
+    localStorage.setItem('kepler.tabs', serializeTabs({ tabs: [{ kind: 'agents' }, { kind: 'inbox' }, { kind: 'tasks' }, { kind: 'cal' }], active: 'agents' }));
     vi.resetModules();
     const { Tabs } = await import('./Tabs');
     vi.useFakeTimers();

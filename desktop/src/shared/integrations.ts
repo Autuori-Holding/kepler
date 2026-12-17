@@ -190,8 +190,8 @@ export function mentionable(thread: readonly ThreadMessage[] | null, people: rea
 /** `edited`: changed after posting (shown as "(edited)"); `editable`: yours, and the Slack token may edit and delete it. */
 export interface ThreadMessage { ts: string; author: string; authorAvatar?: string; text: string; md?: boolean; files: number; mine?: boolean; user?: string; url?: string; attachments?: Attachment[]; reactions?: Reaction[]; edited?: boolean; editable?: boolean }
 /**
- * A file on a Slack message: images load through yoji's signed `thumb`/`full` URLs; other files open in Slack (`url`).
- * `stream` is a video's signed yoji URL for its Slack file, which plays with no Slack token.
+ * A file on a Slack message: images load through Kepler's signed `thumb`/`full` URLs; other files open in Slack (`url`).
+ * `stream` is a video's signed Kepler URL for its Slack file, which plays with no Slack token.
  */
 export interface Attachment { id: string; name: string; kind: 'image' | 'video' | 'file'; thumb?: string; full?: string; width?: number; height?: number; size?: number; url?: string; stream?: string }
 /** A reaction on a Slack message; `image` is set for custom workspace emoji, `users` are who reacted (Slack ids). */
@@ -416,11 +416,11 @@ export interface IntegrationsSource {
   /** Reserves one Captain attachment in Capy (POST /files); the app PUTs the bytes to `url` itself. */
   captainUpload(args: CaptainUploadArgs): Promise<CaptainUploadTarget>;
   readCaptain(id: string): Promise<unknown>;
-  /** Clears a Captain from Agents in yoji only, or brings it back. */
+  /** Clears a Captain from Agents in Kepler only, or brings it back. */
   clearCaptain(c: Captain, cleared: boolean): Promise<unknown>;
   pinCaptain(id: string, pinned: boolean): Promise<unknown>;
   /**
-   * Counts a Captain's needs-you (or, with `captainId`, one of its crew threads') as answered in yoji, or (`answered`
+   * Counts a Captain's needs-you (or, with `captainId`, one of its crew threads') as answered in Kepler, or (`answered`
    * false) as still needing you. Capy's API can't close an ask, so Capy itself still shows it waiting.
    */
   markAnswered(id: string, answered: boolean, captainId?: string): Promise<unknown>;
@@ -431,7 +431,7 @@ export interface IntegrationsSource {
   /** Rereads your Capy chats from Capy into the backend. */
   refreshCapyChats?(): Promise<unknown>;
   pinCapyChat?(id: string, pinned: boolean): Promise<unknown>;
-  /** Archives a Capy chat in yoji only (Capy keeps the thread), or brings it back. */
+  /** Archives a Capy chat in Kepler only (Capy keeps the thread), or brings it back. */
   archiveCapyChat?(id: string, archived: boolean): Promise<unknown>;
   /** Makes a Capy Captain from a name, instructions and model, taking a Capy chat into its crew. */
   makeAgent?(args: MakeAgentArgs): Promise<{ captainId: string; joined: boolean }>;
@@ -465,7 +465,7 @@ export interface IntegrationsSource {
   /** Archives an agent chat until its next turn, or brings it back. */
   archiveChat(chat: ChatRef, archived?: boolean): Promise<unknown>;
   pinChat(chat: ChatRef, pinned: boolean): Promise<unknown>;
-  /** Links an agent chat to a yoji task, or unlinks it (null). */
+  /** Links an agent chat to a Kepler task, or unlinks it (null). */
   linkChat(chat: ChatRef, taskId: string | null): Promise<unknown>;
   /** Google Calendar writes; editEvents.ts applies them on screen before they land. */
   updateEvent(id: string, patch: EventPatch): Promise<unknown>;
@@ -496,7 +496,7 @@ export function integrationCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-const SEND_TIMEOUT = 'Couldn’t reach yoji’s server. Check your connection and send again.';
+const SEND_TIMEOUT = 'Couldn’t reach Kepler’s server. Check your connection and send again.';
 
 /**
  * Fails a send that hasn't answered in `ms`. Convex holds an action while its connection is down, so without this a
@@ -919,7 +919,7 @@ function useWatch<T>(source: IntegrationsSource | null, name: QueryName, args: R
 
 const none: never[] = [];
 
-/** The model defaults yoji keeps (the workspace's, each agent's, the Capy project); null until the backend answers. */
+/** The model defaults Kepler keeps (the workspace's, each agent's, the Capy project); null until the backend answers. */
 export function useModelDefaultsFrom(source: IntegrationsSource | null): ModelDefaults | null {
   return useWatch<ModelDefaults>(source, 'capyModels:defaults', {}).value ?? null;
 }
@@ -1288,7 +1288,7 @@ export function useDeviceLanguageFrom(source: IntegrationsSource | null, pref: L
 
 /**
  * Tells the backend this device's time zone when the app comes to the front, and each minute while it stays there,
- * whenever it isn't the one stored, so the zone yoji works in follows the device you used last (src/shared/timeZone.ts).
+ * whenever it isn't the one stored, so the zone Kepler works in follows the device you used last (src/shared/timeZone.ts).
  * Not on every change of the stored value: two devices in different zones would otherwise keep overwriting each other.
  */
 export function useReportZoneFrom(source: IntegrationsSource | null): void {
@@ -1433,7 +1433,7 @@ export function prefetchCaptain(source: IntegrationsSource | null, id: string): 
   if (source && Date.now() - (captainReadAt.get(id) ?? 0) > PREFETCH_FRESH) void readCaptainView(source, id).then((view) => settleCaptainSends(id, view.messages), () => undefined);
 }
 
-/** Where clicking an In flight row goes: a chat yoji draws and the message in it to show (null for its newest), or a page in Capy. */
+/** Where clicking an In flight row goes: a chat Kepler draws and the message in it to show (null for its newest), or a page in Capy. */
 export type FlightTarget = { chat: string; message: string | null } | { url: string };
 
 /**
@@ -1455,7 +1455,7 @@ export async function flightTarget(source: IntegrationsSource | null, seek: Flig
 /**
  * Your messages to each Captain that its transcript doesn't show yet, kept here rather than in the chat, so a send
  * keeps going, and stays drawn with its line, after you leave the chat and come back. Each is also kept in the app's
- * store with what it needs to go again, so quitting yoji, a crash or iOS ending it never loses one: the next launch
+ * store with what it needs to go again, so quitting Kepler, a crash or iOS ending it never loses one: the next launch
  * sends what hadn't gone (resumeCaptainSends).
  */
 const captainSends = new Map<string, readonly PendingCaptainSend[]>();
@@ -1676,7 +1676,7 @@ const subscribeCanvas = (l: () => void) => {
 };
 
 /**
- * Sends an agent reply (inbox:sendCanvas) and keeps it on this device until the server has saved it, so quitting yoji
+ * Sends an agent reply (inbox:sendCanvas) and keeps it on this device until the server has saved it, so quitting Kepler
  * or iOS ending it while the reply waits for a connection doesn't lose it: the next launch sends it again under the same
  * requestId (resumeCanvasSends). Rejects when the server refuses it, for the box to take the text back.
  */

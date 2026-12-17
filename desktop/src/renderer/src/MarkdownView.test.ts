@@ -50,7 +50,7 @@ describe('Copy as Markdown', () => {
     expect(serializeMarkdown(node.toJSON() as MdNode, options, parseMarkdown(TEXT, options).source)).toBe(TEXT);
   });
 
-  it('copies a yoji document with chips as their task and sub-pages as their title', () => {
+  it('copies a Kepler document with chips as their task and sub-pages as their title', () => {
     const documentSchema = getSchema(documentExtensions(() => undefined));
     const labelled = markdownOptions(documentSchema, 'document', (n: MdNode) => (n.type === 'taskMention' ? 'YJ-7 Pick the colours' : 'Launch plan'));
     const content: MdNode[] = [

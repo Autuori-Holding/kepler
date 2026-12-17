@@ -355,7 +355,7 @@ export default {
   'settings.agent.personalInstructions': '個人の指示',
   'settings.agent.workspaceView': 'ワークスペースの指示の表示',
   'settings.agent.personalView': '個人の指示の表示',
-  'settings.agent.yojiDefault': 'Keplerのデフォルト',
+  'settings.agent.keplerDefault': 'Keplerのデフォルト',
   'settings.agent.write': '編集',
   'settings.agent.preview': 'プレビュー',
   'settings.agent.nothingYet': 'まだありません。',

@@ -30,8 +30,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 beforeEach(() => {
   calls = [];
   overlay.messages = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
-  vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const c = { url: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined };
     calls.push(c);

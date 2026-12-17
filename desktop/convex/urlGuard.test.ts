@@ -13,12 +13,12 @@ import { generate } from './providers/models';
 // masked; and a token that already looks sealed is refused wherever one is pasted.
 
 const modules = import.meta.glob('./**/*.ts');
-const SEALED = 'yoji-enc:v2:0a1b2c3d:AAAAAAAAAAAAAAAA:BBBBBBBBBBBBBBBBBBBBBBBB';
+const SEALED = 'kepler-enc:v2:0a1b2c3d:AAAAAAAAAAAAAAAA:BBBBBBBBBBBBBBBBBBBBBBBB';
 const KEYED = 'https://mcp.example.com/fc-1a2b3c4d5e6f7a8b9c0d/v2/mcp?api_key=abc123';
 
 let urls: string[] = [];
 
-/** A server that answers every protocol yoji speaks here: MCP, OpenAI-compatible model listing and Capy. */
+/** A server that answers every protocol Kepler speaks here: MCP, OpenAI-compatible model listing and Capy. */
 function serve() {
   urls = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
@@ -34,7 +34,7 @@ function serve() {
 }
 
 beforeEach(() => {
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', btoa(String.fromCharCode(...new Uint8Array(32).fill(9))));
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', btoa(String.fromCharCode(...new Uint8Array(32).fill(9))));
   vi.stubEnv('CAPY_API_URL', 'https://capy.example.com/api/v1');
   serve();
 });
@@ -47,7 +47,7 @@ afterEach(() => {
 /** A cloud backend, signed in as its owner. */
 async function cloud() {
   vi.stubEnv('CONVEX_CLOUD_URL', 'https://happy-otter-123.convex.cloud');
-  vi.stubEnv('YOJI_DEV_OPEN', '');
+  vi.stubEnv('KEPLER_DEV_OPEN', '');
   const t = convexTest(schema, modules);
   const { userId, sessionId } = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', { email: 'owner@example.com' });
@@ -89,9 +89,9 @@ describe('private and plain-http URLs on a cloud backend', () => {
     expect(urls).toEqual([]);
   });
 
-  it('takes them with YOJI_ALLOW_PRIVATE_URLS=1', async () => {
+  it('takes them with KEPLER_ALLOW_PRIVATE_URLS=1', async () => {
     const { as } = await cloud();
-    vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+    vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
     await as.action(api.toolSources.connect, { name: 'LAN docs', url: 'https://10.0.0.8/mcp', token: '' });
     await as.action(api.models.connect, { kind: 'openaiCompatible', apiKey: '', baseUrl: 'http://localhost:11434/v1', model: 'llama3.3' });
     expect(urls).toContain('https://10.0.0.8/mcp');
@@ -111,7 +111,7 @@ describe('URLs the apps see', () => {
     expect(JSON.stringify([tools, models])).not.toMatch(/fc-1a2b|abc123|a1B2c3D4/);
     const stored = await t.run(async (ctx) => (await ctx.db.query('toolSources').first())!);
     expect(stored.url).toBe('https://mcp.example.com/…/v2/mcp?api_key=…');
-    expect(stored.sealedUrl).toMatch(/^yoji-enc:v3:/);
+    expect(stored.sealedUrl).toMatch(/^kepler-enc:v3:/);
     urls = [];
     await t.action(api.toolSources.tools, { id: tools.sources[0]!._id });
     expect(urls[0]).toBe(KEYED);
@@ -121,7 +121,7 @@ describe('URLs the apps see', () => {
 describe('a token that already looks sealed', () => {
   it('is refused wherever one is pasted, and never stored', async () => {
     const t = convexTest(schema, modules);
-    const refused = 'That’s a token yoji encrypted, not one from the service. Paste the original token.';
+    const refused = 'That’s a token Kepler encrypted, not one from the service. Paste the original token.';
     for (const token of [SEALED, ' ' + SEALED.replace('v2', 'v1').replace('0a1b2c3d:', '') + ' ']) {
       await expect(t.action(api.toolSources.connect, { name: 'Docs', url: 'https://mcp.example.com/mcp', token })).rejects.toThrow(refused);
       await expect(t.action(api.models.connect, { kind: 'openai', apiKey: token, model: 'gpt-5.2' })).rejects.toThrow(refused);

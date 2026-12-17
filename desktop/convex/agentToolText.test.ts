@@ -9,7 +9,7 @@ import { canvasAgent } from './canvasAgent.fixture';
 import { sealedBefore } from './sealed.fixture';
 import { CANVAS, CANVAS_NAME } from '../src/shared/canvasAgent';
 
-// yoji Agent on every route a chat can run on (your Anthropic key, your OpenAI key, an OpenAI-compatible server, the
+// Kepler Agent on every route a chat can run on (your Anthropic key, your OpenAI key, an OpenAI-compatible server, the
 // house model), with each model mocked at the HTTP or overlay edge: a model that writes its own tool-call markup
 // instead of a JSON step gets those calls run, and markup never lands in a reply.
 
@@ -41,8 +41,8 @@ beforeEach(() => {
   replies = [];
   overlay.replies = [];
   overlay.messages = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
-  vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input), body = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (url.endsWith('/models') || url.endsWith('/models?limit=100')) return json({ data: [{ id: 'claude-sonnet-9' }, { id: 'gpt-5.2' }, { id: 'llama' }] });
@@ -90,7 +90,7 @@ async function ask(t: ReturnType<typeof convexTest>, text: string, model?: { pro
   return (await t.query(api.agent.messages, { chatId: s.chatId })).find((m) => m._id === s.messageId)!;
 }
 
-describe('yoji Agent: tool calls written as markup, per route', () => {
+describe('Kepler Agent: tool calls written as markup, per route', () => {
   for (const route of ['anthropic', 'openai', 'compatible', 'house'] as const) {
     it(route + ': runs <invoke> calls as tools and answers, with no markup in the reply', async () => {
       const { t, model } = await setup(route);
