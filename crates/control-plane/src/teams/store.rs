@@ -428,10 +428,19 @@ impl TeamStore {
             Some(version) => self.members(version.id).await?,
             None => Vec::new(),
         };
+        let agents = AgentStore::new(self.pool.clone())
+            .list(team.organization_id, Some(project_id))
+            .await?;
+        let mut seen = std::collections::HashSet::new();
+        let available_agents = agents
+            .into_iter()
+            .filter(|agent| agent.enabled && seen.insert(agent.id))
+            .collect();
         Ok(Some(TeamView {
             team,
             current_version: version,
             members,
+            available_agents,
         }))
     }
 

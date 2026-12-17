@@ -939,16 +939,36 @@ pub async fn delete_card(
     let Ok(uuid) = task_id.parse::<Uuid>() else {
         return node_error(StatusCode::NOT_FOUND, "Task not found");
     };
-    match sqlx::query("DELETE FROM project_task_cards WHERE id = $1 AND organization_id = $2")
-        .bind(uuid)
-        .bind(context.organization.id)
-        .execute(&state.db)
-        .await
+    let mut tx = match state.db.begin().await {
+        Ok(tx) => tx,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let deleted =
+        match sqlx::query("DELETE FROM project_task_cards WHERE id = $1 AND organization_id = $2")
+            .bind(uuid)
+            .bind(context.organization.id)
+            .execute(&mut *tx)
+            .await
+        {
+            Ok(result) => result,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+    if deleted.rows_affected() == 0 {
+        return node_error(StatusCode::NOT_FOUND, "Task not found");
+    }
+    if let Err(error) = sqlx::query(
+        "UPDATE project_task_cards SET dependency_task_ids = array_remove(dependency_task_ids, $1), \
+         updated_at = now() WHERE organization_id = $2 AND $1 = ANY(dependency_task_ids)",
+    )
+    .bind(uuid)
+    .bind(context.organization.id)
+    .execute(&mut *tx)
+    .await
     {
-        Ok(result) if result.rows_affected() > 0 => {
-            Json(crate::api::auth::OkResponse { ok: true }).into_response()
-        }
-        Ok(_) => node_error(StatusCode::NOT_FOUND, "Task not found"),
+        return ApiError::internal(error).into_response();
+    }
+    match tx.commit().await {
+        Ok(()) => Json(crate::api::auth::OkResponse { ok: true }).into_response(),
         Err(error) => ApiError::internal(error).into_response(),
     }
 }

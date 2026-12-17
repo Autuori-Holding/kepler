@@ -27,10 +27,11 @@ pub fn router() -> Router<AppState> {
     tag = "teams",
     params(("project_id" = Uuid, Path, description = "Project identifier")),
     responses(
-        (status = 200, description = "Team, current version and roster", body = TeamView),
+        (status = 200, description = "Team, current version, roster and available agents", body = TeamView),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
-        (status = 422, description = "The project has no team", body = ApiError)
+        (status = 404, description = "The project has no team", body = ApiError),
+        (status = 422, description = "Project not found", body = ApiError)
     )
 )]
 pub async fn get_team(
@@ -46,7 +47,7 @@ pub async fn get_team(
         .await
         .map_err(ApiError::internal)?
         .map(Json)
-        .ok_or_else(|| ApiError::validation("This project has no team."))
+        .ok_or_else(|| ApiError::not_found("This project has no team."))
 }
 
 #[utoipa::path(
@@ -59,6 +60,7 @@ pub async fn get_team(
         (status = 200, description = "New roster version written", body = TeamView),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
+        (status = 404, description = "The project has no team", body = ApiError),
         (status = 422, description = "Validation error", body = ApiError)
     )
 )]
@@ -81,7 +83,7 @@ pub async fn update_team(
         .get_by_project(project_id)
         .await
         .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("This project has no team."))?;
+        .ok_or_else(|| ApiError::not_found("This project has no team."))?;
 
     // Every member must be a registered, enabled agent in this organization.
     // Organization-wide agents can join any project team; a project-scoped agent can only
@@ -131,7 +133,8 @@ pub async fn update_team(
         (status = 200, description = "Versions, newest first", body = Vec<TeamVersion>),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
-        (status = 422, description = "The project has no team", body = ApiError)
+        (status = 404, description = "The project has no team", body = ApiError),
+        (status = 422, description = "Project not found", body = ApiError)
     )
 )]
 pub async fn list_team_versions(
@@ -146,7 +149,7 @@ pub async fn list_team_versions(
         .get_by_project(project_id)
         .await
         .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("This project has no team."))?;
+        .ok_or_else(|| ApiError::not_found("This project has no team."))?;
 
     let versions = state
         .teams

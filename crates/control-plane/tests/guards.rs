@@ -717,19 +717,42 @@ async fn projects_carry_the_command_center_shape() {
     assert_eq!(status, StatusCode::OK, "{patched}");
     assert_eq!(text(&patched["project"]["status"]), "paused");
 
-    let (status, patched) = server
+    for body in [
+        json!({ "status": "bogus" }),
+        json!({ "name": " " }),
+        json!({ "environment": "bogus" }),
+    ] {
+        let (status, value) = server
+            .call(
+                Method::PATCH,
+                &format!("/api/v1/projects/{project_id}"),
+                Some(&owner.token),
+                body,
+            )
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid project fields are refused: {value}"
+        );
+    }
+    let (status, listed) = server
         .call(
-            Method::PATCH,
-            &format!("/api/v1/projects/{project_id}"),
+            Method::GET,
+            "/api/v1/projects",
             Some(&owner.token),
-            json!({ "status": "bogus" }),
+            Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{patched}");
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let current = listed["projects"]
+        .as_array()
+        .and_then(|items| items.iter().find(|project| project["id"] == project_id))
+        .unwrap_or_else(|| panic!("project in {listed}"));
     assert_eq!(
-        text(&patched["project"]["status"]),
+        text(&current["status"]),
         "paused",
-        "an unknown status is ignored, not stored"
+        "an invalid patch does not change the project"
     );
 
     // A user from another organization cannot be added; after joining this organization
@@ -968,6 +991,112 @@ async fn repositories_attach_sync_and_index_from_rust() {
         .await;
     assert_eq!(status, StatusCode::OK, "{indexed}");
     assert_eq!(text(&indexed["repository"]["indexStatus"]), "indexed");
+    // The index response is the full Project Intelligence index shape the UI reads.
+    let index = &indexed["index"];
+    assert_eq!(text(&index["repositoryId"]), local_id, "{indexed}");
+    assert!(!text(&index["repositoryFullName"]).is_empty(), "{indexed}");
+    assert!(index["commitSha"]
+        .as_str()
+        .is_some_and(|sha| !sha.is_empty()));
+    assert!(index["filesIndexed"].as_u64().is_some(), "{indexed}");
+    assert_eq!(index["filesSkippedIncremental"], 0, "{indexed}");
+    assert!(index["apiCatalog"].is_array(), "{indexed}");
+    assert!(index["files"].is_array(), "{indexed}");
+
+    // Project Intelligence maps the knowledge row back to the attached repositories.id.
+    let (status, intelligence) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/projects/{project_id}/intelligence"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{intelligence}");
+    let listed_indexes = intelligence["indexes"].as_array().expect("indexes");
+    let listed = listed_indexes
+        .iter()
+        .find(|item| item["repositoryId"] == local_id)
+        .unwrap_or_else(|| panic!("local repository index mapped: {intelligence}"));
+    assert_eq!(text(&listed["id"]), local_id);
+
+    // Indexing the same commit again reports the files served from the cache.
+    let (status, cached) = server
+        .post(
+            &format!("/api/v1/repositories/{local_id}/index"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cached}");
+    let cached_index = &cached["index"];
+    let cached_files = cached_index["filesIndexed"].as_u64().expect("filesIndexed");
+    assert!(cached_files > 0, "{cached}");
+    assert_eq!(
+        cached_index["filesSkippedIncremental"].as_u64(),
+        Some(cached_files),
+        "{cached}"
+    );
+
+    let knowledge_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM knowledge_repositories WHERE organization_id = $1 AND project_id = $2 \
+         AND lower(name) = lower($3)",
+    )
+    .bind(org_of(&server, &owner).await)
+    .bind(project_id.parse::<Uuid>().expect("project uuid"))
+    .bind(text(&attached["repository"]["fullName"]))
+    .fetch_one(&server.state.db)
+    .await
+    .expect("knowledge repository row");
+    let knowledge_nodes_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM knowledge_nodes WHERE repository_id = $1")
+            .bind(knowledge_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("knowledge node count");
+    assert!(knowledge_nodes_before > 0);
+
+    // Disconnecting the local repository removes its knowledge rows and intelligence.
+    let (status, value) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/repositories/{local_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let knowledge_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM knowledge_repositories WHERE id = $1")
+            .bind(knowledge_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("knowledge repository count");
+    assert_eq!(knowledge_after, 0, "disconnect cleans up its knowledge row");
+    let nodes_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM knowledge_nodes WHERE repository_id = $1")
+            .bind(knowledge_id)
+            .fetch_one(&server.state.db)
+            .await
+            .expect("knowledge node count");
+    assert_eq!(nodes_after, 0, "disconnect cascades to knowledge nodes");
+    let (status, intelligence) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/projects/{project_id}/intelligence"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{intelligence}");
+    assert!(
+        !intelligence["indexes"]
+            .as_array()
+            .expect("indexes")
+            .iter()
+            .any(|item| item["repositoryId"] == local_id),
+        "disconnected repository has no intelligence: {intelligence}"
+    );
 
     let (status, value) = server
         .call(
@@ -3217,6 +3346,25 @@ async fn task_cards_and_routines_lifecycle() {
     }
     assert_eq!(outcome, "failed");
 
+    let (status, parent) = server
+        .post(
+            "/api/v1/tasks",
+            &owner,
+            json!({
+                "title": "Waits on the first card",
+                "projectId": project_id,
+                "dependencyTaskIds": [card_id]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{parent}");
+    let parent_id = text(&parent["task"]["id"]);
+    assert_eq!(
+        parent["task"]["dependencyTaskIds"],
+        json!([card_id]),
+        "{parent}"
+    );
+
     let (status, _) = server
         .call(
             Method::DELETE,
@@ -3226,6 +3374,20 @@ async fn task_cards_and_routines_lifecycle() {
         )
         .await;
     assert_eq!(status, StatusCode::OK);
+    let (status, remaining) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/tasks/{parent_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{remaining}");
+    assert_eq!(
+        remaining["dependencyTaskIds"],
+        json!([]),
+        "deleting a card removes it from other cards' dependencies: {remaining}"
+    );
     let (status, _) = server
         .call(
             Method::DELETE,
@@ -4732,6 +4894,26 @@ async fn brain_notes_scopes_promote_and_plan_task_statuses() {
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{agent_note}");
+    let agent_note_id = text(&agent_note["note"]["id"]);
+    sqlx::query("UPDATE scoped_brain_entries SET status = 'active' WHERE id = $1")
+        .bind(agent_note_id.parse::<Uuid>().expect("agent note uuid"))
+        .execute(&server.state.db)
+        .await
+        .expect("activate agent note");
+    let (status, promoted) = server
+        .post(
+            &format!("{notes_path}/{agent_note_id}/promote"),
+            &owner,
+            json!({ "targetScope": "team" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{promoted}");
+    assert_eq!(promoted["note"]["scope"], "team", "{promoted}");
+    assert_eq!(
+        text(&promoted["note"]["sourceEntryId"]),
+        agent_note_id,
+        "{promoted}"
+    );
 
     let (status, patched) = server
         .call(
@@ -15238,4 +15420,132 @@ async fn explicit_evidence_stages_travel_on_existing_task_apis() {
     assert_eq!(board["testVerified"], false, "{board}");
     assert_eq!(board["codeReportedDone"], true, "{board}");
     assert_eq!(board["planNotRun"], false, "{board}");
+}
+
+#[tokio::test]
+async fn project_team_view_lists_available_agents_and_missing_team_is_404() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Team Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+    let org = org_of(&server, &owner).await;
+
+    let (status, view) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/projects/{project_id}/team"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let agents = view["available_agents"]
+        .as_array()
+        .unwrap_or_else(|| panic!("available_agents array: {view}"));
+    assert!(!agents.is_empty(), "{view}");
+    assert!(
+        agents.iter().all(|agent| agent["enabled"] == json!(true)),
+        "only enabled agents are offered: {view}"
+    );
+    let mut ids: Vec<&str> = agents
+        .iter()
+        .filter_map(|agent| agent["id"].as_str())
+        .collect();
+    let total = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(
+        ids.len(),
+        total,
+        "available agents are deduplicated: {view}"
+    );
+
+    // A project-scoped agent joins the list; an agent of another project does not.
+    let project_agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_registrations (id, organization_id, project_id, name, runtime, command) \
+         VALUES ($1, $2, $3, 'Project scoped agent', 'opencode', '')",
+    )
+    .bind(project_agent)
+    .bind(org)
+    .bind(project_id.parse::<Uuid>().expect("project uuid"))
+    .execute(&server.state.db)
+    .await
+    .expect("project agent");
+    let other_project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Other Team" }))
+        .await;
+    let other_agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_registrations (id, organization_id, project_id, name, runtime, command) \
+         VALUES ($1, $2, $3, 'Other project agent', 'opencode', '')",
+    )
+    .bind(other_agent)
+    .bind(org)
+    .bind(text(&other_project["id"]).parse::<Uuid>().expect("other project"))
+    .execute(&server.state.db)
+    .await
+    .expect("other project agent");
+
+    let (status, view) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/projects/{project_id}/team"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert!(view["available_agents"]
+        .as_array()
+        .is_some_and(|items| items
+            .iter()
+            .any(|agent| agent["id"] == project_agent.to_string())));
+    assert!(view["available_agents"]
+        .as_array()
+        .is_some_and(|items| items
+            .iter()
+            .all(|agent| agent["id"] != other_agent.to_string())));
+
+    // A project whose team row is gone answers 404, not 422.
+    sqlx::query("DELETE FROM project_teams WHERE project_id = $1")
+        .bind(project_id.parse::<Uuid>().expect("project uuid"))
+        .execute(&server.state.db)
+        .await
+        .expect("remove team");
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/projects/{project_id}/team"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+}
+
+#[tokio::test]
+async fn board_presence_accepts_the_heartbeat_shape() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Board Host" }))
+        .await;
+    let project_id = text(&project["id"]);
+    let (status, presence) = server
+        .post(
+            &format!("/api/v1/projects/{project_id}/board/presence"),
+            &owner,
+            json!({ "id": "window-1", "page": "p0", "x": 10.0, "y": null }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{presence}");
+    assert_eq!(presence["peers"], json!([]), "{presence}");
+    assert_eq!(presence["version"], 0, "{presence}");
 }

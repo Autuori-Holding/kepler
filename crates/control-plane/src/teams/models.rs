@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::agents::models::AgentRegistration;
+
 /// The four process roles a member of a team can hold.
 pub const TEAM_ROLES: [&str; 4] = ["coordinator", "worker", "reviewer", "monitor"];
 
@@ -51,6 +53,9 @@ pub struct TeamView {
     pub team: ProjectTeam,
     pub current_version: Option<TeamVersion>,
     pub members: Vec<TeamMember>,
+    /// Enabled agents the organization may put on this project's roster: organization-wide
+    /// agents together with agents scoped to this project, deduplicated by id.
+    pub available_agents: Vec<AgentRegistration>,
 }
 
 /// One member as a client proposes it. No id: the version owns the ids.
