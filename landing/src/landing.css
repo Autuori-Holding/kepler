@@ -9,6 +9,7 @@ a:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offse
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem clamp(1rem,4vw,2.5rem);background:rgba(22,21,31,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:.55rem;font:600 1.15rem var(--mono);color:var(--text);text-decoration:none}
+.mark{width:32px;height:32px;display:block}
 .dot{width:.7rem;height:.7rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(180,140,240,.18)}
 .nav nav{display:flex;align-items:center;gap:1.1rem;font-size:.95rem}
 .nav nav a:not(.btn){color:var(--muted);text-decoration:none}
