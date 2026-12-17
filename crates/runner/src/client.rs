@@ -81,8 +81,7 @@ impl ControlPlaneClient {
         }
     }
 
-    /// Claim the next queued workflow for a worker. No auth header is sent
-    /// because the claim endpoint is open to any worker.
+    /// Claim the next queued workflow of the organization the runner's token belongs to.
     pub async fn claim_next(&self, worker: &str) -> Result<Option<WorkflowExecution>> {
         let payload = ClaimPayload {
             worker: worker.to_string(),
@@ -97,8 +96,7 @@ impl ControlPlaneClient {
         if response.status() == reqwest::StatusCode::UNPROCESSABLE_ENTITY {
             return Ok(None);
         }
-        let body = response.text().await.map_err(Error::Http)?;
-        serde_json::from_str(&body).map(Some).map_err(Error::Json)
+        self.read_json(response, "workflow claim").await.map(Some)
     }
 
     /// Get a workflow by id.

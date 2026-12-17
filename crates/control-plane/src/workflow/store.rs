@@ -33,6 +33,9 @@ impl WorkflowStore {
         }
         if let Some(key) = &idempotency_key {
             if let Some(existing) = self.get_by_idempotency_key(key).await? {
+                if existing.run_id != run_id {
+                    anyhow::bail!("idempotency key is already in use");
+                }
                 return Ok(existing);
             }
         }
@@ -114,15 +117,37 @@ impl WorkflowStore {
         row.map(map_workflow).transpose()
     }
 
-    pub async fn claim_next(&self, worker: String) -> anyhow::Result<Option<WorkflowExecution>> {
-        let _ = worker;
-
+    /// Claims the oldest due workflow of one organization. The queue is shared, the claim is not.
+    pub async fn claim_next(
+        &self,
+        organization_id: Uuid,
+    ) -> anyhow::Result<Option<WorkflowExecution>> {
         let claimed_id: Option<Uuid> = sqlx::query_scalar(
-            "UPDATE workflow_executions SET status = 'running', attempt = attempt + 1, next_run_at = now() + make_interval(secs => timeout_seconds::double precision), updated_at = now() WHERE id = (SELECT id FROM workflow_executions WHERE status = 'queued' AND (next_run_at IS NULL OR next_run_at <= now()) ORDER BY next_run_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id",
+            "UPDATE workflow_executions SET status = 'running', attempt = attempt + 1, next_run_at = now() + make_interval(secs => timeout_seconds::double precision), updated_at = now() WHERE id = (SELECT w.id FROM workflow_executions w JOIN runs r ON r.id = w.run_id JOIN projects p ON p.id = r.project_id WHERE p.organization_id = $1 AND w.status = 'queued' AND (w.next_run_at IS NULL OR w.next_run_at <= now()) ORDER BY w.next_run_at ASC LIMIT 1 FOR UPDATE OF w SKIP LOCKED) RETURNING id",
         )
+        .bind(organization_id)
         .fetch_optional(&self.pool)
         .await?;
 
+        self.claimed(claimed_id).await
+    }
+
+    /// Claims one workflow by id. The caller has already checked that it may reach it.
+    pub async fn claim_by_id(
+        &self,
+        workflow_id: Uuid,
+    ) -> anyhow::Result<Option<WorkflowExecution>> {
+        let claimed_id: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE workflow_executions SET status = 'running', attempt = attempt + 1, next_run_at = now() + make_interval(secs => timeout_seconds::double precision), updated_at = now() WHERE id = $1 AND status = 'queued' AND (next_run_at IS NULL OR next_run_at <= now()) RETURNING id",
+        )
+        .bind(workflow_id)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        self.claimed(claimed_id).await
+    }
+
+    async fn claimed(&self, claimed_id: Option<Uuid>) -> anyhow::Result<Option<WorkflowExecution>> {
         let workflow = match claimed_id {
             Some(id) => self.get(id).await?,
             None => return Ok(None),
@@ -135,14 +160,12 @@ impl WorkflowStore {
         Ok(workflow)
     }
 
-    pub async fn claim(&self, worker: String) -> anyhow::Result<Option<WorkflowExecution>> {
-        self.claim_next(worker).await
-    }
-
-    pub async fn recover_stale(&self) -> anyhow::Result<u64> {
+    /// Requeues the timed out workflows. `None` is the server's own sweep over every organization.
+    pub async fn recover_stale(&self, organization_id: Option<Uuid>) -> anyhow::Result<u64> {
         let changed = sqlx::query(
-            "UPDATE workflow_executions SET status = 'queued', next_run_at = now(), last_error = 'recovered after timeout', updated_at = now() WHERE status = 'running' AND next_run_at <= now()",
+            "UPDATE workflow_executions SET status = 'queued', next_run_at = now(), last_error = 'recovered after timeout', updated_at = now() WHERE status = 'running' AND next_run_at <= now() AND ($1::uuid IS NULL OR run_id IN (SELECT r.id FROM runs r JOIN projects p ON p.id = r.project_id WHERE p.organization_id = $1))",
         )
+        .bind(organization_id)
         .execute(&self.pool)
         .await?
         .rows_affected();

@@ -304,6 +304,9 @@ pub async fn create_automation(
     Json(payload): Json<CreateAutomationPayload>,
 ) -> Result<Json<AutomationRecord>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
+    if let Some(project_id) = payload.project_id {
+        guards::ensure_project_access(&state, &headers, project_id).await?;
+    }
     if !context.role.can_create_project() {
         return Err(ApiError::forbidden("Viewers cannot create automations"));
     }

@@ -223,6 +223,7 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
   const { store, requirePerm, allowHostWorkspace } = deps;
   const router = Router();
   const requireRead = requirePerm('read', 'workspace');
+  const requireConversationWrite = requirePerm('docs:write', 'conversation');
 
   // 1. Live Server-Sent Events (SSE) Real-Time Event Stream
   router.get('/events/stream', requireRead, (req: AuthedReq, res: Response) => {
@@ -338,7 +339,7 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
     },
   );
 
-  router.patch('/brain/stream/sessions/:sessionId', requireRead, (req: AuthedReq, res: Response) => {
+  router.patch('/brain/stream/sessions/:sessionId', requireConversationWrite, (req: AuthedReq, res: Response) => {
     const sessionId = str(req.params.sessionId, 80);
     if (!sessionId) {
       res.status(400).json({ error: 'Invalid sessionId' });
@@ -358,7 +359,7 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
     res.json({ ok: true, sessionId, ...patch });
   });
 
-  router.delete('/brain/stream/sessions/:sessionId', requireRead, (req: AuthedReq, res: Response) => {
+  router.delete('/brain/stream/sessions/:sessionId', requireConversationWrite, (req: AuthedReq, res: Response) => {
     const sessionId = str(req.params.sessionId, 80);
     if (!sessionId) {
       res.status(400).json({ error: 'Invalid sessionId' });
@@ -375,7 +376,7 @@ export function createWebParityRouter(deps: WebParityDeps): Router {
     res.json({ ok: true, deletedSessionId: sessionId });
   });
 
-  router.post('/brain/stream/sessions/:sessionId/fork', requireRead, (req: AuthedReq, res: Response) => {
+  router.post('/brain/stream/sessions/:sessionId/fork', requireConversationWrite, (req: AuthedReq, res: Response) => {
     const sourceSessionId = str(req.params.sessionId, 80);
     if (!sourceSessionId) {
       res.status(400).json({ error: 'Invalid sessionId' });

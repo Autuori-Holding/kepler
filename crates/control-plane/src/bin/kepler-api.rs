@@ -28,7 +28,7 @@ async fn main() {
     let recovery_state = state.clone();
     tokio::spawn(async move {
         loop {
-            match recovery_state.workflows.recover_stale().await {
+            match recovery_state.workflows.recover_stale(None).await {
                 Ok(count) if count > 0 => {
                     tracing::info!(count, "recovered stale workflow executions");
                 }
@@ -59,7 +59,9 @@ async fn main() {
         }
     });
 
-    let router = Router::new().merge(api::router()).with_state(state);
+    let router = Router::new()
+        .merge(api::router(state.clone()))
+        .with_state(state);
 
     let host = std::env::var("KEPLER_HOST").unwrap_or_else(|_| "0.0.0.0".into());
     let port = std::env::var("KEPLER_PORT")

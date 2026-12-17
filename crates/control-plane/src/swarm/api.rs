@@ -402,6 +402,7 @@ pub async fn create_evidence(
     Json(payload): Json<CreateEvidencePayload>,
 ) -> Result<Json<EvidenceRecord>, ApiError> {
     guards::ensure_task_access(&state, &headers, task_id).await?;
+    guards::ensure_task_in_run(&state, task_id, payload.run_id).await?;
 
     let evidence = state
         .swarm

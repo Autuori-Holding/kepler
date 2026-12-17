@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 
 use axum::{
     body::Body,
+    extract::State,
     http::{header, HeaderValue, Method, Request, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -15,8 +16,8 @@ use axum::{
 };
 
 use crate::{
-    agents, automations, brain, creative, knowledge, orchestrator, research, skills,
-    state::AppState, swarm, teams, workflow,
+    agents, automations, brain, creative, error::ApiError, knowledge, orchestrator, research,
+    skills, state::AppState, swarm, teams, workflow,
 };
 
 static CORS_ORIGIN: OnceLock<HeaderValue> = OnceLock::new();
@@ -57,7 +58,41 @@ fn with_cors(mut response: Response) -> Response {
     response
 }
 
-pub fn router() -> Router<AppState> {
+/// POST routes that only read, plus the ones that manage the caller's own session.
+fn is_open_to_viewers(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/v1/auth/register"
+            | "/api/v1/auth/login"
+            | "/api/v1/auth/logout"
+            | "/api/v1/desktop/session"
+            | "/api/v1/skills/select"
+            | "/api/v1/knowledge/impact"
+            | "/api/v1/knowledge/cross-repo-impact"
+    ) || (path.starts_with("/api/v1/agents/") && path.ends_with("/preview"))
+        || (path.starts_with("/api/v1/runs/") && path.ends_with("/orders/validate"))
+}
+
+/// Refuses every change made with a viewer session. Handlers still authenticate and check
+/// ownership: a request without a valid session passes through to their 401.
+async fn viewers_read_only(
+    State(state): State<AppState>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let reads = matches!(*request.method(), Method::GET | Method::HEAD);
+    if !reads && !is_open_to_viewers(request.uri().path()) {
+        if let Ok(context) = auth::require_auth(&state, request.headers()).await {
+            if !context.role.can_create_project() {
+                return ApiError::forbidden("Viewers have read-only access").into_response();
+            }
+        }
+    }
+
+    next.run(request).await
+}
+
+pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
         .route("/api/v1/health", get(health::health))
@@ -77,5 +112,6 @@ pub fn router() -> Router<AppState> {
             "/api/v1/projects",
             get(projects::list_projects).post(projects::create_project),
         )
+        .layer(middleware::from_fn_with_state(state, viewers_read_only))
         .layer(middleware::from_fn(cors))
 }

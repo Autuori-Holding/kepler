@@ -106,7 +106,10 @@ forward-only; a released migration is never edited.
 - Sessions are random 32-byte tokens, stored as SHA-256 hashes. The plaintext token exists only in
   the response and in the client.
 - Roles: `owner`, `admin`, `member`, `viewer`. Management and creation rules are enforced in
-  handlers.
+  handlers. One middleware refuses every change made with a `viewer` session, so a new mutating
+  route is closed to viewers unless it is listed as read-only.
+- An identifier sent in a request body (project, task, run, idempotency key) is checked against
+  the resource the caller was authorized for.
 - The web client keeps the token in `sessionStorage`, so closing the tab ends the session. A future
   milestone replaces this with HttpOnly cookies and CSRF protection for the browser, while keeping
   bearer tokens for API clients.
