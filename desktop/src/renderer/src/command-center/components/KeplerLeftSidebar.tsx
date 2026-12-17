@@ -53,7 +53,8 @@ import type { AgentStudioMode } from './AgentVerticalizerModal';
 import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, type MenuAnchor } from '../menuAnchor';
 import { WorkingNow } from './WorkingNow';
-import { projectState, type AgentRow } from '../agentStatus';
+import { AttentionGlyph } from './AttentionBadge';
+import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
 
 export interface KeplerLeftSidebarProps {
@@ -756,7 +757,10 @@ export function KeplerLeftSidebar({
                             )}
                             <span className="kp-ag-truncate">{group.name}</span>
                             {projectState(agentRows, group.projectId ?? '') && (
-                              <i className="kp-state" data-state={projectState(agentRows, group.projectId ?? '')} aria-label={projectState(agentRows, group.projectId ?? '')} />
+                              <AttentionGlyph
+                                state={projectState(agentRows, group.projectId ?? '')!}
+                                label={attentionLabel(projectState(agentRows, group.projectId ?? '')!)}
+                              />
                             )}
                           </button>
                           <div className="kp-ag-ws-actions">

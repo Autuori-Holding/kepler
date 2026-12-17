@@ -42,3 +42,4 @@ pub mod visual_workflows;
 pub mod webhooks;
 pub mod workflow;
 pub mod workspace;
+pub mod worktree_jobs;

@@ -1,8 +1,11 @@
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { FolderPicker } from './FolderPicker';
 import {
+  Bell,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   FolderGit2,
   FolderPlus,
@@ -12,6 +15,17 @@ import {
 } from 'lucide-react';
 import type { HerdrCliProfile, Project, Repository } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { AttentionGlyph } from './AttentionBadge';
+import {
+  DEFAULT_CLI_STORAGE_KEY,
+  ONBOARDING_STEPS,
+  defaultFirstTaskTitle,
+  notificationPermissionState,
+  onboardingChecks,
+  resolveDefaultCli,
+  type NotificationPermissionState,
+  type OnboardingStepId,
+} from '../onboarding';
 
 export interface WorkspaceOnboardingModalProps {
   open: boolean;
@@ -40,6 +54,16 @@ const HERDR_INSTALL_COMMANDS: Record<string, string> = {
   kilocode: 'npm i -g @kilocode/cli',
 };
 
+const STEP_INDEX: Record<OnboardingStepId, number> = { cli: 0, repo: 1, notifications: 2, task: 3 };
+
+function savedCli(): string | null {
+  try {
+    return localStorage.getItem(DEFAULT_CLI_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function WorkspaceOnboardingModal({
   open,
   projects,
@@ -50,19 +74,48 @@ export function WorkspaceOnboardingModal({
   onWorkspaceReady,
   onToast,
 }: WorkspaceOnboardingModalProps): ReactElement | null {
-  const [tab, setTab] = useState<'attach' | 'create' | 'clis'>('attach');
+  const [step, setStep] = useState(0);
+  const [repoMode, setRepoMode] = useState<'attach' | 'create'>('attach');
   const [selectedProjectId, setSelectedProjectId] = useState(focusedProjectId || projects[0]?.id || '');
   const [localPath, setLocalPath] = useState('');
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [busy, setBusy] = useState(false);
   const [copiedCli, setCopiedCli] = useState<string | null>(null);
+  const [defaultCliId, setDefaultCliId] = useState(() => resolveDefaultCli(herdrCatalog, savedCli()));
+  const [notifyPermission, setNotifyPermission] = useState<NotificationPermissionState>('unsupported');
+  const [taskTitle, setTaskTitle] = useState(() => defaultFirstTaskTitle(repositories.find((repo) => repo.localPath)?.fullName));
+  const [taskRepositoryId, setTaskRepositoryId] = useState('');
+  const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setStep(0);
+    setSelectedProjectId(focusedProjectId || projects[0]?.id || '');
+    setDefaultCliId(resolveDefaultCli(herdrCatalog, savedCli()));
+    setNotifyPermission(notificationPermissionState());
+    setFormError('');
+    // Reopen starts from the first step with current defaults.
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!defaultCliId || herdrCatalog.some((cli) => cli.id === defaultCliId)) return;
+    setDefaultCliId(resolveDefaultCli(herdrCatalog, savedCli()));
+  }, [herdrCatalog, defaultCliId]);
 
   if (!open) return null;
 
   const activeProjectId = selectedProjectId || projects[0]?.id || '';
-  const attachedRepos = repositories.filter((r) => r.localPath);
-  const installedCount = herdrCatalog.filter((c) => c.binaryInstalledLocally).length;
+  const attachedRepos = repositories.filter((repo) => repo.localPath);
+  const projectRepos = repositories.filter((repo) => repo.projectId === activeProjectId);
+  const activeRepo = projectRepos.find((repo) => repo.id === taskRepositoryId) ?? projectRepos.find((repo) => repo.localPath) ?? projectRepos[0];
+  const installedCount = herdrCatalog.filter((cli) => cli.binaryInstalledLocally).length;
+  const checks = onboardingChecks({
+    catalog: herdrCatalog,
+    repositories,
+    projects,
+    notificationPermission: notifyPermission,
+  });
 
   async function ensureTargetProject(): Promise<string> {
     if (activeProjectId) return activeProjectId;
@@ -74,14 +127,17 @@ export function WorkspaceOnboardingModal({
   async function handleAttachLocal(e: FormEvent): Promise<void> {
     e.preventDefault();
     setBusy(true);
+    setFormError('');
     try {
       const pid = await ensureTargetProject();
       const res = await api.attachCurrentWorkspace(pid, localPath);
       await onWorkspaceReady(pid);
       onToast(`Attached local repository "${res.repository.fullName}"`);
-      onClose();
+      setStep(STEP_INDEX.notifications);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to attach local directory');
+      const message = err instanceof Error ? err.message : 'Failed to attach local directory';
+      setFormError(message);
+      onToast(message);
     } finally {
       setBusy(false);
     }
@@ -92,6 +148,7 @@ export function WorkspaceOnboardingModal({
     const trimmed = newName.trim();
     if (trimmed.length < 2) return;
     setBusy(true);
+    setFormError('');
     try {
       const res = await api.createProject({
         name: trimmed,
@@ -103,12 +160,64 @@ export function WorkspaceOnboardingModal({
       setSelectedProjectId(res.project.id);
       await onWorkspaceReady(res.project.id);
       onToast(`Created workspace "${res.project.name}"`);
-      setTab('attach');
+      setRepoMode('attach');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to create workspace');
+      const message = err instanceof Error ? err.message : 'Failed to create workspace';
+      setFormError(message);
+      onToast(message);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function requestNotifications(): Promise<void> {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const result = await Notification.requestPermission();
+      setNotifyPermission(result);
+      onToast(result === 'granted' ? 'Desktop notifications enabled' : 'Desktop notifications were not enabled');
+    } catch {
+      setNotifyPermission(notificationPermissionState());
+    }
+  }
+
+  async function handleCreateFirstTask(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    const title = taskTitle.trim();
+    if (title.length < 2 || !activeProjectId || busy) return;
+    setBusy(true);
+    setFormError('');
+    try {
+      await api.createTask({
+        title,
+        projectId: activeProjectId,
+        repositoryId: activeRepo?.id,
+        status: 'todo',
+        priority: 'medium',
+      });
+      await onWorkspaceReady(activeProjectId);
+      onToast(`Created first task "${title.slice(0, 48)}"`);
+      onClose();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to create task';
+      setFormError(message);
+      onToast(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function chooseDefaultCli(id: string): void {
+    setDefaultCliId(id);
+    try {
+      localStorage.setItem(DEFAULT_CLI_STORAGE_KEY, id);
+    } catch {
+      // Private mode still lets the choice apply for this session.
+    }
+  }
+
+  function footer(children: ReactElement | ReactElement[]): ReactElement {
+    return <footer className="kp-modal-foot">{children}</footer>;
   }
 
   return (
@@ -118,162 +227,89 @@ export function WorkspaceOnboardingModal({
       aria-modal="true"
       aria-label="Workspace setup and CLI readiness"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="kp-modal-panel kp-modal-wide">
+      <div className="kp-modal-panel kp-modal-wide kp-onboard-panel">
         <header className="kp-modal-head">
           <div>
-            <h2 className="kp-modal-title">Workspace &amp; Repository Setup</h2>
-            <p className="kp-modal-sub">
-              Attach a folder of this computer, or verify local Herdr CLI binaries.
-            </p>
+            <h2 className="kp-modal-title">Workspace setup</h2>
+            <p className="kp-modal-sub">Four short steps: default CLI, repository, notifications, and a first task.</p>
           </div>
-          <button type="button" className="ag-icon-btn" aria-label="Close workspace setup" onClick={onClose}>
+          <button type="button" className="ag-icon-btn" aria-label="Close workspace setup" onClick={onClose} disabled={busy}>
             <X size={16} />
           </button>
         </header>
 
-        <div className="kp-modal-tabs" role="tablist" aria-label="Workspace setup tabs">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'attach'}
-            className={`kp-modal-tab ${tab === 'attach' ? 'active' : ''}`}
-            onClick={() => setTab('attach')}
-          >
-            <FolderGit2 size={13} />
-            <span>Attach Local</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'create'}
-            className={`kp-modal-tab ${tab === 'create' ? 'active' : ''}`}
-            onClick={() => setTab('create')}
-          >
-            <FolderPlus size={13} />
-            <span>New Workspace</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'clis'}
-            className={`kp-modal-tab ${tab === 'clis' ? 'active' : ''}`}
-            onClick={() => setTab('clis')}
-          >
-            <Terminal size={13} />
-            <span>CLI Readiness ({installedCount}/{herdrCatalog.length})</span>
-          </button>
+        <nav className="kp-onboard-steps" aria-label="Setup steps">
+          <ol>
+            {ONBOARDING_STEPS.map((item, index) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={`kp-onboard-step ${step === index ? 'active' : ''}`}
+                  aria-current={step === index ? 'step' : undefined}
+                  onClick={() => !busy && setStep(index)}
+                >
+                  <span className="kp-onboard-step-num cc-num">{index + 1}</span>
+                  <span>
+                    <strong>{item.label}</strong>
+                    <small>{item.hint}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        <div className="kp-onboard-checks" aria-label="Preflight checks">
+          {checks.map((check) => (
+            <button
+              key={check.step}
+              type="button"
+              className={`kp-onboard-check${check.ok ? ' is-ok' : check.blocking ? ' is-blocking' : ' is-warning'}`}
+              onClick={() => !busy && setStep(STEP_INDEX[check.step])}
+            >
+              <AttentionGlyph state={check.ok ? 'done' : check.blocking ? 'needs_you' : 'waiting'} />
+              <span>{check.message}</span>
+            </button>
+          ))}
         </div>
 
-        {tab === 'attach' && (
-          <form className="kp-modal-form" onSubmit={(e) => void handleAttachLocal(e)}>
-            {projects.length > 0 && (
-              <label className="kp-field">
-                <span>Target Workspace</span>
-                <select
-                  className="cc-select"
-                  value={activeProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.key})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+        {formError && <p className="kp-task-feedback is-bad" role="alert" style={{ margin: '0 20px 8px' }}>{formError}</p>}
 
-            <div className="kp-field">
-              <span>Folder on this computer</span>
-              <FolderPicker value={localPath} onChange={setLocalPath} />
-            </div>
-
-            {attachedRepos.length > 0 && (
-              <div className="kp-studio-roster">
-                <div className="kp-studio-roster-head">
-                  <span>Currently Attached Local Checkouts ({attachedRepos.length})</span>
-                </div>
-                <div className="kp-ag-flat-list">
-                  {attachedRepos.slice(0, 4).map((r) => (
-                    <div key={r.id} className="kp-ag-kv-row">
-                      <span className="cc-mono" style={{ color: 'var(--cc-text)' }}>
-                        <GitBranch size={11} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-                        {r.fullName}
-                      </span>
-                      <span className="cc-mono kp-ag-truncate" style={{ maxWidth: 260, color: 'var(--cc-text-3)' }}>
-                        {r.localPath}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <footer className="kp-modal-foot">
-              <button type="button" className="cc-btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="kp-gold-cta" disabled={busy || !localPath}>
-                <FolderGit2 size={13} />
-                <span>{busy ? 'Attaching…' : 'Attach folder'}</span>
-              </button>
-            </footer>
-          </form>
-        )}
-
-        {tab === 'create' && (
-          <form className="kp-modal-form" onSubmit={(e) => void handleCreateProject(e)}>
-            <label className="kp-field">
-              <span>Workspace Name</span>
-              <input
-                className="cc-input"
-                required
-                minLength={2}
-                maxLength={80}
-                placeholder="e.g. Payments Core or Web App"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                autoFocus
-              />
-            </label>
-            <label className="kp-field">
-              <span>Description (optional)</span>
-              <textarea
-                className="cc-textarea"
-                rows={2}
-                placeholder="Short scope or architecture note shared with Central Brain…"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-              />
-            </label>
-            <footer className="kp-modal-foot">
-              <button type="button" className="cc-btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="kp-gold-cta" disabled={busy || newName.trim().length < 2}>
-                <FolderPlus size={13} />
-                <span>{busy ? 'Creating…' : 'Create Workspace'}</span>
-              </button>
-            </footer>
-          </form>
-        )}
-
-        {tab === 'clis' && (
+        {step === 0 && (
           <div className="kp-modal-form">
             <p className="kp-empty-note" style={{ margin: 0 }}>
-              Kepler orchestrates 13 coding CLIs through Herdr. Green indicates binaries currently detected in your host PATH.
+              Kepler orchestrates coding CLIs through Herdr. Pick the one new missions start with; green means it is detected in this host PATH.
             </p>
+            <label className="kp-field">
+              <span>Default coding CLI</span>
+              <select
+                className="cc-select"
+                aria-label="Default coding CLI"
+                value={defaultCliId}
+                onChange={(e) => chooseDefaultCli(e.target.value)}
+              >
+                {herdrCatalog.length === 0 && <option value="claude-code">Claude Code (default)</option>}
+                {herdrCatalog.map((cli) => (
+                  <option key={cli.id} value={cli.id}>
+                    {cli.name}{cli.binaryInstalledLocally ? '' : ' (not installed)'}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="kp-onboard-cli-grid">
               {herdrCatalog.map((cli) => {
-                const installHint =
-                  HERDR_INSTALL_COMMANDS[cli.binary] ||
-                  `npm i -g ${cli.binary}`;
+                const installHint = HERDR_INSTALL_COMMANDS[cli.binary] || `npm i -g ${cli.binary}`;
                 return (
-                  <div key={cli.id} className="kp-onboard-cli-row">
+                  <div key={cli.id} className={`kp-onboard-cli-row${defaultCliId === cli.id ? ' is-default' : ''}`}>
                     <div className="kp-ag-row-left" style={{ minWidth: 0, flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                        <span className={`kp-status-dot ${cli.binaryInstalledLocally ? 'ok' : 'info'}`} />
+                        <AttentionGlyph state={cli.binaryInstalledLocally ? 'done' : 'waiting'} />
                         <strong className="kp-ag-truncate" style={{ fontSize: 12.5 }}>{cli.name}</strong>
                         <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>{cli.binary}</span>
+                        {defaultCliId === cli.id && <span className="kp-onboard-default-tag">Default</span>}
                       </div>
                       {!cli.binaryInstalledLocally && (
                         <code className="kp-onboard-cli-cmd cc-mono">{installHint}</code>
@@ -302,10 +338,267 @@ export function WorkspaceOnboardingModal({
                 );
               })}
             </div>
-            <footer className="kp-modal-foot">
-              <button type="button" className="kp-gold-cta" onClick={onClose}>Done</button>
-            </footer>
+            <p className="cc-row-meta" style={{ margin: 0 }}>
+              {installedCount > 0
+                ? `${installedCount} of ${herdrCatalog.length} CLIs are ready on this computer.`
+                : herdrCatalog.length === 0
+                  ? 'No CLI catalog was read; the default CLI will be used.'
+                  : 'No CLI is installed yet. You can still continue and copy an install command later.'}
+            </p>
+            {footer(
+              <>
+                <button type="button" className="cc-btn" onClick={onClose}>Cancel</button>
+                <button type="button" className="kp-gold-cta" onClick={() => setStep(1)}>
+                  <span>Next: repository</span>
+                  <ChevronRight size={13} aria-hidden="true" />
+                </button>
+              </>,
+            )}
           </div>
+        )}
+
+        {step === 1 && (
+          <div className="kp-modal-form">
+            <div className="kp-onboard-subtabs" role="group" aria-label="Repository source">
+              <button
+                type="button"
+                className={`kp-onboard-subtab${repoMode === 'attach' ? ' active' : ''}`}
+                aria-pressed={repoMode === 'attach'}
+                onClick={() => setRepoMode('attach')}
+              >
+                <FolderGit2 size={13} aria-hidden="true" /> Attach local
+              </button>
+              <button
+                type="button"
+                className={`kp-onboard-subtab${repoMode === 'create' ? ' active' : ''}`}
+                aria-pressed={repoMode === 'create'}
+                onClick={() => setRepoMode('create')}
+              >
+                <FolderPlus size={13} aria-hidden="true" /> New workspace
+              </button>
+            </div>
+
+            {repoMode === 'attach' && (
+              <form className="kp-onboard-form" onSubmit={(e) => void handleAttachLocal(e)}>
+                {projects.length > 0 && (
+                  <label className="kp-field">
+                    <span>Target workspace</span>
+                    <select
+                      className="cc-select"
+                      aria-label="Target workspace"
+                      value={activeProjectId}
+                      onChange={(e) => setSelectedProjectId(e.target.value)}
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.key})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <div className="kp-field">
+                  <span>Folder on this computer</span>
+                  <FolderPicker value={localPath} onChange={setLocalPath} />
+                </div>
+                {attachedRepos.length > 0 && (
+                  <div className="kp-studio-roster">
+                    <div className="kp-studio-roster-head">
+                      <span>Attached local checkouts ({attachedRepos.length})</span>
+                    </div>
+                    <div className="kp-ag-flat-list">
+                      {attachedRepos.slice(0, 4).map((r) => (
+                        <div key={r.id} className="kp-ag-kv-row">
+                          <span className="cc-mono" style={{ color: 'var(--cc-text)' }}>
+                            <GitBranch size={11} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                            {r.fullName}
+                          </span>
+                          <span className="cc-mono kp-ag-truncate" style={{ maxWidth: 260, color: 'var(--cc-text-3)' }}>
+                            {r.localPath}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <button type="submit" className="kp-gold-cta kp-onboard-inline-submit" disabled={busy || !localPath}>
+                  <FolderGit2 size={13} aria-hidden="true" />
+                  <span>{busy ? 'Attaching…' : 'Attach folder'}</span>
+                </button>
+              </form>
+            )}
+
+            {repoMode === 'create' && (
+              <form className="kp-onboard-form" onSubmit={(e) => void handleCreateProject(e)}>
+                <label className="kp-field">
+                  <span>Workspace name</span>
+                  <input
+                    className="cc-input"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    placeholder="e.g. Payments Core or Web App"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    autoFocus
+                  />
+                </label>
+                <label className="kp-field">
+                  <span>Description (optional)</span>
+                  <textarea
+                    className="cc-textarea"
+                    rows={2}
+                    placeholder="Short scope or architecture note shared with Central Brain…"
+                    value={newDesc}
+                    onChange={(e) => setNewDesc(e.target.value)}
+                  />
+                </label>
+                <button type="submit" className="kp-gold-cta kp-onboard-inline-submit" disabled={busy || newName.trim().length < 2}>
+                  <FolderPlus size={13} aria-hidden="true" />
+                  <span>{busy ? 'Creating…' : 'Create workspace'}</span>
+                </button>
+              </form>
+            )}
+
+            {footer(
+              <>
+                <button type="button" className="cc-btn" onClick={() => setStep(0)} disabled={busy}>
+                  <ChevronLeft size={13} aria-hidden="true" /> Back
+                </button>
+                <button type="button" className="cc-btn" onClick={onClose} disabled={busy}>Cancel</button>
+                <button type="button" className="kp-gold-cta" onClick={() => setStep(2)} disabled={busy}>
+                  <span>Next: notifications</span>
+                  <ChevronRight size={13} aria-hidden="true" />
+                </button>
+              </>,
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="kp-modal-form">
+            <div className="kp-onboard-notify-card">
+              <span className="kp-onboard-notify-icon" aria-hidden="true">
+                <Bell size={18} />
+              </span>
+              <div>
+                <strong>When an agent needs you</strong>
+                <p>
+                  Needs-you approvals, blocked tasks and waiting sessions always appear in the Inbox.
+                  Desktop notifications additionally alert you while Kepler is open.
+                </p>
+                <p className="cc-row-meta" style={{ margin: 0 }}>
+                  Current desktop permission:{' '}
+                  {notifyPermission === 'granted'
+                    ? 'granted'
+                    : notifyPermission === 'denied'
+                      ? 'denied'
+                      : notifyPermission === 'unsupported'
+                        ? 'not available in this window'
+                        : 'not requested yet'}
+                </p>
+              </div>
+            </div>
+            <div className="kp-onboard-notify-actions">
+              <button
+                type="button"
+                className="cc-btn cc-btn-primary cc-btn-sm"
+                disabled={notifyPermission === 'granted' || notifyPermission === 'denied' || notifyPermission === 'unsupported'}
+                onClick={() => void requestNotifications()}
+              >
+                <Bell size={13} aria-hidden="true" />
+                <span>{notifyPermission === 'granted' ? 'Desktop notifications enabled' : 'Enable desktop notifications'}</span>
+              </button>
+              {notifyPermission === 'granted' && (
+                <span className="kp-onboard-permission-ok"><CheckCircle2 size={13} aria-hidden="true" /> Ready</span>
+              )}
+            </div>
+            {footer(
+              <>
+                <button type="button" className="cc-btn" onClick={() => setStep(1)}>
+                  <ChevronLeft size={13} aria-hidden="true" /> Back
+                </button>
+                <button type="button" className="cc-btn" onClick={onClose}>Skip</button>
+                <button type="button" className="kp-gold-cta" onClick={() => setStep(3)}>
+                  <span>Next: first task</span>
+                  <ChevronRight size={13} aria-hidden="true" />
+                </button>
+              </>,
+            )}
+          </div>
+        )}
+
+        {step === 3 && (
+          <form className="kp-modal-form" onSubmit={(e) => void handleCreateFirstTask(e)}>
+            {projects.length === 0 ? (
+              <p className="kp-empty-note" role="status">
+                Add or create a workspace first, then come back to give it a first task.
+              </p>
+            ) : (
+              <>
+                <label className="kp-field">
+                  <span>Workspace</span>
+                  <select
+                    className="cc-select"
+                    aria-label="Task workspace"
+                    value={activeProjectId}
+                    onChange={(e) => setSelectedProjectId(e.target.value)}
+                  >
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name} ({p.key})</option>
+                    ))}
+                  </select>
+                </label>
+                {projectRepos.length > 0 && (
+                  <label className="kp-field">
+                    <span>Repository</span>
+                    <select
+                      className="cc-select"
+                      aria-label="Task repository"
+                      value={activeRepo?.id ?? ''}
+                      onChange={(e) => setTaskRepositoryId(e.target.value)}
+                    >
+                      <option value="">No repository</option>
+                      {projectRepos.map((repo) => (
+                        <option key={repo.id} value={repo.id}>{repo.fullName}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="kp-field">
+                  <span>First task title</span>
+                  <input
+                    className="cc-input"
+                    aria-label="First task title"
+                    required
+                    minLength={2}
+                    maxLength={200}
+                    value={taskTitle}
+                    onChange={(e) => setTaskTitle(e.target.value)}
+                  />
+                </label>
+                <p className="cc-row-meta" style={{ margin: 0 }}>
+                  It lands in To do so you can open it, start a workspace, or assign it on the task board.
+                </p>
+              </>
+            )}
+            {footer(
+              <>
+                <button type="button" className="cc-btn" onClick={() => setStep(2)} disabled={busy}>
+                  <ChevronLeft size={13} aria-hidden="true" /> Back
+                </button>
+                <button type="button" className="cc-btn" onClick={onClose} disabled={busy}>Skip</button>
+                <button
+                  type="submit"
+                  className="kp-gold-cta"
+                  disabled={busy || projects.length === 0 || taskTitle.trim().length < 2}
+                >
+                  <Terminal size={13} aria-hidden="true" />
+                  <span>{busy ? 'Creating…' : 'Create first task'}</span>
+                </button>
+              </>,
+            )}
+          </form>
         )}
       </div>
     </div>

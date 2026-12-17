@@ -245,7 +245,7 @@ fn read_lossy(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-async fn auth_or_node_error(
+pub(crate) async fn auth_or_node_error(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<AuthContext, Response> {
@@ -254,7 +254,10 @@ async fn auth_or_node_error(
         .map_err(|_| node_error(StatusCode::UNAUTHORIZED, "Authentication required"))
 }
 
-fn require_writer_node(role: crate::auth::Role, permission: &str) -> Result<(), Response> {
+pub(crate) fn require_writer_node(
+    role: crate::auth::Role,
+    permission: &str,
+) -> Result<(), Response> {
     if role.can_create_project() {
         Ok(())
     } else {
@@ -265,7 +268,7 @@ fn require_writer_node(role: crate::auth::Role, permission: &str) -> Result<(), 
     }
 }
 
-fn host_gate(message: &str) -> Result<(), Response> {
+pub(crate) fn host_gate(message: &str) -> Result<(), Response> {
     if host_workspace_allowed() {
         Ok(())
     } else {
@@ -273,7 +276,7 @@ fn host_gate(message: &str) -> Result<(), Response> {
     }
 }
 
-async fn project_access(
+pub(crate) async fn project_access(
     state: &AppState,
     headers: &HeaderMap,
     project_id: Option<Uuid>,
@@ -3035,10 +3038,17 @@ pub(crate) fn confined_worktree(root: &Path, raw: &str) -> Option<PathBuf> {
         .then_some(target_canon)
 }
 
-pub(crate) async fn create_isolated_worktree(
+#[derive(Debug, Clone)]
+pub(crate) struct WorkspaceWorktreePlan {
+    pub branch: String,
+    pub target: PathBuf,
+}
+
+/// Validates the branch slug and derives the single confined path under `.kepler-worktrees/`.
+pub(crate) fn workspace_worktree_plan(
     root: &Path,
     raw_slug: &str,
-) -> Result<GitWorktreeEntry, String> {
+) -> Result<WorkspaceWorktreePlan, String> {
     let slug = sanitize_branch_slug(raw_slug).ok_or_else(|| {
         "Invalid branch slug (use 2-64 letters, numbers, dashes, or slashes).".to_string()
     })?;
@@ -3048,28 +3058,157 @@ pub(crate) async fn create_isolated_worktree(
     if !target.starts_with(&container) || target == container {
         return Err("Worktree path escaped isolation root.".to_string());
     }
-    if target.exists() {
-        return Err(format!(
-            "Worktree already exists at .kepler-worktrees/{dir_name}"
-        ));
-    }
-    std::fs::create_dir_all(&container)
-        .map_err(|error| truncate_chars(&sanitize_output(&error.to_string()), 240))?;
     let branch = if slug.starts_with("kepler/") {
         slug.clone()
     } else {
         format!("kepler/{slug}")
     };
-    let target_text = target.display().to_string();
-    if git_output(root, &["worktree", "add", "-b", &branch, &target_text], 8)
-        .await
-        .is_err()
+    Ok(WorkspaceWorktreePlan { branch, target })
+}
+
+pub(crate) fn validate_optional_base_ref(base_ref: Option<&str>) -> Result<Option<String>, String> {
+    let Some(raw) = base_ref.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if raw.starts_with('-')
+        || raw.contains("..")
+        || raw.contains("@{")
+        || raw.chars().any(|ch| {
+            ch.is_control()
+                || ch.is_whitespace()
+                || matches!(ch, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        })
+        || raw.len() > 200
     {
-        git_output(root, &["worktree", "add", &target_text, &branch], 8)
+        return Err("Invalid base reference name.".to_string());
+    }
+    Ok(Some(raw.to_string()))
+}
+
+/// True when the branch is currently checked out in any worktree of the repository.
+async fn branch_checked_out(root: &Path, branch: &str) -> Result<bool, String> {
+    let listed = git_output(root, &["worktree", "list", "--porcelain"], 3).await?;
+    let needle = format!("branch refs/heads/{branch}");
+    Ok(listed.lines().any(|line| line.trim() == needle))
+}
+
+fn validate_branch_name_safe(branch: &str) -> Result<(), String> {
+    if branch.is_empty()
+        || branch.len() > 200
+        || branch.starts_with('-')
+        || branch.starts_with('/')
+        || branch.ends_with('/')
+        || branch.ends_with('.')
+        || branch.contains("..")
+        || branch.contains("//")
+        || branch.contains("@{")
+    {
+        return Err("Invalid branch name.".to_string());
+    }
+    if !branch
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/'))
+    {
+        return Err("Invalid branch name.".to_string());
+    }
+    if branch
+        .split('/')
+        .any(|segment| segment.is_empty() || segment.starts_with('.') || segment.ends_with(".lock"))
+    {
+        return Err("Invalid branch name.".to_string());
+    }
+    Ok(())
+}
+
+/// Creates (or, with `reuse`, reattaches) one isolated worktree at an already confined path.
+/// The branch is never deleted on failure; the fresh directory is removed when setup fails.
+pub(crate) async fn create_isolated_worktree_at(
+    root: &Path,
+    branch: &str,
+    target: &Path,
+    base_ref: Option<&str>,
+    reuse: bool,
+) -> Result<GitWorktreeEntry, String> {
+    validate_branch_name_safe(branch)?;
+    let base_ref = validate_optional_base_ref(base_ref)?;
+    if target.as_os_str().is_empty() || target.to_string_lossy().contains('\0') {
+        return Err("Invalid worktree path.".to_string());
+    }
+    let target_text = target.display().to_string();
+    if target.exists() {
+        if reuse {
+            let current = git_output(target, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+                .await
+                .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
+            if current.trim() == branch {
+                let target_canon =
+                    std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+                return Ok(GitWorktreeEntry {
+                    path: target_canon.display().to_string(),
+                    head: "HEAD".to_string(),
+                    branch: branch.to_string(),
+                    is_main: false,
+                    is_kepler_managed: true,
+                });
+            }
+            return Err("Worktree path exists on another branch.".to_string());
+        }
+        return Err(format!(
+            "Worktree already exists at .kepler-worktrees/{}",
+            target
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        ));
+    }
+    if branch_checked_out(root, branch).await? {
+        return Err(format!(
+            "Branch {branch} is already checked out in another worktree."
+        ));
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| truncate_chars(&sanitize_output(&error.to_string()), 240))?;
+    }
+    let branch_arg = format!("refs/heads/{branch}");
+    let branch_exists = git_output(root, &["rev-parse", "--verify", "--quiet", &branch_arg], 3)
+        .await
+        .is_ok();
+    if branch_exists {
+        // Reuse an existing orphaned branch without creating a second branch or deleting commits.
+        git_output(root, &["worktree", "add", &target_text, branch], 8)
             .await
             .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
+    } else {
+        let created = match base_ref.as_deref() {
+            Some(base) => {
+                git_output(
+                    root,
+                    &["worktree", "add", "-b", branch, &target_text, base],
+                    8,
+                )
+                .await
+            }
+            None => git_output(root, &["worktree", "add", "-b", branch, &target_text], 8).await,
+        };
+        if let Err(error) = created {
+            if git_output(root, &["rev-parse", "--verify", "--quiet", &branch_arg], 3)
+                .await
+                .is_ok()
+            {
+                git_output(root, &["worktree", "add", &target_text, branch], 8)
+                    .await
+                    .map_err(|fallback| truncate_chars(&sanitize_output(&fallback), 240))?;
+            } else {
+                return Err(truncate_chars(&sanitize_output(&error), 240));
+            }
+        }
     }
-    let target_canon = std::fs::canonicalize(&target).unwrap_or(target.clone());
+    if let Err(error) = kepler_swarm_engine::prepare_worktree(root, target).await {
+        let _ = remove_isolated_worktree(root, &target_text).await;
+        return Err(truncate_chars(&sanitize_output(&error.to_string()), 240));
+    }
+    let target_canon = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
     let entries = list_git_worktrees(root).await;
     Ok(entries
         .into_iter()
@@ -3077,10 +3216,38 @@ pub(crate) async fn create_isolated_worktree(
         .unwrap_or(GitWorktreeEntry {
             path: target_canon.display().to_string(),
             head: "HEAD".to_string(),
-            branch,
+            branch: branch.to_string(),
             is_main: false,
             is_kepler_managed: true,
         }))
+}
+
+/// Creates (or, with `reuse`, reattaches) one isolated worktree under `.kepler-worktrees/`.
+/// The branch is never deleted on failure; the fresh directory is removed when setup fails.
+pub(crate) async fn create_isolated_worktree_with_spec(
+    root: &Path,
+    raw_slug: &str,
+    base_ref: Option<&str>,
+    reuse: bool,
+) -> Result<GitWorktreeEntry, String> {
+    let plan = workspace_worktree_plan(root, raw_slug)?;
+    let _ = container_guard(root, &plan.target)?;
+    create_isolated_worktree_at(root, &plan.branch, &plan.target, base_ref, reuse).await
+}
+
+fn container_guard(root: &Path, target: &Path) -> Result<PathBuf, String> {
+    let container = root.join(".kepler-worktrees");
+    if !target.starts_with(&container) || target == container {
+        return Err("Worktree path escaped isolation root.".to_string());
+    }
+    Ok(container)
+}
+
+pub(crate) async fn create_isolated_worktree(
+    root: &Path,
+    raw_slug: &str,
+) -> Result<GitWorktreeEntry, String> {
+    create_isolated_worktree_with_spec(root, raw_slug, None, false).await
 }
 
 pub(crate) async fn remove_isolated_worktree(root: &Path, raw: &str) -> Result<(), String> {
@@ -3344,6 +3511,17 @@ pub struct CreateWorktreePayload {
     pub branch: String,
     #[serde(default, rename = "projectId")]
     pub project_id: Option<String>,
+    /// When true, queue a durable creation job and return 202 with the job; default stays sync.
+    #[serde(default, alias = "async", alias = "job", alias = "asyncMode")]
+    pub background: bool,
+    #[serde(default, rename = "baseRef")]
+    pub base_ref: Option<String>,
+    #[serde(default, alias = "fetchRemote")]
+    pub fetch: bool,
+    #[serde(default, rename = "taskId")]
+    pub task_id: Option<String>,
+    #[serde(default, rename = "runId")]
+    pub run_id: Option<String>,
 }
 
 #[utoipa::path(
@@ -3390,13 +3568,80 @@ pub async fn create_worktree(
             "Attach a local git checkout before creating isolated worktrees.",
         );
     };
+    let task_id =
+        match crate::worktree_jobs::parse_optional_uuid(payload.task_id.as_deref(), "taskId") {
+            Ok(value) => value,
+            Err(error) => return error.into_response(),
+        };
+    let run_id = match crate::worktree_jobs::parse_optional_uuid(payload.run_id.as_deref(), "runId")
+    {
+        Ok(value) => value,
+        Err(error) => return error.into_response(),
+    };
+    let project_id = match root.project_id {
+        Some(value) => value,
+        None => return ApiError::validation("Project checkout not found").into_response(),
+    };
+    if let Err(error) = crate::worktree_jobs::validate_task_run(
+        &state,
+        context.organization.id,
+        project_id,
+        task_id,
+        run_id,
+    )
+    .await
+    {
+        return error.into_response();
+    }
+    if payload.background {
+        let input = crate::worktree_jobs::JobStartInput {
+            branch: payload.branch.clone(),
+            base_ref: payload.base_ref.clone(),
+            fetch: payload.fetch,
+            task_id,
+            run_id,
+            kind: "workspace".to_string(),
+        };
+        return match crate::worktree_jobs::start_worktree_job_inner(&state, &context, &root, input)
+            .await
+        {
+            Ok(job) => (StatusCode::ACCEPTED, Json(job)).into_response(),
+            Err(error) => error.into_response(),
+        };
+    }
     let branch: String = payload.branch.chars().take(80).collect();
-    match create_isolated_worktree(&root.path, &branch).await {
-        Ok(worktree) => (
-            StatusCode::CREATED,
-            Json(WorktreeEntryResponse { ok: true, worktree }),
-        )
-            .into_response(),
+    let base_ref = match crate::workspace::validate_optional_base_ref(payload.base_ref.as_deref()) {
+        Ok(value) => value,
+        Err(error) => return node_error(StatusCode::BAD_REQUEST, error),
+    };
+    if payload.fetch {
+        if let Err(error) = git_output(&root.path, &["fetch", "--no-tags", "origin"], 60).await {
+            return node_error(
+                StatusCode::BAD_REQUEST,
+                truncate_chars(&sanitize_output(&format!("git fetch failed: {error}")), 240),
+            );
+        }
+    }
+    match create_isolated_worktree_with_spec(&root.path, &branch, base_ref.as_deref(), false).await
+    {
+        Ok(worktree) => {
+            let _ = crate::worktree_jobs::record_workspace_ready_job(
+                &state,
+                &context,
+                &root,
+                &worktree.branch,
+                &worktree.path,
+                base_ref.as_deref(),
+                task_id,
+                run_id,
+            )
+            .await;
+            (
+                StatusCode::CREATED,
+                Json(WorktreeEntryResponse { ok: true, worktree }),
+            )
+                .into_response()
+        }
         Err(error) => node_error(StatusCode::BAD_REQUEST, error),
     }
 }

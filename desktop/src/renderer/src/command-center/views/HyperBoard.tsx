@@ -2,8 +2,10 @@ import { BorderBeam } from 'border-beam';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
-import type { Agent, Project, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
+import type { Agent, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
+import { taskAttention, taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
+import { AttentionBadge } from '../components/AttentionBadge';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
 import { BOARD_COLUMNS, buildLanes, filterBoard, nextStatus, type LaneBy } from '../hyperBoard';
 import './hyperBoard.css';
@@ -15,6 +17,7 @@ interface HyperBoardProps {
   projects: Project[];
   agents: Agent[];
   members: UserPublic[];
+  repositories?: Repository[];
   /** The project chosen in the header: the board opens on it. */
   projectId?: string;
   onMove: (taskId: string, status: TaskStatus) => Promise<void>;
@@ -22,6 +25,9 @@ interface HyperBoardProps {
   onCreate: (projectId: string, title: string, parentId?: string) => Promise<string>;
   onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
+  onOpenSession?: (session: HerdrSession) => void;
+  onWorkspaceCreated?: () => void | Promise<void>;
+  onToast?: (msg: string) => void;
 }
 
 const LANES: ReadonlyArray<{ id: LaneBy; label: string }> = [
@@ -50,7 +56,7 @@ function useNow(running: boolean): number {
   return now;
 }
 
-export function HyperBoard({ tasks, projects, agents, members, projectId, onMove, onCreate, onUpdate, onDelete }: HyperBoardProps): ReactElement {
+export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, onMove, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast }: HyperBoardProps): ReactElement {
   const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
   const [laneBy, setLaneBy] = useState<LaneBy>(projectId ? 'agent' : 'project');
   const [project, setProject] = useState(projectId ?? '');
@@ -123,6 +129,7 @@ export function HyperBoard({ tasks, projects, agents, members, projectId, onMove
         <header>
           <span className="kp-hb-key">{task.key}</span>
           {!project && laneBy !== 'project' && <span className="kp-hb-tag">{projectName(task.projectId)}</span>}
+          <AttentionBadge state={taskAttention(task.status)} label={taskStatusLabel(task.status)} className="kp-hb-status" />
           <span className="kp-hb-age">{elapsed(task.updatedAt, now)}</span>
         </header>
         <p className="kp-hb-title">{task.title}</p>
@@ -305,12 +312,17 @@ export function HyperBoard({ tasks, projects, agents, members, projectId, onMove
           tasks={tasks}
           agents={agents}
           members={members}
+          projects={projects}
+          repositories={repositories}
           projectName={projectName(open.projectId)}
           age={(from) => elapsed(from, now)}
           onUpdate={onUpdate}
           onDelete={onDelete}
           onSplit={async (parent, title) => void (await onCreate(parent.projectId, title, parent.id))}
           onOpen={setOpenId}
+          onOpenSession={onOpenSession}
+          onWorkspaceCreated={onWorkspaceCreated}
+          onToast={onToast}
           onClose={() => setOpenId(null)}
         />
       )}

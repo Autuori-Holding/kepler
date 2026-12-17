@@ -618,7 +618,7 @@ export function CommandCenterApp(): ReactElement {
         navigateTo('projects', 'projects');
         return;
       case 'tasks':
-        setTaskFilter({ projectId: target.projectId, agentId: target.agentId });
+        setTaskFilter({ projectId: target.projectId, agentId: target.agentId, taskId: target.taskId });
         navigateTo('projects', 'tasks');
         return;
       case 'brain':
