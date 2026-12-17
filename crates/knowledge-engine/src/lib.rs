@@ -327,6 +327,7 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
     files.sort();
 
     let mut nodes: Vec<KnowledgeNode> = Vec::new();
+    let mut seen_keys: HashSet<String> = HashSet::new();
     let mut raw_calls: Vec<(String, String, String, usize)> = Vec::new();
     let mut raw_imports: Vec<(String, String, String, usize)> = Vec::new();
     let mut edges: Vec<KnowledgeEdge> = Vec::new();
@@ -356,6 +357,11 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
 
         let extracted = extract_file_facts(rel_path, lang, &source, commit_sha.as_deref())?;
         for sym in extracted.symbols {
+            // Two symbols with one name that start on one line (a one-line `x = 1; function x`,
+            // minified or generated code) share a key, and the store keeps one row per key.
+            if !seen_keys.insert(sym.key.clone()) {
+                continue;
+            }
             edges.push(KnowledgeEdge {
                 id: Uuid::new_v4(),
                 source_key: file_key.clone(),
@@ -816,6 +822,27 @@ mod tests {
             !names.contains(&"vendored"),
             "a minified file is not source"
         );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn two_symbols_with_one_name_on_one_line_get_one_node() {
+        let root = temp_repo_path("same-line");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("root");
+        fs::write(
+            root.join("a.js"),
+            "function dup() { return 1; } function dup() { return 2; }\n",
+        )
+        .expect("write");
+
+        let kg = index_repository(&root).expect("index");
+        let mut keys: Vec<&str> = kg.snapshot.nodes.iter().map(|n| n.key.as_str()).collect();
+        let total = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), total, "every node key is unique: {keys:?}");
 
         let _ = fs::remove_dir_all(&root);
     }
