@@ -83,6 +83,9 @@ pub struct BrainSearchResult {
     pub lessons: Vec<Lesson>,
     /// Active entries of the project's own brain (scope `project`), the store that holds the notes.
     pub entries: Vec<super::scoped::ScopedBrainEntry>,
+    /// True only when this response was ranked with pgvector embeddings.
+    #[serde(rename = "semanticSearch")]
+    pub semantic_search: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -165,6 +168,14 @@ pub struct OrganizationBrainSearchResult {
 pub struct ListBrainParams {
     pub status: Option<String>,
     pub q: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams, ToSchema)]
+pub struct BrainSearchParams {
+    pub status: Option<String>,
+    pub q: Option<String>,
+    /// Rank by embedding similarity when pgvector is available; otherwise fall back to full-text.
+    pub semantic: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, IntoParams, ToSchema)]

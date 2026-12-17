@@ -21,7 +21,8 @@ use crate::{
     api::auth::node_error,
     auth::AuthContext,
     brain::scoped::{
-        BrainScopeTarget, ScopedBrainEntry, ScopedBrainEntryDraft, ScopedBrainEntryPatch,
+        BrainScopeTarget, NearDuplicateSuggestion, ScopedBrainEntry, ScopedBrainEntryDraft,
+        ScopedBrainEntryPatch,
     },
     error::ApiError,
     evidence_stages::{card_stages, task_stages, StageFacts},
@@ -381,6 +382,10 @@ fn str_field(body: &Value, key: &str, max_chars: usize) -> String {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BrainNoteResponse {
     pub note: BrainNoteRecord,
+    #[serde(rename = "suggestedEntryId", skip_serializing_if = "Option::is_none")]
+    pub suggested_entry_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<NearDuplicateSuggestion>,
 }
 
 #[utoipa::path(
@@ -459,7 +464,7 @@ pub async fn create_note(
         .unwrap_or_default();
     let created = state
         .scoped_brain
-        .create(
+        .create_with_suggestion(
             context.organization.id,
             &target,
             ScopedBrainEntryDraft {
@@ -473,10 +478,12 @@ pub async fn create_note(
         )
         .await;
     match created {
-        Ok(entry) => (
+        Ok((entry, suggestion)) => (
             StatusCode::CREATED,
             Json(BrainNoteResponse {
                 note: BrainNoteRecord::from(&entry),
+                suggested_entry_id: suggestion.as_ref().map(|item| item.id),
+                suggestion,
             }),
         )
             .into_response(),
@@ -584,6 +591,8 @@ pub async fn patch_note(
     match updated {
         Ok(Some(entry)) => Json(BrainNoteResponse {
             note: BrainNoteRecord::from(&entry),
+            suggested_entry_id: None,
+            suggestion: None,
         })
         .into_response(),
         Ok(None) => node_error(StatusCode::NOT_FOUND, "Note not found"),
@@ -731,6 +740,8 @@ pub async fn promote_note(
             StatusCode::CREATED,
             Json(BrainNoteResponse {
                 note: BrainNoteRecord::from(&promoted),
+                suggested_entry_id: None,
+                suggestion: None,
             }),
         )
             .into_response(),

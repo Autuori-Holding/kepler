@@ -4,13 +4,15 @@ use axum::{
     routing::{get, patch, post},
     Json, Router,
 };
+use serde::Serialize;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::models::{
-    BrainSearchResult, CreateDecisionPayload, CreateLessonPayload, CreateOrganizationBrainPayload,
-    Decision, Lesson, LessonEffect, ListBrainParams, OrganizationBrainEntry,
-    OrganizationBrainSearchParams, OrganizationBrainSearchResult, UpdateDecisionPayload,
-    UpdateLessonPayload, UpdateOrganizationBrainPayload,
+    BrainSearchParams, BrainSearchResult, CreateDecisionPayload, CreateLessonPayload,
+    CreateOrganizationBrainPayload, Decision, Lesson, LessonEffect, ListBrainParams,
+    OrganizationBrainEntry, OrganizationBrainSearchParams, OrganizationBrainSearchResult,
+    UpdateDecisionPayload, UpdateLessonPayload, UpdateOrganizationBrainPayload,
 };
 use crate::api::guards;
 use crate::auth::Role;
@@ -34,6 +36,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/projects/{project_id}/brain/search",
             get(search_brain),
         )
+        .route("/api/v1/brain/capabilities", get(brain_capabilities))
         .route(
             "/api/v1/organizations/{organization_id}/brain/entries",
             post(create_organization_entry).get(list_organization_entries),
@@ -340,7 +343,7 @@ pub async fn lesson_effect(
     tag = "brain",
     params(
         ("project_id" = Uuid, Path, description = "Project identifier"),
-        ListBrainParams
+        BrainSearchParams
     ),
     responses(
         (status = 200, description = "Brain search results", body = BrainSearchResult),
@@ -352,7 +355,7 @@ pub async fn search_brain(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(project_id): Path<Uuid>,
-    Query(params): Query<ListBrainParams>,
+    Query(params): Query<BrainSearchParams>,
 ) -> Result<Json<BrainSearchResult>, ApiError> {
     let context = guards::ensure_project_access(&state, &headers, project_id).await?;
 
@@ -370,6 +373,19 @@ pub async fn search_brain(
         project_id: Some(project_id),
         agent_id: None,
     };
+    if params.semantic.unwrap_or(false) {
+        let query = params.q.clone().unwrap_or_default();
+        if let Some(entries) = state
+            .scoped_brain
+            .semantic_search(context.organization.id, &target, &query, 100)
+            .await
+            .map_err(ApiError::internal)?
+        {
+            result.entries = entries;
+            result.semantic_search = true;
+            return Ok(Json(result));
+        }
+    }
     result.entries = state
         .scoped_brain
         .list(
@@ -382,6 +398,38 @@ pub async fn search_brain(
         .map_err(ApiError::internal)?;
 
     Ok(Json(result))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BrainCapabilities {
+    /// True when the database has pgvector and the Brain embedding column.
+    #[serde(rename = "semanticSearch")]
+    pub semantic_search: bool,
+    #[serde(rename = "embeddingDimensions")]
+    pub embedding_dimensions: u32,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/brain/capabilities",
+    tag = "brain",
+    responses(
+        (status = 200, description = "Optional Brain features available on this database", body = BrainCapabilities),
+        (status = 401, description = "Unauthorized", body = ApiError)
+    )
+)]
+pub async fn brain_capabilities(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<BrainCapabilities>, ApiError> {
+    guards::require_auth_context(&state, &headers).await?;
+    let semantic_search = super::similarity::pgvector_available(&state.db)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(BrainCapabilities {
+        semantic_search,
+        embedding_dimensions: super::similarity::EMBEDDING_DIMENSIONS as u32,
+    }))
 }
 
 #[utoipa::path(

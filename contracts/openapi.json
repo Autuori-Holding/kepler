@@ -4260,6 +4260,36 @@
         }
       }
     },
+    "/api/v1/brain/capabilities": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "brain_capabilities",
+        "responses": {
+          "200": {
+            "description": "Optional Brain features available on this database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainCapabilities"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/context": {
       "get": {
         "tags": [
@@ -4364,6 +4394,18 @@
             "schema": {
               "type": [
                 "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "semantic",
+            "in": "query",
+            "description": "Rank by pgvector embedding similarity when the database provides pgvector.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
                 "null"
               ]
             }
@@ -12977,6 +13019,18 @@
             "schema": {
               "type": [
                 "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "semantic",
+            "in": "query",
+            "description": "Rank by embedding similarity when pgvector is available; otherwise fall back to full-text.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
                 "null"
               ]
             }
@@ -24533,6 +24587,24 @@
           }
         }
       },
+      "BrainCapabilities": {
+        "type": "object",
+        "required": [
+          "semanticSearch",
+          "embeddingDimensions"
+        ],
+        "properties": {
+          "embeddingDimensions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "semanticSearch": {
+            "type": "boolean",
+            "description": "True when the database has pgvector and the Brain embedding column."
+          }
+        }
+      },
       "BrainEventRecord": {
         "type": "object",
         "required": [
@@ -24827,6 +24899,23 @@
         "properties": {
           "note": {
             "$ref": "#/components/schemas/BrainNoteRecord"
+          },
+          "suggestedEntryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NearDuplicateSuggestion"
+              }
+            ]
           }
         }
       },
@@ -24967,12 +25056,37 @@
           }
         }
       },
+      "BrainSearchParams": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "semantic": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Rank by embedding similarity when pgvector is available; otherwise fall back to full-text."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "BrainSearchResult": {
         "type": "object",
         "required": [
           "decisions",
           "lessons",
-          "entries"
+          "entries",
+          "semanticSearch"
         ],
         "properties": {
           "decisions": {
@@ -24993,6 +25107,10 @@
             "items": {
               "$ref": "#/components/schemas/Lesson"
             }
+          },
+          "semanticSearch": {
+            "type": "boolean",
+            "description": "True only when this response was ranked with pgvector embeddings."
           }
         }
       },
@@ -32744,6 +32862,24 @@
         "properties": {
           "entry": {
             "$ref": "#/components/schemas/MemoryEntryRecord"
+          },
+          "suggestedEntryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Existing active entry that looks like the one just written."
+          },
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NearDuplicateSuggestion"
+              }
+            ]
           }
         }
       },
@@ -33157,6 +33293,34 @@
               "null"
             ],
             "format": "double"
+          }
+        }
+      },
+      "NearDuplicateSuggestion": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "distance",
+          "similarity"
+        ],
+        "properties": {
+          "distance": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Existing active entry that looks like the one being written."
+          },
+          "similarity": {
+            "type": "number",
+            "format": "double"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -36499,6 +36663,24 @@
           "status": {
             "type": "string"
           },
+          "suggested_entry_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Set only on create responses when SimHash found a similar active entry."
+          },
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NearDuplicateSuggestion"
+              }
+            ]
+          },
           "tags": {
             "type": "array",
             "items": {
@@ -36543,6 +36725,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "semantic": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Rank by pgvector embedding similarity when the database provides pgvector."
           },
           "status": {
             "type": [

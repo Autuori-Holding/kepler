@@ -16356,3 +16356,211 @@ async fn runs_command_center_compat_keeps_swarm_contract() {
         .any(|event| event["step"] == "run_stopped"));
 }
 }
+
+guarded_test! {
+#[tokio::test]
+async fn writing_a_near_duplicate_note_returns_the_existing_id_as_a_suggestion() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let title = "Production deploy checklist";
+    let content = "Run the full test suite before merging. Apply database migrations only after a backup. Verify the staging deployment before production.";
+    let (status, existing) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({ "title": title, "content": content }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{existing}");
+    let existing_id = text(&existing["entry"]["id"]);
+    assert!(
+        existing.get("suggestion").is_none() && existing.get("suggestedEntryId").is_none(),
+        "first note has no duplicate: {existing}"
+    );
+
+    let edited = format!("{content} Notify the team when production is updated.");
+    let (status, created) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({ "title": title, "content": edited }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(
+        text(&created["suggestion"]["id"]),
+        existing_id,
+        "near duplicate suggests the existing active id: {created}"
+    );
+    assert_eq!(
+        text(&created["suggestedEntryId"]),
+        existing_id,
+        "top-level suggestion id: {created}"
+    );
+    assert_ne!(text(&created["entry"]["id"]), existing_id, "{created}");
+
+    // Exact replay still returns the stored row without treating it as a new suggestion.
+    let (status, replay) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({ "title": title, "content": content }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{replay}");
+    assert_eq!(text(&replay["entry"]["id"]), existing_id, "{replay}");
+    assert!(replay.get("suggestion").is_none(), "{replay}");
+
+    // An unrelated note is written without a suggestion.
+    let (status, unrelated) = server
+        .post(
+            "/api/v1/memory",
+            &owner,
+            json!({
+                "title": "Design system buttons",
+                "content": "Rounded corners and a blue accent color."
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{unrelated}");
+    assert!(unrelated.get("suggestion").is_none(), "{unrelated}");
+
+    // Brain notes use the same SimHash check once an active note exists in the same scope.
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Dedup notes" }))
+        .await;
+    let project_id = text(&project["id"]);
+    let notes_path = format!("/api/v1/projects/{project_id}/brain-notes");
+    let (status, first) = server
+        .post(
+            &notes_path,
+            &owner,
+            json!({ "scope": "project", "kind": "runbook", "title": title, "content": content }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let note_id = text(&first["note"]["id"]);
+    let (status, active) = server
+        .call(
+            Method::PATCH,
+            &format!("{notes_path}/{note_id}"),
+            Some(&owner.token),
+            json!({ "status": "active" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{active}");
+    let (status, similar_note) = server
+        .post(
+            &notes_path,
+            &owner,
+            json!({ "scope": "project", "kind": "runbook", "title": title, "content": edited }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{similar_note}");
+    assert_eq!(
+        text(&similar_note["suggestion"]["id"]),
+        note_id,
+        "{similar_note}"
+    );
+}
+}
+
+guarded_test! {
+#[tokio::test]
+async fn brain_semantic_search_follows_the_pgvector_capability_flag() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Semantic brain" }))
+        .await;
+    let project_id = text(&project["id"]);
+
+    let pgvector: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')
+            AND EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'scoped_brain_entries' AND column_name = 'embedding')",
+    )
+    .fetch_one(&server.state.db)
+    .await
+    .expect("pgvector capability");
+    let (status, capabilities) = server
+        .call(
+            Method::GET,
+            "/api/v1/brain/capabilities",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{capabilities}");
+    assert_eq!(capabilities["semanticSearch"], json!(pgvector), "{capabilities}");
+
+    let mut ids = Vec::new();
+    for (title, content) in [
+        (
+            "Database migration checklist",
+            "Take a backup before applying database migrations and verify staging after the migration.",
+        ),
+        (
+            "Design system buttons",
+            "Rounded blue buttons with soft shadows for the settings panel.",
+        ),
+    ] {
+        let (status, entry) = server
+            .post(
+                "/api/v1/brain/entries",
+                &owner,
+                json!({
+                    "scope": "project",
+                    "scope_id": project_id,
+                    "kind": "runbook",
+                    "title": title,
+                    "content": content,
+                }),
+            )
+            .await;
+        assert!(status.is_success(), "{entry}");
+        let entry_id = text(&entry["id"]);
+        let (status, active) = server
+            .call(
+                Method::PATCH,
+                &format!("/api/v1/brain/entries/{entry_id}"),
+                Some(&owner.token),
+                json!({ "status": "active" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{active}");
+        ids.push(entry_id);
+    }
+
+    let query = "database backup migration";
+    let (status, searched) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/projects/{project_id}/brain/search?q={query}&semantic=true"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{searched}");
+    assert_eq!(searched["semanticSearch"], json!(pgvector), "{searched}");
+    let entries = searched["entries"].as_array().expect("entries");
+    assert!(!entries.is_empty(), "{searched}");
+    assert_eq!(text(&entries[0]["id"]), ids[0], "{searched}");
+    if pgvector {
+        let (status, listed) = server
+            .call(
+                Method::GET,
+                &format!("/api/v1/brain/entries?scope=project&scope_id={project_id}&q={query}&status=active&semantic=true"),
+                Some(&owner.token),
+                Value::Null,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        assert_eq!(text(&listed[0]["id"]), ids[0], "{listed}");
+    }
+}
+}

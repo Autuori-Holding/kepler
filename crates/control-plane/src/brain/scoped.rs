@@ -4,9 +4,18 @@ use sqlx::{PgPool, Row, Transaction};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::defense;
+use super::{defense, similarity};
 
 const ENTRY_COLUMNS: &str = "id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, kind, title, content, tags, status, version, source_entry_id, created_by, updated_by, created_at, updated_at, approved_decision";
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct NearDuplicateSuggestion {
+    /// Existing active entry that looks like the one being written.
+    pub id: Uuid,
+    pub title: String,
+    pub distance: u32,
+    pub similarity: f64,
+}
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ScopedBrainEntry {
@@ -26,6 +35,11 @@ pub struct ScopedBrainEntry {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub approved_decision: bool,
+    /// Set only on create responses when SimHash found a similar active entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggested_entry_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<NearDuplicateSuggestion>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -111,6 +125,8 @@ pub struct ScopedBrainEntryQuery {
     pub scope_id: Option<Uuid>,
     pub q: Option<String>,
     pub status: Option<String>,
+    /// Rank by pgvector embedding similarity when the database provides pgvector.
+    pub semantic: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -227,6 +243,18 @@ impl ScopedBrainStore {
         target: &BrainScopeTarget,
         draft: ScopedBrainEntryDraft,
     ) -> anyhow::Result<ScopedBrainEntry> {
+        Ok(self
+            .create_with_suggestion(organization_id, target, draft)
+            .await?
+            .0)
+    }
+
+    pub async fn create_with_suggestion(
+        &self,
+        organization_id: Uuid,
+        target: &BrainScopeTarget,
+        draft: ScopedBrainEntryDraft,
+    ) -> anyhow::Result<(ScopedBrainEntry, Option<NearDuplicateSuggestion>)> {
         if !target.is_valid() {
             anyhow::bail!("Brain scope target is invalid");
         }
@@ -253,13 +281,17 @@ impl ScopedBrainStore {
         }
         let now = Utc::now();
         let tags_json = serde_json::to_value(&tags)?;
+        let simhash = similarity::simhash(&title, &content);
         let mut tx = self.pool.begin().await?;
+        let suggestion =
+            find_near_duplicate(&mut tx, organization_id, target, &title, &content).await?;
         let sql = format!(
             "INSERT INTO scoped_brain_entries
              (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
               kind, title, content, tags, status, version, source_entry_id,
-              created_by, updated_by, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'draft', 1, $12, $13, $13, $14, $14)
+              simhash, created_by, updated_by, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'draft', 1, $12,
+                     $13, $14, $14, $15, $15)
              RETURNING {ENTRY_COLUMNS}"
         );
         let row = sqlx::query(&sql)
@@ -271,18 +303,113 @@ impl ScopedBrainStore {
             .bind(target.project_id)
             .bind(target.agent_id)
             .bind(&kind)
-            .bind(title)
-            .bind(content)
+            .bind(&title)
+            .bind(&content)
             .bind(tags_json)
             .bind(source_entry_id)
+            .bind(simhash)
             .bind(actor_id)
             .bind(now)
             .fetch_one(&mut *tx)
             .await?;
         let entry = map_entry(row)?;
+        store_embedding(&mut tx, entry.id, &entry.title, &entry.content).await?;
         insert_version(&mut tx, &entry).await?;
         tx.commit().await?;
-        Ok(entry)
+        Ok((entry, suggestion))
+    }
+
+    /// Semantic search over active entries in one scope, ordered by pgvector cosine distance.
+    /// Returns `None` when the database has no pgvector extension or embedding column.
+    pub async fn semantic_search(
+        &self,
+        organization_id: Uuid,
+        target: &BrainScopeTarget,
+        query: &str,
+        limit: usize,
+    ) -> anyhow::Result<Option<Vec<ScopedBrainEntry>>> {
+        if !target.is_valid() {
+            anyhow::bail!("Brain scope target is invalid");
+        }
+        if !similarity::pgvector_available(&self.pool).await? {
+            return Ok(None);
+        }
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(None);
+        }
+        self.backfill_embeddings(organization_id, target).await?;
+        let vector = similarity::vector_literal(&similarity::embed_text(query));
+        let limit = limit.clamp(1, 200) as i64;
+        let sql = format!(
+            "SELECT {ENTRY_COLUMNS} FROM scoped_brain_entries
+             WHERE organization_id = $1 AND scope = $2
+               AND (($2 = 'owner' AND owner_user_id = $3)
+                 OR ($2 = 'team' AND team_id = $4)
+                 OR ($2 = 'project' AND project_id = $5)
+                 OR ($2 = 'agent' AND agent_id = $6)
+                 OR $2 = 'organization')
+               AND status = 'active'
+               AND embedding IS NOT NULL
+             ORDER BY embedding <=> $7::vector ASC, updated_at DESC, id DESC
+             LIMIT $8"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(organization_id)
+            .bind(&target.scope)
+            .bind(target.owner_user_id)
+            .bind(target.team_id)
+            .bind(target.project_id)
+            .bind(target.agent_id)
+            .bind(vector)
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.into_iter()
+            .map(map_entry)
+            .collect::<anyhow::Result<Vec<_>>>()
+            .map(Some)
+    }
+
+    async fn backfill_embeddings(
+        &self,
+        organization_id: Uuid,
+        target: &BrainScopeTarget,
+    ) -> anyhow::Result<()> {
+        let rows = sqlx::query(
+            "SELECT id, title, content FROM scoped_brain_entries
+             WHERE organization_id = $1 AND scope = $2
+               AND (($2 = 'owner' AND owner_user_id = $3)
+                 OR ($2 = 'team' AND team_id = $4)
+                 OR ($2 = 'project' AND project_id = $5)
+                 OR ($2 = 'agent' AND agent_id = $6)
+                 OR $2 = 'organization')
+               AND status = 'active'
+               AND embedding IS NULL
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 500",
+        )
+        .bind(organization_id)
+        .bind(&target.scope)
+        .bind(target.owner_user_id)
+        .bind(target.team_id)
+        .bind(target.project_id)
+        .bind(target.agent_id)
+        .fetch_all(&self.pool)
+        .await?;
+        for row in rows {
+            let id: Uuid = row.try_get(0)?;
+            let title: String = row.try_get(1)?;
+            let content: String = row.try_get(2)?;
+            let vector =
+                similarity::vector_literal(&similarity::embed_text(&format!("{title}\n{content}")));
+            sqlx::query("UPDATE scoped_brain_entries SET embedding = $1::vector WHERE id = $2")
+                .bind(vector)
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
     }
 
     pub async fn get(
@@ -431,13 +558,14 @@ impl ScopedBrainStore {
             .version
             .checked_add(1)
             .ok_or_else(|| anyhow::anyhow!("Brain entry version limit reached"))?;
+        let next_simhash = similarity::simhash(&next_title, &next_content);
         let now = Utc::now();
 
         sqlx::query(
             "UPDATE scoped_brain_entries
              SET title = $1, content = $2, tags = $3, status = $4,
-                 version = $5, updated_by = $6, updated_at = $7
-             WHERE id = $8 AND organization_id = $9",
+                 version = $5, updated_by = $6, updated_at = $7, simhash = $8
+             WHERE id = $9 AND organization_id = $10",
         )
         .bind(&next_title)
         .bind(&next_content)
@@ -446,6 +574,7 @@ impl ScopedBrainStore {
         .bind(next_version)
         .bind(actor_id)
         .bind(now)
+        .bind(next_simhash)
         .bind(entry_id)
         .bind(organization_id)
         .execute(&mut *tx)
@@ -461,6 +590,7 @@ impl ScopedBrainStore {
             updated_at: now,
             ..current
         };
+        store_embedding(&mut tx, updated.id, &updated.title, &updated.content).await?;
         insert_version(&mut tx, &updated).await?;
         tx.commit().await?;
         Ok(Some(updated))
@@ -520,6 +650,20 @@ impl ScopedBrainStore {
         target: &BrainScopeTarget,
         draft: HumanMemoryDraft,
     ) -> anyhow::Result<HumanMemoryRow> {
+        Ok(self
+            .create_human_memory_with_suggestion(organization_id, target, draft)
+            .await?
+            .0)
+    }
+
+    /// Same as `create_human_memory`, also returning a near-duplicate suggestion when SimHash
+    /// finds an existing active row in the same scope.
+    pub(crate) async fn create_human_memory_with_suggestion(
+        &self,
+        organization_id: Uuid,
+        target: &BrainScopeTarget,
+        draft: HumanMemoryDraft,
+    ) -> anyhow::Result<(HumanMemoryRow, Option<NearDuplicateSuggestion>)> {
         if !target.is_valid() {
             anyhow::bail!("Brain scope target is invalid");
         }
@@ -561,6 +705,7 @@ impl ScopedBrainStore {
         }
         let now = Utc::now();
         let id = Uuid::new_v4();
+        let simhash = similarity::simhash(&title, &content);
         let mut tx = self.pool.begin().await?;
         // Replay idempotency: the same normalized memory in the same scope returns the stored row.
         let existing = sqlx::query_as::<_, HumanMemoryRow>(&format!(
@@ -584,18 +729,20 @@ impl ScopedBrainStore {
         .await?;
         if let Some(existing) = existing {
             tx.commit().await?;
-            return Ok(existing);
+            return Ok((existing, None));
         }
+        let suggestion =
+            find_near_duplicate(&mut tx, organization_id, target, &title, &content).await?;
         let inserted = sqlx::query_as::<_, HumanMemoryRow>(
             r#"
             INSERT INTO scoped_brain_entries
                 (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                  repository_id, vertical, kind, memory_type, title, content, tags, status,
                  version, source_entry_id, source, author_name, confidence, evidence_refs,
-                 approved_decision, fact_type, content_hash, created_by, updated_by,
+                 approved_decision, fact_type, content_hash, simhash, created_by, updated_by,
                  created_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, '[]'::jsonb,
-                    'active', 1, NULL, $14, $15, $16, $17, $18, $19, $20, $21, $21, $22, $22)
+                    'active', 1, NULL, $14, $15, $16, $17, $18, $19, $20, $21, $22, $22, $23, $23)
             RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                       repository_id, vertical, kind, memory_type, title, content, tags, status,
                       version, source_entry_id, source, author_name, confidence, evidence_refs,
@@ -624,6 +771,7 @@ impl ScopedBrainStore {
         .bind(approved_decision)
         .bind(fact_type)
         .bind(&content_hash)
+        .bind(simhash)
         .bind(actor_id)
         .bind(now)
         .fetch_one(&mut *tx)
@@ -651,7 +799,7 @@ impl ScopedBrainStore {
                 .bind(&content_hash)
                 .fetch_one(&self.pool)
                 .await?;
-                return Ok(existing);
+                return Ok((existing, None));
             }
             Err(error) => return Err(error.into()),
         };
@@ -679,10 +827,13 @@ impl ScopedBrainStore {
             created_at: now,
             updated_at: now,
             approved_decision,
+            suggested_entry_id: None,
+            suggestion: None,
         };
+        store_embedding(&mut tx, id, &entry.title, &entry.content).await?;
         insert_version(&mut tx, &entry).await?;
         tx.commit().await?;
-        Ok(row)
+        Ok((row, suggestion))
     }
 
     pub(crate) async fn list_human_memories(
@@ -786,15 +937,16 @@ impl ScopedBrainStore {
                 Some("invalidated") => ("archived", false),
                 _ => ("active", true),
             };
+            let new_simhash = similarity::simhash(&next_title, &next_content);
             let inserted = sqlx::query_as::<_, HumanMemoryRow>(
                 r#"
                 INSERT INTO scoped_brain_entries
                     (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                      repository_id, vertical, kind, memory_type, title, content, tags, status,
                      version, source_entry_id, source, author_name, confidence, evidence_refs,
-                     supersedes_id, approved_decision, fact_type, created_by, updated_by,
+                     supersedes_id, approved_decision, fact_type, simhash, created_by, updated_by,
                      created_at, updated_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NULL, $17, $18, $19, $20, $21, $22, $23, $24, $24, $25, $25)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NULL, $17, $18, $19, $20, $21, $22, $23, $24, $25, $25, $26, $26)
                 RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                           repository_id, vertical, kind, memory_type, title, content, tags, status,
                           version, source_entry_id, source, author_name, confidence, evidence_refs,
@@ -826,6 +978,7 @@ impl ScopedBrainStore {
             .bind(entry_id)
             .bind(new_approved)
             .bind(&current.fact_type)
+            .bind(new_simhash)
             .bind(actor_id)
             .bind(now)
             .fetch_one(&mut *tx)
@@ -854,7 +1007,10 @@ impl ScopedBrainStore {
                 created_at: now,
                 updated_at: now,
                 approved_decision: new_approved,
+                suggested_entry_id: None,
+                suggestion: None,
             };
+            store_embedding(&mut tx, new_id, &entry.title, &entry.content).await?;
             insert_version(&mut tx, &entry).await?;
             let reason = format!("Superseded by {new_id} (v{new_version}) by {actor_email}");
             sqlx::query(
@@ -895,11 +1051,12 @@ impl ScopedBrainStore {
             .version
             .checked_add(1)
             .ok_or_else(|| anyhow::anyhow!("Brain entry version limit reached"))?;
+        let next_simhash = similarity::simhash(&next_title, &next_content);
         let now = Utc::now();
         sqlx::query(
             "UPDATE scoped_brain_entries SET title = $3, content = $4, status = $5, \
-             approved_decision = $6, confidence = $7, version = $8, updated_by = $9, updated_at = $10 \
-             WHERE id = $1 AND organization_id = $2",
+             approved_decision = $6, confidence = $7, version = $8, updated_by = $9, updated_at = $10, \
+             simhash = $11 WHERE id = $1 AND organization_id = $2",
         )
         .bind(entry_id)
         .bind(organization_id)
@@ -911,6 +1068,7 @@ impl ScopedBrainStore {
         .bind(next_version)
         .bind(actor_id)
         .bind(now)
+        .bind(next_simhash)
         .execute(&mut *tx)
         .await?;
         let entry = ScopedBrainEntry {
@@ -937,7 +1095,10 @@ impl ScopedBrainStore {
             created_at: current.created_at,
             updated_at: now,
             approved_decision: next_approved,
+            suggested_entry_id: None,
+            suggestion: None,
         };
+        store_embedding(&mut tx, entry_id, &entry.title, &entry.content).await?;
         insert_version(&mut tx, &entry).await?;
         tx.commit().await?;
         let updated = self
@@ -1005,6 +1166,94 @@ async fn insert_version(
     .bind(entry.updated_at)
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+async fn find_near_duplicate(
+    conn: &mut sqlx::PgConnection,
+    organization_id: Uuid,
+    target: &BrainScopeTarget,
+    title: &str,
+    content: &str,
+) -> anyhow::Result<Option<NearDuplicateSuggestion>> {
+    let target_tokens = similarity::token_set(&format!("{title} {content}"));
+    if target_tokens.is_empty() {
+        return Ok(None);
+    }
+    let target_hash = similarity::simhash(title, content);
+    let rows = sqlx::query(
+        "SELECT id, title, content, simhash FROM scoped_brain_entries
+         WHERE organization_id = $1 AND scope = $2
+           AND owner_user_id IS NOT DISTINCT FROM $3
+           AND team_id IS NOT DISTINCT FROM $4
+           AND project_id IS NOT DISTINCT FROM $5
+           AND agent_id IS NOT DISTINCT FROM $6
+           AND status = 'active'
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 500",
+    )
+    .bind(organization_id)
+    .bind(&target.scope)
+    .bind(target.owner_user_id)
+    .bind(target.team_id)
+    .bind(target.project_id)
+    .bind(target.agent_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut best: Option<(u32, f64, Uuid, String)> = None;
+    for row in rows {
+        let id: Uuid = row.try_get(0)?;
+        let candidate_title: String = row.try_get(1)?;
+        let candidate_content: String = row.try_get(2)?;
+        let stored_hash: Option<i64> = row.try_get(3)?;
+        let candidate_hash = stored_hash
+            .unwrap_or_else(|| similarity::simhash(&candidate_title, &candidate_content));
+        let candidate_tokens =
+            similarity::token_set(&format!("{candidate_title} {candidate_content}"));
+        let Some((distance, similarity)) = similarity::near_duplicate_match(
+            target_hash,
+            &target_tokens,
+            candidate_hash,
+            &candidate_tokens,
+        ) else {
+            continue;
+        };
+        let better = best
+            .as_ref()
+            .is_none_or(|(best_distance, best_similarity, _, _)| {
+                distance < *best_distance
+                    || (distance == *best_distance && similarity > *best_similarity)
+            });
+        if better {
+            best = Some((distance, similarity, id, candidate_title));
+        }
+    }
+    Ok(best.map(
+        |(distance, similarity, id, title)| NearDuplicateSuggestion {
+            id,
+            title,
+            distance,
+            similarity,
+        },
+    ))
+}
+
+async fn store_embedding(
+    conn: &mut sqlx::PgConnection,
+    entry_id: Uuid,
+    title: &str,
+    content: &str,
+) -> anyhow::Result<()> {
+    if !similarity::pgvector_available_conn(conn).await? {
+        return Ok(());
+    }
+    let vector =
+        similarity::vector_literal(&similarity::embed_text(&format!("{title}\n{content}")));
+    sqlx::query("UPDATE scoped_brain_entries SET embedding = $1::vector WHERE id = $2")
+        .bind(vector)
+        .bind(entry_id)
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 
@@ -1076,5 +1325,7 @@ fn map_entry(row: sqlx::postgres::PgRow) -> anyhow::Result<ScopedBrainEntry> {
         created_at: row.try_get(16)?,
         updated_at: row.try_get(17)?,
         approved_decision: row.try_get(18)?,
+        suggested_entry_id: None,
+        suggestion: None,
     })
 }
