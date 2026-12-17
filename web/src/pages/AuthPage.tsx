@@ -141,6 +141,9 @@ export function AuthPage() {
         <p className="k-auth__note">
           Sessions stay in this tab. Close it and the token is gone.
         </p>
+        <p className="k-auth__note">
+          Built by <a href="https://studiocentos.com" target="_blank" rel="noopener">StudioCentOS</a>
+        </p>
       </section>
     </div>
   );

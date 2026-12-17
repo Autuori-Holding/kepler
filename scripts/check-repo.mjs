@@ -57,6 +57,14 @@ for (const file of tracked) {
   });
 }
 
+// The public landing page and the login screen credit StudioCentOS with the same external link.
+const footerCredit = /Built by\s*<a\b(?=[^>]*\bhref="https:\/\/studiocentos\.com")(?=[^>]*\btarget="_blank")(?=[^>]*\brel="noopener")[^>]*>\s*StudioCentOS\s*<\/a>/;
+for (const file of ['landing/src/index.html', 'web/src/pages/AuthPage.tsx']) {
+  if (!footerCredit.test(readFileSync(join(root, file), 'utf8'))) {
+    problems.push(`${file}: missing footer link Built by StudioCentOS`);
+  }
+}
+
 if (problems.length) {
   console.error(problems.join('\n'));
   console.error(`\n${problems.length} problem(s)`);
