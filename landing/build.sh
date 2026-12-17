@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Builds the landing into site/ with content-hashed asset names (Cloudflare caches static files at the edge).
+set -euo pipefail
+cd "$(dirname "$0")"
+npx esbuild src/landing.ts --bundle --minify --format=esm --target=es2022 --outfile=dist/landing.js >/dev/null 2>&1
+J=$(sha256sum dist/landing.js | cut -c1-10); C=$(sha256sum src/landing.css | cut -c1-10)
+rm -rf site/landing site/index.html; mkdir -p site/landing
+cp dist/landing.js "site/landing/landing.$J.js"; cp src/landing.css "site/landing/landing.$C.css"; cp src/favicon.svg site/landing/favicon.svg
+sed -e "s#/landing/landing.js#/landing/landing.$J.js#" -e "s#/landing/landing.css#/landing/landing.$C.css#" src/index.html > site/index.html
+echo "js $J css $C"
