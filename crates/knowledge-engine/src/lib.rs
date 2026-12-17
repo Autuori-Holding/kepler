@@ -1092,7 +1092,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn an_import_outweighs_a_call_between_the_same_files() {
         // a imports b and calls c once; with equal weights c would tie with b.
         let mut import = link("a", "b");
@@ -1115,6 +1114,7 @@ mod tests {
         assert!(ranked[0].score > ranked[1].score, "{ranked:?}");
     }
 
+    #[test]
     fn ranking_an_empty_graph_returns_nothing() {
         let kg = KnowledgeGraph::from_snapshot(KnowledgeGraphSnapshot {
             repository_root: "r".into(),
