@@ -7,10 +7,11 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use kepler_swarm_engine::{
-    AgentLaunch, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent, SwarmPlan, TaskOutcome,
-    TaskReport, WorktreeManager,
+    AgentLaunch, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent, SwarmPlan,
+    TaskOutcome, TaskReport, WorktreeManager,
 };
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -24,6 +25,7 @@ use crate::state::AppState;
 use crate::swarm::attempts;
 use crate::swarm::models::{may_complete, CompletionGate};
 use crate::teams::{member_for_order, reviewer_member, OrderRef, TeamMember};
+use crate::tool_outputs::ControlPlaneOutputSink;
 
 /// How long a task attempt holds its lease. A renewal loop is the next step: until it exists, the
 /// lease is one hour, longer than the task timeout, so a live worker never loses its own task.
@@ -535,6 +537,18 @@ async fn run_workers(
         .and_then(|value| value.parse::<usize>().ok())
         .filter(|value| *value > 0)
         .unwrap_or(4);
+    let task_ids: BTreeMap<String, Uuid> = tasks
+        .iter()
+        .map(|assignment| (assignment.plan_id.clone(), assignment.dispatched.task_id))
+        .collect();
+    let output_sink = Arc::new(ControlPlaneOutputSink::new(
+        state.tool_outputs.clone(),
+        organization,
+        project_id,
+        run_id,
+        task_ids,
+        None,
+    ));
     let engine = SwarmEngine::new(
         state.runtime.clone(),
         WorktreeManager::new(&root, &worktrees).with_flat_prefix(run_branch_prefix("work", run_id)),
@@ -559,7 +573,9 @@ async fn run_workers(
                 .ok()
                 .and_then(|value| value.parse().ok()),
         },
-    );
+    )
+    .with_output_sink(output_sink)
+    .with_output_kind(OutputKind::Worker);
 
     let engine_token = state.run_engines.register(run_id, engine.clone());
     if run_is_stopped(&state, run_id).await {
@@ -651,6 +667,7 @@ async fn finalize_task(
     };
     let evidence_commands = commands.clone();
     let evidence_exit_codes: Vec<i32> = exit_code.into_iter().collect();
+    let evidence_test_report = bounded_test_report(result);
     if let Err(error) = state
         .swarm
         .create_evidence(
@@ -659,7 +676,7 @@ async fn finalize_task(
             result.commit_sha.clone().unwrap_or_default(),
             commands,
             evidence_exit_codes.clone(),
-            result.worker_output.clone(),
+            evidence_test_report,
             None,
             evidence_passed,
         )
@@ -688,6 +705,9 @@ async fn finalize_task(
     let review = run_review(
         state,
         run_id,
+        organization,
+        project_id,
+        dispatched.task_id,
         order,
         result,
         repo,
@@ -806,6 +826,9 @@ struct ReviewOutcome {
 async fn run_review(
     state: &AppState,
     run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    task_id: Uuid,
     order: &Order,
     result: &TaskReport,
     repo: &str,
@@ -845,6 +868,15 @@ async fn run_review(
         verify: None,
         read_only: true,
     };
+    let review_task_ids = BTreeMap::from([(task.id.clone(), task_id)]);
+    let review_sink = Arc::new(ControlPlaneOutputSink::new(
+        state.tool_outputs.clone(),
+        organization,
+        project_id,
+        run_id,
+        review_task_ids,
+        Some(task_id),
+    ));
     let engine = SwarmEngine::new(
         state.runtime.clone(),
         WorktreeManager::new(repo, worktrees).with_flat_prefix(run_branch_prefix("review", run_id)),
@@ -869,7 +901,9 @@ async fn run_review(
                 .ok()
                 .and_then(|value| value.parse().ok()),
         },
-    );
+    )
+    .with_output_sink(review_sink)
+    .with_output_kind(OutputKind::Review);
     let plan = SwarmPlan {
         goal: format!("review: {}", order.goal),
         tasks: vec![task],
@@ -884,17 +918,29 @@ async fn run_review(
 
     let outcome = match engine.run(plan).await {
         Ok(report) => match report.tasks.first() {
-            Some(review) if review.succeeded() => match parse_verdict(&review.worker_output) {
-                Some(verdict) => ReviewOutcome {
-                    verdict,
-                    reviewer: name,
-                    cost_usd: review.cost_usd,
-                },
-                None => failed_review(
-                    &name,
-                    "the reviewer did not answer OK or FAIL, so the review cannot pass",
-                ),
-            },
+            Some(review) if review.succeeded() => {
+                let full_output = match review.worker_output_id.as_deref() {
+                    Some(handle) => state
+                        .tool_outputs
+                        .full_content(organization, handle)
+                        .await
+                        .ok()
+                        .flatten()
+                        .unwrap_or_else(|| review.worker_output.clone()),
+                    None => review.worker_output.clone(),
+                };
+                match parse_verdict(&full_output) {
+                    Some(verdict) => ReviewOutcome {
+                        verdict,
+                        reviewer: name,
+                        cost_usd: review.cost_usd,
+                    },
+                    None => failed_review(
+                        &name,
+                        "the reviewer did not answer OK or FAIL, so the review cannot pass",
+                    ),
+                }
+            }
             Some(review) => failed_review(&name, summary_for(review)),
             None => failed_review(&name, "the review engine returned no report"),
         },
@@ -960,6 +1006,27 @@ fn add_money(left: Option<f64>, right: Option<f64>) -> Option<f64> {
     }
 }
 
+fn truncate_chars(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_string()
+    } else {
+        text.chars().take(max).collect()
+    }
+}
+
+/// `evidence_records.test_report` stays a bounded preview and handle reference, never full output.
+fn bounded_test_report(result: &TaskReport) -> String {
+    let mut report = result.worker_output.clone();
+    if let Some(verify) = &result.verify_output {
+        if !report.is_empty() {
+            report.push('\n');
+        }
+        report.push_str("verify:\n");
+        report.push_str(verify);
+    }
+    truncate_chars(&report, 8000)
+}
+
 fn summary_for(result: &TaskReport) -> String {
     match &result.outcome {
         TaskOutcome::Succeeded => format!(
@@ -997,7 +1064,13 @@ async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment,
             output_tokens: None,
             cost_usd: None,
             worker_output: String::new(),
+            worker_output_id: None,
+            worker_output_bytes: 0,
+            worker_output_truncated: false,
             verify_output: None,
+            verify_output_id: None,
+            verify_output_bytes: 0,
+            verify_output_truncated: false,
         },
     )
     .await;
@@ -1222,7 +1295,13 @@ mod tests {
             output_tokens: None,
             cost_usd: None,
             worker_output: String::new(),
+            worker_output_id: None,
+            worker_output_bytes: 0,
+            worker_output_truncated: false,
             verify_output: None,
+            verify_output_id: None,
+            verify_output_bytes: 0,
+            verify_output_truncated: false,
         };
         assert!(summary_for(&failed).contains("exit code 1"));
         assert!(!failed.succeeded());

@@ -164,6 +164,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::project_cards::router())
         .merge(crate::routines::router())
         .merge(crate::swarm_boards::router())
+        .merge(crate::tool_outputs::router())
         .merge(crate::store_core::router())
         .merge(crate::store_core::marketplace::router())
         .merge(crate::herdr::router())

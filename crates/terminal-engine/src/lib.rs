@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
@@ -19,7 +21,7 @@ use tokio::process::Command;
 use tokio::sync::{broadcast, Mutex, RwLock};
 use uuid::Uuid;
 
-const DEFAULT_RING_CAPACITY: usize = 1024 * 1024; // 1 MiB
+const DEFAULT_OUTPUT_CAPTURE_BYTES: usize = 8 * 1024 * 1024; // 8 MiB hard cap
 const BROADCAST_CAPACITY: usize = 256;
 
 #[derive(Debug, Error)]
@@ -107,36 +109,90 @@ pub struct TerminalSnapshot {
     pub ended_at: Option<DateTime<Utc>>,
 }
 
-struct OutputRingBuffer {
-    bytes: VecDeque<u8>,
-    capacity: usize,
+/// The complete bounded capture of a session's output. Up to the hard cap the whole stream is
+/// kept, beginning included. Past the cap the capture keeps the head and the tail and marks
+/// `truncated`, so a caller never silently loses the beginning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CapturedOutput {
+    pub content: String,
+    pub total_bytes: u64,
+    pub truncated: bool,
 }
 
-impl OutputRingBuffer {
+struct OutputCapture {
+    head: Vec<u8>,
+    tail: VecDeque<u8>,
+    head_capacity: usize,
+    tail_capacity: usize,
+    total_bytes: u64,
+    truncated: bool,
+}
+
+impl OutputCapture {
     fn new(capacity: usize) -> Self {
+        let head_capacity = capacity / 2;
+        let tail_capacity = capacity - head_capacity;
         Self {
-            bytes: VecDeque::with_capacity(capacity.min(64 * 1024)),
-            capacity,
+            head: Vec::with_capacity(head_capacity.min(64 * 1024)),
+            tail: VecDeque::with_capacity(tail_capacity.min(64 * 1024)),
+            head_capacity,
+            tail_capacity,
+            total_bytes: 0,
+            truncated: false,
         }
     }
 
     fn push(&mut self, data: &[u8]) {
-        if data.len() >= self.capacity {
-            self.bytes.clear();
-            let start = data.len() - self.capacity;
-            self.bytes.extend(&data[start..]);
+        if data.is_empty() {
             return;
         }
-        let overflow = (self.bytes.len() + data.len()).saturating_sub(self.capacity);
-        if overflow > 0 {
-            self.bytes.drain(..overflow);
+        self.total_bytes = self.total_bytes.saturating_add(data.len() as u64);
+        let mut rest = data;
+        if self.head.len() < self.head_capacity {
+            let take = (self.head_capacity - self.head.len()).min(rest.len());
+            self.head.extend_from_slice(&rest[..take]);
+            rest = &rest[take..];
         }
-        self.bytes.extend(data);
+        if rest.is_empty() {
+            return;
+        }
+        if rest.len() >= self.tail_capacity {
+            let dropped = self.tail.len() + rest.len() - self.tail_capacity;
+            if dropped > 0 {
+                self.truncated = true;
+            }
+            self.tail.clear();
+            if self.tail_capacity > 0 {
+                self.tail.extend(&rest[rest.len() - self.tail_capacity..]);
+            }
+            return;
+        }
+        let overflow = (self.tail.len() + rest.len()).saturating_sub(self.tail_capacity);
+        if overflow > 0 {
+            self.tail.drain(..overflow);
+            self.truncated = true;
+        }
+        self.tail.extend(rest);
     }
 
-    fn read_lossy(&self) -> String {
-        let slice: Vec<u8> = self.bytes.iter().copied().collect();
-        String::from_utf8_lossy(&slice).into_owned()
+    fn snapshot(&self) -> CapturedOutput {
+        let mut bytes = Vec::with_capacity(self.head.len() + self.tail.len() + 48);
+        bytes.extend_from_slice(&self.head);
+        if self.truncated {
+            let omitted = self
+                .total_bytes
+                .saturating_sub((self.head.len() + self.tail.len()) as u64);
+            if omitted > 0 {
+                bytes
+                    .extend_from_slice(format!("\n... [{omitted} bytes omitted] ...\n").as_bytes());
+            }
+        }
+        bytes.extend(self.tail.iter().copied());
+        CapturedOutput {
+            content: String::from_utf8_lossy(&bytes).into_owned(),
+            total_bytes: self.total_bytes,
+            truncated: self.truncated,
+        }
     }
 }
 
@@ -160,7 +216,8 @@ struct SessionInner {
     exit_code: RwLock<Option<i32>>,
     created_at: DateTime<Utc>,
     ended_at: RwLock<Option<DateTime<Utc>>>,
-    ring: StdMutex<OutputRingBuffer>,
+    capture: StdMutex<OutputCapture>,
+    readers_pending: AtomicUsize,
     output_tx: broadcast::Sender<TerminalOutputChunk>,
     control: SessionControl,
 }
@@ -183,12 +240,34 @@ impl TerminalSession {
         self.inner.output_tx.subscribe()
     }
 
-    pub fn read_history(&self) -> String {
+    pub fn read_output(&self) -> CapturedOutput {
         self.inner
-            .ring
+            .capture
             .lock()
-            .map(|guard| guard.read_lossy())
-            .unwrap_or_default()
+            .map(|guard| guard.snapshot())
+            .unwrap_or(CapturedOutput {
+                content: String::new(),
+                total_bytes: 0,
+                truncated: false,
+            })
+    }
+
+    pub fn read_history(&self) -> String {
+        self.read_output().content
+    }
+
+    /// Waits up to `timeout` for the reader tasks to reach EOF, so a capture taken right after
+    /// the process exits does not miss bytes still sitting in the pipe. A process that leaves a
+    /// child holding the pipe open returns whatever is captured at the timeout.
+    pub async fn read_output_settled(&self, timeout: Duration) -> CapturedOutput {
+        let deadline = tokio::time::Instant::now() + timeout;
+        while self.inner.readers_pending.load(Ordering::SeqCst) > 0 {
+            if tokio::time::Instant::now() >= deadline {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        self.read_output()
     }
 
     pub async fn snapshot(&self) -> TerminalSnapshot {
@@ -300,8 +379,8 @@ impl TerminalSession {
         if bytes.is_empty() {
             return;
         }
-        if let Ok(mut ring) = self.inner.ring.lock() {
-            ring.push(bytes);
+        if let Ok(mut capture) = self.inner.capture.lock() {
+            capture.push(bytes);
         }
         let chunk = TerminalOutputChunk {
             session_id: self.inner.id,
@@ -310,6 +389,10 @@ impl TerminalSession {
             timestamp: Utc::now(),
         };
         let _ = self.inner.output_tx.send(chunk);
+    }
+
+    fn finish_reader(&self) {
+        self.inner.readers_pending.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -435,7 +518,8 @@ fn spawn_pty_session(
             exit_code: RwLock::new(None),
             created_at: Utc::now(),
             ended_at: RwLock::new(None),
-            ring: StdMutex::new(OutputRingBuffer::new(DEFAULT_RING_CAPACITY)),
+            capture: StdMutex::new(OutputCapture::new(DEFAULT_OUTPUT_CAPTURE_BYTES)),
+            readers_pending: AtomicUsize::new(1),
             output_tx,
             control: SessionControl::Pty {
                 master: StdMutex::new(pair.master),
@@ -455,6 +539,7 @@ fn spawn_pty_session(
                 Err(_) => break,
             }
         }
+        reader_session.finish_reader();
     });
 
     let wait_session = session.clone();
@@ -509,6 +594,7 @@ async fn spawn_pipe_session(config: TerminalSpawnConfig) -> Result<TerminalSessi
     let stdin = child.stdin.take();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    let readers_pending = usize::from(stdout.is_some()) + usize::from(stderr.is_some());
     let (kill_tx, mut kill_rx) = tokio::sync::oneshot::channel();
     let (output_tx, _) = broadcast::channel(BROADCAST_CAPACITY);
 
@@ -521,7 +607,8 @@ async fn spawn_pipe_session(config: TerminalSpawnConfig) -> Result<TerminalSessi
             exit_code: RwLock::new(None),
             created_at: Utc::now(),
             ended_at: RwLock::new(None),
-            ring: StdMutex::new(OutputRingBuffer::new(DEFAULT_RING_CAPACITY)),
+            capture: StdMutex::new(OutputCapture::new(DEFAULT_OUTPUT_CAPTURE_BYTES)),
+            readers_pending: AtomicUsize::new(readers_pending),
             output_tx,
             control: SessionControl::Pipe {
                 stdin: Mutex::new(stdin),
@@ -540,6 +627,7 @@ async fn spawn_pipe_session(config: TerminalSpawnConfig) -> Result<TerminalSessi
                     Ok(n) => s.record_output(OutputStream::Stdout, &buf[..n]),
                 }
             }
+            s.finish_reader();
         });
     }
 
@@ -553,6 +641,7 @@ async fn spawn_pipe_session(config: TerminalSpawnConfig) -> Result<TerminalSessi
                     Ok(n) => s.record_output(OutputStream::Stderr, &buf[..n]),
                 }
             }
+            s.finish_reader();
         });
     }
 
@@ -673,6 +762,73 @@ mod tests {
             sleep(Duration::from_millis(25)).await;
         }
         panic!("pty session did not exit in time");
+    }
+
+    #[test]
+    fn capture_keeps_the_whole_output_up_to_the_hard_cap() {
+        let mut capture = OutputCapture::new(16);
+        capture.push(b"abcdefgh");
+        capture.push(b"ijklmnop");
+        let snap = capture.snapshot();
+        assert_eq!(snap.content, "abcdefghijklmnop");
+        assert_eq!(snap.total_bytes, 16);
+        assert!(!snap.truncated);
+    }
+
+    #[test]
+    fn capture_marks_truncation_and_keeps_the_beginning_and_end() {
+        let mut capture = OutputCapture::new(16);
+        capture.push(b"BEGIN-");
+        capture.push(&[b'x'; 40]);
+        capture.push(b"-END");
+        let snap = capture.snapshot();
+        assert!(snap.truncated, "past the cap must be explicit");
+        assert_eq!(snap.total_bytes, 50);
+        assert!(snap.content.starts_with("BEGIN-"), "{}", snap.content);
+        assert!(snap.content.ends_with("-END"), "{}", snap.content);
+        assert!(snap.content.contains("bytes omitted"));
+        assert!(
+            snap.content.len() <= 16 + 64,
+            "capture stays bounded: {}",
+            snap.content.len()
+        );
+    }
+
+    #[tokio::test]
+    async fn pipe_session_keeps_output_past_the_old_ring_cutoff() {
+        let manager = TerminalManager::new();
+        let session = manager
+            .spawn(TerminalSpawnConfig {
+                program: "sh".into(),
+                args: vec![
+                    "-c".into(),
+                    "printf START-MARKER; yes a | head -c 1200000; printf END-MARKER".into(),
+                ],
+                working_directory: None,
+                env: BTreeMap::new(),
+                inherit_env: true,
+                mode: TerminalMode::Pipe,
+                close_stdin: true,
+            })
+            .await
+            .expect("spawn pipe session");
+
+        for _ in 0..200 {
+            let snap = session.snapshot().await;
+            if snap.state != SessionState::Running {
+                let captured = session.read_output_settled(Duration::from_secs(2)).await;
+                assert!(!captured.truncated, "1.2 MiB is under the hard cap");
+                assert!(captured.total_bytes > 1_200_000);
+                assert!(
+                    captured.content.starts_with("START-MARKER"),
+                    "the beginning must not be lost"
+                );
+                assert!(captured.content.ends_with("END-MARKER"));
+                return;
+            }
+            sleep(Duration::from_millis(25)).await;
+        }
+        panic!("pipe session did not exit in time");
     }
 
     #[tokio::test]
