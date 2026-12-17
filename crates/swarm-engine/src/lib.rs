@@ -16,7 +16,7 @@ pub use engine::{
 };
 pub use plan::{PlanError, PlannedTask, SwarmPlan};
 pub use runner::{AgentLaunch, Execution, StopReason};
-pub use worktree::{Worktree, WorktreeError, WorktreeManager};
+pub use worktree::{prepare_worktree, Worktree, WorktreeError, WorktreeManager, WorktreeSetup};
 
 #[cfg(test)]
 pub(crate) mod testutil {
