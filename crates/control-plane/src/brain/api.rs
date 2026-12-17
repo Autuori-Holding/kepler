@@ -354,11 +354,30 @@ pub async fn search_brain(
     Path(project_id): Path<Uuid>,
     Query(params): Query<ListBrainParams>,
 ) -> Result<Json<BrainSearchResult>, ApiError> {
-    guards::ensure_project_access(&state, &headers, project_id).await?;
+    let context = guards::ensure_project_access(&state, &headers, project_id).await?;
 
-    let result = state
+    let mut result = state
         .brain
-        .search(project_id, params.q)
+        .search(project_id, params.q.clone())
+        .await
+        .map_err(ApiError::internal)?;
+
+    // The decisions and lessons tables are not where notes are written: the scoped store is.
+    let target = super::scoped::BrainScopeTarget {
+        scope: "project".into(),
+        owner_user_id: None,
+        team_id: None,
+        project_id: Some(project_id),
+        agent_id: None,
+    };
+    result.entries = state
+        .scoped_brain
+        .list(
+            context.organization.id,
+            &target,
+            params.q,
+            Some("active".into()),
+        )
         .await
         .map_err(ApiError::internal)?;
 

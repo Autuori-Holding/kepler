@@ -522,7 +522,11 @@ impl BrainStore {
             .map(map_lesson)
             .collect::<anyhow::Result<Vec<_>>>()?;
 
-        Ok(BrainSearchResult { decisions, lessons })
+        Ok(BrainSearchResult {
+            decisions,
+            lessons,
+            entries: Vec::new(),
+        })
     }
 
     #[allow(clippy::too_many_arguments)] // Store boundary mirrors the persisted columns.

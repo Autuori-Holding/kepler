@@ -81,6 +81,8 @@ pub struct LessonEffect {
 pub struct BrainSearchResult {
     pub decisions: Vec<Decision>,
     pub lessons: Vec<Lesson>,
+    /// Active entries of the project's own brain (scope `project`), the store that holds the notes.
+    pub entries: Vec<super::scoped::ScopedBrainEntry>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
