@@ -3,7 +3,7 @@ use utoipa::OpenApi;
 use crate::{
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
     governance, herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime,
-    repositories, research, routines, skills, store_core, swarm, swarm_boards, teams,
+    repositories, research, routines, skills, store_core, swarm, swarm_boards, teams, tool_outputs,
     visual_workflows, webhooks, workflow, workspace,
 };
 
@@ -252,6 +252,9 @@ use crate::{
         brain::browser::chrome_mcp_status,
         brain::browser::inspect_browser,
         swarm::api::stop_run,
+        tool_outputs::get_tool_output,
+        tool_outputs::search_tool_outputs,
+        tool_outputs::purge_tool_outputs,
         brain::governor::list_capabilities,
         brain::governor::ingest_governor_skill,
         brain::governor::review_governor_skill,
@@ -561,6 +564,13 @@ use crate::{
         brain::browser::BrowserImageAudit,
         brain::browser::InspectBrowserResponse,
         swarm::api::StopRunResponse,
+        tool_outputs::GetToolOutputQuery,
+        tool_outputs::ToolOutputChunkResponse,
+        tool_outputs::SearchToolOutputsQuery,
+        tool_outputs::ToolOutputSearchItem,
+        tool_outputs::ToolOutputSearchResponse,
+        tool_outputs::PurgeToolOutputsPayload,
+        tool_outputs::PurgeToolOutputsResponse,
         brain::governor::SkillResponse,
         brain::governor::SkillInjectionScan,
         brain::governor::CapabilitiesListResponse,
@@ -729,7 +739,8 @@ use crate::{
         (name = "scoped-brain", description = "Private owner knowledge and promoted team, project and agent knowledge"),
         (name = "orchestrator", description = "Run orchestration"),
         (name = "webhooks", description = "Signed inbound webhook receivers"),
-        (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks")
+        (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks"),
+        (name = "tool-outputs", description = "Bounded tool outputs with retrieval and search")
     )
 )]
 pub struct ApiDoc;

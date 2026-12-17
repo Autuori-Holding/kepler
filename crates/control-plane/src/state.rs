@@ -14,6 +14,7 @@ use crate::{
     skills::SkillsStore,
     swarm::SwarmStore,
     teams::TeamStore,
+    tool_outputs::ToolOutputStore,
     workflow::WorkflowStore,
 };
 
@@ -22,6 +23,7 @@ pub struct AppState {
     pub db: PgPool,
     pub agents: AgentStore,
     pub runtime: AgentRuntimeManager,
+    pub tool_outputs: ToolOutputStore,
     pub knowledge: KnowledgeStore,
     pub skills: SkillsStore,
     pub research: ResearchStore,
@@ -101,6 +103,7 @@ impl AppState {
             pty,
             agents,
             runtime: AgentRuntimeManager::new(),
+            tool_outputs: ToolOutputStore::new(pool.clone()),
             knowledge: KnowledgeStore::new(pool.clone()),
             skills: SkillsStore::new(pool.clone()),
             research: ResearchStore::new(pool.clone()),

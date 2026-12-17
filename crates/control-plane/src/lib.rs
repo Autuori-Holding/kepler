@@ -35,6 +35,7 @@ pub mod store_core;
 pub mod swarm;
 pub mod swarm_boards;
 pub mod teams;
+pub mod tool_outputs;
 pub mod visual_workflows;
 pub mod webhooks;
 pub mod workflow;

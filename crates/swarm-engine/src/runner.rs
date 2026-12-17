@@ -47,6 +47,8 @@ pub struct Execution {
     pub status: AgentSessionStatus,
     pub exit_code: Option<i32>,
     pub output: String,
+    pub total_bytes: u64,
+    pub truncated: bool,
     pub stop: StopReason,
 }
 
@@ -105,12 +107,14 @@ pub(crate) async fn wait_for(
         }
         let snapshot = manager.observe(session_id).await?;
         if snapshot.status != AgentSessionStatus::Running {
-            let output = manager.read_history(session_id).await?;
+            let captured = manager.read_output(session_id).await?;
             return Ok(Execution {
                 session_id,
                 status: snapshot.status,
                 exit_code: snapshot.exit_code,
-                output,
+                output: captured.content,
+                total_bytes: captured.total_bytes,
+                truncated: captured.truncated,
                 stop: StopReason::Finished,
             });
         }
@@ -123,12 +127,14 @@ pub(crate) async fn wait_for(
         };
         if let Some(stop) = stop {
             manager.terminate(session_id).await?;
-            let output = manager.read_history(session_id).await?;
+            let captured = manager.read_output(session_id).await?;
             return Ok(Execution {
                 session_id,
                 status: AgentSessionStatus::TimedOut,
                 exit_code: snapshot.exit_code,
-                output,
+                output: captured.content,
+                total_bytes: captured.total_bytes,
+                truncated: captured.truncated,
                 stop,
             });
         }
@@ -136,24 +142,14 @@ pub(crate) async fn wait_for(
     }
 }
 
-/// Last `max` characters of `text`.
-pub(crate) fn tail(text: &str, max: usize) -> String {
-    let count = text.chars().count();
-    if count <= max {
-        text.to_string()
-    } else {
-        text.chars().skip(count - max).collect()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn tail_keeps_the_end_of_the_text() {
-        assert_eq!(tail("abcdef", 3), "def");
-        assert_eq!(tail("abc", 10), "abc");
-        assert_eq!(tail("", 3), "");
+    fn preview_keeps_the_beginning_and_end_of_long_text() {
+        let text = format!("START{}END", "x".repeat(100));
+        let preview = crate::output::bounded_preview(&text, 30);
+        assert!(preview.starts_with("START"));
+        assert!(preview.ends_with("END"));
+        assert!(preview.contains("chars omitted"));
     }
 }

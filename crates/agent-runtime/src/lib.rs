@@ -14,8 +14,8 @@ use kepler_agent_adapters::{
     ResumeRequest,
 };
 use kepler_terminal_engine::{
-    TerminalError, TerminalManager, TerminalMode, TerminalOutputChunk, TerminalSession,
-    TerminalSpawnConfig,
+    CapturedOutput, TerminalError, TerminalManager, TerminalMode, TerminalOutputChunk,
+    TerminalSession, TerminalSpawnConfig,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -222,6 +222,15 @@ impl AgentRuntimeManager {
     pub async fn read_history(&self, session_id: Uuid) -> Result<String, RuntimeError> {
         let session = self.get_session(session_id).await?;
         Ok(session.terminal.read_history())
+    }
+
+    /// The bounded full capture with its explicit metadata, waited for the pipe readers to drain.
+    pub async fn read_output(&self, session_id: Uuid) -> Result<CapturedOutput, RuntimeError> {
+        let session = self.get_session(session_id).await?;
+        Ok(session
+            .terminal
+            .read_output_settled(Duration::from_secs(2))
+            .await)
     }
 
     pub async fn interrupt(&self, session_id: Uuid) -> Result<(), RuntimeError> {
