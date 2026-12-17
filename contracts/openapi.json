@@ -11054,7 +11054,7 @@
             }
           },
           "422": {
-            "description": "Project not found",
+            "description": "Validation error or project not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -12461,7 +12461,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Team, current version and roster",
+            "description": "Team, current version, roster and available agents",
             "content": {
               "application/json": {
                 "schema": {
@@ -12490,8 +12490,18 @@
               }
             }
           },
-          "422": {
+          "404": {
             "description": "The project has no team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Project not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -12552,6 +12562,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project has no team",
             "content": {
               "application/json": {
                 "schema": {
@@ -12625,8 +12645,18 @@
               }
             }
           },
-          "422": {
+          "404": {
             "description": "The project has no team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Project not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -21184,6 +21214,13 @@
           "allowed_tools",
           "disallowed_tools",
           "enabled",
+          "assigned_vertical_ids",
+          "assigned_skill_slugs",
+          "assigned_mcp_server_ids",
+          "assigned_plugin_ids",
+          "max_concurrent_runs",
+          "max_cost_per_run_usd",
+          "project_permissions",
           "created_at",
           "updated_at"
         ],
@@ -21195,6 +21232,30 @@
             }
           },
           "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_mcp_server_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_plugin_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_skill_slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_vertical_ids": {
             "type": "array",
             "items": {
               "type": "string"
@@ -21229,6 +21290,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "max_concurrent_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_cost_per_run_usd": {
+            "type": "number",
+            "format": "double"
+          },
           "model": {
             "type": [
               "string",
@@ -21242,12 +21311,24 @@
             "type": "string",
             "format": "uuid"
           },
+          "preferred_cli_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "project_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid"
+          },
+          "project_permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "runtime": {
             "type": "string"
@@ -30623,7 +30704,6 @@
         "description": "Where a window's pointer is on the drawing.",
         "required": [
           "id",
-          "name",
           "page"
         ],
         "properties": {
@@ -30632,7 +30712,8 @@
             "description": "One per window."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Optional display name: the board heartbeat only sends id, page and pointer."
           },
           "page": {
             "type": "string"
@@ -34408,9 +34489,17 @@
         "description": "The team as the API returns it: the team, its current version and that version's roster.",
         "required": [
           "team",
-          "members"
+          "members",
+          "available_agents"
         ],
         "properties": {
+          "available_agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRegistration"
+            },
+            "description": "Enabled agents the organization may put on this project's roster: organization-wide\nagents together with agents scoped to this project, deduplicated by id."
+          },
           "current_version": {
             "oneOf": [
               {

@@ -45,6 +45,8 @@ pub struct Since {
 pub struct Peer {
     /// One per window.
     pub id: String,
+    /// Optional display name: the board heartbeat only sends id, page and pointer.
+    #[serde(default)]
     pub name: String,
     pub page: String,
     /// Absent while the pointer is outside the drawing.
@@ -235,6 +237,22 @@ pub async fn board_presence(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_heartbeat_without_a_name_is_accepted() {
+        let peer: Peer = serde_json::from_value(json!({
+            "id": "window-1",
+            "page": "p0",
+            "x": 12.5,
+            "y": null,
+        }))
+        .expect("the heartbeat shape deserializes");
+        assert_eq!(peer.id, "window-1");
+        assert_eq!(peer.page, "p0");
+        assert!(peer.name.is_empty());
+        assert_eq!(peer.x, Some(12.5));
+        assert_eq!(peer.y, None);
+    }
 
     #[test]
     fn a_window_sees_the_others_on_its_board_until_they_fall_silent() {

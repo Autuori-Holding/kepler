@@ -909,18 +909,43 @@ pub async fn delete_repository(
     if let Err(response) = require_writer(context.role, "repos:write") {
         return response;
     }
-    match load_repository(&state, context.organization.id, repository_id).await {
-        Ok(Some(_)) => {}
+    let repository = match load_repository(&state, context.organization.id, repository_id).await {
+        Ok(Some(repository)) => repository,
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Repository not found"),
         Err(error) => return ApiError::internal(error).into_response(),
-    }
-    match sqlx::query("DELETE FROM repositories WHERE id = $1 AND organization_id = $2")
-        .bind(repository_id)
-        .bind(context.organization.id)
-        .execute(&state.db)
-        .await
+    };
+    let mut tx = match state.db.begin().await {
+        Ok(tx) => tx,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    // Remove the knowledge rows this repository produced so Project Intelligence does not keep
+    // reporting a disconnected repository. Nodes and edges cascade with the knowledge repository.
+    if let Err(error) = sqlx::query(
+        "DELETE FROM knowledge_repositories WHERE organization_id = $1 AND project_id = $2 \
+         AND (($3::text IS NOT NULL AND root_path = $3) \
+              OR lower(name) = lower($4) OR lower(name) = lower($5))",
+    )
+    .bind(context.organization.id)
+    .bind(repository.project_id)
+    .bind(repository.local_path.as_deref())
+    .bind(&repository.full_name)
+    .bind(&repository.name)
+    .execute(&mut *tx)
+    .await
     {
-        Ok(_) => Json(crate::api::auth::OkResponse { ok: true }).into_response(),
+        return ApiError::internal(error).into_response();
+    }
+    if let Err(error) =
+        sqlx::query("DELETE FROM repositories WHERE id = $1 AND organization_id = $2")
+            .bind(repository_id)
+            .bind(context.organization.id)
+            .execute(&mut *tx)
+            .await
+    {
+        return ApiError::internal(error).into_response();
+    }
+    match tx.commit().await {
+        Ok(()) => Json(crate::api::auth::OkResponse { ok: true }).into_response(),
         Err(error) => ApiError::internal(error).into_response(),
     }
 }
@@ -1382,11 +1407,10 @@ pub async fn index_repository(
         }
         None => Ok(None),
     };
-    let (nodes_count, edges_count, commit_sha) = match known {
-        Ok(Some((_, nodes, edges))) => (
-            usize::try_from(nodes).unwrap_or_default(),
-            usize::try_from(edges).unwrap_or_default(),
+    let (commit_sha, files_skipped_incremental) = match known {
+        Ok(Some((record, _, _))) => (
             head.clone().unwrap_or_default(),
+            record.files_indexed.max(0),
         ),
         Ok(None) => {
             let root_clone = root.clone();
@@ -1404,8 +1428,6 @@ pub async fn index_repository(
                 }
                 Err(error) => return ApiError::internal(error).into_response(),
             };
-            let nodes_count = kg.snapshot.nodes.len();
-            let edges_count = kg.snapshot.edges.len();
             let commit_sha = head.clone().unwrap_or_else(|| "local".to_string());
             if let Err(error) = state
                 .knowledge
@@ -1414,7 +1436,7 @@ pub async fn index_repository(
             {
                 return ApiError::internal(error).into_response();
             }
-            (nodes_count, edges_count, commit_sha)
+            (commit_sha, 0)
         }
         Err(error) => return ApiError::internal(error).into_response(),
     };
@@ -1432,20 +1454,33 @@ pub async fn index_repository(
     .bind(&commit_sha)
     .fetch_one(&state.db)
     .await;
-    match updated {
-        Ok(row) => Json(IndexOutcome {
-            repository: RepositoryRecord::from(row),
-            index: json!({
-                "filesIndexed": nodes_count,
-                "edgesIndexed": edges_count,
-                "status": "indexed",
-                "indexedAt": now.to_rfc3339(),
-                "commitSha": commit_sha,
-            }),
-        })
-        .into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
-    }
+    let row = match updated {
+        Ok(row) => row,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let mut index = match crate::brain::phase9::load_synth_index_for_repository(
+        &state,
+        organization_id,
+        project_id,
+        repository_id,
+    )
+    .await
+    {
+        Ok(Some(index)) => index,
+        Ok(None) => {
+            return node_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "The repository was indexed but its synthesized index is missing",
+            )
+        }
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    index.files_skipped_incremental = files_skipped_incremental;
+    Json(IndexOutcome {
+        repository: RepositoryRecord::from(row),
+        index: crate::brain::phase9::synth_index_to_dto(&index, project_id),
+    })
+    .into_response()
 }
 
 #[cfg(test)]
