@@ -4,6 +4,8 @@ use sqlx::{PgPool, Row, Transaction};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::defense;
+
 const ENTRY_COLUMNS: &str = "id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, kind, title, content, tags, status, version, source_entry_id, created_by, updated_by, created_at, updated_at, approved_decision";
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -230,12 +232,25 @@ impl ScopedBrainStore {
         }
         let ScopedBrainEntryDraft {
             kind,
-            title,
-            content,
-            tags,
+            mut title,
+            mut content,
+            mut tags,
             source_entry_id,
             actor_id,
         } = draft;
+        {
+            let mut fields: Vec<&mut String> = vec![&mut title, &mut content];
+            for tag in tags.iter_mut() {
+                fields.push(tag);
+            }
+            defense::defend_fields(
+                &self.pool,
+                Some(organization_id),
+                Some(actor_id),
+                &mut fields,
+            )
+            .await?;
+        }
         let now = Utc::now();
         let tags_json = serde_json::to_value(&tags)?;
         let mut tx = self.pool.begin().await?;
@@ -389,9 +404,22 @@ impl ScopedBrainStore {
                 "Approved engineering decisions cannot be silently overwritten. Pass supersede: true to create a new versioned entry."
             );
         }
-        let next_title = title.unwrap_or_else(|| current.title.clone());
-        let next_content = content.unwrap_or_else(|| current.content.clone());
-        let next_tags = tags.unwrap_or_else(|| current.tags.clone());
+        let mut next_title = title.unwrap_or_else(|| current.title.clone());
+        let mut next_content = content.unwrap_or_else(|| current.content.clone());
+        let mut next_tags = tags.unwrap_or_else(|| current.tags.clone());
+        {
+            let mut fields: Vec<&mut String> = vec![&mut next_title, &mut next_content];
+            for tag in next_tags.iter_mut() {
+                fields.push(tag);
+            }
+            defense::defend_fields(
+                &self.pool,
+                Some(organization_id),
+                Some(actor_id),
+                &mut fields,
+            )
+            .await?;
+        }
         let next_status = status.unwrap_or_else(|| current.status.clone());
         let next_version = current
             .version
@@ -489,14 +517,44 @@ impl ScopedBrainStore {
         if !target.is_valid() {
             anyhow::bail!("Brain scope target is invalid");
         }
-        let now = Utc::now();
-        let id = Uuid::new_v4();
         let fact_type = if draft.fact_type == "experience" {
             "experience"
         } else {
             "world"
         };
         let content_hash = memory_content_hash(&draft.memory_type, &draft.title, &draft.content);
+        let HumanMemoryDraft {
+            kind,
+            memory_type,
+            mut title,
+            mut content,
+            repository_id,
+            vertical,
+            mut source,
+            author_name,
+            confidence,
+            mut evidence_refs,
+            approved_decision,
+            actor_id,
+            ..
+        } = draft;
+        {
+            // author_name is attribution metadata (an internal actor email); keeping it literal
+            // preserves provenance, while the user-controlled memory text is defended.
+            let mut fields: Vec<&mut String> = vec![&mut title, &mut content, &mut source];
+            for reference in evidence_refs.iter_mut() {
+                fields.push(reference);
+            }
+            defense::defend_fields(
+                &self.pool,
+                Some(organization_id),
+                Some(actor_id),
+                &mut fields,
+            )
+            .await?;
+        }
+        let now = Utc::now();
+        let id = Uuid::new_v4();
         let mut tx = self.pool.begin().await?;
         // Replay idempotency: the same normalized memory in the same scope returns the stored row.
         let existing = sqlx::query_as::<_, HumanMemoryRow>(&format!(
@@ -547,20 +605,20 @@ impl ScopedBrainStore {
         .bind(target.team_id)
         .bind(target.project_id)
         .bind(target.agent_id)
-        .bind(draft.repository_id)
-        .bind(draft.vertical.as_deref())
-        .bind(&draft.kind)
-        .bind(&draft.memory_type)
-        .bind(&draft.title)
-        .bind(&draft.content)
-        .bind(&draft.source)
-        .bind(&draft.author_name)
-        .bind(draft.confidence)
-        .bind(&draft.evidence_refs)
-        .bind(draft.approved_decision)
+        .bind(repository_id)
+        .bind(vertical.as_deref())
+        .bind(&kind)
+        .bind(&memory_type)
+        .bind(&title)
+        .bind(&content)
+        .bind(&source)
+        .bind(&author_name)
+        .bind(confidence)
+        .bind(&evidence_refs)
+        .bind(approved_decision)
         .bind(fact_type)
         .bind(&content_hash)
-        .bind(draft.actor_id)
+        .bind(actor_id)
         .bind(now)
         .fetch_one(&mut *tx)
         .await;
@@ -603,18 +661,18 @@ impl ScopedBrainStore {
                 _ => Some(organization_id),
             }
             .expect("validated target carries its scope id"),
-            kind: draft.kind.clone(),
-            title: draft.title.clone(),
-            content: draft.content.clone(),
+            kind,
+            title,
+            content,
             tags: Vec::new(),
             status: "active".to_string(),
             version: 1,
             source_entry_id: None,
-            created_by: draft.actor_id,
-            updated_by: draft.actor_id,
+            created_by: actor_id,
+            updated_by: actor_id,
             created_at: now,
             updated_at: now,
-            approved_decision: draft.approved_decision,
+            approved_decision,
         };
         insert_version(&mut tx, &entry).await?;
         tx.commit().await?;
@@ -689,6 +747,30 @@ impl ScopedBrainStore {
             return Ok(HumanPatchOutcome::ApprovedImmutable);
         }
 
+        let mut next_title = valid_title.unwrap_or_else(|| current.title.clone());
+        let mut next_content = valid_content.unwrap_or_else(|| current.content.clone());
+        let mut next_source = patch
+            .source
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| format!("supersede:{entry_id}"));
+        let mut next_evidence_refs = current.evidence_refs.clone();
+        {
+            let mut fields: Vec<&mut String> = vec![&mut next_title, &mut next_content];
+            if current.approved_decision && supersede {
+                fields.push(&mut next_source);
+                for reference in next_evidence_refs.iter_mut() {
+                    fields.push(reference);
+                }
+            }
+            defense::defend_fields(
+                &self.pool,
+                Some(organization_id),
+                Some(actor_id),
+                &mut fields,
+            )
+            .await?;
+        }
+
         if current.approved_decision && supersede {
             let now = Utc::now();
             let new_id = Uuid::new_v4();
@@ -698,10 +780,6 @@ impl ScopedBrainStore {
                 Some("invalidated") => ("archived", false),
                 _ => ("active", true),
             };
-            let source = patch
-                .source
-                .filter(|text| !text.trim().is_empty())
-                .unwrap_or_else(|| format!("supersede:{entry_id}"));
             let inserted = sqlx::query_as::<_, HumanMemoryRow>(
                 r#"
                 INSERT INTO scoped_brain_entries
@@ -730,15 +808,15 @@ impl ScopedBrainStore {
             .bind(current.vertical.as_deref())
             .bind(&current.kind)
             .bind(current.memory_type.as_deref())
-            .bind(valid_title.as_deref().unwrap_or(&current.title))
-            .bind(valid_content.as_deref().unwrap_or(&current.content))
+            .bind(&next_title)
+            .bind(&next_content)
             .bind(&current.tags)
             .bind(new_status)
             .bind(new_version)
-            .bind(&source)
+            .bind(&next_source)
             .bind(actor_name)
             .bind(patch.confidence.unwrap_or(current.confidence))
-            .bind(&current.evidence_refs)
+            .bind(&next_evidence_refs)
             .bind(entry_id)
             .bind(new_approved)
             .bind(&current.fact_type)
@@ -797,8 +875,6 @@ impl ScopedBrainStore {
             return Ok(HumanPatchOutcome::Superseded { fresh, old });
         }
 
-        let next_title = valid_title.unwrap_or_else(|| current.title.clone());
-        let next_content = valid_content.unwrap_or_else(|| current.content.clone());
         let (next_status, next_approved) = match patch.status_wire.as_deref() {
             Some("active") => ("active", false),
             Some("approved_decision") => ("active", true),
@@ -872,6 +948,17 @@ impl ScopedBrainStore {
         reason: &str,
         actor_id: Uuid,
     ) -> anyhow::Result<Option<HumanMemoryRow>> {
+        let mut reason = reason.to_string();
+        {
+            let mut fields: Vec<&mut String> = vec![&mut reason];
+            defense::defend_fields(
+                &self.pool,
+                Some(organization_id),
+                Some(actor_id),
+                &mut fields,
+            )
+            .await?;
+        }
         let row = sqlx::query_as::<_, HumanMemoryRow>(
             "UPDATE scoped_brain_entries SET status = 'archived', invalidation_reason = $3, \
              updated_by = $4, updated_at = now() \
@@ -884,7 +971,7 @@ impl ScopedBrainStore {
         )
         .bind(entry_id)
         .bind(organization_id)
-        .bind(reason)
+        .bind(&reason)
         .bind(actor_id)
         .fetch_optional(&self.pool)
         .await?;

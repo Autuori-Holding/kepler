@@ -138,7 +138,7 @@ pub async fn create_decision(
             payload.created_by,
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::from_brain_error)?;
 
     Ok(Json(decision))
 }
@@ -235,7 +235,7 @@ pub async fn create_lesson(
             payload.regression_test,
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::from_brain_error)?;
 
     Ok(Json(lesson))
 }

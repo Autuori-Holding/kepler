@@ -10697,6 +10697,94 @@
         }
       }
     },
+    "/api/v1/memory/defense-policy": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "get_memory_defense_policy",
+        "responses": {
+          "200": {
+            "description": "Effective memory defense policy for this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDefensePolicyRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "update_memory_defense_policy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMemoryDefensePolicyPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Memory defense policy updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDefensePolicyRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memory/recall": {
       "post": {
         "tags": [
@@ -17994,257 +18082,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tool-outputs/purge": {
-      "post": {
-        "tags": [
-          "tool-outputs"
-        ],
-        "operationId": "purge_tool_outputs",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PurgeToolOutputsPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Tool outputs purged for the caller's organization",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurgeToolOutputsResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tool-outputs/search": {
-      "get": {
-        "tags": [
-          "tool-outputs"
-        ],
-        "operationId": "search_tool_outputs",
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "description": "Full-text search query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Maximum results, capped at 50",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "projectId",
-            "in": "query",
-            "description": "Project scope filter",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "runId",
-            "in": "query",
-            "description": "Run scope filter",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "description": "worker, verify, review or other",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Matching tool outputs with bounded snippets",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ToolOutputSearchResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tool-outputs/{output_id}": {
-      "get": {
-        "tags": [
-          "tool-outputs"
-        ],
-        "operationId": "get_tool_output",
-        "parameters": [
-          {
-            "name": "output_id",
-            "in": "path",
-            "description": "Tool output id or handle",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "description": "Character offset for chunking",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Maximum characters to return",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "projectId",
-            "in": "query",
-            "description": "Project scope filter",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "runId",
-            "in": "query",
-            "description": "Run scope filter",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Bounded tool output chunk",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ToolOutputChunkResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Tool output not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -27828,39 +27665,6 @@
           }
         }
       },
-      "GetToolOutputQuery": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "offset": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "projectId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "runId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          }
-        }
-      },
       "GitWorktreeEntry": {
         "type": "object",
         "required": [
@@ -31656,6 +31460,47 @@
           }
         }
       },
+      "MemoryDefensePolicyRecord": {
+        "type": "object",
+        "required": [
+          "organizationId",
+          "enabled",
+          "action",
+          "excludedLabels"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "excludedLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "MemoryEntryRecord": {
         "type": "object",
         "required": [
@@ -33701,47 +33546,6 @@
           }
         }
       },
-      "PurgeToolOutputsPayload": {
-        "type": "object",
-        "properties": {
-          "maxBytes": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "olderThanDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          }
-        }
-      },
-      "PurgeToolOutputsResponse": {
-        "type": "object",
-        "required": [
-          "ok",
-          "deleted",
-          "freedBytes"
-        ],
-        "properties": {
-          "deleted": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
-          "freedBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "ok": {
-            "type": "boolean"
-          }
-        }
-      },
       "ReadyTasksParams": {
         "type": "object",
         "properties": {
@@ -35461,44 +35265,6 @@
           }
         }
       },
-      "SearchToolOutputsQuery": {
-        "type": "object",
-        "required": [
-          "q"
-        ],
-        "properties": {
-          "kind": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "limit": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "projectId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "q": {
-            "type": "string"
-          },
-          "runId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          }
-        }
-      },
       "SelectSkillsPayload": {
         "type": "object",
         "required": [
@@ -37078,211 +36844,6 @@
           }
         }
       },
-      "ToolOutputChunkResponse": {
-        "type": "object",
-        "required": [
-          "id",
-          "handle",
-          "organizationId",
-          "kind",
-          "label",
-          "bytes",
-          "totalBytes",
-          "sha256",
-          "truncated",
-          "offset",
-          "limit",
-          "totalChars",
-          "content",
-          "createdAt",
-          "accessedAt"
-        ],
-        "properties": {
-          "accessedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "bytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "content": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "handle": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "nextOffset": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "offset": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "organizationId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "projectId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "runId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "sha256": {
-            "type": "string"
-          },
-          "taskId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "totalBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "totalChars": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        }
-      },
-      "ToolOutputSearchItem": {
-        "type": "object",
-        "required": [
-          "id",
-          "handle",
-          "organizationId",
-          "kind",
-          "label",
-          "bytes",
-          "totalBytes",
-          "sha256",
-          "truncated",
-          "snippet",
-          "rank",
-          "createdAt",
-          "accessedAt"
-        ],
-        "properties": {
-          "accessedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "bytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "handle": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "organizationId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "projectId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "rank": {
-            "type": "number",
-            "format": "double"
-          },
-          "runId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "sha256": {
-            "type": "string"
-          },
-          "snippet": {
-            "type": "string"
-          },
-          "taskId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "totalBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        }
-      },
-      "ToolOutputSearchResponse": {
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ToolOutputSearchItem"
-            }
-          }
-        }
-      },
       "Turn": {
         "type": "object",
         "description": "One message in the Orchestrator thread. A turn is written by the control plane, not by the\nrenderer: the conversation is part of the product, so it survives a window that closes.",
@@ -37516,6 +37077,32 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "UpdateMemoryDefensePolicyPayload": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "excludedLabels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -38335,10 +37922,6 @@
     {
       "name": "store",
       "description": "IDE store: installed MCP servers, plugins and JSON hooks"
-    },
-    {
-      "name": "tool-outputs",
-      "description": "Bounded tool outputs with retrieval and search"
     }
   ]
 }

@@ -7,6 +7,8 @@ use sqlx::{PgPool, Row};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+use crate::brain::defense;
+
 use super::models::{
     memory_status_is_valid, next_memory_version, AgentNode, CompletionGate, EvidenceRecord, Memory,
     ProjectTree, Run, RunNode, SwarmEvent, Task, TaskReview,
@@ -312,12 +314,18 @@ impl SwarmStore {
     pub async fn add_memory(
         &self,
         project_id: Uuid,
-        agent: String,
-        kind: String,
-        title: String,
-        content: String,
+        mut agent: String,
+        mut kind: String,
+        mut title: String,
+        mut content: String,
         importance: u8,
     ) -> anyhow::Result<Memory> {
+        let organization_id = defense::organization_for_project(&self.pool, project_id).await;
+        {
+            let mut fields: Vec<&mut String> =
+                vec![&mut agent, &mut kind, &mut title, &mut content];
+            defense::defend_fields(&self.pool, organization_id, None, &mut fields).await?;
+        }
         let now = Utc::now();
         let memory = Memory {
             id: Uuid::new_v4(),

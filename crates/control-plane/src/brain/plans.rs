@@ -2650,7 +2650,7 @@ pub async fn complete_plan(
         .await
     {
         Ok(row) => row,
-        Err(error) => return ApiError::internal(error).into_response(),
+        Err(error) => return ApiError::from_brain_error(error).into_response(),
     };
     let memory_entry = crate::brain::memory::MemoryEntryRecord::from(memory_row);
 
