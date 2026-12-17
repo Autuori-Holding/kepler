@@ -263,11 +263,34 @@ pub async fn list_entries(
     {
         return Err(ApiError::validation("Invalid Brain entry status."));
     }
-    let entries = state
-        .scoped_brain
-        .list(context.organization.id, &target, params.q, status)
-        .await
-        .map_err(ApiError::internal)?;
+    let entries = if params.semantic.unwrap_or(false)
+        && status.as_deref().is_none_or(|value| value == "active")
+    {
+        match state
+            .scoped_brain
+            .semantic_search(
+                context.organization.id,
+                &target,
+                params.q.as_deref().unwrap_or(""),
+                100,
+            )
+            .await
+            .map_err(ApiError::internal)?
+        {
+            Some(entries) => entries,
+            None => state
+                .scoped_brain
+                .list(context.organization.id, &target, params.q, status)
+                .await
+                .map_err(ApiError::internal)?,
+        }
+    } else {
+        state
+            .scoped_brain
+            .list(context.organization.id, &target, params.q, status)
+            .await
+            .map_err(ApiError::internal)?
+    };
     Ok(Json(entries))
 }
 
@@ -303,9 +326,9 @@ pub async fn create_entry(
     let target =
         authorize_target(&state, &headers, &context, &payload.scope, payload.scope_id).await?;
 
-    let entry = state
+    let (mut entry, suggestion) = state
         .scoped_brain
-        .create(
+        .create_with_suggestion(
             context.organization.id,
             &target,
             ScopedBrainEntryDraft {
@@ -319,6 +342,10 @@ pub async fn create_entry(
         )
         .await
         .map_err(ApiError::from_brain_error)?;
+    if let Some(item) = suggestion {
+        entry.suggested_entry_id = Some(item.id);
+        entry.suggestion = Some(item);
+    }
     Ok(Json(entry))
 }
 

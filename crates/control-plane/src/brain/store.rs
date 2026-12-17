@@ -526,6 +526,7 @@ impl BrainStore {
             decisions,
             lessons,
             entries: Vec::new(),
+            semantic_search: false,
         })
     }
 

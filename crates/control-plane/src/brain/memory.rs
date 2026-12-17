@@ -21,7 +21,8 @@ use crate::{
     brain::{
         defense::{self, DefenseAction, DefensePolicy},
         scoped::{
-            BrainScopeTarget, HumanMemoryDraft, HumanMemoryPatch, HumanMemoryRow, HumanPatchOutcome,
+            BrainScopeTarget, HumanMemoryDraft, HumanMemoryPatch, HumanMemoryRow,
+            HumanPatchOutcome, NearDuplicateSuggestion,
         },
     },
     error::ApiError,
@@ -334,6 +335,11 @@ pub struct CreateMemoryPayload {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MemoryResponse {
     pub entry: MemoryEntryRecord,
+    /// Existing active entry that looks like the one just written.
+    #[serde(rename = "suggestedEntryId", skip_serializing_if = "Option::is_none")]
+    pub suggested_entry_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<NearDuplicateSuggestion>,
 }
 
 fn s(v: &Option<String>, max: usize) -> String {
@@ -451,19 +457,22 @@ pub async fn create_memory(
     };
     match state
         .scoped_brain
-        .create_human_memory(org, &target, draft)
+        .create_human_memory_with_suggestion(org, &target, draft)
         .await
     {
-        Ok(row) => {
+        Ok((row, suggestion)) => {
             if let Err(error) =
                 crate::brain::memory_layers::retain_entry(&state.db, org, row.id).await
             {
                 return ApiError::internal(error).into_response();
             }
+            let suggested_entry_id = suggestion.as_ref().map(|item| item.id);
             (
                 StatusCode::CREATED,
                 Json(MemoryResponse {
                     entry: MemoryEntryRecord::from(row),
+                    suggested_entry_id,
+                    suggestion,
                 }),
             )
                 .into_response()
@@ -569,6 +578,8 @@ pub async fn patch_memory(
             }
             Json(MemoryResponse {
                 entry: MemoryEntryRecord::from(row),
+                suggested_entry_id: None,
+                suggestion: None,
             })
             .into_response()
         }
@@ -651,6 +662,8 @@ pub async fn invalidate_memory(
             }
             Json(MemoryResponse {
                 entry: MemoryEntryRecord::from(row),
+                suggested_entry_id: None,
+                suggestion: None,
             })
             .into_response()
         }

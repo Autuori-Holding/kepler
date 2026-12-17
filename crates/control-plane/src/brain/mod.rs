@@ -19,6 +19,7 @@ pub mod recall;
 pub mod repo_study;
 pub mod scoped;
 pub mod scoped_api;
+pub mod similarity;
 pub mod store;
 pub mod stream;
 pub mod vertical_seeds;
