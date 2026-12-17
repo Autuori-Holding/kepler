@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 
 export type Route =
   | { view: 'projects' }
@@ -9,9 +10,47 @@ export type Route =
   | { view: 'brain' }
   | { view: 'notFound' };
 
+const listeners = new Set<() => void>();
+let attached = false;
+
+function notifyAll(): void {
+  for (const listener of listeners) listener();
+}
+
+/** One hashchange listener for every `useRoute` caller, so a route change starts one view
+ * transition (several would cancel each other). Browsers without the API, and readers who
+ * asked for reduced motion, get the plain synchronous update. */
+function onHashChange(): void {
+  const animate =
+    typeof document.startViewTransition === 'function' &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!animate) {
+    flushSync(notifyAll);
+    document.getElementById('k-main')?.focus({ preventScroll: true });
+    return;
+  }
+  const transition = document.startViewTransition(() => {
+    flushSync(notifyAll);
+  });
+  // The old view is gone: move focus to the new one so keyboard and screen reader users keep context.
+  void transition.finished.finally(() => {
+    document.getElementById('k-main')?.focus({ preventScroll: true });
+  });
+}
+
 function subscribe(onChange: () => void): () => void {
-  window.addEventListener('hashchange', onChange);
-  return () => window.removeEventListener('hashchange', onChange);
+  listeners.add(onChange);
+  if (!attached) {
+    window.addEventListener('hashchange', onHashChange);
+    attached = true;
+  }
+  return () => {
+    listeners.delete(onChange);
+    if (listeners.size === 0) {
+      window.removeEventListener('hashchange', onHashChange);
+      attached = false;
+    }
+  };
 }
 
 function getSnapshot(): string {
