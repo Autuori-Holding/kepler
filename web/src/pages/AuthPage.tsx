@@ -73,28 +73,30 @@ export function AuthPage() {
           </p>
         </div>
 
-        <div className="k-tabs" role="tablist" aria-label="Authentication">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login'}
-            className={mode === 'login' ? 'is-active' : ''}
-            onClick={() => switchMode('login')}
-          >
-            Sign in
-          </button>
         {signupOpen && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'register'}
-            className={mode === 'register' ? 'is-active' : ''}
-            onClick={() => switchMode('register')}
-          >
-            Create account
-          </button>
+          <div className="k-tabs" role="tablist" aria-label="Authentication">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              className={mode === 'login' ? 'is-active' : ''}
+              onClick={() => switchMode('login')}
+            >
+              Sign in
+            </button>
+          {signupOpen && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'register'}
+              className={mode === 'register' ? 'is-active' : ''}
+              onClick={() => switchMode('register')}
+            >
+              Create account
+            </button>
+          )}
+          </div>
         )}
-        </div>
 
         <form className="k-form" onSubmit={onSubmit}>
           <label className="k-field">
