@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
+use super::defense::{self, DefensePolicy};
 use super::models::{
     BrainSearchResult, Decision, Lesson, LessonEffect, OrganizationBrainEntry,
     OrganizationBrainSearchResult,
@@ -43,13 +44,24 @@ impl BrainStore {
     pub async fn create_decision(
         &self,
         project_id: Uuid,
-        title: String,
-        context: String,
-        decision: String,
-        consequences: String,
-        alternatives: String,
+        mut title: String,
+        mut context: String,
+        mut decision: String,
+        mut consequences: String,
+        mut alternatives: String,
         created_by: String,
     ) -> anyhow::Result<Decision> {
+        let organization_id = defense::organization_for_project(&self.pool, project_id).await;
+        {
+            let mut fields: Vec<&mut String> = vec![
+                &mut title,
+                &mut context,
+                &mut decision,
+                &mut consequences,
+                &mut alternatives,
+            ];
+            defense::defend_fields(&self.pool, organization_id, None, &mut fields).await?;
+        }
         let now = Utc::now();
         let record = Decision {
             id: Uuid::new_v4(),
@@ -138,12 +150,25 @@ impl BrainStore {
     pub async fn create_lesson(
         &self,
         project_id: Uuid,
-        statement: String,
-        evidence: String,
-        root_cause: String,
-        remediation: String,
-        regression_test: Option<String>,
+        mut statement: String,
+        mut evidence: String,
+        mut root_cause: String,
+        mut remediation: String,
+        mut regression_test: Option<String>,
     ) -> anyhow::Result<Lesson> {
+        let organization_id = defense::organization_for_project(&self.pool, project_id).await;
+        {
+            let mut fields: Vec<&mut String> = vec![
+                &mut statement,
+                &mut evidence,
+                &mut root_cause,
+                &mut remediation,
+            ];
+            if let Some(test) = regression_test.as_mut() {
+                fields.push(test);
+            }
+            defense::defend_fields(&self.pool, organization_id, None, &mut fields).await?;
+        }
         let now = Utc::now();
         let lesson = Lesson {
             id: Uuid::new_v4(),
@@ -207,7 +232,47 @@ impl BrainStore {
         review_id: Uuid,
         notes: &[String],
     ) -> anyhow::Result<Vec<Lesson>> {
-        let drafts = super::lessons::drafts_from_review(notes, reviewer, run_id, task_id);
+        let mut drafts = super::lessons::drafts_from_review(notes, reviewer, run_id, task_id);
+        if let Some(organization_id) =
+            defense::organization_for_project(&self.pool, project_id).await
+        {
+            let policy: DefensePolicy = defense::load_policy(&self.pool, organization_id).await;
+            let mut summaries = Vec::new();
+            for draft in drafts.iter_mut() {
+                let mut fields: Vec<&mut String> = vec![
+                    &mut draft.statement,
+                    &mut draft.evidence,
+                    &mut draft.root_cause,
+                    &mut draft.remediation,
+                    &mut draft.rule,
+                    &mut draft.file_path,
+                ];
+                match defense::defend_with_policy(&policy, &mut fields) {
+                    Ok(report) => summaries.extend(report.findings),
+                    Err(blocked) => {
+                        defense::audit_findings(
+                            &self.pool,
+                            Some(organization_id),
+                            None,
+                            "blocked",
+                            blocked.summaries(),
+                        )
+                        .await;
+                        return Err(blocked.into());
+                    }
+                }
+            }
+            if !summaries.is_empty() {
+                defense::audit_findings(
+                    &self.pool,
+                    Some(organization_id),
+                    None,
+                    "redacted",
+                    &summaries,
+                )
+                .await;
+            }
+        }
         let mut tx = self.pool.begin().await?;
         let mut ids = Vec::with_capacity(drafts.len());
         for draft in drafts {
@@ -466,9 +531,9 @@ impl BrainStore {
         organization_id: Uuid,
         project_id: Option<Uuid>,
         kind: String,
-        title: String,
-        content: String,
-        tags: Vec<String>,
+        mut title: String,
+        mut content: String,
+        mut tags: Vec<String>,
         status: Option<String>,
         supersedes_id: Option<Uuid>,
         created_by: Uuid,
@@ -496,6 +561,19 @@ impl BrainStore {
             }
         }
 
+        {
+            let mut fields: Vec<&mut String> = vec![&mut title, &mut content];
+            for tag in tags.iter_mut() {
+                fields.push(tag);
+            }
+            defense::defend_fields(
+                &self.pool,
+                Some(organization_id),
+                Some(created_by),
+                &mut fields,
+            )
+            .await?;
+        }
         let now = Utc::now();
         let entry = OrganizationBrainEntry {
             id: Uuid::new_v4(),
@@ -628,9 +706,22 @@ impl BrainStore {
         }
 
         let next_version = current.version + 1;
-        let next_title = title.unwrap_or_else(|| current.title.clone());
-        let next_content = content.unwrap_or_else(|| current.content.clone());
-        let next_tags = tags.unwrap_or_else(|| current.tags.clone());
+        let mut next_title = title.unwrap_or_else(|| current.title.clone());
+        let mut next_content = content.unwrap_or_else(|| current.content.clone());
+        let mut next_tags = tags.unwrap_or_else(|| current.tags.clone());
+        {
+            let mut fields: Vec<&mut String> = vec![&mut next_title, &mut next_content];
+            for tag in next_tags.iter_mut() {
+                fields.push(tag);
+            }
+            defense::defend_fields(
+                &self.pool,
+                Some(current.organization_id),
+                Some(updated_by),
+                &mut fields,
+            )
+            .await?;
+        }
         let next_status = status.unwrap_or_else(|| current.status.clone());
         let next_supersedes_id = supersedes_id.or(current.supersedes_id);
         let now = Utc::now();

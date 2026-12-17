@@ -57,9 +57,21 @@ impl ApiError {
         }
     }
 
+    /// A Brain write can be refused by the memory defense policy. Its error already contains
+    /// only pattern labels and fingerprints, so it is safe to return as a 422.
+    pub fn from_brain_error(error: anyhow::Error) -> Self {
+        if let Some(blocked) = error.downcast_ref::<crate::brain::defense::MemoryDefenseBlocked>() {
+            return Self::validation(blocked.to_string());
+        }
+        Self::internal(error)
+    }
+
     /// A store failure. Database errors stay generic, like `internal`: the caller never sees
     /// SQL or driver text. Domain errors (a bail in the store) keep their message.
     pub fn from_store_error(error: anyhow::Error) -> Self {
+        if let Some(blocked) = error.downcast_ref::<crate::brain::defense::MemoryDefenseBlocked>() {
+            return Self::validation(blocked.to_string());
+        }
         match error.downcast_ref::<sqlx::Error>() {
             Some(_) => Self::internal(error),
             None => Self::validation(error.to_string()),
