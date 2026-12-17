@@ -311,7 +311,8 @@ impl ScopedBrainStore {
         if !target.is_valid() {
             anyhow::bail!("Brain scope target is invalid");
         }
-        let pattern = format!("%{}%", query.unwrap_or_default());
+        let query = query.unwrap_or_default();
+        let pattern = format!("%{query}%");
         let sql = format!(
             "SELECT {ENTRY_COLUMNS} FROM scoped_brain_entries
              WHERE organization_id = $1
@@ -322,8 +323,12 @@ impl ScopedBrainStore {
                  OR ($2 = 'agent' AND agent_id = $6)
                  OR $2 = 'organization')
                AND ($7::text IS NULL OR status = $7)
-               AND ($8 = '%%' OR title ILIKE $8 OR content ILIKE $8 OR tags::text ILIKE $8)
-             ORDER BY updated_at DESC, id DESC"
+               AND ($8 = '%%'
+                 OR search_vector @@ websearch_to_tsquery('simple', $9)
+                 OR title ILIKE $8 OR content ILIKE $8 OR tags::text ILIKE $8)
+             ORDER BY CASE WHEN $8 = '%%' THEN 0::real
+                           ELSE ts_rank_cd(search_vector, websearch_to_tsquery('simple', $9)) END DESC,
+                      updated_at DESC, id DESC"
         );
         let rows = sqlx::query(&sql)
             .bind(organization_id)
@@ -334,6 +339,7 @@ impl ScopedBrainStore {
             .bind(target.agent_id)
             .bind(status)
             .bind(pattern)
+            .bind(query)
             .fetch_all(&self.pool)
             .await?;
         rows.into_iter().map(map_entry).collect()
