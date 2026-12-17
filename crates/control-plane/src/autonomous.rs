@@ -3860,11 +3860,13 @@ fn stage_history_contains(doc: &Value, stage: &str) -> bool {
         .is_some_and(|items| items.iter().any(|e| doc_str(e, "stage") == Some(stage)))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn notify_best_effort(
     state: &AppState,
     organization_id: Uuid,
     source: &'static str,
     severity: &'static str,
+    kind: &'static str,
     title: String,
     body: String,
     project_id: Option<Uuid>,
@@ -3875,9 +3877,14 @@ async fn notify_best_effort(
         NewNotification {
             source,
             severity,
+            kind,
             title,
             body,
             project_id,
+            task_id: None,
+            session_id: None,
+            approval_id: None,
+            workspace_id: None,
             entity_type: None,
             entity_id: None,
             assigned_user_id: None,
@@ -4029,6 +4036,7 @@ async fn launch_closed_loop_for_signal(
             organization_id,
             "system",
             "critical",
+            "failed",
             format!(
                 "Autonomous Mandate Halted (Budget): {}",
                 doc_str(mandate, "repositoryFullName").unwrap_or_default()
@@ -4308,6 +4316,7 @@ async fn launch_closed_loop_for_signal(
             } else {
                 "warning"
             },
+            "needs_you",
             format!(
                 "Authorization Required: {}",
                 doc_str(signal, "title").unwrap_or_default()
@@ -5030,6 +5039,7 @@ async fn reconcile_interrupted_workflows(
                 organization_id,
                 "incident",
                 "critical",
+                "failed",
                 format!(
                     "Autonomous Workflow Exhausted Retries: {}",
                     doc_str(doc, "repositoryFullName").unwrap_or_default()

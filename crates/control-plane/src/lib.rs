@@ -26,6 +26,7 @@ pub mod knowledge;
 pub mod openapi;
 pub mod orchestrator;
 pub mod project_cards;
+pub mod questions;
 pub mod realtime;
 pub mod repositories;
 pub mod research;

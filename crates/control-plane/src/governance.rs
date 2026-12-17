@@ -487,15 +487,43 @@ pub async fn create_approval(
     } else {
         "warning"
     };
+    let notification_task_id = match record
+        .task_id
+        .as_deref()
+        .and_then(|id| id.parse::<Uuid>().ok())
+    {
+        Some(task_id) => {
+            let known: bool = sqlx::query_scalar(
+                r#"SELECT EXISTS (
+                    SELECT 1 FROM tasks t
+                    JOIN runs r ON r.id = t.run_id
+                    JOIN projects p ON p.id = r.project_id
+                    WHERE t.id = $1 AND p.organization_id = $2
+                )"#,
+            )
+            .bind(task_id)
+            .bind(context.organization.id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap_or(false);
+            known.then_some(task_id)
+        }
+        None => None,
+    };
     let _ = add_notification(
         &state,
         context.organization.id,
         NewNotification {
             source: "approval",
             severity,
+            kind: "needs_you",
             title: format!("Approval requested: {title}"),
             body: format!("{approval_type} on {resource} ({risk_level} risk)"),
             project_id: project_uuid,
+            task_id: notification_task_id,
+            session_id: None,
+            approval_id: Some(record.id),
+            workspace_id: None,
             entity_type: Some("approval".to_string()),
             entity_id: Some(record.id.to_string()),
             assigned_user_id: None,
