@@ -106,6 +106,49 @@ impl SwarmPlan {
     }
 }
 
+/// Length in tasks of the longest remaining path from each task to the end of the plan,
+/// counting the task itself. A task nobody depends on has height 1.
+///
+/// The plan must be acyclic; call this after [`SwarmPlan::waves`] accepted it.
+pub fn critical_path_heights(tasks: &[PlannedTask]) -> Vec<usize> {
+    let index: BTreeMap<&str, usize> = tasks
+        .iter()
+        .enumerate()
+        .map(|(position, task)| (task.id.as_str(), position))
+        .collect();
+    let mut dependents = vec![Vec::new(); tasks.len()];
+    for (position, task) in tasks.iter().enumerate() {
+        for dependency in &task.depends_on {
+            if let Some(&upstream) = index.get(dependency.as_str()) {
+                dependents[upstream].push(position);
+            }
+        }
+    }
+
+    fn measure(position: usize, dependents: &[Vec<usize>], memo: &mut [usize]) -> usize {
+        if memo[position] != 0 {
+            return memo[position];
+        }
+        let mut height = 1;
+        for &next in &dependents[position] {
+            height = height.max(1 + measure(next, dependents, memo));
+        }
+        memo[position] = height;
+        height
+    }
+
+    let mut heights = vec![0; tasks.len()];
+    for position in 0..tasks.len() {
+        measure(position, &dependents, &mut heights);
+    }
+    heights
+}
+
+/// Orders ready task positions by longest remaining path first, breaking ties by plan order.
+pub fn critical_path_order(ready: &mut [usize], heights: &[usize]) {
+    ready.sort_by(|&left, &right| heights[right].cmp(&heights[left]).then(left.cmp(&right)));
+}
+
 fn check_ownership(tasks: &[PlannedTask], wave: &[usize]) -> Result<(), PlanError> {
     for (position, &first) in wave.iter().enumerate() {
         for &second in &wave[position + 1..] {
@@ -219,6 +262,22 @@ mod tests {
             task("b", &["a"], &["src/lib.rs"]),
         ]);
         assert_eq!(sequential.waves().expect("valid plan").len(), 2);
+    }
+
+    #[test]
+    fn critical_path_puts_the_longest_chain_first() {
+        let tasks = vec![
+            task("leaf", &[], &[]),
+            task("root", &[], &[]),
+            task("middle", &["root"], &[]),
+            task("tail", &["middle"], &[]),
+        ];
+        let heights = critical_path_heights(&tasks);
+        assert_eq!(heights, vec![1, 3, 2, 1]);
+
+        let mut ready = vec![0, 1];
+        critical_path_order(&mut ready, &heights);
+        assert_eq!(ready, vec![1, 0]);
     }
 
     #[test]

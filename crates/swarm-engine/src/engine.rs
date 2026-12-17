@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,7 +15,10 @@ use uuid::Uuid;
 
 use crate::cost::{parse_usage, PriceTable, Usage};
 use crate::output::{output_preview, OutputKind, OutputRecord, OutputSink, StoredOutput};
-use crate::plan::{path_is_owned, PlanError, PlannedTask, SwarmPlan};
+use crate::plan::{
+    critical_path_heights, critical_path_order, path_is_owned, paths_overlap, PlanError,
+    PlannedTask, SwarmPlan,
+};
 use crate::runner::{spawn_agent, wait_for, AgentLaunch, Execution, StopReason};
 use crate::worktree::{Worktree, WorktreeError, WorktreeManager};
 
@@ -410,6 +413,12 @@ pub struct SwarmEngine {
     output_kind: OutputKind,
 }
 
+fn tasks_overlap(left: &PlannedTask, right: &PlannedTask) -> bool {
+    left.owned_paths
+        .iter()
+        .any(|a| right.owned_paths.iter().any(|b| paths_overlap(a, b)))
+}
+
 impl SwarmEngine {
     pub fn new(
         manager: AgentRuntimeManager,
@@ -472,77 +481,169 @@ impl SwarmEngine {
     }
 
     pub async fn run(&self, plan: SwarmPlan) -> Result<SwarmReport, SwarmError> {
-        let waves = plan.waves()?;
+        // Validates cycles, unknown dependencies, duplicates and ownership overlap.
+        let _ = plan.waves()?;
         let swarm_id = Uuid::new_v4();
         self.open_board(&plan)?;
-        let semaphore = Arc::new(Semaphore::new(self.config.max_parallel.max(1)));
+        let max_parallel = self.config.max_parallel.max(1);
+        let semaphore = Arc::new(Semaphore::new(max_parallel));
+        let heights = critical_path_heights(&plan.tasks);
         let mut done: BTreeMap<String, TaskReport> = BTreeMap::new();
+        let mut running: BTreeSet<usize> = BTreeSet::new();
+        let mut running_ids: BTreeMap<tokio::task::Id, usize> = BTreeMap::new();
+        let mut set: JoinSet<TaskReport> = JoinSet::new();
+        let mut wave_number = 0usize;
 
-        for (number, wave) in waves.iter().enumerate() {
-            let ids: Vec<String> = wave.iter().map(|i| plan.tasks[*i].id.clone()).collect();
-            self.emit(SwarmEvent::WaveStarted {
-                wave: number,
-                tasks: ids,
-            });
-
-            let mut set: JoinSet<TaskReport> = JoinSet::new();
-            for &index in wave {
-                let task = plan.tasks[index].clone();
-
-                if self.is_cancelled() {
-                    let mut report = TaskReport::new(&task.id);
-                    report.outcome = TaskOutcome::Cancelled;
-                    done.insert(task.id.clone(), report);
-                    continue;
-                }
-
-                if let Some(floor) = self.config.cost_floor_usd {
-                    let spent: f64 = done.values().filter_map(|report| report.cost_usd).sum();
-                    let launch = task.launch.as_ref().unwrap_or(&self.config.worker);
-                    let model = launch.model.as_deref().unwrap_or("");
-                    if spent >= floor && self.prices.is_paid(&launch.runtime, model) {
+        loop {
+            if self.is_cancelled() {
+                for (index, task) in plan.tasks.iter().enumerate() {
+                    if !done.contains_key(&task.id) && !running.contains(&index) {
                         let mut report = TaskReport::new(&task.id);
-                        report.outcome = TaskOutcome::Skipped(format!(
-                            "cost floor of {floor:.2} USD reached: the run has spent {spent:.2} USD"
-                        ));
+                        report.outcome = TaskOutcome::Cancelled;
                         done.insert(task.id.clone(), report);
-                        continue;
                     }
                 }
-
-                let blocked = task
-                    .depends_on
-                    .iter()
-                    .find(|dependency| !done.get(*dependency).is_some_and(TaskReport::succeeded));
-                if let Some(dependency) = blocked {
-                    let mut report = TaskReport::new(&task.id);
-                    report.outcome =
-                        TaskOutcome::Skipped(format!("dependency {dependency} did not succeed"));
-                    done.insert(task.id.clone(), report);
-                    continue;
-                }
-
-                let dependency_branches: Vec<String> = task
-                    .depends_on
-                    .iter()
-                    .filter_map(|dependency| done.get(dependency).and_then(|r| r.branch.clone()))
-                    .collect();
-                let engine = self.clone();
-                let semaphore = semaphore.clone();
-                set.spawn(async move {
-                    engine
-                        .run_task(swarm_id, task, dependency_branches, semaphore)
-                        .await
-                });
             }
 
-            while let Some(joined) = set.join_next().await {
-                match joined {
-                    Ok(report) => {
-                        done.insert(report.task_id.clone(), report);
+            // Resolve ready tasks that cannot run: the cost floor skips paid workers, and a
+            // task whose dependency did not succeed is skipped, cascading to its dependents.
+            loop {
+                let mut changed = false;
+                for (index, task) in plan.tasks.iter().enumerate() {
+                    if done.contains_key(&task.id) || running.contains(&index) {
+                        continue;
                     }
-                    Err(error) => tracing::error!(%error, "swarm task panicked"),
+                    if !task.depends_on.iter().all(|dep| done.contains_key(dep)) {
+                        continue;
+                    }
+                    if let Some(floor) = self.config.cost_floor_usd {
+                        let spent: f64 = done.values().filter_map(|report| report.cost_usd).sum();
+                        let launch = task.launch.as_ref().unwrap_or(&self.config.worker);
+                        let model = launch.model.as_deref().unwrap_or("");
+                        if spent >= floor && self.prices.is_paid(&launch.runtime, model) {
+                            let mut report = TaskReport::new(&task.id);
+                            report.outcome = TaskOutcome::Skipped(format!(
+                                "cost floor of {floor:.2} USD reached: the run has spent {spent:.2} USD"
+                            ));
+                            done.insert(task.id.clone(), report);
+                            changed = true;
+                            continue;
+                        }
+                    }
+                    let blocked = task.depends_on.iter().find(|dependency| {
+                        !done.get(*dependency).is_some_and(TaskReport::succeeded)
+                    });
+                    if let Some(dependency) = blocked {
+                        let mut report = TaskReport::new(&task.id);
+                        report.outcome = TaskOutcome::Skipped(format!(
+                            "dependency {dependency} did not succeed"
+                        ));
+                        done.insert(task.id.clone(), report);
+                        changed = true;
+                    }
                 }
+                if !changed {
+                    break;
+                }
+            }
+
+            if !self.is_cancelled() {
+                let slots = max_parallel.saturating_sub(running.len());
+                let mut ready: Vec<usize> = (0..plan.tasks.len())
+                    .filter(|index| {
+                        !done.contains_key(&plan.tasks[*index].id) && !running.contains(index)
+                    })
+                    .filter(|index| {
+                        plan.tasks[*index]
+                            .depends_on
+                            .iter()
+                            .all(|dep| done.get(dep).is_some_and(TaskReport::succeeded))
+                    })
+                    .collect();
+                critical_path_order(&mut ready, &heights);
+
+                let mut batch = Vec::new();
+                for index in ready {
+                    if batch.len() >= slots {
+                        break;
+                    }
+                    let task = &plan.tasks[index];
+                    let clashes = running
+                        .iter()
+                        .chain(batch.iter())
+                        .any(|other| tasks_overlap(task, &plan.tasks[*other]));
+                    if !clashes {
+                        batch.push(index);
+                    }
+                }
+
+                if !batch.is_empty() {
+                    let ids: Vec<String> = batch
+                        .iter()
+                        .map(|index| plan.tasks[*index].id.clone())
+                        .collect();
+                    self.emit(SwarmEvent::WaveStarted {
+                        wave: wave_number,
+                        tasks: ids,
+                    });
+                    wave_number += 1;
+                    for index in batch {
+                        let task = plan.tasks[index].clone();
+                        let dependency_branches: Vec<String> = task
+                            .depends_on
+                            .iter()
+                            .filter_map(|dependency| {
+                                done.get(dependency)
+                                    .and_then(|report| report.branch.clone())
+                            })
+                            .collect();
+                        let engine = self.clone();
+                        let semaphore = semaphore.clone();
+                        let handle = set.spawn(async move {
+                            engine
+                                .run_task(swarm_id, task, dependency_branches, semaphore)
+                                .await
+                        });
+                        running_ids.insert(handle.id(), index);
+                        running.insert(index);
+                    }
+                }
+            }
+
+            if running.is_empty() {
+                if done.len() >= plan.tasks.len() {
+                    break;
+                }
+                for task in &plan.tasks {
+                    if !done.contains_key(&task.id) {
+                        let mut report = TaskReport::new(&task.id);
+                        report.outcome =
+                            TaskOutcome::Failed("scheduler could not schedule task".to_string());
+                        done.insert(task.id.clone(), report);
+                    }
+                }
+                break;
+            }
+
+            match set.join_next_with_id().await {
+                Some(Ok((id, report))) => {
+                    if let Some(index) = running_ids.remove(&id) {
+                        running.remove(&index);
+                    }
+                    done.insert(report.task_id.clone(), report);
+                }
+                Some(Err(error)) => {
+                    let id = error.id();
+                    if let Some(index) = running_ids.remove(&id) {
+                        running.remove(&index);
+                        let task = &plan.tasks[index];
+                        let mut report = TaskReport::new(&task.id);
+                        report.outcome = TaskOutcome::Failed("task panicked".to_string());
+                        done.insert(task.id.clone(), report);
+                    }
+                    tracing::error!(%error, "swarm task panicked");
+                }
+                None => break,
             }
 
             if let Some(warn) = self.config.cost_warn_usd {
@@ -2015,6 +2116,106 @@ mod tests {
         let names = unique_member_names(&tasks);
         let unique: std::collections::BTreeSet<&String> = names.values().collect();
         assert_eq!(unique.len(), 3, "names: {names:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_ready_dependent_runs_without_waiting_for_a_slow_parallel_task() {
+        let test = tokio::time::timeout(Duration::from_secs(30), async {
+            let (engine, repo, root) = setup(config(None, 0));
+            let mut events = engine.subscribe();
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "ready queue".to_string(),
+                    tasks: vec![
+                        task("a", "echo a > a.txt", &[], &["a.txt"]),
+                        task("b", "sleep 2; echo b > b.txt", &[], &["b.txt"]),
+                        task("c", "cat a.txt > c.txt", &["a"], &["c.txt"]),
+                    ],
+                })
+                .await
+                .expect("swarm runs");
+            assert!(report.success, "report: {report:?}");
+            let finished: Vec<String> = std::iter::from_fn(|| events.try_recv().ok())
+                .filter_map(|event| match event {
+                    SwarmEvent::TaskFinished { task_id, .. } => Some(task_id),
+                    _ => None,
+                })
+                .collect();
+            let c = finished
+                .iter()
+                .position(|id| id == "c")
+                .expect("c finished");
+            let b = finished
+                .iter()
+                .position(|id| id == "b")
+                .expect("b finished");
+            assert!(
+                c < b,
+                "c must finish while b is still running, order: {finished:?}"
+            );
+            teardown(&repo, &root);
+        })
+        .await;
+        assert!(test.is_ok(), "ready queue test timed out");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_ready_queue_starts_the_longest_remaining_path_first() {
+        let test = tokio::time::timeout(Duration::from_secs(30), async {
+            let mut cfg = config(None, 0);
+            cfg.max_parallel = 1;
+            let (engine, repo, root) = setup(cfg);
+            let mut events = engine.subscribe();
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "priority".to_string(),
+                    tasks: vec![
+                        task("short", "echo short > short.txt", &[], &["short.txt"]),
+                        task("root", "echo root > root.txt", &[], &["root.txt"]),
+                        task("child", "echo child > child.txt", &["root"], &["child.txt"]),
+                    ],
+                })
+                .await
+                .expect("swarm runs");
+            assert!(report.success, "report: {report:?}");
+            let events: Vec<SwarmEvent> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+            let first_wave = events
+                .iter()
+                .find_map(|event| match event {
+                    SwarmEvent::WaveStarted { wave: 0, tasks } => Some(tasks.clone()),
+                    _ => None,
+                })
+                .expect("wave 0 event");
+            assert_eq!(first_wave, vec!["root".to_string()]);
+            let first_started = events
+                .iter()
+                .find_map(|event| match event {
+                    SwarmEvent::TaskStarted {
+                        task_id,
+                        attempt: 1,
+                    } => Some(task_id.clone()),
+                    _ => None,
+                })
+                .expect("a task started");
+            assert_eq!(first_started, "root");
+            let started: Vec<String> = events
+                .iter()
+                .filter_map(|event| match event {
+                    SwarmEvent::TaskStarted {
+                        task_id,
+                        attempt: 1,
+                    } => Some(task_id.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                started,
+                vec!["root".to_string(), "short".to_string(), "child".to_string()]
+            );
+            teardown(&repo, &root);
+        })
+        .await;
+        assert!(test.is_ok(), "critical path test timed out");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
