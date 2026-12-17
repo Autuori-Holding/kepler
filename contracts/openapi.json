@@ -11054,7 +11054,7 @@
             }
           },
           "422": {
-            "description": "Project not found",
+            "description": "Validation error or project not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -12461,7 +12461,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Team, current version and roster",
+            "description": "Team, current version, roster and available agents",
             "content": {
               "application/json": {
                 "schema": {
@@ -12490,8 +12490,18 @@
               }
             }
           },
-          "422": {
+          "404": {
             "description": "The project has no team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Project not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -12552,6 +12562,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project has no team",
             "content": {
               "application/json": {
                 "schema": {
@@ -12625,8 +12645,18 @@
               }
             }
           },
-          "422": {
+          "404": {
             "description": "The project has no team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Project not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -30202,7 +30232,6 @@
         "description": "Where a window's pointer is on the drawing.",
         "required": [
           "id",
-          "name",
           "page"
         ],
         "properties": {
@@ -30211,7 +30240,8 @@
             "description": "One per window."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Optional display name: the board heartbeat only sends id, page and pointer."
           },
           "page": {
             "type": "string"
@@ -33986,9 +34016,17 @@
         "description": "The team as the API returns it: the team, its current version and that version's roster.",
         "required": [
           "team",
-          "members"
+          "members",
+          "available_agents"
         ],
         "properties": {
+          "available_agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRegistration"
+            },
+            "description": "Enabled agents the organization may put on this project's roster: organization-wide\nagents together with agents scoped to this project, deduplicated by id."
+          },
           "current_version": {
             "oneOf": [
               {

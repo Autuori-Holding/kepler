@@ -669,10 +669,11 @@ pub async fn promote_note(
             "Only an active Brain entry can be promoted.",
         );
     }
-    // Transition rules mirror the scoped promote handler:
-    // Owner -> Team -> Project -> Agent.
+    // The hierarchy is Owner -> Team -> Project -> Agent, and an agent note can also be copied
+    // back up to its own project's team (the Brain Vault offers "Copy to team").
     let transition_ok = match (entry.scope.as_str(), target.scope.as_str()) {
         ("owner", "team") => true,
+        ("agent", "team") => true,
         ("team", "project") => {
             // The team must belong to this project, and the target is this project.
             let source_project: Option<Uuid> =
@@ -712,7 +713,7 @@ pub async fn promote_note(
             ),
             _ => (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "Brain promotions must follow Owner -> Team -> Project -> Agent.",
+                "Brain promotions must follow Owner -> Team -> Project -> Agent, or copy an agent note to its team.",
             ),
         };
         return node_error(status, message);

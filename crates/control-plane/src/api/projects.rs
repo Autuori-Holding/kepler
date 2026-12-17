@@ -197,7 +197,7 @@ fn require_project_writer(role: crate::auth::Role) -> Result<(), Response> {
         (status = 200, description = "Project updated", body = UpdateProjectResponse),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
-        (status = 422, description = "Project not found", body = ApiError)
+        (status = 422, description = "Validation error or project not found", body = ApiError)
     )
 )]
 pub async fn update_project(
@@ -213,16 +213,44 @@ pub async fn update_project(
     if let Err(response) = require_project_writer(context.role) {
         return response;
     }
-    let name = payload
-        .name
-        .filter(|name| name.trim().len() >= 2)
-        .map(|name| name.trim().to_string());
-    let status = payload
-        .status
-        .filter(|status| matches!(status.as_str(), "active" | "paused" | "archived"));
-    let environment = payload
-        .environment
-        .filter(|env| matches!(env.as_str(), "production" | "staging" | "development"));
+    let name = match payload.name {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.len() < 2 {
+                return ApiError::validation("Project name must be at least 2 characters")
+                    .into_response();
+            }
+            Some(trimmed.to_string())
+        }
+        None => None,
+    };
+    let status = match payload.status {
+        Some(status) if matches!(status.as_str(), "active" | "paused" | "archived") => Some(status),
+        Some(status) => {
+            return ApiError::validation(format!(
+                "Unknown project status \"{status}\": use active, paused or archived"
+            ))
+            .into_response();
+        }
+        None => None,
+    };
+    let environment = match payload.environment {
+        Some(environment)
+            if matches!(
+                environment.as_str(),
+                "production" | "staging" | "development"
+            ) =>
+        {
+            Some(environment)
+        }
+        Some(environment) => {
+            return ApiError::validation(format!(
+                "Unknown project environment \"{environment}\": use production, staging or development"
+            ))
+            .into_response();
+        }
+        None => None,
+    };
     match state
         .update_project_record(
             project_id,

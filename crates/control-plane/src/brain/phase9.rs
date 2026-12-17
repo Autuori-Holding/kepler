@@ -557,13 +557,18 @@ pub struct SynthDir {
 
 #[derive(Debug, Clone)]
 pub struct SynthIndex {
+    /// The knowledge repository row id.
     pub id: Uuid,
+    /// The attached `repositories.id` this knowledge repository maps to, when one exists.
+    pub repository_id: Option<Uuid>,
     pub repository_full_name: String,
     pub branch: String,
     pub commit_sha: String,
     pub indexed_at: DateTime<Utc>,
     pub status: String,
     pub files_indexed: i32,
+    /// Files served from the previous index without re-reading, when the index was incremental.
+    pub files_skipped_incremental: i32,
     pub technologies: Vec<SynthTech>,
     pub directories: Vec<SynthDir>,
     pub files: Vec<SynthFile>,
@@ -1239,12 +1244,14 @@ pub fn synthesize_index(repo: &KnowledgeRepoData, nodes: &[KnowledgeNodeData]) -
 
     SynthIndex {
         id: repo.id,
+        repository_id: None,
         repository_full_name: repo.name.clone(),
         branch: String::new(),
         commit_sha: repo.last_commit_sha.clone().unwrap_or_default(),
         indexed_at: repo.indexed_at,
         status: repo.status.clone(),
         files_indexed: repo.files_indexed,
+        files_skipped_incremental: 0,
         technologies,
         directories,
         files,
@@ -1290,10 +1297,11 @@ pub fn synth_index_to_dto(index: &SynthIndex, project_id: Uuid) -> Value {
         .take(100)
         .map(|f| f.path.clone())
         .collect();
+    let repository_id = index.repository_id.unwrap_or(index.id);
     json!({
-        "id": index.id.to_string(),
+        "id": repository_id.to_string(),
         "projectId": project_id.to_string(),
-        "repositoryId": index.id.to_string(),
+        "repositoryId": repository_id.to_string(),
         "repositoryFullName": index.repository_full_name,
         "sourceType": "local_git",
         "version": 1,
@@ -1302,6 +1310,7 @@ pub fn synth_index_to_dto(index: &SynthIndex, project_id: Uuid) -> Value {
         "status": index.status,
         "indexedAt": index.indexed_at,
         "filesIndexed": index.files_indexed,
+        "filesSkippedIncremental": index.files_skipped_incremental,
         "excludePatterns": DEFAULT_INDEX_EXCLUDES,
         "partialErrors": [],
         "directories": index.directories.iter().map(|d| json!({
@@ -1599,10 +1608,36 @@ async fn load_synth_indexes(
     organization_id: Uuid,
     project_id: Uuid,
 ) -> anyhow::Result<Vec<SynthIndex>> {
-    let repos = sqlx::query_as::<_, (Uuid, String, Option<String>, i32, String, DateTime<Utc>)>(
-        "SELECT id, name, last_commit_sha, files_indexed, status, indexed_at \
-         FROM knowledge_repositories WHERE organization_id = $1 AND project_id = $2 \
-         ORDER BY indexed_at DESC",
+    let repos = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            String,
+            Option<String>,
+            i32,
+            String,
+            DateTime<Utc>,
+            Option<Uuid>,
+        ),
+    >(
+        "SELECT kr.id, kr.name, kr.last_commit_sha, kr.files_indexed, kr.status, kr.indexed_at, \
+                r.id \
+         FROM knowledge_repositories kr \
+         LEFT JOIN LATERAL ( \
+             SELECT repo.id FROM repositories repo \
+             WHERE repo.organization_id = kr.organization_id \
+               AND repo.project_id = kr.project_id \
+               AND ((repo.local_path IS NOT NULL AND repo.local_path = kr.root_path) \
+                    OR lower(repo.full_name) = lower(kr.name) \
+                    OR lower(repo.name) = lower(kr.name)) \
+             ORDER BY CASE WHEN repo.local_path IS NOT NULL AND repo.local_path = kr.root_path THEN 0 \
+                           WHEN lower(repo.full_name) = lower(kr.name) THEN 1 \
+                           ELSE 2 END, \
+                      repo.created_at ASC \
+             LIMIT 1 \
+         ) r ON true \
+         WHERE kr.organization_id = $1 AND kr.project_id = $2 \
+         ORDER BY kr.indexed_at DESC",
     )
     .bind(organization_id)
     .bind(project_id)
@@ -1655,7 +1690,7 @@ async fn load_synth_indexes(
     Ok(repos
         .into_iter()
         .map(
-            |(id, name, last_commit_sha, files_indexed, status, indexed_at)| {
+            |(id, name, last_commit_sha, files_indexed, status, indexed_at, repository_id)| {
                 let repo = KnowledgeRepoData {
                     id,
                     name,
@@ -1665,10 +1700,25 @@ async fn load_synth_indexes(
                     indexed_at,
                 };
                 let nodes = by_repo.get(&id).cloned().unwrap_or_default();
-                synthesize_index(&repo, &nodes)
+                let mut index = synthesize_index(&repo, &nodes);
+                index.repository_id = repository_id;
+                index
             },
         )
         .collect())
+}
+
+/// The synthesized index for one attached repository of a project, if its knowledge rows exist.
+pub async fn load_synth_index_for_repository(
+    state: &AppState,
+    organization_id: Uuid,
+    project_id: Uuid,
+    repository_id: Uuid,
+) -> anyhow::Result<Option<SynthIndex>> {
+    Ok(load_synth_indexes(state, organization_id, project_id)
+        .await?
+        .into_iter()
+        .find(|index| index.repository_id == Some(repository_id)))
 }
 
 async fn load_project_identity(
