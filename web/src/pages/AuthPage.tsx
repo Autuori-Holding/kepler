@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { api } from '../api/client';
 import { useAuth, type AuthMode } from '../auth/AuthProvider';
 import { Brand } from '../components/Brand';
 import { AlertIcon } from '../components/Icons';
@@ -8,6 +9,24 @@ export function AuthPage() {
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // Closed registration (KEPLER_ALLOW_SIGNUP=false) hides the second tab. Until the server answers, or if
+  // it cannot be asked, the tab stays: a failed lookup must not lock a first owner out of creating the account.
+  const [signupOpen, setSignupOpen] = useState(true);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .authStatus()
+      .then((status) => {
+        if (!live) return;
+        setSignupOpen(status.signupOpen);
+        if (!status.signupOpen) setMode('login');
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   function switchMode(next: AuthMode) {
     setMode(next);
@@ -64,6 +83,7 @@ export function AuthPage() {
           >
             Sign in
           </button>
+        {signupOpen && (
           <button
             type="button"
             role="tab"
@@ -73,6 +93,7 @@ export function AuthPage() {
           >
             Create account
           </button>
+        )}
         </div>
 
         <form className="k-form" onSubmit={onSubmit}>

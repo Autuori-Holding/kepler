@@ -606,6 +606,8 @@ async fn claim_initializes_the_workspace_once() {
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     assert_eq!(value["claimed"], false);
+    // Registration is open unless KEPLER_ALLOW_SIGNUP says no; the client reads this to hide the form.
+    assert_eq!(value["signupOpen"], true, "{value}");
 
     let (status, claimed) = server
         .call(

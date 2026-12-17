@@ -7,6 +7,7 @@ import type {
   ControlPlaneAgent,
   ApiError,
   AuthResponse,
+  AuthStatus,
   CreateTaskPayload,
   CurrentUserResponse,
   DiscoveryReport,
@@ -112,6 +113,10 @@ export const api = {
 
   login(email: string, password: string): Promise<AuthResponse> {
     return request<AuthResponse>('/api/v1/auth/login', json({ email, password }));
+  },
+
+  authStatus(): Promise<AuthStatus> {
+    return request<AuthStatus>('/api/v1/auth/status');
   },
 
   logout(): Promise<void> {
