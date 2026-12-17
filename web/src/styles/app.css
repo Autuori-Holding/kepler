@@ -1440,3 +1440,105 @@ ul {
   background: var(--cc-ok-subtle);
   font-size: 12.5px;
 }
+
+/* Motion. Compositor properties only (opacity, transform); everything is opt-in so a reader who
+   asked for reduced motion gets the static page, not a cancelled animation. */
+.k-skeleton-card {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-3);
+  min-height: 84px;
+  padding: var(--cc-space-4);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+}
+
+.k-skeleton-card__lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cc-space-2);
+}
+
+.k-skeleton {
+  display: block;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-hover);
+}
+
+.k-skeleton--mark {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--cc-radius-md);
+}
+
+.k-skeleton--line {
+  height: 12px;
+  width: 70%;
+}
+
+.k-skeleton--short {
+  width: 40%;
+}
+
+@keyframes k-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes k-breathe {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .k-project-card,
+  .k-skeleton-card {
+    animation: k-rise var(--cc-dur-slow) var(--cc-ease-standard) backwards;
+    animation-delay: calc(var(--i, 0) * 35ms);
+  }
+
+  .k-skeleton {
+    animation: k-breathe 1.4s ease-in-out infinite;
+  }
+
+  .k-project-card:active,
+  .k-button:active,
+  .k-icon-button:active {
+    scale: 0.98;
+  }
+
+  .k-project-card {
+    transition-property: border-color, background, transform, scale;
+  }
+
+  .k-project-card:hover .k-project-card__arrow {
+    translate: 3px 0;
+  }
+
+  .k-project-card__arrow {
+    transition-property: color, translate;
+  }
+
+  ::view-transition-old(root) {
+    animation: 120ms var(--cc-ease-standard) both k-fade-out;
+  }
+
+  ::view-transition-new(root) {
+    animation: 220ms var(--cc-ease-standard) 60ms both k-rise;
+  }
+}
+
+@keyframes k-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+#k-main:focus {
+  outline: none;
+}

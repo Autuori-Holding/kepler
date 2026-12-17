@@ -128,7 +128,9 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="k-main">{children}</main>
+        <main className="k-main" id="k-main" tabIndex={-1}>
+          {children}
+        </main>
       </div>
     </div>
   );

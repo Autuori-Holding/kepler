@@ -77,6 +77,23 @@ export function LoadingLine({ label = 'Loading' }: { label?: string }) {
   );
 }
 
+/** Placeholder cards with the shape of a project card, so the page does not jump when data lands. */
+export function SkeletonCards({ count = 6 }: { count?: number }) {
+  return (
+    <div className="k-card-grid" aria-hidden>
+      {Array.from({ length: count }, (_, index) => (
+        <div className="k-skeleton-card" key={index}>
+          <span className="k-skeleton k-skeleton--mark" />
+          <span className="k-skeleton-card__lines">
+            <span className="k-skeleton k-skeleton--line" />
+            <span className="k-skeleton k-skeleton--line k-skeleton--short" />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function StatusPill({ status }: { status: string }) {
   const normalized = status.toLowerCase();
   return <span className={`k-status k-status--${normalized}`}>{status.replaceAll('_', ' ')}</span>;

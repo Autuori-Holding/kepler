@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import type { Project } from '../api/types';
@@ -7,6 +8,7 @@ import {
   EmptyState,
   ErrorNotice,
   LoadingLine,
+  SkeletonCards,
   PageHeader,
   Panel,
   formatDate,
@@ -109,7 +111,10 @@ export function ProjectsPage() {
       {error && <ErrorNotice message={error} onRetry={() => void load()} />}
 
       {loading ? (
-        <LoadingLine label="Loading projects" />
+        <>
+          <LoadingLine label="Loading projects" />
+          <SkeletonCards />
+        </>
       ) : projects.length === 0 ? (
         <EmptyState
           title="No projects yet"
@@ -123,11 +128,12 @@ export function ProjectsPage() {
         />
       ) : (
         <div className="k-card-grid">
-          {projects.map((project) => (
+          {projects.map((project, index) => (
             <button
               key={project.id}
               type="button"
               className="k-project-card"
+              style={{ '--i': Math.min(index, 12) } as CSSProperties}
               onClick={() => navigate(projectPath(project.id))}
             >
               <span className="k-project-card__mark" aria-hidden>
