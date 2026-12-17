@@ -11,7 +11,7 @@ use crate::brain::defense;
 
 use super::models::{
     memory_status_is_valid, next_memory_version, AgentNode, CompletionGate, EvidenceRecord, Memory,
-    ProjectTree, Run, RunNode, SwarmEvent, Task, TaskReview,
+    ModelPassRate, ProjectTree, Run, RunNode, SwarmEvent, Task, TaskReview,
 };
 use super::scheduler;
 
@@ -558,6 +558,93 @@ impl SwarmStore {
         .execute(&self.pool)
         .await?;
         Ok(review)
+    }
+
+    /// Stores the outcome of one finished task for worker model routing. The project and
+    /// organization come from the task's run, so callers cannot cross a project boundary here.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn record_task_outcome(
+        &self,
+        task_id: Uuid,
+        worker_model: &str,
+        attempts: i32,
+        verify_exit_code: Option<i32>,
+        verify_passed: bool,
+        passed_first_attempt: bool,
+        seconds: f64,
+        cost_usd: Option<f64>,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO task_model_outcomes \
+             (id, organization_id, project_id, run_id, task_id, worker_model, attempts, verify_exit_code, verify_passed, passed_first_attempt, seconds, cost_usd, created_at) \
+             SELECT $1, p.organization_id, r.project_id, r.id, t.id, $2, $3, $4, $5, $6, $7, $8, now() \
+             FROM tasks t JOIN runs r ON r.id = t.run_id JOIN projects p ON p.id = r.project_id \
+             WHERE t.id = $9 \
+             ON CONFLICT (task_id) DO UPDATE SET \
+               worker_model = EXCLUDED.worker_model, attempts = EXCLUDED.attempts, \
+               verify_exit_code = EXCLUDED.verify_exit_code, verify_passed = EXCLUDED.verify_passed, \
+               passed_first_attempt = EXCLUDED.passed_first_attempt, seconds = EXCLUDED.seconds, \
+               cost_usd = EXCLUDED.cost_usd, created_at = EXCLUDED.created_at",
+        )
+        .bind(Uuid::new_v4())
+        .bind(worker_model)
+        .bind(attempts)
+        .bind(verify_exit_code)
+        .bind(verify_passed)
+        .bind(passed_first_attempt)
+        .bind(seconds)
+        .bind(cost_usd)
+        .bind(task_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Pass rate per worker model for one project, ordered by model name.
+    pub async fn project_model_stats(
+        &self,
+        project_id: Uuid,
+    ) -> anyhow::Result<Vec<ModelPassRate>> {
+        let rows = sqlx::query(
+            "SELECT worker_model, \
+                    COUNT(*)::bigint, \
+                    COUNT(*) FILTER (WHERE passed_first_attempt)::bigint, \
+                    COUNT(*) FILTER (WHERE verify_passed)::bigint, \
+                    AVG(attempts)::float8, \
+                    COALESCE(SUM(seconds), 0)::float8, \
+                    AVG(seconds)::float8, \
+                    SUM(cost_usd)::float8 \
+             FROM task_model_outcomes \
+             WHERE project_id = $1 \
+             GROUP BY worker_model \
+             ORDER BY worker_model",
+        )
+        .bind(project_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut stats = Vec::with_capacity(rows.len());
+        for row in rows {
+            let tasks: i64 = row.try_get(1)?;
+            let passed_first_attempt: i64 = row.try_get(2)?;
+            let tasks = tasks.max(0) as u64;
+            let passed_first_attempt = passed_first_attempt.max(0) as u64;
+            stats.push(ModelPassRate {
+                model: row.try_get(0)?,
+                tasks,
+                passed_first_attempt,
+                pass_rate: if tasks == 0 {
+                    0.0
+                } else {
+                    passed_first_attempt as f64 / tasks as f64
+                },
+                verify_passed: row.try_get::<i64, _>(3)?.max(0) as u64,
+                average_attempts: row.try_get(4)?,
+                total_seconds: row.try_get(5)?,
+                average_seconds: row.try_get(6)?,
+                total_cost_usd: row.try_get(7)?,
+            });
+        }
+        Ok(stats)
     }
 
     pub async fn list_reviews(&self, task_id: Uuid) -> anyhow::Result<Vec<TaskReview>> {

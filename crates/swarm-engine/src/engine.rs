@@ -302,6 +302,8 @@ pub struct TaskReport {
     pub output_tokens: Option<u64>,
     /// Cost in US dollars: the runtime's own number when it gave one, otherwise the price table.
     pub cost_usd: Option<f64>,
+    /// Time from acquiring the worker slot until the task reported its outcome.
+    pub duration_ms: u64,
     /// Bounded preview with the stored handle line; never the full output.
     pub worker_output: String,
     /// Stable handle of the stored full worker output, when a sink persisted it.
@@ -331,6 +333,7 @@ impl TaskReport {
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
+            duration_ms: 0,
             worker_output: String::new(),
             worker_output_id: None,
             worker_output_bytes: 0,
@@ -705,12 +708,14 @@ impl SwarmEngine {
             }
         };
 
+        let started = std::time::Instant::now();
         if let Err(error) = self
             .run_task_inner(swarm_id, &task, &dependency_branches, &mut report)
             .await
         {
             report.outcome = TaskOutcome::Failed(error.to_string());
         }
+        report.duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         drop(permit);
 
         let detail = match &report.outcome {

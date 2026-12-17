@@ -13663,6 +13663,68 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/model-stats": {
+      "get": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "project_model_stats",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "First-attempt verify pass rate and cost per worker model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectModelStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/team": {
       "get": {
         "tags": [
@@ -32616,6 +32678,66 @@
           }
         }
       },
+      "ModelPassRate": {
+        "type": "object",
+        "description": "First-attempt verification results of the worker tasks of one model in one project.",
+        "required": [
+          "model",
+          "tasks",
+          "passed_first_attempt",
+          "pass_rate",
+          "verify_passed",
+          "average_attempts",
+          "total_seconds",
+          "average_seconds"
+        ],
+        "properties": {
+          "average_attempts": {
+            "type": "number",
+            "format": "double"
+          },
+          "average_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "model": {
+            "type": "string",
+            "description": "Worker model label (`runtime/model`) recorded for the task's first attempt."
+          },
+          "pass_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "`passed_first_attempt / tasks`; zero when the model has no finished task yet."
+          },
+          "passed_first_attempt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tasks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "total_cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Sum of known task costs; `None` when no task reported a cost."
+          },
+          "total_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "verify_passed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "ModelRoleResponse": {
         "type": "object",
         "required": [
@@ -34215,6 +34337,25 @@
               "$ref": "#/components/schemas/ProjectRecord"
             },
             "description": "The same projects in the shape the Command Center renders."
+          }
+        }
+      },
+      "ProjectModelStats": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelPassRate"
+            }
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

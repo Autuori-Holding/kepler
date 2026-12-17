@@ -1177,6 +1177,7 @@ dependencies = [
  "kepler-agent-adapters",
  "kepler-agent-runtime",
  "kepler-swarm-board",
+ "rand 0.8.8",
  "serde",
  "serde_json",
  "serde_yaml",

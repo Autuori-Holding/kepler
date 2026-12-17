@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kepler_swarm_engine::{
+    routing::{thompson_order, ModelRecord},
     AgentLaunch, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent, SwarmPlan,
     TaskOutcome, TaskReport, WorktreeManager,
 };
+use rand::Rng;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -116,6 +118,58 @@ fn default_worker(fixed: Option<&str>) -> Result<String, String> {
 
 pub fn launch_for_order(order: &Order) -> Result<AgentLaunch, String> {
     launch_for_model(&order.model)
+}
+
+/// Orders the configured `KEPLER_WORKER_MODEL` chain with Thompson sampling over the project's
+/// first-attempt verify history: Beta(1 + passed, 1 + other) per model, configured order for ties.
+/// Models with no history keep the Beta(1, 1) prior and are sampled like the others.
+pub fn routed_worker_chain<R: Rng + ?Sized>(
+    configured: Option<&str>,
+    records: &[ModelRecord],
+    rng: &mut R,
+) -> Result<AgentLaunch, String> {
+    let raw = default_worker(configured)?;
+    let mut keyed: Vec<(String, String)> = Vec::new();
+    for entry in raw
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+    {
+        let launch = single_launch(entry)?;
+        let key = launch_label(&launch);
+        if !keyed.iter().any(|(existing, _)| existing == &key) {
+            keyed.push((key, entry.to_string()));
+        }
+    }
+    if keyed.is_empty() {
+        return worker_chain(&raw);
+    }
+    let model_records: Vec<ModelRecord> = keyed
+        .iter()
+        .map(|(key, _)| {
+            let (passed, other) = records
+                .iter()
+                .find(|record| &record.model == key)
+                .map(|record| (record.passed_first_attempt, record.other))
+                .unwrap_or((0, 0));
+            ModelRecord {
+                model: key.clone(),
+                passed_first_attempt: passed,
+                other,
+            }
+        })
+        .collect();
+    let order = thompson_order(&model_records, rng);
+    let ordered: Vec<String> = order
+        .iter()
+        .filter_map(|model| {
+            keyed
+                .iter()
+                .find(|(key, _)| key == model)
+                .map(|(_, entry)| entry.clone())
+        })
+        .collect();
+    worker_chain(&ordered.join(","))
 }
 
 /// The launch of a registered agent: runtime, command, args, env and model come from the pool row,
@@ -325,6 +379,7 @@ async fn resolve_worker(
     state: &AppState,
     members: &[TeamMember],
     order: &Order,
+    routed_auto: Option<&AgentLaunch>,
 ) -> Option<(Uuid, AgentLaunch, String)> {
     let order_ref = OrderRef {
         agent_id: order.agent_id,
@@ -337,10 +392,11 @@ async fn resolve_worker(
         tracing::warn!(agent = %registration.id, "the roster names a disabled agent");
         return None;
     }
-    let launch = inherit_model(
-        launch_for_registration(&registration),
-        launch_for_order(order).ok().as_ref(),
-    );
+    let fallback = match routed_auto {
+        Some(launch) if is_worker_alias(order.model.trim()) => Some(launch.clone()),
+        _ => launch_for_order(order).ok(),
+    };
+    let launch = inherit_model(launch_for_registration(&registration), fallback.as_ref());
     Some((member.id, launch, registration.system_prompt))
 }
 
@@ -385,13 +441,62 @@ pub async fn dispatch_run(
         None => Vec::new(),
     };
 
+    // The `auto` chain is ordered once per dispatch from this project's first-attempt outcomes.
+    let routed_auto = if orders
+        .iter()
+        .any(|order| is_worker_alias(order.model.trim()))
+    {
+        let stats = state
+            .swarm
+            .project_model_stats(run.project_id)
+            .await
+            .map_err(ApiError::internal)?;
+        let records: Vec<ModelRecord> = stats
+            .iter()
+            .map(|stat| ModelRecord {
+                model: stat.model.clone(),
+                passed_first_attempt: stat.passed_first_attempt.min(u32::MAX as u64) as u32,
+                other: stat
+                    .tasks
+                    .saturating_sub(stat.passed_first_attempt)
+                    .min(u32::MAX as u64) as u32,
+            })
+            .collect();
+        let configured = std::env::var("KEPLER_WORKER_MODEL").ok();
+        // Without the setting, keep the old fallback: a registered agent with its own model can
+        // still run, and an order left without any model fails with the validation error below.
+        if configured
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|value| !value.is_empty())
+        {
+            let mut rng = rand::thread_rng();
+            Some(
+                routed_worker_chain(configured.as_deref(), &records, &mut rng)
+                    .map_err(ApiError::validation)?,
+            )
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     let mut hints: Vec<Option<AgentLaunch>> = Vec::with_capacity(orders.len());
     let mut personas: Vec<String> = Vec::with_capacity(orders.len());
     for order in &orders {
-        let (hint, persona) = match resolve_worker(state, &members, order).await {
-            Some((_, launch, persona)) => (Some(launch), persona),
-            None => (None, String::new()),
-        };
+        let (hint, persona) =
+            match resolve_worker(state, &members, order, routed_auto.as_ref()).await {
+                Some((_, launch, persona)) => (Some(launch), persona),
+                None => (
+                    if is_worker_alias(order.model.trim()) {
+                        routed_auto.clone()
+                    } else {
+                        None
+                    },
+                    String::new(),
+                ),
+            };
         hints.push(hint);
         // The worker also reads the approved Brain notes, its own included.
         let agent_id = member_for_order(
@@ -667,7 +772,7 @@ async fn finalize_task(
     }
     if !result.succeeded() {
         let message = summary_for(result);
-        record_failure(state, run_id, assignment, &message).await;
+        record_status(state, run_id, assignment, "failed", &message, result).await;
         return (false, result.cost_usd);
     }
 
@@ -1078,6 +1183,7 @@ async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment,
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
+            duration_ms: 0,
             worker_output: String::new(),
             worker_output_id: None,
             worker_output_bytes: 0,
@@ -1089,6 +1195,45 @@ async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment,
         },
     )
     .await;
+}
+
+/// The model the task's first attempt ran with, as `runtime/model`. The launch's runtime is the
+/// same for every entry of a chain because `worker_chain` refuses mixed runtimes.
+fn worker_model_key(worker: &AgentLaunch, result: &TaskReport) -> String {
+    match result
+        .models
+        .first()
+        .map(|model| model.trim())
+        .filter(|model| !model.is_empty())
+    {
+        Some(model) => format!("{}/{model}", worker.runtime),
+        None => launch_label(worker),
+    }
+}
+
+/// The routing row written for one finished task.
+#[derive(Debug, Clone, PartialEq)]
+struct TaskOutcomeRow {
+    worker_model: String,
+    attempts: i32,
+    verify_exit_code: Option<i32>,
+    verify_passed: bool,
+    passed_first_attempt: bool,
+    seconds: f64,
+    cost_usd: Option<f64>,
+}
+
+fn task_outcome_row(worker: &AgentLaunch, result: &TaskReport) -> TaskOutcomeRow {
+    let verify_passed = result.verify_exit_code == Some(0) && result.commit_sha.is_some();
+    TaskOutcomeRow {
+        worker_model: worker_model_key(worker, result),
+        attempts: result.attempts as i32,
+        verify_exit_code: result.verify_exit_code,
+        verify_passed,
+        passed_first_attempt: verify_passed && result.attempts <= 1,
+        seconds: result.duration_ms as f64 / 1000.0,
+        cost_usd: result.cost_usd,
+    }
 }
 
 async fn record_status(
@@ -1134,6 +1279,25 @@ async fn record_status(
         {
             tracing::warn!(%error, %attempt_id, "failed to close the task attempt");
         }
+    }
+
+    // The routing row stores what this task cost in time, money and first-attempt success.
+    let row = task_outcome_row(&assignment.worker, result);
+    if let Err(error) = state
+        .swarm
+        .record_task_outcome(
+            dispatched.task_id,
+            &row.worker_model,
+            row.attempts,
+            row.verify_exit_code,
+            row.verify_passed,
+            row.passed_first_attempt,
+            row.seconds,
+            row.cost_usd,
+        )
+        .await
+    {
+        tracing::warn!(%error, task = %dispatched.task_id, "failed to record the task model outcome");
     }
 
     let _ = state
@@ -1309,6 +1473,7 @@ mod tests {
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
+            duration_ms: 0,
             worker_output: String::new(),
             worker_output_id: None,
             worker_output_bytes: 0,
@@ -1391,6 +1556,126 @@ mod tests {
             passing_evidence: false,
             latest_review_ok: true,
         }));
+    }
+
+    #[test]
+    fn routed_chain_prefers_the_model_with_the_better_first_attempt_record() {
+        use rand::rngs::StdRng;
+        use rand::SeedableRng;
+
+        let records = vec![
+            ModelRecord {
+                model: "opencode/b/two".to_string(),
+                passed_first_attempt: 0,
+                other: 20,
+            },
+            ModelRecord {
+                model: "opencode/a/one".to_string(),
+                passed_first_attempt: 20,
+                other: 0,
+            },
+        ];
+        let mut rng = StdRng::seed_from_u64(7);
+        let launch = routed_worker_chain(Some("opencode/b/two,opencode/a/one"), &records, &mut rng)
+            .expect("routed chain");
+        assert_eq!(launch.runtime, "opencode");
+        assert_eq!(launch.model.as_deref(), Some("a/one"));
+        assert_eq!(launch.fallbacks, vec!["b/two".to_string()]);
+
+        // No history: every configured model is still in the chain, each exactly once.
+        let empty: Vec<ModelRecord> = Vec::new();
+        let mut rng = StdRng::seed_from_u64(11);
+        let launch = routed_worker_chain(
+            Some("opencode/a/one, opencode/b/two, opencode/c/three"),
+            &empty,
+            &mut rng,
+        )
+        .expect("chain with no history");
+        let mut models = launch.model.clone().into_iter().collect::<Vec<_>>();
+        models.extend(launch.fallbacks.clone());
+        models.sort();
+        assert_eq!(models, vec!["a/one", "b/two", "c/three"]);
+
+        // The same seed gives the same order.
+        let mut first_rng = StdRng::seed_from_u64(99);
+        let first = routed_worker_chain(
+            Some("opencode/a/one,opencode/b/two"),
+            &empty,
+            &mut first_rng,
+        )
+        .expect("first");
+        let mut second_rng = StdRng::seed_from_u64(99);
+        let second = routed_worker_chain(
+            Some("opencode/a/one,opencode/b/two"),
+            &empty,
+            &mut second_rng,
+        )
+        .expect("second");
+        assert_eq!(first.model, second.model);
+        assert_eq!(first.fallbacks, second.fallbacks);
+
+        assert!(routed_worker_chain(None, &records, &mut rng).is_err());
+    }
+
+    #[test]
+    fn a_finished_task_row_carries_model_attempts_verify_seconds_and_cost() {
+        let report = || TaskReport {
+            task_id: "task".to_string(),
+            outcome: TaskOutcome::Succeeded,
+            attempts: 1,
+            branch: None,
+            worktree_path: None,
+            changed_files: Vec::new(),
+            exit_code: Some(0),
+            models: vec!["a/one".to_string()],
+            commit_sha: Some("abc".to_string()),
+            verify_exit_code: Some(0),
+            input_tokens: None,
+            output_tokens: None,
+            cost_usd: Some(0.4),
+            duration_ms: 1500,
+            worker_output: String::new(),
+            worker_output_id: None,
+            worker_output_bytes: 0,
+            worker_output_truncated: false,
+            verify_output: None,
+            verify_output_id: None,
+            verify_output_bytes: 0,
+            verify_output_truncated: false,
+        };
+        let worker = worker_chain("opencode/a/one,opencode/b/two").expect("chain");
+        let mut finished = report();
+        let row = task_outcome_row(&worker, &finished);
+        assert_eq!(row.worker_model, "opencode/a/one");
+        assert_eq!(row.attempts, 1);
+        assert_eq!(row.verify_exit_code, Some(0));
+        assert!(row.verify_passed);
+        assert!(row.passed_first_attempt);
+        assert!((row.seconds - 1.5).abs() < f64::EPSILON);
+        assert_eq!(row.cost_usd, Some(0.4));
+
+        // Passed on a second attempt: verify passed, but not on the first attempt.
+        finished.attempts = 2;
+        finished.models = vec!["a/one".to_string(), "b/two".to_string()];
+        finished.duration_ms = 4000;
+        let row = task_outcome_row(&worker, &finished);
+        assert_eq!(row.worker_model, "opencode/a/one");
+        assert!(row.verify_passed);
+        assert!(!row.passed_first_attempt);
+        assert!((row.seconds - 4.0).abs() < f64::EPSILON);
+
+        // A task that never reached verification keeps the launch model label.
+        let mut failed = report();
+        failed.outcome = TaskOutcome::Failed("silent".to_string());
+        failed.attempts = 0;
+        failed.commit_sha = None;
+        failed.verify_exit_code = None;
+        failed.models = Vec::new();
+        let row = task_outcome_row(&worker, &failed);
+        assert_eq!(row.worker_model, "opencode/a/one");
+        assert_eq!(row.attempts, 0);
+        assert!(!row.verify_passed);
+        assert!(!row.passed_first_attempt);
     }
 
     #[test]
