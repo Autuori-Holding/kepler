@@ -584,8 +584,28 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
         }
     }
 
+    let crate_libs = rust_crate_libs(root, &nodes);
     let mut imported: HashSet<(String, String)> = HashSet::new();
     for (source_file_key, import_text, file_path, line) in raw_imports {
+        // `use other_crate::...` points at that workspace crate's lib.rs, whatever the last path
+        // segment is; the stem lookup below cannot see a crate name.
+        if let Some(lib_key) = rust_use_root(&import_text).and_then(|name| crate_libs.get(name)) {
+            if *lib_key != source_file_key
+                && imported.insert((source_file_key.clone(), lib_key.clone()))
+            {
+                edges.push(KnowledgeEdge {
+                    id: Uuid::new_v4(),
+                    source_key: source_file_key.clone(),
+                    target_key: lib_key.clone(),
+                    relation: EdgeRelation::Imports,
+                    confidence_kind: ConfidenceKind::Extracted,
+                    confidence_score: 1.0,
+                    evidence_file: file_path.clone(),
+                    evidence_line: line,
+                    computed_at: now,
+                });
+            }
+        }
         let token = import_text
             .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
             .rfind(|s| !s.is_empty())
@@ -629,6 +649,52 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
     };
 
     Ok(KnowledgeGraph::from_snapshot(snapshot))
+}
+
+/// Workspace crates by name (hyphens as underscores, the way `use` spells them) to the key of
+/// their `src/lib.rs` node, read from each `Cargo.toml` next to an indexed `lib.rs`.
+fn rust_crate_libs(root: &Path, nodes: &[KnowledgeNode]) -> HashMap<String, String> {
+    let mut libs = HashMap::new();
+    for node in nodes.iter().filter(|n| n.kind == NodeKind::File) {
+        let Some(dir) = node.file_path.strip_suffix("/src/lib.rs") else {
+            continue;
+        };
+        let Ok(manifest) = fs::read_to_string(root.join(dir).join("Cargo.toml")) else {
+            continue;
+        };
+        if let Some(name) = cargo_package_name(&manifest) {
+            libs.insert(name.replace('-', "_"), node.key.clone());
+        }
+    }
+    libs
+}
+
+/// The `name` of the `[package]` table; a manifest without one (a pure workspace) has none.
+fn cargo_package_name(manifest: &str) -> Option<String> {
+    let mut in_package = false;
+    for line in manifest.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_package = line == "[package]";
+        } else if in_package {
+            if let Some(rest) = line.strip_prefix("name") {
+                let value = rest.trim_start().strip_prefix('=')?.trim();
+                return Some(value.trim_matches('"').to_string());
+            }
+        }
+    }
+    None
+}
+
+/// The first path segment of a Rust `use`: `use kepler_x::{A, B};` gives `kepler_x`.
+fn rust_use_root(import_text: &str) -> Option<&str> {
+    let text = import_text.trim();
+    let text = text.strip_prefix("pub ").unwrap_or(text);
+    let text = text.strip_prefix("use ")?.trim_start_matches("::");
+    let end = text
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(text.len());
+    (end > 0).then(|| &text[..end])
 }
 
 struct ExtractedFacts {
@@ -962,6 +1028,40 @@ mod tests {
             !names.contains(&"vendored"),
             "a minified file is not source"
         );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_use_of_a_workspace_crate_links_to_that_crates_lib_rs() {
+        let root = temp_repo_path("crates");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("a/src")).expect("a");
+        fs::create_dir_all(root.join("b/src")).expect("b");
+        fs::write(
+            root.join("a/Cargo.toml"),
+            "[package]\nname = \"crate-a\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("manifest a");
+        fs::write(
+            root.join("b/Cargo.toml"),
+            "[package]\nname = \"crate-b\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("manifest b");
+        fs::write(root.join("a/src/lib.rs"), "pub fn alpha() -> i32 { 1 }\n").expect("a lib");
+        fs::write(
+            root.join("b/src/lib.rs"),
+            "use crate_a::alpha;\n\npub fn beta() -> i32 { alpha() }\n",
+        )
+        .expect("b lib");
+
+        let kg = index_repository(&root).expect("index");
+        let linked = kg.snapshot.edges.iter().any(|e| {
+            e.relation == EdgeRelation::Imports
+                && e.source_key == "file:b/src/lib.rs"
+                && e.target_key == "file:a/src/lib.rs"
+        });
+        assert!(linked, "{:?}", kg.snapshot.edges);
 
         let _ = fs::remove_dir_all(&root);
     }
