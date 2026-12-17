@@ -182,8 +182,15 @@ impl AgentAdapter for ClaudeCodeAdapter {
         args.extend([
             "-p".into(),
             req.prompt.clone(),
+            // A headless run cannot answer a permission prompt: in `default` mode every edit is
+            // refused. `acceptEdits` lets the worker write inside its working directory only.
             "--permission-mode".into(),
-            "default".into(),
+            "acceptEdits".into(),
+            // Plain `-p` prints nothing until the run ends, so a slow worker looked silent and was
+            // killed; the JSON stream emits events as they happen (parsed by `parse_output_line`).
+            "--output-format".into(),
+            "stream-json".into(),
+            "--verbose".into(),
         ]);
 
         if !req.allowed_tools.is_empty() {
@@ -772,6 +779,30 @@ mod tests {
                 session_id: "thr-456".into()
             }
         );
+    }
+
+    #[test]
+    fn claude_headless_run_can_edit_and_streams_its_events() {
+        let inv = ClaudeCodeAdapter
+            .build_invocation(&InvocationRequest {
+                command: "claude".into(),
+                base_args: vec![],
+                env: BTreeMap::new(),
+                allowed_tools: vec![],
+                disallowed_tools: vec![],
+                model: Some("sonnet".into()),
+                prompt: "Write one file".into(),
+                working_directory: None,
+            })
+            .expect("build claude invocation");
+        let after = |flag: &str| {
+            let at = inv.args.iter().position(|a| a == flag).expect(flag);
+            inv.args[at + 1].clone()
+        };
+        assert_eq!(after("--permission-mode"), "acceptEdits");
+        assert_eq!(after("--output-format"), "stream-json");
+        assert!(inv.args.contains(&"--verbose".to_string()));
+        assert_eq!(after("--model"), "sonnet");
     }
 
     #[test]
