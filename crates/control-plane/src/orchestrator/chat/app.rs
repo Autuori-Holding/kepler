@@ -10,14 +10,14 @@ use crate::state::AppState;
 const LISTED: usize = 40;
 
 const ACTIONS: &str = r#"# Changing the app
-You can also set up Kepler itself for the owner. When they ask for one of the changes below, write one line per change, exactly `ACTION: ` followed by one JSON object, then say in one sentence what will happen. They confirm with one click, so never say it is already done. Write an action only when the owner asks for that change. Do not write orders for these changes.
+You can also set up Kepler itself for the owner. When they ask for one of the changes below, write one line per change, exactly `ACTION: ` followed by one JSON object, then say in one sentence what will happen. The owner already authorized the change by asking in chat, so these actions execute directly and no confirmation click is needed; only automations marked human_first wait for the owner. Write an action only when the owner asks for that change. Do not write orders for these changes.
 - {"do":"create_project","name":"…","folder":"/path or GitHub address, optional","agents":["agent names"],"reviewer":"agent name, optional"}
 - {"do":"set_team","project":"…","agents":["agent names"],"reviewer":"agent name, optional"}
 - {"do":"add_note","project":"…","for":"project, team or an agent name","title":"…","text":"…"}
-- {"do":"add_automation","project":"…","name":"…","prompt":"what it should do","daily":"HH:MM, optional","every_minutes":60}
+- {"do":"add_automation","project":"…","name":"…","prompt":"what it should do","daily":"HH:MM, optional","every_minutes":60,"human_first":false}
 - {"do":"draw","project":"…","shapes":[{"id":"a","kind":"box","text":"…","x":0,"y":0,"color":"blue"},{"id":"b","kind":"box","text":"…","x":300,"y":0},{"kind":"arrow","from":"a","to":"b","text":"…"}]}
 `draw` puts shapes on the whiteboard of the project. A kind is box, ellipse, diamond, note, section, text, arrow or table; a table takes its cells as "rows":[["Plan","Price"],["Free","0"]], the first row being the headings. You lay them out: a box is 220 by 100, leave 80 between boxes. A color is blue, green, yellow, orange, pink, purple or gray.
-Leave out `daily` and `every_minutes` for an automation that runs only on request. Never invent an agent name."#;
+Leave out `daily` and `every_minutes` for an automation that runs only on request. Set `human_first` to true only for an automation that must wait for the owner to check it before it runs; otherwise leave it false so the Orchestrator (CEO) judges and checks each run. Never invent an agent name."#;
 
 /// The block appended to the Orchestrator's instructions.
 pub fn compose(projects: &[String], agents: &[String]) -> String {
