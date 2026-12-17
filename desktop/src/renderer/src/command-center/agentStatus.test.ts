@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { HerdrSession, Project, Repository, Task } from '../../../shared/commandCenter';
-import { agentNews, agentRows, projectState } from './agentStatus';
+import { attentionRank, agentNews, agentRows, projectState, sessionAttention, taskAttention } from './agentStatus';
 
 const now = Date.parse('2026-01-02T12:00:00Z');
 const projects = [{ id: 'p', name: 'shop' }] as Project[];
@@ -18,8 +18,24 @@ test('terminals and tasks fall into the states Herdr uses', () => {
     now,
   );
 
-  expect(rows.map((r) => [r.key, r.state])).toEqual([['t', 'waiting'], ['ask', 'waiting'], ['run', 'working']]);
-  expect(projectState(rows, 'p')).toBe('waiting');
+  expect(rows.map((r) => [r.key, r.state])).toEqual([['t', 'needs_you'], ['ask', 'needs_you'], ['run', 'working']]);
+  expect(projectState(rows, 'p')).toBe('needs_you');
+});
+
+test('the shared vocabulary covers sessions and maps task statuses without renaming them', () => {
+  expect(sessionAttention('awaiting_input')).toBe('needs_you');
+  expect(sessionAttention('running')).toBe('working');
+  expect(sessionAttention('disconnected')).toBe('waiting');
+  expect(sessionAttention('completed')).toBe('done');
+  expect(sessionAttention('idle')).toBe('idle');
+  expect(sessionAttention('stopped')).toBeNull();
+  expect(['in_review', 'blocked'].map((status) => taskAttention(status))).toEqual(['needs_you', 'needs_you']);
+  expect(taskAttention('in_progress')).toBe('working');
+  expect(taskAttention('todo')).toBe('waiting');
+  expect(taskAttention('backlog')).toBe('idle');
+  expect(taskAttention('done')).toBe('done');
+  expect(attentionRank('needs_you')).toBeLessThan(attentionRank('working'));
+  expect(attentionRank('idle')).toBeGreaterThan(attentionRank('waiting'));
 });
 
 test('a terminal belongs to the project whose folder it is in, and to none otherwise', () => {

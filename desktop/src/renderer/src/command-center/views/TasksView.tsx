@@ -5,6 +5,9 @@ import { ArrowUpRight, Plus, Search, Trash2 } from 'lucide-react';
 import type { Agent, Project, Repository, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { sliceWithShowMore } from '../uiPrimitives';
+import { taskAttention, taskStatusLabel } from '../agentStatus';
+import { AttentionGlyph, TaskStatusBadge } from '../components/AttentionBadge';
+import { TaskWorkspaceAction } from '../components/TaskWorkspaceAction';
 import { ConfirmDialog, EmptyStateCard, FilterChipBar, ListShowMore, SideSheet } from '../components/UiStates';
 
 interface TasksViewProps {
@@ -24,18 +27,20 @@ type ViewTab = 'list' | 'tree' | 'my_work' | 'blocked' | 'completed';
 
 const STATUSES: TaskStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done'];
 const STATUS_LABELS: Record<TaskStatus, string> = {
-  backlog: 'Backlog',
-  todo: 'To Do',
-  in_progress: 'In Progress',
-  in_review: 'In Review',
-  blocked: 'Blocked',
-  done: 'Done',
+  backlog: taskStatusLabel('backlog'),
+  todo: taskStatusLabel('todo'),
+  in_progress: taskStatusLabel('in_progress'),
+  in_review: taskStatusLabel('in_review'),
+  blocked: taskStatusLabel('blocked'),
+  done: taskStatusLabel('done'),
 };
 const PRIORITIES: TaskPriority[] = ['critical', 'high', 'medium', 'low'];
 
 interface InspectorProps {
   task: Task;
   projectName: string;
+  projects: Project[];
+  repositories: Repository[];
   repositoryName?: string;
   members: UserPublic[];
   agents: Agent[];
@@ -47,6 +52,8 @@ interface InspectorProps {
 function TaskInspector({
   task,
   projectName,
+  projects,
+  repositories,
   repositoryName,
   members,
   agents,
@@ -178,6 +185,16 @@ function TaskInspector({
           </>
         ) : null}
       </p>
+      <div className="kp-task-inspector-bar">
+        <TaskStatusBadge status={task.status} showAttention />
+        <TaskWorkspaceAction
+          task={task}
+          projects={projects}
+          repositories={repositories}
+          onCreated={onRefresh}
+          onToast={onToast}
+        />
+      </div>
       {error && <p className="kp-task-feedback is-bad" role="alert">{error}</p>}
       <form className="kp-task-form" onSubmit={handleSave}>
         <div className="cc-field">
@@ -398,6 +415,7 @@ export function TasksView({
   const [viewTab, setViewTab] = useState<ViewTab>(treeFilter ? 'tree' : 'list');
   useEffect(() => {
     if (treeFilter) setViewTab('tree');
+    if (treeFilter?.taskId) setSelectedTaskId(treeFilter.taskId);
   }, [treeFilter]);
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -512,6 +530,8 @@ export function TasksView({
           key={activeTask.id}
           task={activeTask}
           projectName={projectName(activeTask.projectId)}
+          projects={projects}
+          repositories={repositories}
           repositoryName={repositoryName(activeTask.repositoryId)}
           members={members}
           agents={agents}
@@ -710,8 +730,11 @@ export function TasksView({
           <TaskTreeBoard
             tasks={filtered}
             projects={projects}
+            repositories={repositories}
             agents={agents}
             initialFilter={treeFilter}
+            onToast={onToast}
+            onWorkspaceCreated={onRefresh}
             onMove={handleStatusChange}
             onAssign={async (taskId, agentId) => {
               try {
@@ -768,17 +791,20 @@ export function TasksView({
                             )}
                           </td>
                           <td data-label="Status" onClick={(e) => e.stopPropagation()}>
-                            <select
-                              aria-label={`Status for ${t.key}`}
-                              className="cc-select"
-                              style={{ padding: '3px 6px', fontSize: 12 }}
-                              value={t.status}
-                              onChange={(e) => void handleStatusChange(t.id, e.target.value as TaskStatus)}
-                            >
-                              {STATUSES.map((s) => (
-                                <option key={s} value={s}>{STATUS_LABELS[s]}</option>
-                              ))}
-                            </select>
+                            <span className="kp-task-status-cell">
+                              <AttentionGlyph state={taskAttention(t.status)} />
+                              <select
+                                aria-label={`Status for ${t.key}`}
+                                className="cc-select"
+                                style={{ padding: '3px 6px', fontSize: 12 }}
+                                value={t.status}
+                                onChange={(e) => void handleStatusChange(t.id, e.target.value as TaskStatus)}
+                              >
+                                {STATUSES.map((s) => (
+                                  <option key={s} value={s}>{STATUS_LABELS[s]}</option>
+                                ))}
+                              </select>
+                            </span>
                           </td>
                           <td data-label="Priority">
                             <span className={`cc-status ${t.priority === 'critical' ? 'danger' : t.priority === 'high' ? 'warn' : ''}`}>

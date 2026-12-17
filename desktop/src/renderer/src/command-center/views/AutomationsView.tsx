@@ -14,6 +14,7 @@ import type {
   Incident,
   Project,
   Repository,
+  Task,
   TeamNotification,
   UserPublic,
 } from '../../../../shared/commandCenter';
@@ -43,10 +44,12 @@ export interface AutomationsViewProps {
   approvals: Approval[];
   incidents: Incident[];
   notifications: TeamNotification[];
+  tasks?: Task[];
   runs: AgentRun[];
   currentUser: UserPublic;
   runtime: MissionRuntimeBridge;
   onRefresh: () => Promise<void>;
+  onOpenTask?: (task: Task) => void;
   onToast: (msg: string) => void;
   active: boolean;
 }
@@ -67,10 +70,12 @@ export function AutomationsView({
   approvals,
   incidents,
   notifications,
+  tasks = [],
   runs,
   currentUser,
   runtime,
   onRefresh,
+  onOpenTask,
   onToast,
   active,
 }: AutomationsViewProps): ReactElement {
@@ -378,9 +383,11 @@ export function AutomationsView({
             incidents={incidents}
             notifications={notifications}
             projects={projects}
+            tasks={tasks}
             currentUser={currentUser}
             runtime={runtime}
             onRefresh={onRefresh}
+            onOpenTask={onOpenTask}
             onToast={onToast}
           />
           {runs.length > 0 && (

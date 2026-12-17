@@ -3,7 +3,7 @@ import type { MenuNode } from './cascadeMenu';
 
 export type ContextTarget =
   | { kind: 'project'; projectId: string }
-  | { kind: 'tasks'; projectId: string; agentId?: string }
+  | { kind: 'tasks'; projectId: string; agentId?: string; taskId?: string }
   | { kind: 'brain'; scope: 'project' | 'team' | 'agent'; projectId: string; agentId?: string }
   | { kind: 'team'; projectId: string }
   | { kind: 'agent'; agentId: string }

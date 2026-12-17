@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { sliceWithShowMore } from '../uiPrimitives';
+import { AttentionBadge, AttentionGlyph } from '../components/AttentionBadge';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
 
 interface ApprovalsInboxViewProps {
@@ -30,6 +31,21 @@ interface ApprovalsInboxViewProps {
 
 const CAN_DECIDE_ROLES = new Set(['owner', 'admin', 'tech_lead', 'devops', 'reviewer']);
 const DEFAULT_PAGE_SIZE = 15;
+
+export function canDecideApprovals(user: UserPublic): boolean {
+  return CAN_DECIDE_ROLES.has(user.role);
+}
+
+export function approvalAttention(status: Approval['status']): 'needs_you' | 'done' | 'waiting' | 'idle' {
+  if (status === 'pending') return 'needs_you';
+  if (status === 'approved') return 'done';
+  if (status === 'expired') return 'waiting';
+  return 'idle';
+}
+
+export function approvalStatusLabel(status: Approval['status']): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
 
 export function ApprovalsInboxView({
   mode,
@@ -73,7 +89,7 @@ export function ApprovalsInboxView({
   const [inboxLimit, setInboxLimit] = useState(DEFAULT_PAGE_SIZE);
   const [busy, setBusy] = useState(false);
 
-  const canDecide = CAN_DECIDE_ROLES.has(currentUser.role);
+  const canDecide = canDecideApprovals(currentUser);
 
   const filteredApprovals = useMemo(() => {
     const q = aprQuery.trim().toLowerCase();
@@ -384,7 +400,7 @@ export function ApprovalsInboxView({
                       </div>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                         <StepStateBadge status={apr.riskLevel === 'critical' || apr.riskLevel === 'high' ? 'blocked' : 'waiting'} detail={`${apr.riskLevel} risk`} />
-                        <StepStateBadge status={apr.status} />
+                        <AttentionBadge state={approvalAttention(apr.status)} label={approvalStatusLabel(apr.status)} />
                       </div>
                     </div>
                     {(apr.context || apr.rationale) && (
@@ -449,7 +465,8 @@ export function ApprovalsInboxView({
                 <div className="cc-row-item" key={inc.id}>
                   <div>
                     <div className="cc-row-title">
-                      <span className="cc-mono" style={{ color: 'var(--cc-danger)', marginRight: 8 }}>{inc.severity.toUpperCase()}</span>
+                      <AttentionGlyph state={inc.status === 'resolved' ? 'done' : inc.status === 'mitigated' ? 'waiting' : 'needs_you'} />
+                      <span className="cc-mono" style={{ color: 'var(--cc-danger)', marginLeft: 6, marginRight: 8 }}>{inc.severity.toUpperCase()}</span>
                       {inc.title}
                     </div>
                     <div className="cc-row-meta">

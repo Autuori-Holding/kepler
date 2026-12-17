@@ -209,6 +209,7 @@ describe('TasksView', () => {
     act(() => actions!.click());
     await settle();
     expect(document.body.textContent).toContain('Open details');
+    expect(document.body.textContent).toContain('Start workspace');
     expect(document.body.textContent).toContain('Unassigned');
 
     const open = [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Open details');

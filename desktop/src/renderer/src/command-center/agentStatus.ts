@@ -1,18 +1,90 @@
-// Who is doing what, the way Herdr tells it: waiting for you, working, done, idle.
-import type { EngineeringVertical, HerdrSession, Project, Repository, Task } from '../../../shared/commandCenter';
+// Who is doing what, the way Herdr tells it: needs you, working, waiting, done, idle.
+import type { EngineeringVertical, HerdrSession, Project, Repository, Task, TaskStatus } from '../../../shared/commandCenter';
 
-export type AgentState = 'waiting' | 'working' | 'done' | 'idle';
+export type AttentionState = 'needs_you' | 'working' | 'waiting' | 'done' | 'idle';
 
-export const AGENT_STATES: ReadonlyArray<{ state: AgentState; label: string }> = [
-  { state: 'waiting', label: 'Waiting for you' },
-  { state: 'working', label: 'Working' },
-  { state: 'done', label: 'Done' },
-  { state: 'idle', label: 'Idle' },
+export interface AttentionMeta {
+  state: AttentionState;
+  label: string;
+  hint: string;
+}
+
+/** One vocabulary for every screen: what needs the owner first, then what is moving, what is queued, what finished, what rests. */
+export const ATTENTION_STATES: ReadonlyArray<AttentionMeta> = [
+  { state: 'needs_you', label: 'Needs you', hint: 'Waiting for your answer or decision' },
+  { state: 'working', label: 'Working', hint: 'An agent is working on it' },
+  { state: 'waiting', label: 'Waiting', hint: 'Queued or waiting on another step' },
+  { state: 'done', label: 'Done', hint: 'Finished' },
+  { state: 'idle', label: 'Idle', hint: 'Nothing underway' },
 ];
+
+export const ATTENTION_BY_STATE: Readonly<Record<AttentionState, AttentionMeta>> = Object.fromEntries(
+  ATTENTION_STATES.map((meta) => [meta.state, meta]),
+) as Record<AttentionState, AttentionMeta>;
+
+export function attentionMeta(state: AttentionState): AttentionMeta {
+  return ATTENTION_BY_STATE[state];
+}
+
+export function attentionLabel(state: AttentionState): string {
+  return ATTENTION_BY_STATE[state].label;
+}
+
+/** Lower rank is more urgent: a project shows the most urgent state among its agents. */
+export function attentionRank(state: AttentionState): number {
+  return ATTENTION_STATES.findIndex((meta) => meta.state === state);
+}
+
+/** Kept as the older name for the same states. */
+export type AgentState = AttentionState;
+export const AGENT_STATES: ReadonlyArray<{ state: AttentionState; label: string }> = ATTENTION_STATES;
+
+/** Task states keep their distinct names; the visual vocabulary is shared. */
+export const TASK_STATUS_META: Readonly<Record<TaskStatus, { label: string; attention: AttentionState }>> = {
+  backlog: { label: 'Backlog', attention: 'idle' },
+  todo: { label: 'To do', attention: 'waiting' },
+  in_progress: { label: 'In progress', attention: 'working' },
+  in_review: { label: 'In review', attention: 'needs_you' },
+  blocked: { label: 'Blocked', attention: 'needs_you' },
+  done: { label: 'Done', attention: 'done' },
+};
+
+export function taskAttention(status: TaskStatus | string): AttentionState {
+  return TASK_STATUS_META[status as TaskStatus]?.attention ?? 'idle';
+}
+
+export function taskStatusLabel(status: TaskStatus | string): string {
+  return TASK_STATUS_META[status as TaskStatus]?.label ?? status;
+}
+
+export function taskNeedsYou(status: TaskStatus | string): boolean {
+  return taskAttention(status) === 'needs_you';
+}
+
+/** The shared state of a Herdr session; stopped history is not listed. */
+export function sessionAttention(state: HerdrSession['state']): AttentionState | null {
+  switch (state) {
+    case 'awaiting_input':
+    case 'failed':
+      return 'needs_you';
+    case 'running':
+    case 'starting':
+      return 'working';
+    case 'completed':
+      return 'done';
+    case 'idle':
+      return 'idle';
+    case 'disconnected':
+    case 'runtime_unavailable':
+      return 'waiting';
+    default:
+      return null;
+  }
+}
 
 export interface AgentRow {
   key: string;
-  state: AgentState;
+  state: AttentionState;
   name: string;
   faceId: string;
   projectId: string;
@@ -33,32 +105,27 @@ export function sessionProject(session: HerdrSession, projects: Project[], repos
   return projects.some((p) => p.id === repo?.projectId) ? repo?.projectId : undefined;
 }
 
-function sessionState(session: HerdrSession): { state: AgentState; detail: string } | null {
+function sessionState(session: HerdrSession): { state: AttentionState; detail: string } | null {
+  const state = sessionAttention(session.state);
+  if (!state) return null;
   switch (session.state) {
     case 'awaiting_input':
-      return { state: 'waiting', detail: 'Needs your answer' };
+      return { state, detail: 'Needs your answer' };
     case 'failed':
-      return { state: 'waiting', detail: 'Failed' };
-    case 'running':
-    case 'starting':
-      return { state: 'working', detail: session.cliName };
-    case 'completed':
-      return { state: 'done', detail: session.cliName };
-    case 'idle':
-      return { state: 'idle', detail: session.cliName };
+      return { state, detail: 'Failed' };
     default:
-      return null;
+      return { state, detail: session.cliName };
   }
 }
 
-function taskState(task: Task): { state: AgentState; detail: string } | null {
+function taskState(task: Task): { state: AttentionState; detail: string } | null {
   switch (task.status) {
     case 'in_progress':
       return { state: 'working', detail: task.title };
     case 'in_review':
-      return { state: 'waiting', detail: `Review: ${task.title}` };
+      return { state: 'needs_you', detail: `Review: ${task.title}` };
     case 'blocked':
-      return { state: 'waiting', detail: `Blocked: ${task.title}` };
+      return { state: 'needs_you', detail: `Blocked: ${task.title}` };
     case 'done':
       return { state: 'done', detail: task.title };
     default:
@@ -101,11 +168,11 @@ export function agentRows(
 }
 
 /** The state a whole project shows: the most urgent one among its agents. */
-export function projectState(rows: AgentRow[], projectId: string): AgentState | undefined {
-  return AGENT_STATES.find(({ state }) => rows.some((row) => row.projectId === projectId && row.state === state))?.state;
+export function projectState(rows: AgentRow[], projectId: string): AttentionState | undefined {
+  return ATTENTION_STATES.find(({ state }) => rows.some((row) => row.projectId === projectId && row.state === state))?.state;
 }
 
 /** The rows that have just started waiting or just finished: worth telling the owner. */
-export function agentNews(before: Map<string, AgentState>, rows: AgentRow[]): AgentRow[] {
-  return rows.filter((row) => (row.state === 'waiting' || row.state === 'done') && before.has(row.key) && before.get(row.key) !== row.state);
+export function agentNews(before: Map<string, AttentionState>, rows: AgentRow[]): AgentRow[] {
+  return rows.filter((row) => (row.state === 'needs_you' || row.state === 'done') && before.has(row.key) && before.get(row.key) !== row.state);
 }

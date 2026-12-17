@@ -1,8 +1,10 @@
 // One card of the board: everything about it is edited, split into sub-cards or deleted here.
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { Trash2, Unlink, X } from 'lucide-react';
-import type { Agent, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
+import type { Agent, HerdrSession, Project, Repository, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { BOARD_COLUMNS } from '../hyperBoard';
+import { TaskStatusBadge } from './AttentionBadge';
+import { TaskWorkspaceAction } from './TaskWorkspaceAction';
 
 export type CardPatch = Partial<
   Pick<
@@ -28,12 +30,17 @@ interface Props {
   tasks: Task[];
   agents: Agent[];
   members: UserPublic[];
+  projects?: Project[];
+  repositories?: Repository[];
   projectName: string;
   age: (from: string) => string;
   onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
   onSplit: (parent: Task, title: string) => Promise<void>;
   onOpen: (taskId: string) => void;
+  onOpenSession?: (session: HerdrSession) => void;
+  onWorkspaceCreated?: () => void | Promise<void>;
+  onToast?: (msg: string) => void;
   onClose: () => void;
 }
 
@@ -42,12 +49,17 @@ export function CardDrawer({
   tasks,
   agents,
   members,
+  projects = [],
+  repositories = [],
   projectName,
   age,
   onUpdate,
   onDelete,
   onSplit,
   onOpen,
+  onOpenSession,
+  onWorkspaceCreated,
+  onToast,
   onClose,
 }: Props): ReactElement {
   const [title, setTitle] = useState(task.title);
@@ -134,6 +146,17 @@ export function CardDrawer({
           <X size={15} aria-hidden="true" />
         </button>
       </header>
+      <div className="kp-hb-detail-actions">
+        <TaskStatusBadge status={task.status} showAttention />
+        <TaskWorkspaceAction
+          task={task}
+          projects={projects}
+          repositories={repositories}
+          onOpenSession={onOpenSession}
+          onCreated={onWorkspaceCreated}
+          onToast={onToast}
+        />
+      </div>
       {error && <p className="kp-hb-note is-bad" role="alert">{error}</p>}
       <p className="kp-hb-feedback" role="status" aria-live="polite">
         {saving ? 'Saving…' : saved ? 'Saved' : ''}

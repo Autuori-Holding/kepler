@@ -134,6 +134,7 @@ import { AntigravityComposer, type ComposerAutonomy, type ComposerMode } from '.
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
 import { TeamDialog } from '../components/TeamDialog';
 import { useAgentAlerts, useAgentRows } from '../useAgentRows';
+import { OPEN_SESSION_EVENT } from '../useLiveSessions';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
 import type { ProjectsHubTab } from './ProjectsHubView';
@@ -2463,6 +2464,21 @@ export function MissionControlView({
     setLayoutPrefs((prev) => ({ ...prev, focusedProjectId: projectId }));
   };
 
+  // A task card or the sidebar can ask for a terminal session from any screen: open the Agents workspace on it.
+  useEffect(() => {
+    const openSession = (): void => {
+      if (activeView !== 'agents' || centerMode !== 'agents') onNavigate('agents', 'team');
+      if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+    };
+    window.addEventListener(OPEN_SESSION_EVENT, openSession);
+    return () => window.removeEventListener(OPEN_SESSION_EVENT, openSession);
+  }, [activeView, centerMode, onNavigate]);
+
+  const openTaskFromInbox = useCallback(
+    (task: Task) => onOpenContext({ kind: 'tasks', projectId: task.projectId, taskId: task.id }),
+    [onOpenContext],
+  );
+
   const mcpOptionsElement =
     composerMode === 'fast' && dockCliId === 'codex-cli' && dockRepoId ? (
       <details className="vdo-start-details">
@@ -2816,10 +2832,12 @@ export function MissionControlView({
                   approvals={approvals}
                   incidents={incidents}
                   notifications={notifications}
+                  tasks={tasks}
                   runs={runs}
                   currentUser={currentUser}
                   runtime={runtimeBridge}
                   onRefresh={onRefresh}
+                  onOpenTask={openTaskFromInbox}
                   onToast={onToast}
                   active={centerMode === 'automations' || centerMode === 'workflows'}
                 />
@@ -2866,7 +2884,13 @@ export function MissionControlView({
                   projects={projects}
                   agents={agents}
                   members={members}
+                  repositories={repositories}
                   projectId={effectiveFocusedProjectId ?? projects[0]?.id}
+                  onToast={onToast}
+                  onWorkspaceCreated={async () => {
+                    await loadData();
+                    await onRefresh();
+                  }}
                   onMove={async (taskId, status) => {
                     await api.updateTask(taskId, { status });
                     await loadData();

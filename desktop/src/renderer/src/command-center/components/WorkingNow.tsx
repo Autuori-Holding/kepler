@@ -4,6 +4,7 @@ import { AGENT_STATES, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
 import { askToOpenSession } from '../useLiveSessions';
 import { AgentFace } from './AgentFace';
+import { AttentionGlyph } from './AttentionBadge';
 
 interface WorkingNowProps {
   rows: AgentRow[];
@@ -32,7 +33,7 @@ export function WorkingNow({ rows, projects, onOpenAgents, onOpenBoard }: Workin
           <div key={state}>
             <div className="kp-ag-section-head">
               <span className="kp-ag-section-label">
-                <i className="kp-state" data-state={state} aria-hidden="true" /> {label} {group.length}
+                <AttentionGlyph state={state} /> {label} {group.length}
               </span>
             </div>
             {group.slice(0, SHOWN).map((row) => (

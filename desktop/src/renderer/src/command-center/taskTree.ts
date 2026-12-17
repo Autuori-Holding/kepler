@@ -1,6 +1,6 @@
 export interface TreeTask { id: string; projectId: string; assigneeAgentId?: string; status: string; dependencyTaskIds: string[] }
 export interface TreeMember { agent_id: string; role: string }
-export interface TaskFilter { projectId?: string; role?: string; agentId?: string }
+export interface TaskFilter { projectId?: string; role?: string; agentId?: string; taskId?: string }
 export interface TreeBranch { key: string; label: string; count: number; open: number; filter: TaskFilter; children: TreeBranch[] }
 export interface DependencyNode<T> { task: T; children: DependencyNode<T>[] }
 
