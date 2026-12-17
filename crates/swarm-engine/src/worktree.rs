@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use thiserror::Error;
 use tokio::process::Command;
@@ -82,6 +84,24 @@ pub struct Worktree {
     pub path: PathBuf,
 }
 
+/// `git worktree add` and `git worktree remove` scan `.git/worktrees` and are not safe in
+/// parallel in one repository: one command sees the half-written entry of another and fails with
+/// `failed to read .git/worktrees/<name>/commondir`. Every mutation of the repository's worktree
+/// list takes the lock of that repository, so parallel tasks still run in their own worktrees.
+fn repository_lock(repo: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: OnceLock<StdMutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
+        OnceLock::new();
+    let key = std::fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
+    let locks = LOCKS.get_or_init(|| StdMutex::new(HashMap::new()));
+    let mut guard = locks
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard
+        .entry(key)
+        .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
+
 /// Creates isolated Git worktrees, one branch per task, so parallel agents never share files.
 #[derive(Debug, Clone)]
 pub struct WorktreeManager {
@@ -112,6 +132,7 @@ impl WorktreeManager {
         name: &str,
         base: &str,
     ) -> Result<Worktree, WorktreeError> {
+        let _lock = repository_lock(&self.repo).lock_owned().await;
         let swarm = short_id(swarm_id);
         let slug = slugify(name);
         let (branch, path) = match &self.flat_prefix {
@@ -197,6 +218,7 @@ impl WorktreeManager {
         worktree: &Worktree,
         delete_branch: bool,
     ) -> Result<(), WorktreeError> {
+        let _lock = repository_lock(&self.repo).lock_owned().await;
         let path_arg = worktree.path.to_string_lossy().to_string();
         git(
             &self.repo,
@@ -1131,6 +1153,34 @@ mod tests {
         assert_eq!(third.branch, first.branch);
         assert_eq!(third.path, first.path);
 
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn concurrent_worktree_creates_and_removes_do_not_race() {
+        let repo = init_repo();
+        let root = unique_dir("worktrees");
+        let manager = WorktreeManager::new(&repo, &root);
+        let swarm = Uuid::new_v4();
+        let mut set = tokio::task::JoinSet::new();
+        for index in 0..16 {
+            let manager = manager.clone();
+            set.spawn(async move {
+                manager
+                    .create(swarm, &format!("task-{index}"), "HEAD")
+                    .await
+                    .expect("concurrent create")
+            });
+        }
+        let mut trees = Vec::new();
+        while let Some(tree) = set.join_next().await {
+            trees.push(tree.expect("join"));
+        }
+        assert_eq!(trees.len(), 16);
+        for tree in trees {
+            manager.remove(&tree, true).await.expect("remove");
+        }
         let _ = std::fs::remove_dir_all(&repo);
         let _ = std::fs::remove_dir_all(&root);
     }

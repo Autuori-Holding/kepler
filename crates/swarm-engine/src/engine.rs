@@ -1456,38 +1456,46 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn runs_a_diamond_and_integrates_every_branch() {
-        let (engine, repo, root) = setup(config(Some("true"), 0));
-        let mut events = engine.subscribe();
+        let test = tokio::time::timeout(Duration::from_secs(30), async {
+            let (engine, repo, root) = setup(config(Some("true"), 0));
+            let mut events = engine.subscribe();
 
-        let report = engine
-            .run(SwarmPlan {
-                goal: "diamond".to_string(),
-                tasks: vec![
-                    task("a", "echo alpha > a.txt", &[], &["a.txt"]),
-                    task("b", "echo beta > b.txt", &[], &["b.txt"]),
-                    task("c", "cat a.txt b.txt > c.txt", &["a", "b"], &["c.txt"]),
-                ],
-            })
-            .await
-            .expect("swarm runs");
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "diamond".to_string(),
+                    tasks: vec![
+                        task("a", "echo alpha > a.txt", &[], &["a.txt"]),
+                        task("b", "echo beta > b.txt", &[], &["b.txt"]),
+                        task("c", "cat a.txt b.txt > c.txt", &["a", "b"], &["c.txt"]),
+                    ],
+                })
+                .await
+                .expect("swarm runs");
 
-        assert!(report.success, "report: {report:?}");
-        assert!(report.tasks.iter().all(TaskReport::succeeded));
-        assert_eq!(report.tasks[2].changed_files, vec!["c.txt".to_string()]);
-        assert!(report.conflicts.is_empty());
+            assert!(report.success, "report: {report:?}");
+            assert!(report.tasks.iter().all(TaskReport::succeeded));
+            assert_eq!(report.tasks[2].changed_files, vec!["c.txt".to_string()]);
+            assert!(report.conflicts.is_empty());
 
-        let branch = report.integration_branch.expect("integration branch");
-        let merged = git_stdout(&repo, &["show", &format!("{branch}:c.txt")]);
-        assert!(merged.contains("alpha") && merged.contains("beta"));
+            let branch = report.integration_branch.expect("integration branch");
+            let merged = git_stdout(&repo, &["show", &format!("{branch}:c.txt")]);
+            assert!(merged.contains("alpha") && merged.contains("beta"));
 
-        let mut finished = false;
-        while let Ok(event) = events.try_recv() {
-            if matches!(event, SwarmEvent::Finished { success: true }) {
-                finished = true;
+            let mut finished = false;
+            while let Ok(event) = events.try_recv() {
+                if matches!(event, SwarmEvent::Finished { success: true }) {
+                    finished = true;
+                }
             }
+            assert!(finished, "Finished event must be published");
+            teardown(&repo, &root);
+        })
+        .await;
+        if test.is_err() {
+            panic!(
+                "test engine::tests::runs_a_diamond_and_integrates_every_branch timed out after 30 s; report: the diamond plan did not finish"
+            );
         }
-        assert!(finished, "Finished event must be published");
-        teardown(&repo, &root);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
