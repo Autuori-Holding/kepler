@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::Utc;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -12,6 +14,7 @@ use super::models::{
 use super::scheduler;
 
 const RUN_COLUMNS: &str = "id, project_id, goal, status, current_round, team_version_id, budget_reserved_cents, created_at, updated_at";
+const RUN_COLUMNS_QUALIFIED: &str = "r.id, r.project_id, r.goal, r.status, r.current_round, r.team_version_id, r.budget_reserved_cents, r.created_at, r.updated_at";
 const TASK_COLUMNS: &str = "id, run_id, agent, title, status, depends_on, acceptance_criteria, result_summary, created_at, updated_at, priority, \
     EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = tasks.id) AS has_attempt, \
     EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = tasks.id AND a.status = 'done') AS attempt_done, \
@@ -97,6 +100,29 @@ impl SwarmStore {
             .fetch_all(&self.pool)
             .await?;
 
+        rows.into_iter().map(map_run).collect()
+    }
+
+    /// Every run the caller may see across the organization, newest first. Privileged roles see
+    /// all projects; everyone else sees projects they own or belong to.
+    pub async fn list_visible_runs(
+        &self,
+        organization_id: Uuid,
+        user_id: Uuid,
+        privileged: bool,
+    ) -> anyhow::Result<Vec<Run>> {
+        let sql = format!(
+            "SELECT {RUN_COLUMNS_QUALIFIED} FROM runs r JOIN projects p ON p.id = r.project_id \
+             WHERE p.organization_id = $1 AND ($2::bool OR p.owner_id = $3 \
+             OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $3)) \
+             ORDER BY r.created_at DESC"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(organization_id)
+            .bind(privileged)
+            .bind(user_id)
+            .fetch_all(&self.pool)
+            .await?;
         rows.into_iter().map(map_run).collect()
     }
 
@@ -442,6 +468,28 @@ impl SwarmStore {
         .await?;
 
         rows.into_iter().map(map_event).collect()
+    }
+
+    /// All events of several runs in one query, grouped by run and oldest first.
+    pub async fn events_by_run(
+        &self,
+        run_ids: &[Uuid],
+    ) -> anyhow::Result<HashMap<Uuid, Vec<SwarmEvent>>> {
+        let mut grouped: HashMap<Uuid, Vec<SwarmEvent>> = HashMap::new();
+        if run_ids.is_empty() {
+            return Ok(grouped);
+        }
+        let rows = sqlx::query(
+            "SELECT id, run_id, agent, kind, payload, created_at FROM events WHERE run_id = ANY($1) ORDER BY id ASC",
+        )
+        .bind(run_ids)
+        .fetch_all(&self.pool)
+        .await?;
+        for row in rows {
+            let event = map_event(row)?;
+            grouped.entry(event.run_id).or_default().push(event);
+        }
+        Ok(grouped)
     }
 
     #[allow(clippy::too_many_arguments)] // Store boundary mirrors the persisted columns.

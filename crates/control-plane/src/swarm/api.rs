@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use axum::{
     extract::{Path, Query, State},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
     response::{
         sse::{Event, KeepAlive, Sse},
         IntoResponse, Response,
@@ -28,7 +28,29 @@ pub struct CreateRunPayload {
 
 #[derive(Debug, Deserialize, IntoParams, ToSchema)]
 pub struct ListRunsParams {
-    pub project_id: Uuid,
+    /// Project to list the swarm runs of. Omit it for the Command Center's organization list.
+    pub project_id: Option<Uuid>,
+}
+
+/// The Command Center dispatch form payload (old Node shape). Kept beside the swarm
+/// `CreateRunPayload` so the existing project-scoped API keeps its contract.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeCreateRunPayload {
+    #[serde(default, alias = "agent_id")]
+    agent_id: Option<String>,
+    #[serde(default, alias = "project_id")]
+    project_id: Option<String>,
+    #[serde(default, alias = "repository_id")]
+    repository_id: Option<String>,
+    #[serde(default, alias = "task_id")]
+    task_id: Option<String>,
+    #[serde(default)]
+    branch: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    goal: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -121,9 +143,11 @@ pub fn router() -> Router<AppState> {
     post,
     path = "/api/v1/runs",
     tag = "runs",
-    request_body = CreateRunPayload,
+    request_body = serde_json::Value,
     responses(
-        (status = 200, description = "Run created", body = Run),
+        (status = 200, description = "Run created (swarm shape: bare Run)", body = Run),
+        (status = 201, description = "Run created (Command Center shape: { run })", body = serde_json::Value),
+        (status = 400, description = "Invalid Command Center payload", body = crate::api::auth::NodeErrorBody),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
         (status = 422, description = "Validation error", body = ApiError)
@@ -132,44 +156,22 @@ pub fn router() -> Router<AppState> {
 pub async fn create_run(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(payload): Json<CreateRunPayload>,
-) -> Result<Json<Run>, ApiError> {
-    guards::ensure_project_access(&state, &headers, payload.project_id).await?;
-
-    if payload.goal.trim().is_empty() {
-        return Err(ApiError::validation("Run goal cannot be empty"));
+    Json(body): Json<Value>,
+) -> Response {
+    if is_node_run_payload(&body) {
+        return create_node_run(state, headers, body).await;
     }
-
-    // The run pins the team version it starts with; a later roster change never reaches it.
-    let version = state
-        .teams
-        .current_version(payload.project_id)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(|| {
-            ApiError::validation(
-                "This project has no team version to pin: add its team before creating a run.",
-            )
-        })?;
-
-    let run = state
-        .swarm
-        .create_run(payload.project_id, payload.goal, Some(version.id))
-        .await
-        .map_err(ApiError::internal)?;
-
-    state
-        .swarm
-        .append_event(
-            run.id,
-            "system".to_string(),
-            "run_created".to_string(),
-            json!({ "goal": run.goal, "team_version_id": version.id, "team_version": version.version }),
-        )
-        .await
-        .map_err(ApiError::internal)?;
-
-    Ok(Json(run))
+    let payload: CreateRunPayload = match serde_json::from_value(body) {
+        Ok(payload) => payload,
+        Err(error) => return ApiError::validation(error.to_string()).into_response(),
+    };
+    if let Err(error) = guards::ensure_project_access(&state, &headers, payload.project_id).await {
+        return error.into_response();
+    }
+    match create_pinned_run(&state, payload.project_id, payload.goal, None).await {
+        Ok((run, _event)) => Json(run).into_response(),
+        Err(error) => error.into_response(),
+    }
 }
 
 #[utoipa::path(
@@ -178,7 +180,7 @@ pub async fn create_run(
     tag = "runs",
     params(ListRunsParams),
     responses(
-        (status = 200, description = "Runs retrieved", body = Vec<Run>),
+        (status = 200, description = "Project runs as a bare array when project_id is given; otherwise { runs: AgentRun[] } for the Command Center", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError)
     )
@@ -187,16 +189,53 @@ pub async fn list_runs(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(params): Query<ListRunsParams>,
-) -> Result<Json<Vec<Run>>, ApiError> {
-    guards::ensure_project_access(&state, &headers, params.project_id).await?;
+) -> Response {
+    if let Some(project_id) = params.project_id {
+        if let Err(error) = guards::ensure_project_access(&state, &headers, project_id).await {
+            return error.into_response();
+        }
+        let runs = match state.swarm.list_runs(project_id).await {
+            Ok(runs) => runs,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+        return Json(runs).into_response();
+    }
 
-    let runs = state
+    let context = match crate::api::auth::require_auth(&state, &headers).await {
+        Ok(context) => context,
+        Err(_) => {
+            return crate::api::auth::node_error(
+                StatusCode::UNAUTHORIZED,
+                "Authentication required",
+            );
+        }
+    };
+    let privileged = matches!(
+        context.role,
+        crate::auth::Role::Owner | crate::auth::Role::Admin
+    );
+    let runs = match state
         .swarm
-        .list_runs(params.project_id)
+        .list_visible_runs(context.organization.id, context.user.id, privileged)
         .await
-        .map_err(ApiError::internal)?;
-
-    Ok(Json(runs))
+    {
+        Ok(runs) => runs,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let ids: Vec<Uuid> = runs.iter().map(|run| run.id).collect();
+    let events = match state.swarm.events_by_run(&ids).await {
+        Ok(events) => events,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let fallback_agent = orchestrator_agent_id(&state, context.organization.id).await;
+    let node_runs: Vec<Value> = runs
+        .iter()
+        .map(|run| {
+            let run_events = events.get(&run.id).map(Vec::as_slice).unwrap_or(&[]);
+            node_run(run, run_events, &fallback_agent)
+        })
+        .collect();
+    Json(json!({ "runs": node_runs })).into_response()
 }
 
 #[utoipa::path(
@@ -229,7 +268,9 @@ pub async fn get_run(
 
 #[derive(Debug, serde::Serialize, ToSchema)]
 pub struct StopRunResponse {
-    pub run: Run,
+    /// The stopped run: Command Center `AgentRun` fields plus the swarm `Run` fields.
+    #[schema(value_type = Object)]
+    pub run: Value,
 }
 
 #[utoipa::path(
@@ -307,6 +348,22 @@ pub async fn stop_run(
             json!({ "run_id": run_id, "status": "stopped" }),
         )
         .await;
+    let cancelled = state.run_engines.cancel(run_id).await;
+    if cancelled > 0 {
+        tracing::info!(%run_id, cancelled, "stopped live swarm engines for a run");
+    }
+    let events = match state.swarm.events_since(run_id, 0).await {
+        Ok(events) => events,
+        Err(error) => {
+            tracing::warn!(%error, %run_id, "failed to read events for the stopped run");
+            Vec::new()
+        }
+    };
+    let fallback_agent = orchestrator_agent_id(&state, context.organization.id).await;
+    let node = node_run(&updated, &events, &fallback_agent);
+    // Keep the swarm Run fields as well: project boards read project_id, goal and the rest,
+    // while the Command Center reads the camelCase AgentRun fields.
+    let stopped = merge_swarm_run(node, &updated);
     crate::audit::audit_best_effort(
         &state.db,
         context.organization.id,
@@ -322,7 +379,7 @@ pub async fn stop_run(
         },
     )
     .await;
-    Json(StopRunResponse { run: updated }).into_response()
+    Json(StopRunResponse { run: stopped }).into_response()
 }
 
 #[utoipa::path(
@@ -718,6 +775,606 @@ pub async fn project_tree(
     Ok(Json(tree))
 }
 
+fn is_node_run_payload(body: &Value) -> bool {
+    body.get("summary").is_some()
+        || body.get("agentId").is_some()
+        || body.get("projectId").is_some()
+        || body.get("repositoryId").is_some()
+        || body.get("taskId").is_some()
+}
+
+fn node_provider(runtime: &str) -> &'static str {
+    match runtime {
+        "claude_code" => "claude_code",
+        "codex" => "codex",
+        "opencode" | "herdr" => "herdr",
+        _ => "openhands",
+    }
+}
+
+fn node_error_from_api(error: ApiError) -> Response {
+    let status = match error.code.as_str() {
+        "unauthorized" => StatusCode::UNAUTHORIZED,
+        "forbidden" => StatusCode::FORBIDDEN,
+        "validation_error" => StatusCode::BAD_REQUEST,
+        "not_found" => StatusCode::NOT_FOUND,
+        "conflict" => StatusCode::CONFLICT,
+        "not_configured" => StatusCode::NOT_IMPLEMENTED,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    crate::api::auth::node_error(status, error.message)
+}
+
+async fn orchestrator_agent_id(state: &AppState, organization_id: Uuid) -> String {
+    state
+        .agents
+        .get_by_slug(organization_id, crate::agents::ORCHESTRATOR_SLUG)
+        .await
+        .ok()
+        .flatten()
+        .map(|agent| agent.id.to_string())
+        .unwrap_or_else(|| crate::agents::ORCHESTRATOR_SLUG.to_string())
+}
+
+async fn create_pinned_run(
+    state: &AppState,
+    project_id: Uuid,
+    goal: String,
+    extra: Option<Value>,
+) -> Result<(Run, SwarmEvent), ApiError> {
+    if goal.trim().is_empty() {
+        return Err(ApiError::validation("Run goal cannot be empty"));
+    }
+
+    // The run pins the team version it starts with; a later roster change never reaches it.
+    let version = state
+        .teams
+        .current_version(project_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| {
+            ApiError::validation(
+                "This project has no team version to pin: add its team before creating a run.",
+            )
+        })?;
+
+    let run = state
+        .swarm
+        .create_run(project_id, goal, Some(version.id))
+        .await
+        .map_err(ApiError::internal)?;
+
+    let mut payload = json!({
+        "goal": run.goal,
+        "team_version_id": version.id,
+        "team_version": version.version,
+    });
+    if let (Some(extra), Some(destination)) = (extra, payload.as_object_mut()) {
+        if let Some(source) = extra.as_object() {
+            for (key, value) in source {
+                destination.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    let event = state
+        .swarm
+        .append_event(
+            run.id,
+            "system".to_string(),
+            "run_created".to_string(),
+            payload,
+        )
+        .await
+        .map_err(ApiError::internal)?;
+    Ok((run, event))
+}
+
+async fn create_node_run(state: AppState, headers: HeaderMap, body: Value) -> Response {
+    let context = match crate::api::auth::require_auth(&state, &headers).await {
+        Ok(context) => context,
+        Err(_) => {
+            return crate::api::auth::node_error(
+                StatusCode::UNAUTHORIZED,
+                "Authentication required",
+            );
+        }
+    };
+    if !context.role.can_create_project() {
+        return crate::api::auth::node_error(
+            StatusCode::FORBIDDEN,
+            "Insufficient role permissions (runs:manage required)",
+        );
+    }
+    let payload: NodeCreateRunPayload = match serde_json::from_value(body) {
+        Ok(payload) => payload,
+        Err(error) => {
+            return crate::api::auth::node_error(
+                StatusCode::BAD_REQUEST,
+                format!("Invalid run request: {error}"),
+            );
+        }
+    };
+    let summary = payload
+        .summary
+        .or(payload.goal)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if summary.chars().count() < 3 {
+        return crate::api::auth::node_error(
+            StatusCode::BAD_REQUEST,
+            "Run objective / prompt summary is required",
+        );
+    }
+
+    let mut agent_id: Option<String> = None;
+    let mut provider: Option<&'static str> = None;
+    let mut agent_project: Option<Uuid> = None;
+    if let Some(raw) = payload
+        .agent_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|raw| !raw.is_empty())
+    {
+        let Some(agent_uuid) = raw.parse::<Uuid>().ok() else {
+            return crate::api::auth::node_error(
+                StatusCode::BAD_REQUEST,
+                "Select a registered agent first",
+            );
+        };
+        let agent = match state.agents.get(agent_uuid).await {
+            Ok(Some(agent)) if agent.organization_id == context.organization.id => agent,
+            Ok(_) => {
+                return crate::api::auth::node_error(
+                    StatusCode::BAD_REQUEST,
+                    "Select a registered agent first",
+                );
+            }
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+        if let Some(project_id) = agent.project_id {
+            if !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await {
+                return crate::api::auth::node_error(
+                    StatusCode::FORBIDDEN,
+                    "Access denied: you are not assigned to this project",
+                );
+            }
+            agent_project = Some(project_id);
+        }
+        provider = Some(node_provider(&agent.runtime));
+        agent_id = Some(agent.id.to_string());
+    }
+
+    let mut repository_id: Option<String> = None;
+    let mut repository_project: Option<Uuid> = None;
+    let mut repository_branch: Option<String> = None;
+    if let Some(raw) = payload
+        .repository_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|raw| !raw.is_empty())
+    {
+        if let Ok(repository_uuid) = raw.parse::<Uuid>() {
+            match sqlx::query_as::<_, (Uuid, String)>(
+                "SELECT project_id, default_branch FROM repositories WHERE id = $1 AND organization_id = $2",
+            )
+            .bind(repository_uuid)
+            .bind(context.organization.id)
+            .fetch_optional(&state.db)
+            .await
+            {
+                Ok(Some((project_id, default_branch))) => {
+                    repository_project = Some(project_id);
+                    repository_branch = Some(default_branch);
+                    repository_id = Some(repository_uuid.to_string());
+                }
+                Ok(None) => {}
+                Err(error) => return ApiError::internal(error).into_response(),
+            }
+        }
+    }
+    let branch = payload
+        .branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| value.chars().take(120).collect::<String>())
+        .or_else(|| repository_branch.filter(|value| !value.trim().is_empty()));
+
+    let mut task_id: Option<String> = None;
+    let mut task_project: Option<Uuid> = None;
+    if let Some(raw) = payload
+        .task_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|raw| !raw.is_empty())
+    {
+        if let Ok(task_uuid) = raw.parse::<Uuid>() {
+            let card_project: Option<Uuid> = match sqlx::query_scalar(
+                "SELECT project_id FROM project_task_cards WHERE id = $1 AND organization_id = $2",
+            )
+            .bind(task_uuid)
+            .bind(context.organization.id)
+            .fetch_optional(&state.db)
+            .await
+            {
+                Ok(project) => project,
+                Err(error) => return ApiError::internal(error).into_response(),
+            };
+            let project = match card_project {
+                Some(project) => Some(project),
+                None => match sqlx::query_scalar(
+                    "SELECT r.project_id FROM tasks t JOIN runs r ON r.id = t.run_id JOIN projects p ON p.id = r.project_id WHERE t.id = $1 AND p.organization_id = $2",
+                )
+                .bind(task_uuid)
+                .bind(context.organization.id)
+                .fetch_optional(&state.db)
+                .await
+                {
+                    Ok(project) => project,
+                    Err(error) => return ApiError::internal(error).into_response(),
+                },
+            };
+            if let Some(project) = project {
+                task_project = Some(project);
+                task_id = Some(task_uuid.to_string());
+            }
+        }
+    }
+
+    let mut explicit_project: Option<Uuid> = None;
+    if let Some(raw) = payload
+        .project_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|raw| !raw.is_empty())
+    {
+        let Some(project_uuid) = raw.parse::<Uuid>().ok() else {
+            return crate::api::auth::node_error(
+                StatusCode::BAD_REQUEST,
+                "Valid projectId is required",
+            );
+        };
+        let organization: Option<Uuid> =
+            sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
+                .bind(project_uuid)
+                .fetch_optional(&state.db)
+                .await
+                .unwrap_or(None);
+        if organization != Some(context.organization.id) {
+            return crate::api::auth::node_error(
+                StatusCode::BAD_REQUEST,
+                "Valid projectId is required",
+            );
+        }
+        if !crate::governance::can_access_project_id(&state, &context, Some(project_uuid)).await {
+            return crate::api::auth::node_error(
+                StatusCode::FORBIDDEN,
+                "Access denied: you are not assigned to this project",
+            );
+        }
+        explicit_project = Some(project_uuid);
+    }
+
+    let project_id = match explicit_project
+        .or(repository_project)
+        .or(task_project)
+        .or(agent_project)
+    {
+        Some(project_id) => {
+            if !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await {
+                return crate::api::auth::node_error(
+                    StatusCode::FORBIDDEN,
+                    "Access denied: you are not assigned to this project",
+                );
+            }
+            project_id
+        }
+        None => {
+            let privileged = matches!(
+                context.role,
+                crate::auth::Role::Owner | crate::auth::Role::Admin
+            );
+            let projects: Vec<Uuid> = match sqlx::query_scalar(
+                "SELECT p.id FROM projects p WHERE p.organization_id = $1 \
+                 AND ($2::bool OR p.owner_id = $3 OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $3)) \
+                 ORDER BY p.created_at DESC",
+            )
+            .bind(context.organization.id)
+            .bind(privileged)
+            .bind(context.user.id)
+            .fetch_all(&state.db)
+            .await
+            {
+                Ok(projects) => projects,
+                Err(error) => return ApiError::internal(error).into_response(),
+            };
+            match projects.as_slice() {
+                [only] => *only,
+                [] => {
+                    return crate::api::auth::node_error(
+                        StatusCode::BAD_REQUEST,
+                        "Create a project before dispatching a run",
+                    );
+                }
+                _ => {
+                    return crate::api::auth::node_error(
+                        StatusCode::BAD_REQUEST,
+                        "Select a project for this run",
+                    );
+                }
+            }
+        }
+    };
+
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("source".to_string(), json!("command_center"));
+    metadata.insert("triggered_by".to_string(), json!(context.user.email));
+    if let Some(agent_id) = agent_id {
+        metadata.insert("agent_id".to_string(), json!(agent_id));
+    }
+    if let Some(provider) = provider {
+        metadata.insert("provider".to_string(), json!(provider));
+    }
+    if let Some(repository_id) = repository_id {
+        metadata.insert("repository_id".to_string(), json!(repository_id));
+    }
+    if let Some(branch) = branch {
+        metadata.insert("branch".to_string(), json!(branch));
+    }
+    if let Some(task_id) = task_id {
+        metadata.insert("task_id".to_string(), json!(task_id));
+    }
+
+    let (run, event) =
+        match create_pinned_run(&state, project_id, summary, Some(Value::Object(metadata))).await {
+            Ok(created) => created,
+            Err(error) => return node_error_from_api(error),
+        };
+    let fallback_agent = orchestrator_agent_id(&state, context.organization.id).await;
+    let node = node_run(&run, std::slice::from_ref(&event), &fallback_agent);
+    (StatusCode::CREATED, Json(json!({ "run": node }))).into_response()
+}
+
+fn node_run_status(status: &str) -> &str {
+    match status {
+        "queued" | "pending" => "queued",
+        "executing" | "running" | "in_progress" => "running",
+        "awaiting_approval" => "awaiting_approval",
+        "done" | "completed" | "succeeded" => "succeeded",
+        "failed" | "error" => "failed",
+        "stopped" | "cancelled" | "canceled" => "stopped",
+        other => other,
+    }
+}
+
+fn node_event_level(event: &SwarmEvent) -> &'static str {
+    match event.kind.as_str() {
+        "run_finished" => match event.payload.get("status").and_then(Value::as_str) {
+            Some("failed") => "error",
+            Some("stopped") => "warn",
+            _ => "info",
+        },
+        "task_dispatched" => match event.payload.get("status").and_then(Value::as_str) {
+            Some("failed") => "error",
+            Some("stopped" | "cancelled") => "warn",
+            _ => "info",
+        },
+        "evidence" | "review" => {
+            if event.payload.get("passed").and_then(Value::as_bool) == Some(false) {
+                "warn"
+            } else {
+                "info"
+            }
+        }
+        "run_stopped" => "warn",
+        _ => "info",
+    }
+}
+
+fn event_message(event: &SwarmEvent) -> String {
+    if let Some(message) = event.payload.get("message").and_then(Value::as_str) {
+        if !message.trim().is_empty() {
+            return message.chars().take(500).collect();
+        }
+    }
+    let text = match event.kind.as_str() {
+        "run_created" => event
+            .payload
+            .get("goal")
+            .and_then(Value::as_str)
+            .unwrap_or("Run created")
+            .to_string(),
+        "run_stopped" => "Run stopped".to_string(),
+        "run_finished" => {
+            let status = event
+                .payload
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("finished");
+            let mut line = format!("Run finished: {status}");
+            if let Some(conflicts) = event
+                .payload
+                .get("conflicts")
+                .and_then(Value::as_array)
+                .filter(|items| !items.is_empty())
+            {
+                line.push_str(&format!(" ({} conflict(s))", conflicts.len()));
+            }
+            line
+        }
+        "task_dispatched" => {
+            if let Some(summary) = event
+                .payload
+                .get("summary")
+                .and_then(Value::as_str)
+                .filter(|summary| !summary.trim().is_empty())
+            {
+                summary.to_string()
+            } else {
+                let status = event
+                    .payload
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("updated");
+                let task = event
+                    .payload
+                    .get("task_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("task");
+                format!("Task {task}: {status}")
+            }
+        }
+        "review" => {
+            let verdict = event
+                .payload
+                .get("verdict")
+                .and_then(Value::as_str)
+                .unwrap_or("review");
+            let notes = event
+                .payload
+                .get("notes")
+                .and_then(Value::as_array)
+                .map(|notes| {
+                    notes
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                })
+                .unwrap_or_default();
+            if notes.is_empty() {
+                format!("Review verdict: {verdict}")
+            } else {
+                format!("Review verdict: {verdict} ({notes})")
+            }
+        }
+        "evidence" => {
+            let passed = event
+                .payload
+                .get("passed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            format!("Evidence {}", if passed { "passed" } else { "failed" })
+        }
+        "swarm_event" => {
+            serde_json::to_string(&event.payload).unwrap_or_else(|_| "Swarm event".to_string())
+        }
+        _ => {
+            if event.payload.is_null() {
+                event.kind.clone()
+            } else {
+                format!("{} {}", event.kind, event.payload)
+            }
+        }
+    };
+    text.chars().take(500).collect()
+}
+
+fn node_run_event(event: &SwarmEvent) -> Value {
+    let mut item = serde_json::Map::new();
+    item.insert("id".to_string(), json!(event.id.to_string()));
+    item.insert("timestamp".to_string(), json!(event.created_at));
+    item.insert("level".to_string(), json!(node_event_level(event)));
+    item.insert("message".to_string(), json!(event_message(event)));
+    if !event.kind.is_empty() {
+        item.insert("step".to_string(), json!(event.kind));
+    }
+    Value::Object(item)
+}
+
+fn node_run_cost(events: &[SwarmEvent]) -> f64 {
+    events
+        .iter()
+        .rev()
+        .find(|event| event.kind == "run_finished")
+        .and_then(|event| event.payload.get("cost_usd"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0)
+}
+
+fn node_run(run: &Run, events: &[SwarmEvent], fallback_agent_id: &str) -> Value {
+    let metadata = events
+        .iter()
+        .find(|event| event.kind == "run_created")
+        .map(|event| &event.payload);
+    let status = node_run_status(&run.status);
+    let mut out = serde_json::Map::new();
+    out.insert("id".to_string(), json!(run.id));
+    out.insert("projectId".to_string(), json!(run.project_id));
+    if let Some(repository_id) = metadata
+        .and_then(|meta| meta.get("repository_id"))
+        .and_then(Value::as_str)
+    {
+        out.insert("repositoryId".to_string(), json!(repository_id));
+    }
+    if let Some(branch) = metadata
+        .and_then(|meta| meta.get("branch"))
+        .and_then(Value::as_str)
+    {
+        out.insert("branch".to_string(), json!(branch));
+    }
+    let agent_id = metadata
+        .and_then(|meta| meta.get("agent_id"))
+        .and_then(Value::as_str)
+        .unwrap_or(fallback_agent_id);
+    out.insert("agentId".to_string(), json!(agent_id));
+    if let Some(task_id) = metadata
+        .and_then(|meta| meta.get("task_id"))
+        .and_then(Value::as_str)
+    {
+        out.insert("taskId".to_string(), json!(task_id));
+    }
+    let provider = metadata
+        .and_then(|meta| meta.get("provider"))
+        .and_then(Value::as_str)
+        .unwrap_or("herdr");
+    out.insert("provider".to_string(), json!(provider));
+    out.insert("status".to_string(), json!(status));
+    out.insert("summary".to_string(), json!(run.goal));
+    out.insert("startedAt".to_string(), json!(run.created_at));
+    out.insert("costUsd".to_string(), json!(node_run_cost(events)));
+    if matches!(status, "succeeded" | "failed" | "stopped") {
+        out.insert("endedAt".to_string(), json!(run.updated_at));
+        let duration_ms = (run.updated_at - run.created_at).num_milliseconds().max(0);
+        out.insert("durationMs".to_string(), json!(duration_ms));
+    }
+    let mapped_events: Vec<Value> = events.iter().map(node_run_event).collect();
+    out.insert("events".to_string(), Value::Array(mapped_events));
+    let logs: Vec<String> = events
+        .iter()
+        .map(|event| {
+            format!(
+                "[{}] {}: {}",
+                event.created_at.to_rfc3339(),
+                event.kind,
+                event_message(event)
+            )
+        })
+        .collect();
+    out.insert("logs".to_string(), json!(logs));
+    out.insert("evidence".to_string(), json!([]));
+    let triggered_by = metadata
+        .and_then(|meta| meta.get("triggered_by"))
+        .and_then(Value::as_str)
+        .unwrap_or("kepler");
+    out.insert("triggeredBy".to_string(), json!(triggered_by));
+    Value::Object(out)
+}
+
+fn merge_swarm_run(node: Value, run: &Run) -> Value {
+    let mut merged = match node {
+        Value::Object(map) => map,
+        _ => serde_json::Map::new(),
+    };
+    if let Value::Object(fields) = serde_json::to_value(run).unwrap_or(Value::Null) {
+        for (key, value) in fields {
+            merged.entry(key).or_insert(value);
+        }
+    }
+    Value::Object(merged)
+}
+
 fn to_sse_event(event: SwarmEvent) -> Event {
     Event::default()
         .id(event.id.to_string())
@@ -777,4 +1434,138 @@ pub async fn stream_events(
     });
 
     Ok(Sse::new(replay_stream.chain(live_stream)).keep_alive(KeepAlive::default()))
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeZone, Utc};
+    use uuid::Uuid;
+
+    use super::*;
+
+    fn test_run(status: &str) -> Run {
+        Run {
+            id: Uuid::from_u128(7),
+            project_id: Uuid::from_u128(9),
+            goal: "Ship the fix".to_string(),
+            status: status.to_string(),
+            current_round: 1,
+            team_version_id: None,
+            budget_reserved_cents: 0,
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            updated_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 5).unwrap(),
+        }
+    }
+
+    fn test_event(id: u64, kind: &str, payload: Value) -> SwarmEvent {
+        SwarmEvent {
+            id,
+            run_id: Uuid::from_u128(7),
+            agent: "system".to_string(),
+            kind: kind.to_string(),
+            payload,
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+        }
+    }
+
+    #[test]
+    fn command_center_run_gets_agent_run_fields_and_keeps_events() {
+        let run = test_run("done");
+        let events = vec![
+            test_event(
+                1,
+                "run_created",
+                json!({
+                    "goal": "Ship the fix",
+                    "source": "command_center",
+                    "agent_id": "agent-1",
+                    "provider": "herdr",
+                    "repository_id": "repo-1",
+                    "branch": "main",
+                    "task_id": "task-1",
+                    "triggered_by": "owner@example.com"
+                }),
+            ),
+            test_event(
+                2,
+                "run_finished",
+                json!({ "status": "done", "conflicts": [], "cost_usd": 1.25 }),
+            ),
+        ];
+
+        let node = node_run(&run, &events, "fallback-agent");
+
+        assert_eq!(node["id"], json!(run.id.to_string()));
+        assert_eq!(node["projectId"], json!(run.project_id.to_string()));
+        assert_eq!(node["repositoryId"], json!("repo-1"));
+        assert_eq!(node["branch"], json!("main"));
+        assert_eq!(node["agentId"], json!("agent-1"));
+        assert_eq!(node["taskId"], json!("task-1"));
+        assert_eq!(node["provider"], json!("herdr"));
+        assert_eq!(node["status"], json!("succeeded"));
+        assert_eq!(node["summary"], json!("Ship the fix"));
+        assert_eq!(node["costUsd"], json!(1.25));
+        assert_eq!(node["durationMs"], json!(5000));
+        assert_eq!(node["triggeredBy"], json!("owner@example.com"));
+        assert_eq!(node["events"].as_array().map(Vec::len), Some(2));
+        assert_eq!(node["events"][0]["step"], json!("run_created"));
+        assert_eq!(node["events"][0]["message"], json!("Ship the fix"));
+        assert_eq!(node["events"][1]["level"], json!("info"));
+        assert_eq!(node["logs"].as_array().map(Vec::len), Some(2));
+        assert_eq!(node["evidence"], json!([]));
+    }
+
+    #[test]
+    fn command_center_run_falls_back_to_orchestrator_when_metadata_is_absent() {
+        let run = test_run("queued");
+        let event = test_event(1, "run_created", json!({ "goal": "Plan only" }));
+        let node = node_run(&run, &[event], "orchestrator-id");
+        assert_eq!(node["agentId"], json!("orchestrator-id"));
+        assert_eq!(node["provider"], json!("herdr"));
+        assert_eq!(node["status"], json!("queued"));
+        assert!(node.get("endedAt").is_none());
+        assert!(node.get("durationMs").is_none());
+    }
+
+    #[test]
+    fn swarm_statuses_map_to_command_center_statuses() {
+        let cases = [
+            ("queued", "queued"),
+            ("executing", "running"),
+            ("running", "running"),
+            ("done", "succeeded"),
+            ("completed", "succeeded"),
+            ("failed", "failed"),
+            ("stopped", "stopped"),
+            ("cancelled", "stopped"),
+        ];
+        for (swarm, ui) in cases {
+            assert_eq!(node_run_status(swarm), ui, "{swarm}");
+        }
+    }
+
+    #[test]
+    fn failed_and_stopped_events_are_visible_at_the_right_level() {
+        let failed = test_event(
+            2,
+            "run_finished",
+            json!({ "status": "failed", "conflicts": ["src/a.rs"] }),
+        );
+        assert_eq!(node_event_level(&failed), "error");
+        let stopped = test_event(3, "run_stopped", json!({ "status": "stopped" }));
+        assert_eq!(node_event_level(&stopped), "warn");
+    }
+
+    #[test]
+    fn node_and_swarm_create_payloads_are_told_apart() {
+        assert!(is_node_run_payload(
+            &json!({ "agentId": "a", "summary": "goal" })
+        ));
+        assert!(is_node_run_payload(
+            &json!({ "projectId": "p", "summary": "goal" })
+        ));
+        assert!(!is_node_run_payload(
+            &json!({ "project_id": Uuid::new_v4(), "goal": "goal" })
+        ));
+    }
 }

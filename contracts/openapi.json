@@ -14007,24 +14007,23 @@
           {
             "name": "project_id",
             "in": "query",
-            "required": true,
+            "description": "Project to list the swarm runs of. Omit it for the Command Center's organization list.",
+            "required": false,
             "schema": {
-              "type": "string",
+              "type": [
+                "string",
+                "null"
+              ],
               "format": "uuid"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Runs retrieved",
+            "description": "Project runs as a bare array when project_id is given; otherwise { runs: AgentRun[] } for the Command Center",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Run"
-                  }
-                }
+                "schema": {}
               }
             }
           },
@@ -14058,20 +14057,36 @@
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateRunPayload"
-              }
+              "schema": {}
             }
           },
           "required": true
         },
         "responses": {
           "200": {
-            "description": "Run created",
+            "description": "Run created (swarm shape: bare Run)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Run created (Command Center shape: { run })",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Command Center payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
                 }
               }
             }
@@ -28929,13 +28944,14 @@
       },
       "ListRunsParams": {
         "type": "object",
-        "required": [
-          "project_id"
-        ],
         "properties": {
           "project_id": {
-            "type": "string",
-            "format": "uuid"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Project to list the swarm runs of. Omit it for the Command Center's organization list."
           }
         }
       },
@@ -33655,7 +33671,8 @@
         ],
         "properties": {
           "run": {
-            "$ref": "#/components/schemas/Run"
+            "type": "object",
+            "description": "The stopped run: Command Center `AgentRun` fields plus the swarm `Run` fields."
           }
         }
       },

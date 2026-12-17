@@ -69,6 +69,7 @@ export function AgentsRunsView({
   const [agentVerticalIds, setAgentVerticalIds] = useState<string[]>(['v02-backend']);
 
   // Dispatch run form
+  const [runProjectId, setRunProjectId] = useState(projects[0]?.id ?? '');
   const [runAgentId, setRunAgentId] = useState(agents[0]?.id ?? '');
   const [runRepoId, setRunRepoId] = useState('');
   const [runTaskId, setRunTaskId] = useState('');
@@ -105,6 +106,9 @@ export function AgentsRunsView({
   }, [runs, runFilter, runQuery, agents]);
 
   const runSlice = useMemo(() => sliceWithShowMore(filteredRuns, runLimit), [filteredRuns, runLimit]);
+  const dispatchProjectId = runProjectId || projects[0]?.id || '';
+  const dispatchRepos = repositories.filter((repo) => repo.projectId === dispatchProjectId);
+  const dispatchTasks = tasks.filter((task) => task.projectId === dispatchProjectId);
 
   function toggleVertical(id: string): void {
     setAgentVerticalIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -144,9 +148,14 @@ export function AgentsRunsView({
       onToast('Register an agent first');
       return;
     }
+    if (!dispatchProjectId) {
+      onToast('Create a project first');
+      return;
+    }
     setBusy(true);
     try {
       const { run } = await api.dispatchRun({
+        projectId: dispatchProjectId,
         agentId: targetAgent,
         repositoryId: runRepoId || undefined,
         taskId: runTaskId || undefined,
@@ -556,6 +565,24 @@ export function AgentsRunsView({
       >
         <form onSubmit={handleDispatchRun} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="cc-field">
+            <label className="cc-label">Project</label>
+            <select
+              className="cc-select"
+              value={dispatchProjectId}
+              onChange={(e) => {
+                setRunProjectId(e.target.value);
+                setRunRepoId('');
+                setRunTaskId('');
+              }}
+              required
+            >
+              {projects.length === 0 && <option value="">Create a project first</option>}
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.key}: {p.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="cc-field">
             <label className="cc-label">Target Agent</label>
             <select className="cc-select" value={runAgentId || agents[0]?.id || ''} onChange={(e) => setRunAgentId(e.target.value)} required>
               {agents.length === 0 && <option value="">Register an agent first</option>}
@@ -568,7 +595,7 @@ export function AgentsRunsView({
             <label className="cc-label">Repository (optional)</label>
             <select className="cc-select" value={runRepoId} onChange={(e) => setRunRepoId(e.target.value)}>
               <option value="">None</option>
-              {repositories.map((r) => (
+              {dispatchRepos.map((r) => (
                 <option key={r.id} value={r.id}>{r.fullName}</option>
               ))}
             </select>
@@ -578,7 +605,7 @@ export function AgentsRunsView({
               <label className="cc-label">Linked Task (optional)</label>
               <select className="cc-select" value={runTaskId} onChange={(e) => setRunTaskId(e.target.value)}>
                 <option value="">None</option>
-                {tasks.map((t) => (
+                {dispatchTasks.map((t) => (
                   <option key={t.id} value={t.id}>{t.key}: {t.title}</option>
                 ))}
               </select>
@@ -593,7 +620,7 @@ export function AgentsRunsView({
             <textarea className="cc-textarea" placeholder="Run integration tests and generate remediation patch proposal" value={runSummary} onChange={(e) => setRunSummary(e.target.value)} required />
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || agents.length === 0}>Dispatch to Runtime</button>
+            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || agents.length === 0 || projects.length === 0}>Dispatch to Runtime</button>
             <button type="button" className="cc-btn" onClick={() => setShowDispatch(false)}>Cancel</button>
           </div>
         </form>

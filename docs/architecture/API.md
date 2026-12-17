@@ -58,9 +58,11 @@ belongs to another organization.
 |---|---|---|
 | `GET` | `/api/v1/projects` | List projects for the caller's organization |
 | `POST` | `/api/v1/projects` | Create a project (`name`) |
-| `GET` | `/api/v1/runs?project_id=` | List runs in a project |
-| `POST` | `/api/v1/runs` | Create a run (`project_id`, `goal`) |
+| `GET` | `/api/v1/runs?project_id=` | List runs in a project (bare `Run` array) |
+| `GET` | `/api/v1/runs` | List the caller's visible runs for the Command Center (`{ runs }` envelope) |
+| `POST` | `/api/v1/runs` | Create a run (`project_id`, `goal`, bare `Run`); the Command Center `{ projectId, summary, ... }` payload creates the same run and answers `201 { run }` |
 | `GET` | `/api/v1/runs/{id}` | Read a run |
+| `POST` | `/api/v1/runs/{id}/stop` | Stop a run and live swarm workers; `{ run }` carries Command Center and swarm fields |
 | `POST` | `/api/v1/runs/{id}/tasks` | Add a task (`agent`, `title`, `acceptance_criteria`, optional `depends_on`, `priority`) |
 | `GET` | `/api/v1/tasks/{id}` | Read a task |
 | `PATCH` | `/api/v1/tasks/{id}` | Change status and result summary |

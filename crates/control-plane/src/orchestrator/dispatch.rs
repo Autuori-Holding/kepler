@@ -527,6 +527,9 @@ async fn run_workers(
         finish_run(&state, run_id, true, &[], None).await;
         return;
     };
+    if run_is_stopped(&state, run_id).await {
+        return;
+    }
     let parallel = std::env::var("KEPLER_DISPATCH_PARALLEL")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
@@ -558,8 +561,14 @@ async fn run_workers(
         },
     );
 
+    let engine_token = state.run_engines.register(run_id, engine.clone());
+    if run_is_stopped(&state, run_id).await {
+        state.run_engines.unregister(run_id, engine_token);
+        return;
+    }
     let forward = forward_swarm_events(&state, run_id, engine.subscribe(), false);
     let outcome = engine.run(plan).await;
+    state.run_engines.unregister(run_id, engine_token);
     drop(engine);
     let _ = forward.await;
 
@@ -865,6 +874,12 @@ async fn run_review(
         goal: format!("review: {}", order.goal),
         tasks: vec![task],
     };
+    let engine_token = state.run_engines.register(run_id, engine.clone());
+    if run_is_stopped(state, run_id).await {
+        state.run_engines.unregister(run_id, engine_token);
+        drop(engine);
+        return failed_review(&name, "the run was stopped");
+    }
     let forward = forward_swarm_events(state, run_id, engine.subscribe(), true);
 
     let outcome = match engine.run(plan).await {
@@ -885,6 +900,7 @@ async fn run_review(
         },
         Err(error) => failed_review(&name, error.to_string()),
     };
+    state.run_engines.unregister(run_id, engine_token);
     drop(engine);
     let _ = forward.await;
     outcome
@@ -1051,6 +1067,16 @@ async fn record_status(
         .await;
 }
 
+async fn run_is_stopped(state: &AppState, run_id: Uuid) -> bool {
+    state
+        .swarm
+        .get_run(run_id)
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|run| run.status == "stopped")
+}
+
 async fn finish_run(
     state: &AppState,
     run_id: Uuid,
@@ -1058,9 +1084,19 @@ async fn finish_run(
     conflicts: &[String],
     spent_usd: Option<f64>,
 ) {
-    let status = if failed { "failed" } else { "done" };
-    if let Err(error) = state.swarm.update_run(run_id, status.to_string(), 0).await {
-        tracing::warn!(%error, %run_id, "failed to record the run outcome");
+    // A stop requested while the workers ran wins over whatever the engine reports afterwards.
+    let stopped = run_is_stopped(state, run_id).await;
+    let status = if stopped {
+        "stopped"
+    } else if failed {
+        "failed"
+    } else {
+        "done"
+    };
+    if !stopped {
+        if let Err(error) = state.swarm.update_run(run_id, status.to_string(), 0).await {
+            tracing::warn!(%error, %run_id, "failed to record the run outcome");
+        }
     }
     let _ = state
         .swarm
