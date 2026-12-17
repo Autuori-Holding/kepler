@@ -107,13 +107,26 @@ export function TaskTreeBoard({ tasks, projects, agents, initialFilter, onMove, 
   };
 
   const menuNodes = (task: Task): MenuNode[] => [
-    { id: 'open', label: 'Open task', onSelect: () => onOpen(task.id) },
+    { id: 'open', label: 'Open details', onSelect: () => onOpen(task.id) },
     {
       id: 'move',
       label: 'Move to',
       children: COLUMNS.map(([status, label]) => ({ id: `move:${status}`, label, checked: task.status === status, onSelect: () => void onMove(task.id, status) })),
     },
-    { id: 'assign', label: 'Assign to', children: assignable(task) },
+    {
+      id: 'assign',
+      label: 'Assign to',
+      children: [
+        {
+          id: 'assign:',
+          label: 'Unassigned',
+          section: 'Unassigned',
+          checked: !task.assigneeAgentId,
+          onSelect: () => void onAssign(task.id, ''),
+        },
+        ...assignable(task),
+      ],
+    },
   ];
 
   return (

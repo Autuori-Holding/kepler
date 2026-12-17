@@ -2189,7 +2189,7 @@ export function MissionControlView({
       : centerMode === 'automations' || centerMode === 'workflows' ? 'Automations'
       : centerMode === 'plugins' ? 'Customizations'
       : centerMode === 'swarm' ? 'Swarm'
-      : centerMode === 'board' ? 'Board'
+      : centerMode === 'board' ? 'Task board'
       : centerMode === 'editor' ? 'Editor'
       : centerMode === 'settings' ? 'Settings'
       : activeWorkflow
@@ -2865,6 +2865,7 @@ export function MissionControlView({
                   tasks={tasks}
                   projects={projects}
                   agents={agents}
+                  members={members}
                   projectId={effectiveFocusedProjectId ?? projects[0]?.id}
                   onMove={async (taskId, status) => {
                     await api.updateTask(taskId, { status });
