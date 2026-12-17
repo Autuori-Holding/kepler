@@ -140,7 +140,7 @@ async fn team_project(
     Ok(project_id)
 }
 
-async fn authorize_target(
+pub(crate) async fn authorize_target(
     state: &AppState,
     headers: &HeaderMap,
     context: &AuthContext,
