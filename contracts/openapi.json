@@ -10385,6 +10385,56 @@
         }
       }
     },
+    "/api/v1/knowledge/rank": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "rank_files",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankFilesPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Files most connected to the seed files, best first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankFilesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Repository not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/knowledge/repositories": {
       "get": {
         "tags": [
@@ -34407,6 +34457,69 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "RankFilesPayload": {
+        "type": "object",
+        "required": [
+          "repository_id",
+          "seed_files"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many files to return (default 20, at most 200).",
+            "minimum": 0
+          },
+          "repository_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seed_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files the order names; the ranking starts from them."
+          }
+        }
+      },
+      "RankFilesResponse": {
+        "type": "object",
+        "required": [
+          "repository_id",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RankedFileItem"
+            }
+          },
+          "repository_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "RankedFileItem": {
+        "type": "object",
+        "required": [
+          "file_path",
+          "score"
+        ],
+        "properties": {
+          "file_path": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
           }
         }
       },

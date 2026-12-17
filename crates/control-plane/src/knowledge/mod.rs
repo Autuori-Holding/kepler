@@ -111,6 +111,27 @@ pub struct ImpactAnalysisResponse {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+pub struct RankFilesPayload {
+    pub repository_id: Uuid,
+    /// Files the order names; the ranking starts from them.
+    pub seed_files: Vec<String>,
+    /// How many files to return (default 20, at most 200).
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RankedFileItem {
+    pub file_path: String,
+    pub score: f64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RankFilesResponse {
+    pub repository_id: Uuid,
+    pub files: Vec<RankedFileItem>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct CrossRepoImpactPayload {
     pub symbol_or_package: String,
 }
@@ -487,6 +508,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/knowledge/query", get(query_graph))
         .route("/api/v1/knowledge/explain", get(explain_symbol))
         .route("/api/v1/knowledge/impact", post(impact_analysis))
+        .route("/api/v1/knowledge/rank", post(rank_files))
         .route(
             "/api/v1/knowledge/cross-repo-impact",
             post(cross_repo_impact),
@@ -675,6 +697,45 @@ pub async fn impact_analysis(
         changed_files: report.changed_files,
         impacted_files: report.impacted_files,
         impacted_nodes_count: report.impacted_nodes.len(),
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/knowledge/rank",
+    tag = "knowledge",
+    request_body = RankFilesPayload,
+    responses(
+        (status = 200, description = "Files most connected to the seed files, best first", body = RankFilesResponse),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 422, description = "Repository not found", body = ApiError)
+    )
+)]
+pub async fn rank_files(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<RankFilesPayload>,
+) -> Result<Json<RankFilesResponse>, ApiError> {
+    let context = guards::require_auth_context(&state, &headers).await?;
+    let kg = state
+        .knowledge
+        .load_graph(context.organization.id, payload.repository_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::validation("Knowledge repository not found"))?;
+
+    let limit = payload.limit.unwrap_or(20).clamp(1, 200);
+    let files = kg
+        .rank_files(&payload.seed_files, limit)
+        .into_iter()
+        .map(|ranked| RankedFileItem {
+            file_path: ranked.file_path,
+            score: ranked.score,
+        })
+        .collect();
+    Ok(Json(RankFilesResponse {
+        repository_id: payload.repository_id,
+        files,
     }))
 }
 
