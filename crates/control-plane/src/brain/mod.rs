@@ -2,6 +2,7 @@ pub mod api;
 pub mod bench;
 pub mod browser;
 pub mod checkpoints;
+pub mod defense;
 pub mod governor;
 pub mod governor_seeds;
 pub mod lessons;
