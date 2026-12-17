@@ -1,10 +1,25 @@
 // One card of the board: everything about it is edited, split into sub-cards or deleted here.
-import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { Trash2, Unlink, X } from 'lucide-react';
-import type { Agent, Task, TaskPriority, TaskStatus } from '../../../../shared/commandCenter';
+import type { Agent, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { BOARD_COLUMNS } from '../hyperBoard';
 
-export type CardPatch = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assigneeAgentId' | 'dueDate' | 'dependencyTaskIds'>>;
+export type CardPatch = Partial<
+  Pick<
+    Task,
+    | 'title'
+    | 'description'
+    | 'status'
+    | 'priority'
+    | 'assigneeAgentId'
+    | 'assigneeUserId'
+    | 'dueDate'
+    | 'linkedPrUrl'
+    | 'blockedReason'
+    | 'blockedBy'
+    | 'dependencyTaskIds'
+  >
+>;
 
 const PRIORITIES: readonly TaskPriority[] = ['low', 'medium', 'high', 'critical'];
 
@@ -12,6 +27,7 @@ interface Props {
   task: Task;
   tasks: Task[];
   agents: Agent[];
+  members: UserPublic[];
   projectName: string;
   age: (from: string) => string;
   onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
@@ -21,30 +37,85 @@ interface Props {
   onClose: () => void;
 }
 
-export function CardDrawer({ task, tasks, agents, projectName, age, onUpdate, onDelete, onSplit, onOpen, onClose }: Props): ReactElement {
+export function CardDrawer({
+  task,
+  tasks,
+  agents,
+  members,
+  projectName,
+  age,
+  onUpdate,
+  onDelete,
+  onSplit,
+  onOpen,
+  onClose,
+}: Props): ReactElement {
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
+  const [linkedPrUrl, setLinkedPrUrl] = useState(task.linkedPrUrl ?? '');
+  const [blockedReason, setBlockedReason] = useState(task.blockedReason ?? '');
+  const [blockedBy, setBlockedBy] = useState(task.blockedBy ?? '');
   const [sub, setSub] = useState('');
   const [sure, setSure] = useState(false);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const live = useRef(true);
+
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   // Only another card resets what is being typed: a refresh of the same one must not.
   useEffect(() => {
     setTitle(task.title);
     setDescription(task.description);
+    setLinkedPrUrl(task.linkedPrUrl ?? '');
+    setBlockedReason(task.blockedReason ?? '');
+    setBlockedBy(task.blockedBy ?? '');
     setSub('');
     setSure(false);
     setError('');
+    setSaving(false);
+    setSaved(false);
   }, [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const attempt = (work: Promise<void>): void => {
     setError('');
-    work.catch((e: unknown) => setError(e instanceof Error ? e.message : 'The change was not saved.'));
+    setSaving(true);
+    setSaved(false);
+    work.then(
+      () => {
+        if (!live.current) return;
+        setSaving(false);
+        setSaved(true);
+      },
+      (e: unknown) => {
+        if (!live.current) return;
+        setSaving(false);
+        setError(e instanceof Error ? e.message : 'The change was not saved.');
+      },
+    );
   };
   const save = (patch: CardPatch): void => attempt(onUpdate(task.id, patch));
   const saveTitle = (): void => {
     if (title.trim().length < 2) setTitle(task.title);
     else if (title.trim() !== task.title) save({ title: title.trim() });
+  };
+  const savePr = (): void => {
+    const next = linkedPrUrl.trim();
+    if (next !== (task.linkedPrUrl ?? '')) save({ linkedPrUrl: next });
+  };
+  const saveBlockedReason = (): void => {
+    const next = blockedReason.trim();
+    if (next !== (task.blockedReason ?? '')) save({ blockedReason: next });
+  };
+  const saveBlockedBy = (): void => {
+    const next = blockedBy.trim();
+    if (next !== (task.blockedBy ?? '')) save({ blockedBy: next });
   };
   const children = task.dependencyTaskIds.flatMap((id) => tasks.find((t) => t.id === id) ?? []);
   const split = (e: FormEvent): void => {
@@ -64,6 +135,9 @@ export function CardDrawer({ task, tasks, agents, projectName, age, onUpdate, on
         </button>
       </header>
       {error && <p className="kp-hb-note is-bad" role="alert">{error}</p>}
+      <p className="kp-hb-feedback" role="status" aria-live="polite">
+        {saving ? 'Saving…' : saved ? 'Saved' : ''}
+      </p>
       <input
         className="cc-input"
         aria-label="Title"
@@ -86,7 +160,7 @@ export function CardDrawer({ task, tasks, agents, projectName, age, onUpdate, on
       <div className="kp-hb-fields">
         <label>
           Status
-          <select className="cc-input" value={task.status} onChange={(e) => save({ status: e.target.value as TaskStatus })}>
+          <select className="cc-input" aria-label="Status" value={task.status} onChange={(e) => save({ status: e.target.value as TaskStatus })}>
             {BOARD_COLUMNS.map((column) => (
               <option key={column.status} value={column.status}>{column.label}</option>
             ))}
@@ -94,15 +168,24 @@ export function CardDrawer({ task, tasks, agents, projectName, age, onUpdate, on
         </label>
         <label>
           Priority
-          <select className="cc-input" value={task.priority} onChange={(e) => save({ priority: e.target.value as TaskPriority })}>
+          <select className="cc-input" aria-label="Priority" value={task.priority} onChange={(e) => save({ priority: e.target.value as TaskPriority })}>
             {PRIORITIES.map((priority) => (
               <option key={priority} value={priority}>{priority}</option>
             ))}
           </select>
         </label>
         <label>
+          Human
+          <select className="cc-input" aria-label="Human assignee" value={task.assigneeUserId ?? ''} onChange={(e) => save({ assigneeUserId: e.target.value })}>
+            <option value="">Unassigned</option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>{member.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
           Agent
-          <select className="cc-input" value={task.assigneeAgentId ?? ''} onChange={(e) => save({ assigneeAgentId: e.target.value })}>
+          <select className="cc-input" aria-label="Agent" value={task.assigneeAgentId ?? ''} onChange={(e) => save({ assigneeAgentId: e.target.value })}>
             <option value="">Nobody</option>
             {agents.map((agent) => (
               <option key={agent.id} value={agent.id}>{agent.name}</option>
@@ -111,10 +194,50 @@ export function CardDrawer({ task, tasks, agents, projectName, age, onUpdate, on
         </label>
         <label>
           Due
-          <input className="cc-input" type="date" value={task.dueDate?.slice(0, 10) ?? ''} onChange={(e) => save({ dueDate: e.target.value })} />
+          <input className="cc-input" aria-label="Due" type="date" value={task.dueDate?.slice(0, 10) ?? ''} onChange={(e) => save({ dueDate: e.target.value })} />
+        </label>
+        <label>
+          Pull request
+          <input
+            className="cc-input"
+            aria-label="Linked pull request URL"
+            type="url"
+            placeholder="https://…/pull/42"
+            value={linkedPrUrl}
+            onChange={(e) => setLinkedPrUrl(e.target.value)}
+            onBlur={savePr}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
         </label>
       </div>
-      {task.blockedReason && <p className="kp-hb-note is-bad">{task.blockedReason}</p>}
+      {task.status === 'blocked' && (
+        <div className="kp-hb-fields">
+          <label>
+            Blocked reason
+            <input
+              className="cc-input"
+              aria-label="Blocked reason"
+              maxLength={400}
+              value={blockedReason}
+              onChange={(e) => setBlockedReason(e.target.value)}
+              onBlur={saveBlockedReason}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+          </label>
+          <label>
+            Blocked by
+            <input
+              className="cc-input"
+              aria-label="Blocked by"
+              maxLength={120}
+              value={blockedBy}
+              onChange={(e) => setBlockedBy(e.target.value)}
+              onBlur={saveBlockedBy}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+          </label>
+        </div>
+      )}
 
       <h4>Sub-cards {children.length > 0 && `${children.filter((c) => c.status === 'done').length}/${children.length}`}</h4>
       <ul className="kp-hb-subs">

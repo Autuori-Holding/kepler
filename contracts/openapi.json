@@ -13123,6 +13123,214 @@
         }
       }
     },
+    "/api/v1/research/contracts": {
+      "get": {
+        "tags": [
+          "research"
+        ],
+        "operationId": "list_contracts",
+        "responses": {
+          "200": {
+            "description": "Fixed evaluation contracts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluationContractDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "research"
+        ],
+        "operationId": "declare_contract",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclareContractPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Evaluation contract declared and frozen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationContractDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/research/contracts/{contract_id}/attempts": {
+      "post": {
+        "tags": [
+          "research"
+        ],
+        "operationId": "run_contract_attempt",
+        "parameters": [
+          {
+            "name": "contract_id",
+            "in": "path",
+            "description": "Evaluation contract identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attempt evaluated with the fixed contract and appended to the ledger",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractLedgerEntryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Evaluation contract not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/research/contracts/{contract_id}/ledger": {
+      "get": {
+        "tags": [
+          "research"
+        ],
+        "operationId": "list_contract_ledger",
+        "parameters": [
+          {
+            "name": "contract_id",
+            "in": "path",
+            "description": "Evaluation contract identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Append-only keep/discard/crash ledger for a contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContractLedgerEntryDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Evaluation contract not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/research/experiments": {
       "get": {
         "tags": [
@@ -23423,6 +23631,68 @@
           "report": {}
         }
       },
+      "ContractLedgerEntryDto": {
+        "type": "object",
+        "required": [
+          "seq",
+          "contract_id",
+          "organization_id",
+          "status",
+          "metric_name",
+          "duration_ms",
+          "reason",
+          "stdout_excerpt",
+          "recorded_at"
+        ],
+        "properties": {
+          "baseline_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "candidate_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "contract_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "metric_name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "stdout_excerpt": {
+            "type": "string"
+          }
+        }
+      },
       "CreateAgentPayload": {
         "type": "object",
         "required": [
@@ -24951,6 +25221,62 @@
           "decision": {}
         }
       },
+      "DeclareContractPayload": {
+        "type": "object",
+        "required": [
+          "title",
+          "hypothesis",
+          "metric_name",
+          "direction",
+          "working_directory",
+          "measurement_command",
+          "arbiter_paths"
+        ],
+        "properties": {
+          "arbiter_paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "direction": {
+            "type": "string"
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "max_duration_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "measurement_command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "metric_name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "working_directory": {
+            "type": "string"
+          }
+        }
+      },
       "DeepResearchReportDto": {
         "type": "object",
         "required": [
@@ -25343,6 +25669,85 @@
             "type": "boolean"
           },
           "provider": {
+            "type": "string"
+          }
+        }
+      },
+      "EvaluationContractDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "title",
+          "hypothesis",
+          "metric_name",
+          "direction",
+          "working_directory",
+          "measurement_command",
+          "arbiter_paths",
+          "arbiter_sha256",
+          "max_duration_secs",
+          "declared_at"
+        ],
+        "properties": {
+          "arbiter_paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "arbiter_sha256": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "declared_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "max_duration_secs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "measurement_command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "metric_name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "working_directory": {
             "type": "string"
           }
         }

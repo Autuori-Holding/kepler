@@ -210,6 +210,9 @@ jobs:
       - name: An automation reads the cron and reports what it found
         run: cargo test -p kepler-control-plane --lib automations -- --nocapture
 
+      - name: Research contracts are fixed and their ledger is append-only
+        run: cargo test -p kepler-control-plane --lib research -- --nocapture
+
       - name: Authentication, role and ownership guards over HTTP
         run: cargo test -p kepler-control-plane --test guards
 

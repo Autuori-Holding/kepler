@@ -6,7 +6,8 @@ import { fetchText, MB } from '../net';
 import { ProviderError } from './shared';
 import type { ReasoningMode } from '../../src/shared/capyModels';
 import type { FunctionSpec } from '../../src/shared/webSearch';
-import { toolCallsInText, withoutToolCalls } from '../../src/shared/toolCallText';
+import { tagCallsInText, toolCallsInText, withoutToolCalls } from '../../src/shared/toolCallText';
+import { RepeatGuard } from '../../src/shared/toolLoop';
 
 export type ModelKind = 'anthropic' | 'openai' | 'openaiCompatible';
 /** An image or PDF going to the model with its turn (a plain chat's, src/shared/chatFiles.ts), its bytes as base64. */
@@ -151,32 +152,121 @@ const argsOf = (raw: unknown): Record<string, unknown> => {
   }
 };
 
+const MAX_NATIVE_CALLS = 10;
+/** A body a model wrote where the argument goes when it had nothing to put there. */
+const PLACEHOLDER = /^(?:undefined|null|value|query|url|input|\.\.\.)$/i;
+
+/** The text protocol's call for a function: its one argument between tags named for it, <web_search>query</web_search>. */
+const callTag = (t: FunctionSpec) => `<${t.name}>${t.parameters.required[0] ?? 'input'}</${t.name}>`;
+
+const argKey = (spec: FunctionSpec) => spec.parameters.required[0] ?? 'input';
+
+/**
+ * A markup call's arguments shaped for a declared tool. One-argument tools accept a wrong or absent parameter name
+ * (models write query, q or input): the single value goes under the tool's own key. A JSON object in an
+ * args/arguments/input wrapper is unwrapped; other objects pass through for the tool to validate.
+ */
+function markupArgs(spec: FunctionSpec, raw: Record<string, unknown>, body?: string): Record<string, unknown> | null {
+  const key = argKey(spec);
+  if (body !== undefined) {
+    const stripped = body.replace(new RegExp('^' + key.replace(/[^\w]/g, '') + '["\']?\\s*>\\s*'), '').trim();
+    return stripped && !PLACEHOLDER.test(stripped) ? { [key]: stripped } : null;
+  }
+  const keys = Object.keys(raw);
+  if (keys.length === 1 && /^(?:args|arguments|input)$/.test(keys[0]!)) {
+    const inner = raw[keys[0]!];
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+      const object = inner as Record<string, unknown>;
+      if (Object.keys(object).length) return object;
+    }
+  }
+  if (keys.includes(key)) return raw;
+  const props = Object.keys(spec.parameters.properties);
+  if (keys.length && keys.every((k) => props.includes(k))) return raw;
+  if (keys.length === 1 && spec.parameters.required.length <= 1) {
+    const one = raw[keys[0]!];
+    if (typeof one === 'string') {
+      const text = one.trim();
+      if (text && !PLACEHOLDER.test(text)) return { [key]: text };
+    } else if (one !== undefined && one !== null) {
+      return { [key]: one };
+    }
+  }
+  return raw;
+}
+
+/**
+ * The declared tool calls a reply wrote as text instead of in its gateway's structured tool call, and the visible
+ * prose with that markup removed. Only declared names run; code examples are ignored. Bare invoke bodies are the
+ * weaker form, used only when the reply has no proper call.
+ */
+export function toolTextResult(text: string, specs: FunctionSpec[], limit = 3): { calls: { name: string; args: Record<string, unknown> }[]; text: string } {
+  const names = specs.map((s) => s.name), byName = new Map(specs.map((s) => [s.name, s] as const));
+  const direct: { name: string; args: Record<string, unknown> }[] = [], bare: { name: string; args: Record<string, unknown> }[] = [];
+  for (const c of tagCallsInText(text, names)) {
+    const spec = byName.get(c.name);
+    if (!spec) continue;
+    const args = markupArgs(spec, c.args, c.body);
+    if (args) direct.push({ name: spec.name, args });
+  }
+  for (const c of toolCallsInText(text)) {
+    const spec = byName.get(c.name);
+    if (!spec) continue;
+    const args = markupArgs(spec, c.args, c.body);
+    if (!args) continue;
+    (c.body !== undefined ? bare : direct).push({ name: spec.name, args });
+  }
+  const picked = direct.length ? direct : bare;
+  return { calls: picked.slice(0, limit), text: withoutToolCalls(text, names) };
+}
+
 /**
  * One reply. With `tools`, each provider calls them in its own format until the model answers or `tools.rounds` model
  * turns have called them, and the turn after that may not: Anthropic's tool_use and tool_result blocks, the Responses
  * API's function_call and function_call_output items, Chat Completions' tool_calls and tool messages. An
- * OpenAI-compatible server that refuses the tools field throws ToolsRefused.
+ * OpenAI-compatible server that refuses the tools field throws ToolsRefused. A reply whose declared tool calls leaked
+ * as text markup instead of structured calls is decoded and run the same way, on every provider, and the same repeated
+ * call breaker stops a looping model after REPEAT_LIMIT identical calls with the same result.
  */
 export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: GenerateOptions = {}, tools?: ToolKit): Promise<Generated> {
   const effort = o.effort && providerEffort(e.kind, o.effort);
   const maxTokens = effort ? Math.max(o.maxTokens ?? MAX_TOKENS, THINKING_TOKENS) : o.maxTokens ?? MAX_TOKENS;
   const timeout = deep(o.effort) ? DEEP_REPLY_MS : REPLY_MS;
   const rounds = tools ? tools.rounds : 0;
+  const specsList = tools?.specs ?? [];
+  const guard = new RepeatGuard();
   if (e.kind === 'anthropic') {
     const { system, turns } = anthropicTurns(messages);
     const thinking = effort === 'xhigh' || effort === 'max' ? { thinking: { type: 'adaptive' } } : {};
     const convo: { role: 'user' | 'assistant'; content: unknown }[] = [...turns];
     const specs = tools?.specs.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
+    let stopped = false;
     for (let round = 0; ; round++) {
-      const last = round >= rounds;
+      const last = stopped || round >= rounds;
       const r = await send<{ content?: { type: string; text?: string; id?: string; name?: string; input?: unknown }[]; stop_reason?: string | null }>(e, '/messages', { model: e.model, max_tokens: maxTokens, ...(system ? { system } : {}), messages: convo, ...(specs ? { tools: specs, tool_choice: { type: last ? 'none' : 'auto' } } : {}), ...(effort ? { output_config: { effort }, ...thinking } : {}) }, timeout);
-      const content = r.content ?? [], uses = content.filter((c) => c.type === 'tool_use');
-      if (tools && !last && uses.length) {
-        convo.push({ role: 'assistant', content });
-        convo.push({ role: 'user', content: await Promise.all(uses.map(async (u) => ({ type: 'tool_result', tool_use_id: u.id, content: await tools.run(u.name ?? '', argsOf(u.input)) }))) });
-        continue;
-      }
+      const content = r.content ?? [], native = content.filter((c) => c.type === 'tool_use');
       const text = content.filter((c) => c.type === 'text').map((c) => c.text ?? '').join('');
+      if (tools && !last) {
+        let calls: { id?: string; name: string; args: Record<string, unknown> }[] = [];
+        let assistant: unknown = content;
+        if (native.length) {
+          calls = native.map((u) => ({ id: u.id, name: u.name ?? '', args: argsOf(u.input) }));
+        } else if (text) {
+          const leaked = toolTextResult(text, specsList, MAX_NATIVE_CALLS);
+          if (leaked.calls.length) {
+            calls = leaked.calls.map((c, i) => ({ id: `leak_${round}_${i}`, name: c.name, args: c.args }));
+            assistant = [...(leaked.text ? [{ type: 'text', text: leaked.text }] : []), ...calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }))];
+          }
+        }
+        if (calls.length) {
+          convo.push({ role: 'assistant', content: assistant });
+          const results: { type: 'tool_result'; tool_use_id?: string; content: string }[] = [];
+          for (const c of calls) results.push({ type: 'tool_result', tool_use_id: c.id, content: await guard.run(c.name, c.args, () => tools.run(c.name, c.args)) });
+          convo.push({ role: 'user', content: results });
+          if (guard.stopped) stopped = true;
+          continue;
+        }
+      }
       return { text: text || null, claude: true, finish: r.stop_reason ?? null, cost: null };
     }
   }
@@ -185,8 +275,9 @@ export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: Genera
     const reasoning = effort ? { reasoning: { effort } } : reasons(e.model) ? { reasoning: { effort: 'low' } } : {};
     const input: unknown[] = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: openaiContent(m) }));
     const specs = tools?.specs.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters }));
+    let stopped = false;
     for (let round = 0; ; round++) {
-      const last = round >= rounds;
+      const last = stopped || round >= rounds;
       const r = await send<{ status?: string; incomplete_details?: { reason?: string } | null; output?: { type: string; call_id?: string; name?: string; arguments?: string; content?: { type: string; text?: string }[] }[] }>(e, '/responses', {
         model: e.model,
         ...(instructions ? { instructions } : {}),
@@ -196,20 +287,35 @@ export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: Genera
         ...(specs ? { tools: specs, tool_choice: last ? 'none' : 'auto', ...('reasoning' in reasoning ? { include: ['reasoning.encrypted_content'] } : {}) } : {}),
         store: false,
       }, timeout);
-      const output = r.output ?? [], calls = output.filter((x) => x.type === 'function_call');
-      if (tools && !last && calls.length) {
-        input.push(...output, ...(await Promise.all(calls.map(async (c) => ({ type: 'function_call_output', call_id: c.call_id, output: await tools.run(c.name ?? '', argsOf(c.arguments)) })))));
-        continue;
-      }
+      const output = r.output ?? [], native = output.filter((x) => x.type === 'function_call');
       const text = output.filter((x) => x.type === 'message').flatMap((x) => x.content ?? []).filter((c) => c.type === 'output_text').map((c) => c.text ?? '').join('');
+      if (tools && !last) {
+        let calls: { call_id?: string; name: string; args: Record<string, unknown> }[] = [];
+        if (native.length) {
+          calls = native.map((c) => ({ call_id: c.call_id, name: c.name ?? '', args: argsOf(c.arguments) }));
+          input.push(...output);
+        } else if (text) {
+          const leaked = toolTextResult(text, specsList, MAX_NATIVE_CALLS);
+          if (leaked.calls.length) {
+            if (leaked.text) input.push({ role: 'assistant', content: leaked.text });
+            calls = leaked.calls.map((c, i) => ({ call_id: `leak_${round}_${i}`, name: c.name, args: c.args }));
+            input.push(...calls.map((c) => ({ type: 'function_call', call_id: c.call_id, name: c.name, arguments: JSON.stringify(c.args) })));
+          }
+        }
+        if (calls.length) {
+          for (const c of calls) input.push({ type: 'function_call_output', call_id: c.call_id, output: await guard.run(c.name, c.args, () => tools.run(c.name, c.args)) });
+          if (guard.stopped) stopped = true;
+          continue;
+        }
+      }
       return { text: text || null, claude: false, finish: r.incomplete_details?.reason ?? r.status ?? null, cost: null };
     }
   }
   const convo: unknown[] = messages.map(compatTurn);
   const specs = tools?.specs.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
-  let cost: number | null = null;
+  let cost: number | null = null, stopped = false;
   for (let round = 0; ; round++) {
-    const last = round >= rounds;
+    const last = stopped || round >= rounds;
     type Call = { id?: string; type?: string; function?: { name?: string; arguments?: string } };
     let r: { choices?: { message?: { content?: string | null; tool_calls?: Call[] }; finish_reason?: string | null }[]; usage?: { cost?: number } };
     try {
@@ -219,48 +325,35 @@ export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: Genera
       throw err;
     }
     if (typeof r.usage?.cost === 'number') cost = (cost ?? 0) + r.usage.cost;
-    const choice = r.choices?.[0], calls = choice?.message?.tool_calls ?? [];
-    if (tools && !last && calls.length) {
-      convo.push({ role: 'assistant', content: choice?.message?.content ?? '', tool_calls: calls });
-      for (const c of calls) convo.push({ role: 'tool', tool_call_id: c.id, content: await tools.run(c.function?.name ?? '', argsOf(c.function?.arguments)) });
-      continue;
+    const choice = r.choices?.[0], message = choice?.message;
+    const content = message?.content ?? '', native = message?.tool_calls ?? [];
+    if (tools && !last) {
+      let calls: Call[] = native;
+      let assistant = content;
+      if (!native.length && content) {
+        const leaked = toolTextResult(content, specsList, MAX_NATIVE_CALLS);
+        if (leaked.calls.length) {
+          calls = leaked.calls.map((c, i) => ({ id: `leak_${round}_${i}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } }));
+          assistant = leaked.text;
+        }
+      }
+      if (calls.length) {
+        convo.push({ role: 'assistant', content: assistant, tool_calls: calls });
+        for (const c of calls) {
+          const name = c.function?.name ?? '', args = argsOf(c.function?.arguments);
+          convo.push({ role: 'tool', tool_call_id: c.id, content: await guard.run(name, args, () => tools.run(name, args)) });
+        }
+        if (guard.stopped) stopped = true;
+        continue;
+      }
     }
-    return { text: choice?.message?.content || null, claude: /claude/i.test(e.model), finish: choice?.finish_reason ?? null, cost };
+    return { text: content || null, claude: /claude/i.test(e.model), finish: choice?.finish_reason ?? null, cost };
   }
 }
 
-/** The text protocol's call for a function: its one argument between tags named for it, <web_search>query</web_search>. */
-const callTag = (t: FunctionSpec) => `<${t.name}>${t.parameters.required[0] ?? 'input'}</${t.name}>`;
-
-/** A body a model wrote where the argument goes when it had nothing to put there. */
-const PLACEHOLDER = /^(?:undefined|null|value|query|url|input|\.\.\.)$/i;
-
-/**
- * The calls in a reply on the text protocol, each function's one argument by name, at most 3. A model that calls them in
- * its own tool-call markup instead (shared/toolCallText.ts) gets those calls run too. An invoke that holds its argument
- * as bare text, <invoke name="web_search">query>rogue gear cost</invoke>, runs only when the reply has no better call:
- * Claude writes that form first and then the call properly about a third of the time on the house route.
- */
+/** The calls in a reply on the text protocol, at most 3 (the same decoder native tool routes use). */
 export function textCalls(text: string, specs: FunctionSpec[]): { name: string; args: Record<string, unknown> }[] {
-  const out: { name: string; args: Record<string, unknown> }[] = [];
-  const keyOf = (name: string) => specs.find((s) => s.name === name)?.parameters.required[0] ?? 'input';
-  const add = (name: string, arg: unknown) => {
-    const spec = specs.find((s) => s.name === name);
-    if (spec && typeof arg === 'string' && arg.trim() && out.length < 3) out.push({ name: spec.name, args: { [keyOf(name)]: arg.trim() } });
-  };
-  for (const m of text.matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) add(m[1]!, m[2]);
-  const bare: { name: string; body: string }[] = [];
-  for (const c of toolCallsInText(text)) {
-    if (c.body !== undefined) bare.push({ name: c.name, body: c.body });
-    else add(c.name, c.args[keyOf(c.name)] ?? Object.values(c.args)[0]);
-  }
-  if (!out.length) {
-    for (const b of bare) {
-      const arg = b.body.replace(new RegExp('^' + keyOf(b.name) + '["\']?\\s*>\\s*'), '').trim();
-      if (!PLACEHOLDER.test(arg)) add(b.name, arg);
-    }
-  }
-  return out;
+  return toolTextResult(text, specs, 3).calls;
 }
 
 /**
@@ -268,6 +361,7 @@ export function textCalls(text: string, specs: FunctionSpec[]): { name: string; 
  * how to call each one as a tag, a reply that holds calls gets their results back as the next user turn, and the turn
  * after `tools.rounds` such replies is told to answer. Works on any model that follows instructions. A reply that only
  * tried to call one, in a form that can't run, is told the form once and goes again, instead of becoming the answer.
+ * The same repeated call breaker as the native loops stops a model that keeps asking the identical call.
  */
 export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated | null>, messages: ChatTurn[], tools: ToolKit): Promise<Generated | null> {
   const how = [
@@ -276,14 +370,14 @@ export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated
     'You may put up to 3 calls in one reply, each on its own line. Their results come back in the next message. Once you have what you need, reply with your answer and no calls.',
   ].join('\n');
   const convo: ChatTurn[] = [{ role: 'system', content: [messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'), how].filter(Boolean).join('\n\n') }, ...messages.filter((m) => m.role !== 'system')];
-  const names = tools.specs.map((t) => t.name);
   const retry = `That call wasn’t in the form asked for, so it didn’t run. Call a tool exactly as ${tools.specs.map(callTag).join(' or ')}, or answer.`;
-  let retried = false;
+  const guard = new RepeatGuard();
+  let retried = false, stopped = false;
   for (let round = 0; ; round++) {
-    const last = round >= tools.rounds;
+    const last = stopped || round >= tools.rounds;
     const r = await ask(last ? [...convo.slice(0, -1), { ...convo[convo.length - 1]!, content: `${convo[convo.length - 1]!.content}\n\nAnswer now from what you have. Don't call any more tools.` }] : convo);
-    const calls = r?.text ? textCalls(r.text, tools.specs) : [];
-    const shown = r?.text ? withoutToolCalls(r.text, names) : '';
+    const decoded = r?.text ? toolTextResult(r.text, tools.specs, 3) : { calls: [], text: '' };
+    const calls = decoded.calls, shown = decoded.text;
     if (r?.text && !last && !calls.length && !shown && !retried) {
       retried = true;
       convo.push({ role: 'assistant', content: r.text }, { role: 'user', content: retry });
@@ -291,8 +385,10 @@ export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated
     }
     if (!r || last || !calls.length) return r && r.text ? { ...r, text: shown || null } : r;
     convo.push({ role: 'assistant', content: r.text! });
-    const results = await Promise.all(calls.map(async (c) => `${c.name}(${JSON.stringify(Object.values(c.args)[0])}):\n${await tools.run(c.name, c.args)}`));
+    const results: string[] = [];
+    for (const c of calls) results.push(`${c.name}(${JSON.stringify(Object.values(c.args)[0])}):\n${await guard.run(c.name, c.args, () => tools.run(c.name, c.args))}`);
     convo.push({ role: 'user', content: `Tool results:\n\n${results.join('\n\n')}` });
+    if (guard.stopped) stopped = true;
   }
 }
 

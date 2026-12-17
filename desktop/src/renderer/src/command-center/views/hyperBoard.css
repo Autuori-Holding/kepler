@@ -14,7 +14,8 @@
 .kp-hb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kp-hb-bar .cc-input { width: auto; min-height: var(--cc-control-md); }
 .kp-hb-bar .kp-hb-search { flex: 1 1 160px; max-width: 260px; }
-.kp-hb-add { display: flex; gap: 6px; flex: 1 1 260px; justify-content: flex-end; }
+.kp-hb-add { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 340px; justify-content: flex-end; }
+.kp-hb-bar .kp-hb-add select { max-width: 180px; }
 .kp-hb-bar .kp-hb-add input { flex: 1; max-width: 320px; }
 
 .kp-hb-seg { display: inline-flex; padding: 2px; border: 1px solid var(--cc-border); border-radius: 8px; }
@@ -142,7 +143,8 @@
 .kp-hb-detail header button { margin-left: auto; }
 .kp-hb-detail h3 { margin: 8px 0 2px; font-size: 15px; }
 .kp-hb-detail h4 { margin: 16px 0 6px; font-size: 12px; }
-.kp-hb-detail label { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.kp-hb-detail label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-top: 0; font-size: 12px; color: var(--cc-text-2); }
+.kp-hb-detail .cc-textarea { margin-top: 8px; }
 .kp-hb-detail ol { margin: 0; padding: 0; list-style: none; }
 .kp-hb-detail li { padding: 6px 0; border-bottom: 1px solid var(--cc-border); overflow-wrap: anywhere; }
 .kp-hb-detail li small { display: block; opacity: 0.55; }
@@ -156,6 +158,7 @@
   .kp-hb { padding: 8px; }
   .kp-hb-head { display: none; }
   .kp-hb-cells { grid-template-columns: 1fr; }
+  .kp-hb-fields { grid-template-columns: 1fr; }
   .kp-hb-cell:empty { display: none; }
   .kp-hb-cell::before { content: attr(data-label); font-size: 11px; font-weight: 600; opacity: 0.6; }
   .kp-hb-moves { opacity: 1; }
@@ -172,7 +175,8 @@
   .kp-hb-progress i { animation: none; transition: none; }
 }
 .kp-hb-detail { overflow-y: auto; }
-.kp-hb-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kp-hb-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.kp-hb-feedback { min-height: 16px; margin: 0; font-size: 12px; color: var(--cc-text-3); }
 .kp-hb-subs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .kp-hb-subs li { display: flex; gap: 4px; }
 .kp-hb-subs li > button:first-child { flex: 1; text-align: left; }
