@@ -21,6 +21,10 @@ pub fn router() -> axum::Router<AppState> {
         )
         .route("/api/v1/runs/{run_id}/dispatch", post(dispatch_run))
         .route("/api/v1/tasks/{task_id}/reviews", get(list_reviews))
+        .route(
+            "/api/v1/projects/{project_id}/model-stats",
+            get(project_model_stats),
+        )
         .merge(super::chat::api::router())
 }
 
@@ -114,6 +118,35 @@ pub async fn list_reviews(
         .await
         .map_err(ApiError::internal)?;
     Ok(Json(reviews))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{project_id}/model-stats",
+    tag = "orchestrator",
+    params(("project_id" = Uuid, Path, description = "Project identifier")),
+    responses(
+        (status = 200, description = "First-attempt verify pass rate and cost per worker model", body = crate::swarm::models::ProjectModelStats),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Forbidden", body = ApiError),
+        (status = 422, description = "Project not found", body = ApiError)
+    )
+)]
+pub async fn project_model_stats(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<Uuid>,
+) -> Result<Json<crate::swarm::models::ProjectModelStats>, ApiError> {
+    guards::ensure_project_access(&state, &headers, project_id).await?;
+    let models = state
+        .swarm
+        .project_model_stats(project_id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(crate::swarm::models::ProjectModelStats {
+        project_id,
+        models,
+    }))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

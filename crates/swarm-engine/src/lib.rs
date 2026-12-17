@@ -8,6 +8,7 @@ pub mod cost;
 pub mod engine;
 pub mod output;
 pub mod plan;
+pub mod routing;
 pub mod runner;
 pub mod worktree;
 

@@ -131,6 +131,29 @@ pub fn next_memory_version(version: i32) -> i32 {
     version + 1
 }
 
+/// First-attempt verification results of the worker tasks of one model in one project.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ModelPassRate {
+    /// Worker model label (`runtime/model`) recorded for the task's first attempt.
+    pub model: String,
+    pub tasks: u64,
+    pub passed_first_attempt: u64,
+    /// `passed_first_attempt / tasks`; zero when the model has no finished task yet.
+    pub pass_rate: f64,
+    pub verify_passed: u64,
+    pub average_attempts: f64,
+    pub total_seconds: f64,
+    pub average_seconds: f64,
+    /// Sum of known task costs; `None` when no task reported a cost.
+    pub total_cost_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProjectModelStats {
+    pub project_id: Uuid,
+    pub models: Vec<ModelPassRate>,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AgentNode {
     pub agent: String,

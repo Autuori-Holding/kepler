@@ -163,6 +163,143 @@ async fn server() -> Option<Server> {
 
 guarded_test! {
 #[tokio::test]
+async fn model_stats_return_pass_rate_per_model_and_project() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let work = server.work(&owner).await;
+    let task_id: Uuid = work.task.parse().expect("task id");
+    server
+        .state
+        .swarm
+        .record_task_outcome(
+            task_id,
+            "opencode/a/one",
+            1,
+            Some(0),
+            true,
+            true,
+            12.5,
+            Some(0.25),
+        )
+        .await
+        .expect("record first outcome");
+
+    // A second task of the same model failed verification on its first attempt, then passed on
+    // the second: verify_passed counts it, passed_first_attempt does not.
+    let run_id: Uuid = work.run.parse().expect("run id");
+    let second = server
+        .state
+        .swarm
+        .create_task(
+            run_id,
+            "auto".into(),
+            "second".into(),
+            Vec::new(),
+            "c".into(),
+        )
+        .await
+        .expect("second task");
+    server
+        .state
+        .swarm
+        .record_task_outcome(
+            second.id,
+            "opencode/a/one",
+            2,
+            Some(0),
+            true,
+            false,
+            27.5,
+            None,
+        )
+        .await
+        .expect("record second outcome");
+    // Another model in the same project appears beside it.
+    let third = server
+        .state
+        .swarm
+        .create_task(
+            run_id,
+            "auto".into(),
+            "third".into(),
+            Vec::new(),
+            "c".into(),
+        )
+        .await
+        .expect("third task");
+    server
+        .state
+        .swarm
+        .record_task_outcome(
+            third.id,
+            "opencode/b/two",
+            1,
+            Some(1),
+            false,
+            false,
+            3.0,
+            Some(0.1),
+        )
+        .await
+        .expect("record third outcome");
+
+    let path = format!("/api/v1/projects/{}/model-stats", work.project);
+    let (status, body) = server
+        .call(Method::GET, &path, Some(&owner.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(text(&body["project_id"]), work.project);
+    let models = body["models"].as_array().expect("models array");
+    assert_eq!(models.len(), 2, "{body}");
+    assert_eq!(models[0]["model"], "opencode/a/one");
+    assert_eq!(models[0]["tasks"], 2);
+    assert_eq!(models[0]["passed_first_attempt"], 1);
+    assert_eq!(models[0]["verify_passed"], 2);
+    assert!((models[0]["pass_rate"].as_f64().unwrap() - 0.5).abs() < 1e-9);
+    assert!((models[0]["average_attempts"].as_f64().unwrap() - 1.5).abs() < 1e-9);
+    assert!((models[0]["total_seconds"].as_f64().unwrap() - 40.0).abs() < 1e-9);
+    assert!((models[0]["total_cost_usd"].as_f64().unwrap() - 0.25).abs() < 1e-9);
+    assert_eq!(models[1]["model"], "opencode/b/two");
+    assert_eq!(models[1]["passed_first_attempt"], 0);
+    assert_eq!(models[1]["pass_rate"], 0.0);
+
+    // Another organization cannot read this project's statistics.
+    let (status, _) = server
+        .call(Method::GET, &path, Some(&other.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Re-finalizing a task updates its row instead of adding a second one.
+    server
+        .state
+        .swarm
+        .record_task_outcome(
+            task_id,
+            "opencode/a/one",
+            1,
+            Some(0),
+            true,
+            true,
+            20.0,
+            Some(0.5),
+        )
+        .await
+        .expect("update outcome");
+    let (_, body) = server
+        .call(Method::GET, &path, Some(&owner.token), Value::Null)
+        .await;
+    let models = body["models"].as_array().expect("models array");
+    assert_eq!(models[0]["tasks"], 2);
+    assert!((models[0]["total_seconds"].as_f64().unwrap() - 47.5).abs() < 1e-9);
+    assert!((models[0]["total_cost_usd"].as_f64().unwrap() - 0.5).abs() < 1e-9);
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn the_workflow_queue_is_closed_to_other_organizations() {
     let Some(server) = server().await else {
         return;
