@@ -4,17 +4,10 @@ import * as solarSystem from "ascii.rest/pieces/solar-system";
 import * as threeBody from "ascii.rest/pieces/three-body";
 import * as galaxy from "ascii.rest/pieces/galaxy";
 
-// Each animation runs only while it is on screen, and the library itself honours "reduce motion".
+// The library starts an animation only while it is on screen and shows a still frame when the reader asks for reduced motion.
 function live(id: string, piece: Parameters<typeof mount>[1]) {
   const el = document.getElementById(id);
-  if (!el) return;
-  let stop: (() => void) | null = null;
-  new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (e.isIntersecting && !stop) stop = mount(el, piece);
-      else if (!e.isIntersecting && stop) { stop(); stop = null; }
-    }
-  }).observe(el);
+  if (el) mount(el, piece);
 }
 
 live("title", banner("KEPLER", { font: "block", shadow: "none", fill: "█", effect: "glint" }));

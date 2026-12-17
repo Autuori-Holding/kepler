@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kepler: a workspace for engineering with coding agents</title>
-<meta name="description" content="Orders, isolated git worktrees and a second model that reviews every change. Open source, self-hosted, Apache-2.0.">
+<meta name="description" content="Orders, isolated git worktrees and a second model that reviews the diff of each order. Apache-2.0, in beta.">
 <meta name="theme-color" content="#16151f">
 <link rel="canonical" href="https://kepler.studiocentos.com/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Kepler: a workspace for engineering with coding agents">
-<meta property="og:description" content="Orders, isolated git worktrees and a second model that reviews every change. Open source, self-hosted, Apache-2.0.">
+<meta property="og:description" content="Orders, isolated git worktrees and a second model that reviews the diff of each order. Apache-2.0, in beta.">
 <meta property="og:image" content="https://kepler.studiocentos.com/landing/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -36,9 +36,9 @@
 <main id="main">
 <section class="hero">
   <div class="hero-copy">
-    <p class="eyebrow">Beta · open source · Apache-2.0</p>
+    <p class="eyebrow">Beta · Apache-2.0</p>
     <h1 class="sr-only">Kepler</h1>
-    <div id="title" class="ascii title" role="img" aria-label="Kepler"></div>
+    <div id="title" class="ascii title" aria-hidden="true"></div>
     <p class="lede">A workspace for engineering with coding agents: <strong>orders</strong>, <strong>isolated worktrees</strong>, a <strong>second model that reviews</strong>.</p>
     <p class="cta">
       <a class="btn" href="/app/">Open Kepler</a>
@@ -65,15 +65,14 @@
 
 <section id="brain" class="band split">
   <div>
-    <h2>A brain for every level</h2>
-    <p>Notes live in the scope they belong to, so an agent reads what applies to its work and nothing else.</p>
+    <h2>A brain for every scope</h2>
+    <p>The notes of one scope of the Brain are shown as files and folders. A slash in a title makes a folder, and <code>[[Name]]</code> links a note.</p>
     <ul class="scopes">
-      <li><b>Organization</b> rules shared by everything</li>
-      <li><b>Project</b> the repository's own decisions, runbooks and official sources</li>
-      <li><b>Team</b> who does what in this project</li>
-      <li><b>Agent</b> what one agent has learned</li>
+      <li><b>Project</b> the notes of one project</li>
+      <li><b>Team</b> the notes of one team</li>
+      <li><b>Agent</b> the notes of one agent</li>
+      <li><b>Owner</b> the notes of the person who runs the workspace</li>
     </ul>
-    <p class="note">Agents read only notes that are active. A draft stays a draft until someone approves it.</p>
   </div>
   <div class="art-wrap"><div id="three" class="ascii" role="img" aria-label="An animated ASCII three-body orbit"></div></div>
 </section>
@@ -92,13 +91,13 @@
 
 <section id="run" class="band">
   <h2>Run it yourself</h2>
-  <p>You need a stable Rust toolchain, Node.js 22 or newer with pnpm, and Docker for PostgreSQL 16. The first visit creates the owner account.</p>
+  <p>You need a stable Rust toolchain, Node.js 22 or newer with pnpm, and Docker for PostgreSQL 16. The first visit creates the owner account. Run the Command Center in a second terminal with the same credential.</p>
 <pre><code># 1. Database and control plane
 make db
 export KEPLER_DESKTOP_CREDENTIAL="$(openssl rand -hex 24)"
 KEPLER_HOST=127.0.0.1 DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api
 
-# 2. Command Center, in a second terminal
+# 2. Command Center, in a second terminal with the same KEPLER_DESKTOP_CREDENTIAL
 cd desktop &amp;&amp; pnpm install
 KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1</code></pre>
   <p class="note">The orchestrator talks to one OpenAI-compatible endpoint. Without <code>KEPLER_MODEL_BASE_URL</code> and <code>KEPLER_MODEL</code>, sending a message answers 501: nothing is invented.</p>
