@@ -65,6 +65,8 @@ pub struct MemoryEntryRecord {
     pub invalidation_reason: Option<String>,
     #[serde(rename = "evidenceRefs")]
     pub evidence_refs: Vec<String>,
+    #[serde(rename = "factType")]
+    pub fact_type: String,
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
     #[serde(rename = "updatedAt")]
@@ -108,6 +110,7 @@ impl From<HumanMemoryRow> for MemoryEntryRecord {
             superseded_by_id: row.superseded_by_id,
             invalidation_reason: row.invalidation_reason,
             evidence_refs: row.evidence_refs,
+            fact_type: row.fact_type,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }
@@ -316,6 +319,8 @@ pub struct CreateMemoryPayload {
     pub confidence: Option<f64>,
     #[serde(default, rename = "evidenceRefs")]
     pub evidence_refs: Vec<serde_json::Value>,
+    #[serde(default, rename = "factType")]
+    pub fact_type: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -430,6 +435,10 @@ pub async fn create_memory(
         confidence,
         evidence_refs,
         approved_decision: body.status.as_deref() == Some("approved_decision"),
+        fact_type: match body.fact_type.as_deref() {
+            Some("experience") => "experience".to_string(),
+            _ => "world".to_string(),
+        },
         actor_id: ctx.user.id,
     };
     match state
@@ -437,13 +446,20 @@ pub async fn create_memory(
         .create_human_memory(org, &target, draft)
         .await
     {
-        Ok(row) => (
-            StatusCode::CREATED,
-            Json(MemoryResponse {
-                entry: MemoryEntryRecord::from(row),
-            }),
-        )
-            .into_response(),
+        Ok(row) => {
+            if let Err(error) =
+                crate::brain::memory_layers::retain_entry(&state.db, org, row.id).await
+            {
+                return ApiError::internal(error).into_response();
+            }
+            (
+                StatusCode::CREATED,
+                Json(MemoryResponse {
+                    entry: MemoryEntryRecord::from(row),
+                }),
+            )
+                .into_response()
+        }
         Err(e) => ApiError::internal(e).into_response(),
     }
 }
@@ -536,18 +552,37 @@ pub async fn patch_memory(
         )
         .await;
     match outcome {
-        Ok(HumanPatchOutcome::Updated(row)) => Json(MemoryResponse {
-            entry: MemoryEntryRecord::from(row),
-        })
-        .into_response(),
-        Ok(HumanPatchOutcome::Superseded { fresh, old }) => (
-            StatusCode::CREATED,
-            Json(SupersededMemoryResponse {
-                entry: MemoryEntryRecord::from(fresh),
-                superseded_entry: MemoryEntryRecord::from(old),
-            }),
-        )
-            .into_response(),
+        Ok(HumanPatchOutcome::Updated(row)) => {
+            if let Err(error) =
+                crate::brain::memory_layers::retain_entry(&state.db, ctx.organization.id, row.id)
+                    .await
+            {
+                return ApiError::internal(error).into_response();
+            }
+            Json(MemoryResponse {
+                entry: MemoryEntryRecord::from(row),
+            })
+            .into_response()
+        }
+        Ok(HumanPatchOutcome::Superseded { fresh, old }) => {
+            if let Err(error) = crate::brain::memory_layers::retain_entry(
+                &state.db,
+                ctx.organization.id,
+                fresh.id,
+            )
+            .await
+            {
+                return ApiError::internal(error).into_response();
+            }
+            (
+                StatusCode::CREATED,
+                Json(SupersededMemoryResponse {
+                    entry: MemoryEntryRecord::from(fresh),
+                    superseded_entry: MemoryEntryRecord::from(old),
+                }),
+            )
+                .into_response()
+        }
         Ok(HumanPatchOutcome::ApprovedImmutable) => node_error(
             StatusCode::CONFLICT,
             "Approved engineering decisions cannot be silently overwritten. Pass supersede: true to create a new versioned entry.",
@@ -597,10 +632,20 @@ pub async fn invalidate_memory(
         .invalidate_human_memory(ctx.organization.id, memory_id, &reason, ctx.user.id)
         .await
     {
-        Ok(Some(row)) => Json(MemoryResponse {
-            entry: MemoryEntryRecord::from(row),
-        })
-        .into_response(),
+        Ok(Some(row)) => {
+            if let Err(error) = crate::brain::memory_layers::consolidate_organization(
+                &state.db,
+                ctx.organization.id,
+            )
+            .await
+            {
+                return ApiError::internal(error).into_response();
+            }
+            Json(MemoryResponse {
+                entry: MemoryEntryRecord::from(row),
+            })
+            .into_response()
+        }
         Ok(None) => node_error(StatusCode::NOT_FOUND, "Memory entry not found"),
         Err(e) => ApiError::internal(e).into_response(),
     }

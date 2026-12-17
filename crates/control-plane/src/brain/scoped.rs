@@ -157,7 +157,9 @@ pub(crate) struct HumanMemoryRow {
     pub superseded_by_id: Option<Uuid>,
     pub invalidation_reason: Option<String>,
     pub approved_decision: bool,
+    pub fact_type: String,
     pub legacy_id: Option<String>,
+    pub content_hash: Option<String>,
     pub created_by: Option<Uuid>,
     pub updated_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
@@ -167,8 +169,8 @@ pub(crate) struct HumanMemoryRow {
 pub(crate) const HUMAN_MEMORY_COLUMNS: &str = "id, organization_id, scope, owner_user_id, \
     team_id, project_id, agent_id, repository_id, vertical, kind, memory_type, title, content, \
     tags, status, version, source_entry_id, source, author_name, confidence, evidence_refs, \
-    supersedes_id, superseded_by_id, invalidation_reason, approved_decision, legacy_id, \
-    created_by, updated_by, created_at, updated_at";
+    supersedes_id, superseded_by_id, invalidation_reason, approved_decision, fact_type, \
+    legacy_id, content_hash, created_by, updated_by, created_at, updated_at";
 
 #[derive(Debug, Clone)]
 pub(crate) struct HumanMemoryDraft {
@@ -183,6 +185,7 @@ pub(crate) struct HumanMemoryDraft {
     pub confidence: f64,
     pub evidence_refs: Vec<String>,
     pub approved_decision: bool,
+    pub fact_type: String,
     pub actor_id: Uuid,
 }
 
@@ -488,21 +491,53 @@ impl ScopedBrainStore {
         }
         let now = Utc::now();
         let id = Uuid::new_v4();
+        let fact_type = if draft.fact_type == "experience" {
+            "experience"
+        } else {
+            "world"
+        };
+        let content_hash = memory_content_hash(&draft.memory_type, &draft.title, &draft.content);
         let mut tx = self.pool.begin().await?;
-        let row = sqlx::query_as::<_, HumanMemoryRow>(
+        // Replay idempotency: the same normalized memory in the same scope returns the stored row.
+        let existing = sqlx::query_as::<_, HumanMemoryRow>(&format!(
+            "SELECT {HUMAN_MEMORY_COLUMNS} FROM scoped_brain_entries \
+             WHERE organization_id = $1 AND scope = $2 \
+               AND owner_user_id IS NOT DISTINCT FROM $3 \
+               AND team_id IS NOT DISTINCT FROM $4 \
+               AND project_id IS NOT DISTINCT FROM $5 \
+               AND agent_id IS NOT DISTINCT FROM $6 \
+               AND content_hash = $7 AND status <> 'archived' \
+             LIMIT 1"
+        ))
+        .bind(organization_id)
+        .bind(&target.scope)
+        .bind(target.owner_user_id)
+        .bind(target.team_id)
+        .bind(target.project_id)
+        .bind(target.agent_id)
+        .bind(&content_hash)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(existing) = existing {
+            tx.commit().await?;
+            return Ok(existing);
+        }
+        let inserted = sqlx::query_as::<_, HumanMemoryRow>(
             r#"
             INSERT INTO scoped_brain_entries
                 (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                  repository_id, vertical, kind, memory_type, title, content, tags, status,
                  version, source_entry_id, source, author_name, confidence, evidence_refs,
-                 approved_decision, created_by, updated_by, created_at, updated_at)
+                 approved_decision, fact_type, content_hash, created_by, updated_by,
+                 created_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, '[]'::jsonb,
-                    'active', 1, NULL, $14, $15, $16, $17, $18, $19, $19, $20, $20)
+                    'active', 1, NULL, $14, $15, $16, $17, $18, $19, $20, $21, $21, $22, $22)
             RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                       repository_id, vertical, kind, memory_type, title, content, tags, status,
                       version, source_entry_id, source, author_name, confidence, evidence_refs,
                       supersedes_id, superseded_by_id, invalidation_reason, approved_decision,
-                      legacy_id, created_by, updated_by, created_at, updated_at
+                      fact_type, legacy_id, content_hash, created_by, updated_by, created_at,
+                      updated_at
             "#,
         )
         .bind(id)
@@ -523,10 +558,39 @@ impl ScopedBrainStore {
         .bind(draft.confidence)
         .bind(&draft.evidence_refs)
         .bind(draft.approved_decision)
+        .bind(fact_type)
+        .bind(&content_hash)
         .bind(draft.actor_id)
         .bind(now)
         .fetch_one(&mut *tx)
-        .await?;
+        .await;
+        let row = match inserted {
+            Ok(row) => row,
+            Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
+                tx.rollback().await?;
+                let existing = sqlx::query_as::<_, HumanMemoryRow>(&format!(
+                    "SELECT {HUMAN_MEMORY_COLUMNS} FROM scoped_brain_entries \
+                     WHERE organization_id = $1 AND scope = $2 \
+                       AND owner_user_id IS NOT DISTINCT FROM $3 \
+                       AND team_id IS NOT DISTINCT FROM $4 \
+                       AND project_id IS NOT DISTINCT FROM $5 \
+                       AND agent_id IS NOT DISTINCT FROM $6 \
+                       AND content_hash = $7 AND status <> 'archived' \
+                     LIMIT 1"
+                ))
+                .bind(organization_id)
+                .bind(&target.scope)
+                .bind(target.owner_user_id)
+                .bind(target.team_id)
+                .bind(target.project_id)
+                .bind(target.agent_id)
+                .bind(&content_hash)
+                .fetch_one(&self.pool)
+                .await?;
+                return Ok(existing);
+            }
+            Err(error) => return Err(error.into()),
+        };
         let entry = ScopedBrainEntry {
             id,
             organization_id,
@@ -644,13 +708,15 @@ impl ScopedBrainStore {
                     (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                      repository_id, vertical, kind, memory_type, title, content, tags, status,
                      version, source_entry_id, source, author_name, confidence, evidence_refs,
-                     supersedes_id, approved_decision, created_by, updated_by, created_at, updated_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NULL, $17, $18, $19, $20, $21, $22, $23, $23, $24, $24)
+                     supersedes_id, approved_decision, fact_type, created_by, updated_by,
+                     created_at, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NULL, $17, $18, $19, $20, $21, $22, $23, $24, $24, $25, $25)
                 RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id,
                           repository_id, vertical, kind, memory_type, title, content, tags, status,
                           version, source_entry_id, source, author_name, confidence, evidence_refs,
                           supersedes_id, superseded_by_id, invalidation_reason, approved_decision,
-                          legacy_id, created_by, updated_by, created_at, updated_at
+                          fact_type, legacy_id, content_hash, created_by, updated_by, created_at,
+                          updated_at
                 "#,
             )
             .bind(new_id)
@@ -675,6 +741,7 @@ impl ScopedBrainStore {
             .bind(&current.evidence_refs)
             .bind(entry_id)
             .bind(new_approved)
+            .bind(&current.fact_type)
             .bind(actor_id)
             .bind(now)
             .fetch_one(&mut *tx)
@@ -812,8 +879,8 @@ impl ScopedBrainStore {
              RETURNING id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, \
              repository_id, vertical, kind, memory_type, title, content, tags, status, version, \
              source_entry_id, source, author_name, confidence, evidence_refs, supersedes_id, \
-             superseded_by_id, invalidation_reason, approved_decision, legacy_id, created_by, \
-             updated_by, created_at, updated_at",
+             superseded_by_id, invalidation_reason, approved_decision, fact_type, legacy_id, \
+             content_hash, created_by, updated_by, created_at, updated_at",
         )
         .bind(entry_id)
         .bind(organization_id)
@@ -846,6 +913,24 @@ async fn insert_version(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// Deterministic content hash for human memory replay idempotency.
+pub(crate) fn memory_content_hash(memory_type: &str, title: &str, content: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let normalize = |text: &str| {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    let mut hasher = Sha256::new();
+    hasher.update(normalize(memory_type).as_bytes());
+    hasher.update(b"\n");
+    hasher.update(normalize(title).as_bytes());
+    hasher.update(b"\n");
+    hasher.update(normalize(content).as_bytes());
+    format!("{:x}", hasher.finalize())
 }
 
 fn map_version(row: sqlx::postgres::PgRow) -> anyhow::Result<ScopedBrainEntryVersion> {

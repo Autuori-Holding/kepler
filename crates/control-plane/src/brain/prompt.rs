@@ -1,7 +1,9 @@
 //! The approved Brain notes an agent reads before it works.
 //!
 //! Only `active` notes are included: a draft is a proposal that no agent follows yet.
+//! Fresh active mental models share the same total character budget.
 
+use chrono::{DateTime, SecondsFormat, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -18,10 +20,24 @@ pub struct Note {
     pub content: String,
 }
 
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct MentalModelNote {
+    pub scope: String,
+    pub name: String,
+    pub content: String,
+    pub version: i32,
+    pub last_refreshed_at: DateTime<Utc>,
+}
+
 /// The block appended to an agent's instructions, or `None` when there is nothing approved.
 /// Notes arrive ordered from the general to the specific; those over the budget are counted.
 pub fn compose(notes: &[Note]) -> Option<String> {
-    if notes.is_empty() {
+    compose_with_mental_models(notes, &[])
+}
+
+/// Composes approved notes and fresh active mental models inside the one prompt budget.
+pub fn compose_with_mental_models(notes: &[Note], models: &[MentalModelNote]) -> Option<String> {
+    if notes.is_empty() && models.is_empty() {
         return None;
     }
     let mut out = String::from(
@@ -54,10 +70,43 @@ pub fn compose(notes: &[Note]) -> Option<String> {
             "\n\n({left_out} more approved notes did not fit.)"
         ));
     }
+    if !models.is_empty() {
+        out.push_str("\n\n## Fresh mental models");
+    }
+    let mut models_left_out = 0;
+    for model in models {
+        let mut body: String = model.content.trim().chars().take(NOTE_BUDGET).collect();
+        if model.content.trim().chars().count() > NOTE_BUDGET {
+            body.push('…');
+        }
+        let refreshed = model
+            .last_refreshed_at
+            .to_rfc3339_opts(SecondsFormat::Secs, true);
+        let entry = format!(
+            "\n\n### [{} · mental model · fresh · v{} · refreshed {}] {}\n{body}",
+            model.scope,
+            model.version,
+            refreshed,
+            model.name.trim()
+        );
+        let size = entry.chars().count();
+        if used + size > BUDGET {
+            models_left_out += 1;
+            continue;
+        }
+        used += size;
+        out.push_str(&entry);
+    }
+    if models_left_out > 0 {
+        out.push_str(&format!(
+            "\n\n({models_left_out} more mental models did not fit.)"
+        ));
+    }
     Some(out)
 }
 
 /// Owner, project and team notes of the project, plus the agent's own when one is named.
+/// Fresh active mental models in the same scope are injected with their freshness stamp.
 /// A read failure is logged and leaves the prompt as it was: it must not stop the work.
 pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Option<String> {
     let notes: Vec<Note> = sqlx::query_as(
@@ -79,7 +128,53 @@ pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Op
     .await
     .map_err(|error| tracing::warn!(%error, "failed to read the Brain notes"))
     .ok()?;
-    compose(&notes)
+    let organization_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
+            .bind(project_id)
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten();
+    let organization_id = organization_id?;
+    let visibility = crate::brain::recall::RecallVisibility {
+        privileged: false,
+        accessible: std::collections::HashSet::new(),
+    };
+    let watermark = crate::brain::recall::memory_watermark(
+        pool,
+        organization_id,
+        Some(project_id),
+        agent_id,
+        &visibility,
+    )
+    .await
+    .map_err(|error| tracing::warn!(%error, "failed to read the Brain memory watermark"))
+    .ok()?;
+    let models: Vec<MentalModelNote> = sqlx::query_as(
+        "SELECT scope, name, content, version, last_refreshed_at \
+         FROM brain_mental_models m \
+         WHERE m.organization_id = $4 \
+           AND m.status = 'active' \
+           AND (m.scope = 'organization' \
+             OR m.scope = 'owner' \
+             OR (m.scope = 'project' AND m.project_id = $1) \
+             OR (m.scope = 'team' AND m.team_id = (SELECT id FROM project_teams WHERE project_id = $1)) \
+             OR (m.scope = 'agent' AND m.agent_id = $2)) \
+           AND ($3::timestamptz IS NULL \
+                OR (m.last_memory_seen_at IS NOT NULL AND m.last_memory_seen_at >= $3::timestamptz)) \
+         ORDER BY array_position(ARRAY['organization', 'owner', 'project', 'team', 'agent'], m.scope), \
+                  m.last_refreshed_at DESC, m.id \
+         LIMIT 20",
+    )
+    .bind(project_id)
+    .bind(agent_id)
+    .bind(watermark)
+    .bind(organization_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| tracing::warn!(%error, "failed to read the Brain mental models"))
+    .ok()?;
+    compose_with_mental_models(&notes, &models)
 }
 
 #[cfg(test)]
@@ -109,6 +204,25 @@ mod tests {
         assert!(text.contains("] n0\n") && text.contains('…'));
         assert!(text.contains("more approved notes did not fit"));
         assert!(text.chars().count() < BUDGET + 500);
+    }
+
+    #[test]
+    fn mental_models_share_the_prompt_budget_and_show_freshness() {
+        let notes = vec![note("project", "rule", "body")];
+        let model = MentalModelNote {
+            scope: "project".to_string(),
+            name: "Service map".to_string(),
+            content: "The API calls the worker.".to_string(),
+            version: 2,
+            last_refreshed_at: DateTime::parse_from_rfc3339("2026-12-17T10:00:00Z")
+                .expect("timestamp")
+                .with_timezone(&Utc),
+        };
+        let text = compose_with_mental_models(&notes, &[model]).expect("block");
+        assert!(text.contains("Fresh mental models"));
+        assert!(text.contains("Service map"));
+        assert!(text.contains("mental model · fresh · v2"));
+        assert!(text.chars().count() <= BUDGET + 100);
     }
 
     /// Needs PostgreSQL: `KEPLER_TEST_DATABASE_URL` pointing at a throwaway database.
