@@ -406,8 +406,17 @@ pub fn config_message(platform: &str, package_version: &str) -> Msgpack {
     )
 }
 
-pub fn view_message(wanted: DexRect) -> Msgpack {
-    typed("view", vec![("wanted", rect_value(wanted))])
+/// The view request. The server reads both rectangles (`display` is the screen being driven,
+/// `wanted` the capture the client would like) and refuses the message with "missing field"
+/// when `display` is absent; seen on a live server on 2026-12-17.
+pub fn view_message(display: DexRect, wanted: DexRect) -> Msgpack {
+    typed(
+        "view",
+        vec![
+            ("display", rect_value(display)),
+            ("wanted", rect_value(wanted)),
+        ],
+    )
 }
 
 pub fn warmup_message(jpeg: &[u8]) -> Msgpack {
@@ -582,7 +591,9 @@ impl DexterSession {
             .await?;
         let server_config = session.recv_value().await?;
         check_server_config(&server_config)?;
-        session.send_value(view_message(wanted)).await?;
+        // The screen is taken to be the size the caller wants; a capture source that knows the
+        // real display passes it here once one exists.
+        session.send_value(view_message(wanted, wanted)).await?;
         let answer = session.recv_value().await?;
         match answer.get("type").and_then(Msgpack::as_str) {
             Some("view_set") => {
@@ -1028,6 +1039,21 @@ mod tests {
             Some(ScreenAction::Move { x: 500, y: 500 })
         );
         assert_eq!(rows_to_action(&[]), None);
+    }
+
+    #[test]
+    fn the_view_message_carries_both_the_display_and_the_wanted_rectangle() {
+        let rect = DexRect {
+            x: 0,
+            y: 0,
+            w: 1366,
+            h: 768,
+        };
+        let message = view_message(rect, rect);
+        for key in ["display", "wanted"] {
+            let value = message.get(key).unwrap_or_else(|| panic!("{key} missing"));
+            assert_eq!(rect_from(value).expect("rect"), rect, "{key}");
+        }
     }
 
     #[tokio::test]
