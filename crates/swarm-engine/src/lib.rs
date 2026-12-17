@@ -6,6 +6,7 @@
 
 pub mod cost;
 pub mod engine;
+pub mod output;
 pub mod plan;
 pub mod runner;
 pub mod worktree;
@@ -13,6 +14,10 @@ pub mod worktree;
 pub use cost::{parse_usage, ModelPrice, PriceTable, Usage};
 pub use engine::{
     SwarmConfig, SwarmEngine, SwarmError, SwarmEvent, SwarmReport, TaskOutcome, TaskReport,
+};
+pub use output::{
+    bounded_preview, output_handle_line, output_preview, OutputKind, OutputRecord, OutputSink,
+    OutputSinkFuture, StoredOutput,
 };
 pub use plan::{PlanError, PlannedTask, SwarmPlan};
 pub use runner::{AgentLaunch, Execution, StopReason};
