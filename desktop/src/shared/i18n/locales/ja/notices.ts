@@ -21,7 +21,7 @@ export default {
   'notice.where': '{author} · {where}',
   'notice.many': { other: '受信トレイに新着{count}件' },
   'notice.andMore': '{names}ほか',
-  'notice.signIn.title': 'yojiへの新しいサインイン',
+  'notice.signIn.title': 'Keplerへの新しいサインイン',
   'notice.signIn.body': '{device}が{when}サインインしました。心当たりがない場合は、設定 › デバイスで確認してください。',
   'notice.signIn.newDevice': '新しいデバイス',
 } satisfies Area<typeof en>;

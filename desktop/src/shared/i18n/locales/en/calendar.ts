@@ -87,7 +87,7 @@ export default {
   'calendar.choice.sessionYoji': 'Session · only in Kepler',
   'calendar.choice.eventPick': 'Event · pick a calendar',
   'calendar.choice.alsoShow': 'Also show on Google Calendar',
-  'calendar.choice.onlyYojiNote': 'Only in yoji. To show sessions on Google Calendar, pick a calendar in Settings → Integrations.',
+  'calendar.choice.onlyYojiNote': 'Only in Kepler. To show sessions on Google Calendar, pick a calendar in Settings → Integrations.',
 
   'calendar.new.tasks': 'Tasks',
   'calendar.new.addsTo': 'Adds the event to {calendar} in Google Calendar.',

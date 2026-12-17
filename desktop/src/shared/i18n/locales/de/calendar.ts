@@ -15,9 +15,9 @@ export default {
   'calendar.weekNumber': 'KW {n}',
   'calendar.connectGoogle': 'Google Calendar verbinden',
   'calendar.hide': 'Ausblenden',
-  'calendar.offline.day': 'Dein yoji-Server ist nicht erreichbar. Dein Tag erscheint, sobald er wieder da ist.',
-  'calendar.offline.week': 'Dein yoji-Server ist nicht erreichbar. Deine Woche erscheint, sobald er wieder da ist.',
-  'calendar.offline.month': 'Dein yoji-Server ist nicht erreichbar. Dein Monat erscheint, sobald er wieder da ist.',
+  'calendar.offline.day': 'Dein Kepler-Server ist nicht erreichbar. Dein Tag erscheint, sobald er wieder da ist.',
+  'calendar.offline.week': 'Dein Kepler-Server ist nicht erreichbar. Deine Woche erscheint, sobald er wieder da ist.',
+  'calendar.offline.month': 'Dein Kepler-Server ist nicht erreichbar. Dein Monat erscheint, sobald er wieder da ist.',
   'calendar.new': 'Neu',
   'calendar.newTask': 'Neue Aufgabe',
   'calendar.newEvent': 'Neues Ereignis',
@@ -77,7 +77,7 @@ export default {
   'calendar.card.copyFailed': 'Kopieren fehlgeschlagen',
   'calendar.card.allDayDays': { one: 'Ganztägig · {count} Tag', other: 'Ganztägig · {count} Tage' },
   'calendar.card.zone': '{range} in {place}',
-  'calendar.card.yojiSession': 'yoji-Session',
+  'calendar.card.yojiSession': 'Kepler-Session',
   'calendar.card.alsoOnGoogle': 'Auch in Google Calendar',
 
   'calendar.choice.type': 'Art',
@@ -88,13 +88,13 @@ export default {
   'calendar.choice.sessionYoji': 'Session · nur in Kepler',
   'calendar.choice.eventPick': 'Ereignis · Kalender wählen',
   'calendar.choice.alsoShow': 'Auch in Google Calendar anzeigen',
-  'calendar.choice.onlyYojiNote': 'Nur in yoji. Um Sessions in Google Calendar anzuzeigen, wähle einen Kalender unter Einstellungen → Integrationen.',
+  'calendar.choice.onlyYojiNote': 'Nur in Kepler. Um Sessions in Google Calendar anzuzeigen, wähle einen Kalender unter Einstellungen → Integrationen.',
 
   'calendar.new.tasks': 'Aufgaben',
   'calendar.new.addsTo': 'Fügt das Ereignis zu {calendar} in Google Calendar hinzu.',
   'calendar.new.addsToAccount': 'Fügt das Ereignis zu {calendar} ({account}) in Google Calendar hinzu.',
   'calendar.new.plansTask': 'Plant diese Aufgabe für die Zeit oben ein, als würdest du sie in den Kalender ziehen.',
-  'calendar.new.sessionNote': 'Eine yoji-Session: Gib ihr einen Namen, füge Aufgaben hinzu oder beides.',
+  'calendar.new.sessionNote': 'Eine Kepler-Session: Gib ihr einen Namen, füge Aufgaben hinzu oder beides.',
 
 
 
