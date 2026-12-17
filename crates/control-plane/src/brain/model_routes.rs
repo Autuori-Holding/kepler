@@ -552,8 +552,8 @@ pub(crate) async fn load_route(
     Ok(row.map(ModelRouteRecord::from))
 }
 
-pub(crate) async fn load_all_routes(
-    state: &AppState,
+pub(crate) async fn load_routes_for_pool(
+    pool: &sqlx::PgPool,
     organization_id: Uuid,
 ) -> anyhow::Result<Vec<ModelRouteRecord>> {
     let rows = sqlx::query_as::<_, ModelRouteRow>(&format!(
@@ -561,9 +561,16 @@ pub(crate) async fn load_all_routes(
          WHERE organization_id = $1 ORDER BY seq ASC"
     ))
     .bind(organization_id)
-    .fetch_all(&state.db)
+    .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(ModelRouteRecord::from).collect())
+}
+
+pub(crate) async fn load_all_routes(
+    state: &AppState,
+    organization_id: Uuid,
+) -> anyhow::Result<Vec<ModelRouteRecord>> {
+    load_routes_for_pool(&state.db, organization_id).await
 }
 
 #[derive(Debug, Serialize, ToSchema)]

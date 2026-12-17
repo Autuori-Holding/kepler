@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kepler: a workspace for engineering with coding agents</title>
+<meta name="description" content="Orders, isolated git worktrees and a second model that reviews the diff of each order. Apache-2.0, in beta.">
+<meta name="theme-color" content="#16151f">
+<link rel="canonical" href="https://kepler.studiocentos.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kepler: a workspace for engineering with coding agents">
+<meta property="og:description" content="Orders, isolated git worktrees and a second model that reviews the diff of each order. Apache-2.0, in beta.">
+<meta property="og:image" content="https://kepler.studiocentos.com/landing/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:url" content="https://kepler.studiocentos.com/">
+<link rel="icon" href="/landing/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/landing/landing.css">
+<script type="module" src="/landing/landing.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <a class="brand" href="/" aria-label="Kepler home"><img class="mark" src="/landing/logo.svg" alt="" width="32" height="32">Kepler</a>
+  <nav aria-label="Primary">
+    <a href="#how">How it works</a>
+    <a href="#brain">Brain</a>
+    <a href="#numbers">Measurements</a>
+    <a href="#run">Run it</a>
+    <a href="https://github.com/StudioCentOS/kepler" rel="noopener">GitHub</a>
+    <a class="btn small" href="/app/">Open Kepler</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">Beta · Apache-2.0</p>
+    <h1 class="sr-only">Kepler</h1>
+    <div id="title" class="ascii title" aria-hidden="true"></div>
+    <p class="lede">A workspace for engineering with coding agents: <strong>orders</strong>, <strong>isolated worktrees</strong>, a <strong>second model that reviews</strong>.</p>
+    <p class="cta">
+      <a class="btn" href="/app/">Open Kepler</a>
+      <a class="btn ghost" href="https://github.com/StudioCentOS/kepler" rel="noopener">View the source</a>
+    </p>
+  </div>
+  <div class="hero-art">
+    <div id="orbit" class="ascii orbit" role="img" aria-label="An animated ASCII solar system"></div>
+    <p class="caption">Four planets on dotted orbits, periods by Kepler's third law.</p>
+  </div>
+</section>
+
+<section id="how" class="band">
+  <h2>A change, from request to review</h2>
+  <ol class="steps">
+    <li><b>Describe it.</b> You write the change in the chat of a project. The orchestrator asks when the request is ambiguous.</li>
+    <li><b>Write orders.</b> One goal, numbered steps, the only files a worker may touch, the checks that prove it. An order that leaves a choice open is refused.</li>
+    <li><b>Run in a worktree.</b> Each order runs in a coding CLI inside its own git worktree.</li>
+    <li><b>Verify, then review.</b> A verify command must pass, then a second model reviews the diff.</li>
+    <li><b>You decide.</b> The result stays on a branch. The card on the board follows the run, and nothing is merged for you.</li>
+  </ol>
+  <p class="note">Routines start the same path on a clock or when a card changes, with a daily limit.</p>
+</section>
+
+<section id="brain" class="band split">
+  <div>
+    <h2>A brain for every scope</h2>
+    <p>The notes of one scope of the Brain are shown as files and folders. A slash in a title makes a folder, and <code>[[Name]]</code> links a note.</p>
+    <ul class="scopes">
+      <li><b>Project</b> the notes of one project</li>
+      <li><b>Team</b> the notes of one team</li>
+      <li><b>Agent</b> the notes of one agent</li>
+      <li><b>Owner</b> the notes of the person who runs the workspace</li>
+    </ul>
+  </div>
+  <div class="art-wrap"><div id="three" class="ascii" role="img" aria-label="An animated ASCII three-body orbit"></div></div>
+</section>
+
+<section id="numbers" class="band">
+  <h2>Small on purpose</h2>
+  <table>
+    <thead><tr><th>Process</th><th>Ready</th><th>Memory after 2 s</th></tr></thead>
+    <tbody>
+      <tr><td>Control plane (<code>kepler-api</code>, release build, 18 MiB binary)</td><td>0.02 s</td><td>16 MiB</td></tr>
+      <tr><td>Interface server (Node, development mode)</td><td>0.64 s</td><td>247 MiB</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an empty database. <code>node scripts/bench.mjs</code> reproduces them. The gap between the two rows is why the Node server is going away.</p>
+</section>
+
+<section id="run" class="band">
+  <h2>Run it yourself</h2>
+  <p>You need a stable Rust toolchain, Node.js 22 or newer with pnpm, and Docker for PostgreSQL 16. The first visit creates the owner account. Run the Command Center in a second terminal with the same credential.</p>
+<pre><code># 1. Database and control plane
+make db
+export KEPLER_DESKTOP_CREDENTIAL="$(openssl rand -hex 24)"
+KEPLER_HOST=127.0.0.1 DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api
+
+# 2. Command Center, in a second terminal with the same KEPLER_DESKTOP_CREDENTIAL
+cd desktop &amp;&amp; pnpm install
+KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1</code></pre>
+  <p class="note">The orchestrator talks to one OpenAI-compatible endpoint. Without <code>KEPLER_MODEL_BASE_URL</code> and <code>KEPLER_MODEL</code>, sending a message answers 501: nothing is invented.</p>
+</section>
+</main>
+
+<footer>
+  <div id="galaxy" class="ascii strip" role="img" aria-label="An animated ASCII galaxy"></div>
+  <p>Kepler is Apache-2.0 and in beta. <a href="https://github.com/StudioCentOS/kepler" rel="noopener">Source</a> · <a href="https://github.com/StudioCentOS/kepler/blob/main/SECURITY.md" rel="noopener">Security</a></p>
+  <p class="credit">ASCII animations by <a href="https://ascii.rest" rel="noopener">ascii.rest</a> (MIT), bundled with this page.</p>
+</footer>
+</body>
+</html>

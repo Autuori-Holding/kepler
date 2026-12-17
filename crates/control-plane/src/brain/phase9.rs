@@ -2420,15 +2420,32 @@ pub async fn schedule_plan(
         .await
         .unwrap_or_default();
     let candidates = memory_candidates(&memory_rows);
-    let relevant = retrieve_scored_memory(
-        &candidates,
+    let relevant = match crate::brain::recall::recall_memory_candidates(
+        &state.db,
+        org,
         plan.project_id,
         &plan.involved_vertical_ids,
         &plan.objective,
         &accessible,
         privileged,
         10,
-    );
+    )
+    .await
+    {
+        Ok(hits) => hits,
+        Err(error) => {
+            tracing::warn!(%error, "SQL memory recall failed; using in-memory oracle");
+            retrieve_scored_memory(
+                &candidates,
+                plan.project_id,
+                &plan.involved_vertical_ids,
+                &plan.objective,
+                &accessible,
+                privileged,
+                10,
+            )
+        }
+    };
     let approvable_memories: Vec<String> = relevant
         .iter()
         .filter(|m| m.status == "approved_decision" || m.memory_type == "engineering_decision")

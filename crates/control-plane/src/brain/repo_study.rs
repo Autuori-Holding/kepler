@@ -951,6 +951,7 @@ async fn ingest_insights(
                     confidence: insight.confidence,
                     evidence_refs: insight.evidence_paths.clone(),
                     approved_decision: false,
+                    fact_type: "world".to_string(),
                     actor_id: context.user.id,
                 },
             )

@@ -728,15 +728,32 @@ pub async fn brain_context(
         .await
         .unwrap_or_default();
     let candidates = memory_candidates(&memory_rows);
-    let scoped_memory = retrieve_scored_memory(
-        &candidates,
+    let scoped_memory = match crate::brain::recall::recall_memory_candidates(
+        &state.db,
+        org,
         project_filter,
         &[],
         "",
         &accessible,
         privileged,
         20,
-    );
+    )
+    .await
+    {
+        Ok(hits) => hits,
+        Err(error) => {
+            tracing::warn!(%error, "SQL memory recall failed; using in-memory oracle");
+            retrieve_scored_memory(
+                &candidates,
+                project_filter,
+                &[],
+                "",
+                &accessible,
+                privileged,
+                20,
+            )
+        }
+    };
 
     let policies = load_policies(&state, org).await;
     let security_constraints: Vec<String> = policies
@@ -1247,15 +1264,32 @@ pub async fn send_message(
         .await
         .unwrap_or_default();
     let candidates = memory_candidates(&memory_rows);
-    let relevant = retrieve_scored_memory(
-        &candidates,
+    let relevant = match crate::brain::recall::recall_memory_candidates(
+        &state.db,
+        org,
         project_uuid,
         &classification.involved_vertical_ids,
         &prompt,
         &accessible,
         privileged,
         10,
-    );
+    )
+    .await
+    {
+        Ok(hits) => hits,
+        Err(error) => {
+            tracing::warn!(%error, "SQL memory recall failed; using in-memory oracle");
+            retrieve_scored_memory(
+                &candidates,
+                project_uuid,
+                &classification.involved_vertical_ids,
+                &prompt,
+                &accessible,
+                privileged,
+                10,
+            )
+        }
+    };
     let memories_used_records: Vec<crate::brain::memory::MemoryEntryRecord> = memory_rows
         .iter()
         .filter(|row| relevant.iter().any(|m| m.id == row.id))
@@ -2609,6 +2643,7 @@ pub async fn complete_plan(
                 confidence: 1.0,
                 evidence_refs,
                 approved_decision: false,
+                fact_type: "world".to_string(),
                 actor_id: context.user.id,
             },
         )
