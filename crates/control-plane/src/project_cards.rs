@@ -73,6 +73,12 @@ pub struct CardRecord {
     pub due_date: Option<String>,
     #[serde(rename = "linkedPrUrl", skip_serializing_if = "Option::is_none")]
     pub linked_pr_url: Option<String>,
+    #[serde(rename = "sourceProvider", skip_serializing_if = "Option::is_none")]
+    pub source_provider: Option<String>,
+    #[serde(rename = "sourceUrl", skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    #[serde(rename = "sourceRef", skip_serializing_if = "Option::is_none")]
+    pub source_ref: Option<String>,
     #[serde(rename = "dependencyTaskIds")]
     pub dependency_task_ids: Vec<Uuid>,
     #[serde(rename = "linkedRunIds")]
@@ -124,6 +130,9 @@ struct CardRow {
     blocked_by: Option<String>,
     due_date: Option<String>,
     linked_pr_url: Option<String>,
+    source_provider: Option<String>,
+    source_url: Option<String>,
+    source_ref: Option<String>,
     linked_run_ids: Vec<Uuid>,
     control_plane_task_id: Option<Uuid>,
     worker_name: Option<String>,
@@ -139,8 +148,9 @@ struct CardRow {
 const CARD_COLUMNS: &str =
     "id, organization_id, key, project_id, repository_id, title, description, status, \
     priority, assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason, \
-    blocked_by, due_date, linked_pr_url, linked_run_ids, control_plane_task_id, worker_name, \
-    routine_id, vertical_id, plan_id, evidence, created_by, created_at, updated_at";
+    blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref, \
+    linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id, plan_id, \
+    evidence, created_by, created_at, updated_at";
 
 impl CardRow {
     fn into_record(self, events: Vec<CardEventRecord>, stages: EvidenceStages) -> CardRecord {
@@ -161,6 +171,9 @@ impl CardRow {
             blocked_by: self.blocked_by,
             due_date: self.due_date,
             linked_pr_url: self.linked_pr_url,
+            source_provider: self.source_provider,
+            source_url: self.source_url,
+            source_ref: self.source_ref,
             linked_run_ids: self.linked_run_ids,
             control_plane_task_id: self.control_plane_task_id,
             worker_name: self.worker_name,
@@ -356,7 +369,7 @@ pub(crate) fn task_key_prefix(project_key: &str) -> String {
     prefix
 }
 
-async fn actor_name(state: &AppState, user_id: Uuid, email_fallback: &str) -> String {
+pub(crate) async fn actor_name(state: &AppState, user_id: Uuid, email_fallback: &str) -> String {
     let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(user_id)
         .fetch_optional(&state.db)
@@ -551,8 +564,9 @@ pub async fn create_card(
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
         RETURNING id, organization_id, key, project_id, repository_id, title, description, status, priority,
                   assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
-                  blocked_by, due_date, linked_pr_url, linked_run_ids, control_plane_task_id,
-                  worker_name, routine_id, vertical_id, plan_id, evidence, created_by, created_at, updated_at
+                  blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref,
+                  linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id,
+                  plan_id, evidence, created_by, created_at, updated_at
         "#,
     )
     .bind(card_id)
@@ -1073,8 +1087,9 @@ pub(crate) async fn record_launched_cards(
             ON CONFLICT (control_plane_task_id) WHERE control_plane_task_id IS NOT NULL DO NOTHING
             RETURNING id, organization_id, key, project_id, repository_id, title, description, status, priority,
                       assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
-                      blocked_by, due_date, linked_pr_url, linked_run_ids, control_plane_task_id,
-                      worker_name, routine_id, vertical_id, plan_id, evidence, created_by, created_at, updated_at
+                      blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref,
+                      linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id,
+                      plan_id, evidence, created_by, created_at, updated_at
             "#,
         )
         .bind(card_id)
@@ -1221,6 +1236,57 @@ pub(crate) async fn on_cards_moved(state: &AppState, cards: &[CardRecord]) {
             });
         }
     }
+}
+
+/// Creates a task card from an external source inside the caller's transaction.
+/// Returns the new card id and its board key; the caller links its own record to it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn create_sourced_card(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    organization_id: Uuid,
+    project_id: Uuid,
+    project_key: &str,
+    repository_id: Option<Uuid>,
+    title: &str,
+    description: &str,
+    source_provider: &str,
+    source_url: Option<&str>,
+    source_ref: Option<&str>,
+    created_by: Uuid,
+    actor: &str,
+    event_summary: &str,
+) -> anyhow::Result<(Uuid, String)> {
+    let seq: i64 = sqlx::query_scalar("SELECT nextval('project_task_card_key_seq')")
+        .fetch_one(&mut **tx)
+        .await?;
+    let key = format!("{}-{}", task_key_prefix(project_key), seq);
+    let card_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO project_task_cards \
+            (id, organization_id, project_id, key, title, description, repository_id, status, \
+             priority, source_provider, source_url, source_ref, created_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'todo', 'medium', $8, $9, $10, $11)",
+    )
+    .bind(card_id)
+    .bind(organization_id)
+    .bind(project_id)
+    .bind(&key)
+    .bind(title.chars().take(200).collect::<String>())
+    .bind(description.chars().take(4000).collect::<String>())
+    .bind(repository_id)
+    .bind(source_provider)
+    .bind(source_url)
+    .bind(source_ref)
+    .bind(created_by)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("INSERT INTO project_card_events (card_id, actor, summary) VALUES ($1, $2, $3)")
+        .bind(card_id)
+        .bind(actor)
+        .bind(event_summary)
+        .execute(&mut **tx)
+        .await?;
+    Ok((card_id, key))
 }
 
 #[cfg(test)]

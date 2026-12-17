@@ -2,9 +2,9 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
-    governance, herdr, inbox, integrations, knowledge, orchestrator, project_cards, realtime,
-    repositories, research, routines, skills, store_core, swarm, swarm_boards, teams,
-    visual_workflows, webhooks, workflow, workspace,
+    github_connector, governance, herdr, inbox, integrations, knowledge, orchestrator,
+    project_cards, realtime, repositories, research, routines, skills, store_core, swarm,
+    swarm_boards, teams, visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -234,6 +234,13 @@ use crate::{
         integrations::test_integration,
         integrations::disconnect_integration,
         integrations::export_backup,
+        github_connector::get_connector,
+        github_connector::update_connector,
+        github_connector::list_requests,
+        github_connector::get_request,
+        github_connector::link_request,
+        github_connector::close_request,
+        github_connector::retry_reply,
         brain::notes::list_notes,
         brain::notes::create_note,
         brain::notes::patch_note,
@@ -534,6 +541,14 @@ use crate::{
         integrations::IntegrationResponse,
         integrations::IntegrationTestResponse,
         integrations::BackupResponse,
+        github_connector::GithubConnectorRecord,
+        github_connector::GithubConnectorResponse,
+        github_connector::UpdateGithubConnectorPayload,
+        github_connector::GithubRequestRecord,
+        github_connector::GithubRequestListResponse,
+        github_connector::GithubRequestResponse,
+        github_connector::LinkGithubRequestPayload,
+        github_connector::CloseGithubRequestPayload,
         brain::notes::BrainNoteRecord,
         brain::notes::BrainNotesView,
         brain::notes::BrainNoteResponse,
@@ -729,6 +744,7 @@ use crate::{
         (name = "scoped-brain", description = "Private owner knowledge and promoted team, project and agent knowledge"),
         (name = "orchestrator", description = "Run orchestration"),
         (name = "webhooks", description = "Signed inbound webhook receivers"),
+        (name = "github", description = "GitHub inbound request connector"),
         (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks")
     )
 )]
