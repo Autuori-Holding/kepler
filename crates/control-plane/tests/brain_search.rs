@@ -145,3 +145,81 @@ async fn project_brain_search_finds_active_scoped_entries_by_title_and_body() {
     assert_eq!(entries.len(), 1, "{value}");
     assert_eq!(text(&entries[0]["id"]), entry_id);
 }
+
+#[tokio::test]
+async fn brain_entries_are_ranked_by_relevance_not_only_by_recency() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let marker = Uuid::new_v4().simple().to_string();
+
+    let (status, project) = server
+        .call(
+            Method::POST,
+            "/api/v1/projects",
+            Some(&owner.token),
+            json!({ "name": format!("rank-{marker}") }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{project}");
+    let project_id = text(&project["id"]);
+
+    // The title match is written first, so plain recency would put the body match above it.
+    let mut ids = Vec::new();
+    for (title, content) in [
+        (format!("{marker} deploy runbook"), "steps".to_string()),
+        (
+            "unrelated title".to_string(),
+            format!("a passing mention of {marker}"),
+        ),
+    ] {
+        let (status, entry) = server
+            .call(
+                Method::POST,
+                "/api/v1/brain/entries",
+                Some(&owner.token),
+                json!({
+                    "scope": "project",
+                    "scope_id": project_id,
+                    "kind": "context",
+                    "title": title,
+                    "content": content,
+                }),
+            )
+            .await;
+        assert!(status.is_success(), "{entry}");
+        let id = text(&entry["id"]);
+        let (status, value) = server
+            .call(
+                Method::PATCH,
+                &format!("/api/v1/brain/entries/{id}"),
+                Some(&owner.token),
+                json!({ "status": "active" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        ids.push(id);
+    }
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/brain/entries?scope=project&scope_id={project_id}&q={marker}&status=active"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let found: Vec<String> = value
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|entry| text(&entry["id"]))
+        .collect();
+    assert_eq!(
+        found,
+        vec![ids[0].clone(), ids[1].clone()],
+        "title match first: {value}"
+    );
+}
