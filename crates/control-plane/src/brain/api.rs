@@ -50,6 +50,8 @@ pub fn router() -> Router<AppState> {
         )
         .merge(super::scoped_api::router())
         .merge(super::memory::router())
+        .merge(super::recall::router())
+        .merge(super::memory_layers::router())
         .merge(super::stream::router())
         .merge(super::plans::router())
         .merge(super::phase9::router())
@@ -136,7 +138,7 @@ pub async fn create_decision(
             payload.created_by,
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::from_brain_error)?;
 
     Ok(Json(decision))
 }
@@ -233,7 +235,7 @@ pub async fn create_lesson(
             payload.regression_test,
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::from_brain_error)?;
 
     Ok(Json(lesson))
 }

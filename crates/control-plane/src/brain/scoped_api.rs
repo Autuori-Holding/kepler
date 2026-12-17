@@ -36,6 +36,10 @@ const BRAIN_STATUSES: [&str; 3] = ["draft", "active", "archived"];
 fn map_scoped_brain_edit_error(error: anyhow::Error) -> ApiError {
     if error.downcast_ref::<ScopedBrainEditForbidden>().is_some() {
         ApiError::forbidden("Members can modify only their own draft Brain entries.")
+    } else if let Some(blocked) =
+        error.downcast_ref::<crate::brain::defense::MemoryDefenseBlocked>()
+    {
+        ApiError::validation(blocked.to_string())
     } else {
         ApiError::internal(error)
     }
@@ -136,7 +140,7 @@ async fn team_project(
     Ok(project_id)
 }
 
-async fn authorize_target(
+pub(crate) async fn authorize_target(
     state: &AppState,
     headers: &HeaderMap,
     context: &AuthContext,
@@ -314,7 +318,7 @@ pub async fn create_entry(
             },
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::from_brain_error)?;
     Ok(Json(entry))
 }
 
@@ -628,7 +632,7 @@ pub async fn promote_entry(
         .scoped_brain
         .promote(context.organization.id, &source, &target, context.user.id)
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::from_brain_error)?;
     Ok(Json(entry))
 }
 

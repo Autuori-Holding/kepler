@@ -647,6 +647,7 @@ async fn create_merged_pr_lesson(
         confidence: 0.92,
         evidence_refs: (*pr_url).clone().into_iter().collect(),
         approved_decision: false,
+        fact_type: "world".to_string(),
         actor_id,
     };
     if let Err(error) = state
