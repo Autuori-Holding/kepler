@@ -1654,6 +1654,16 @@
               }
             }
           },
+          "403": {
+            "description": "Registration is closed (KEPLER_ALLOW_SIGNUP=false)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error",
             "content": {

@@ -84,6 +84,10 @@ KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1
 
 The first visit creates the owner account.
 
+On a server other people can reach, close registration once the owner exists: set
+`KEPLER_ALLOW_SIGNUP=false` and restart. `POST /api/v1/auth/register` then answers 403. It is open by
+default, because the first visit needs it.
+
 The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and
 `KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without
 the first two, sending a message answers 501: nothing is invented.
