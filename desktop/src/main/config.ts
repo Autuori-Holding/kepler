@@ -41,11 +41,31 @@ const KEYRINGS = new Set(['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6'])
  * that can use the Keychain; on Windows, always (DPAPI, tied to the Windows account, no prompt); on Linux, only with a
  * real keyring (libsecret or KWallet). Linux's basic_text backend encrypts with a key built into Electron, which
  * protects nothing, so there the files stay. Settings says so wherever secrets stay in files (secretsInFile).
+ *
+ * safeStorage.isEncryptionAvailable is deprecated since Electron 45: the answer comes from
+ * isAsyncEncryptionAvailable, resolved once by prepareSealing() during startup, and kept here so every caller of
+ * sealing() stays synchronous. False until then, which is why prepareSealing() runs first in main/index.ts.
  */
+let sealCache: boolean | null = null;
+
+/** Resolves sealing()'s answer with the async availability check, once per launch. */
+export async function prepareSealing(): Promise<boolean> {
+  let available = false;
+  try {
+    available = await safeStorage.isAsyncEncryptionAvailable();
+  } catch {
+    available = false;
+  }
+  let sealable: boolean;
+  if (process.platform === 'darwin') sealable = app.isPackaged && existsSync(join(process.resourcesPath, 'keychain')) && available;
+  else if (!available) sealable = false;
+  else sealable = process.platform !== 'linux' || KEYRINGS.has(safeStorage.getSelectedStorageBackend());
+  sealCache = sealable;
+  return sealable;
+}
+
 export function sealing(): boolean {
-  if (process.platform === 'darwin') return app.isPackaged && existsSync(join(process.resourcesPath, 'keychain')) && safeStorage.isEncryptionAvailable();
-  if (!safeStorage.isEncryptionAvailable()) return false;
-  return process.platform !== 'linux' || KEYRINGS.has(safeStorage.getSelectedStorageBackend());
+  return sealCache ?? false;
 }
 
 /**

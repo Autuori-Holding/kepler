@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
     getPath: () => userData,
   },
   safeStorage: {
-    isEncryptionAvailable: () => encryption.available,
+    isAsyncEncryptionAvailable: async () => encryption.available,
     getSelectedStorageBackend: () => encryption.backend,
     encryptString: (value: string) => {
       if (encryption.fails) throw new Error('Keychain denied');
@@ -42,6 +42,7 @@ async function launch(signed: boolean) {
   vi.resetModules();
   const config = await import('./config');
   config.loadSettings();
+  await config.prepareSealing();
   return config;
 }
 

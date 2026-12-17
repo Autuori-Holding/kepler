@@ -10,7 +10,7 @@
 // The session is the only way in: a sign-in the Keychain won't give back, or an ended session, brings the Mac to its
 // sign-in screen.
 import { ConvexHttpClient } from 'convex/browser';
-import { app, safeStorage } from 'electron';
+import { app } from 'electron';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
@@ -68,7 +68,7 @@ export function loadSession(): void {
   try {
     plain = readFileSync(plainFile(), 'utf8').trim();
   } catch {}
-  const sealed = saved.enc && safeStorage.isEncryptionAvailable() ? unseal(saved.enc) : '';
+  const sealed = saved.enc && sealing() ? unseal(saved.enc) : '';
   refresh = sealed || plain;
   unreadable = !refresh;
   if (plain && !sealed && sealing()) keep(saved, plain);

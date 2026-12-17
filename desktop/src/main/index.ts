@@ -17,7 +17,7 @@ import { trayState, type TrayIcon } from '../shared/menubar';
 import { chatKey } from '../shared/agents';
 import { canvasChatRef } from '../shared/canvasLink';
 import type { Model } from '../shared/model';
-import { isFirstRun, loadSettings, saveSettings, secretsInFile, settings } from './config';
+import { isFirstRun, loadSettings, prepareSealing, saveSettings, secretsInFile, settings } from './config';
 import { adoptRuntimeCredential } from './controlPlaneCredential';
 import { formatTag, resolveLanguage, setLanguage, t, type LanguagePref } from '../shared/i18n';
 
@@ -76,6 +76,10 @@ const mac = process.platform === 'darwin', windows = process.platform === 'win32
 if (windows) app.setAppUserModelId(__YOJI_APP_ID__);
 // On Wayland an app can only have a global shortcut through the desktop's GlobalShortcuts portal (KDE Plasma 6, GNOME 48).
 if (linux) app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
+// Chromium starts its GPU side through a Vulkan surface factory that does not exist under the ozone Wayland
+// platform, and logs a fatal '[vulkan] Failed to create surface' the first time a window paints. Rendering goes
+// through GL there, which works everywhere on Wayland, so the Vulkan backend stays off.
+if (linux) app.commandLine.appendSwitch('disable-vulkan');
 
 let tray: Tray | null = null;
 let shortcutError: string | null = null;
@@ -581,7 +585,10 @@ registerAppScheme();
 // Window backgrounds follow the theme, so a window never flashes the other one while it loads.
 nativeTheme.on('updated', paintWindows);
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
+  // sealing() (safeStorage availability, read here instead of the deprecated isEncryptionAvailable) is needed by
+  // loadSession, loadAccounts and every state(), so it is resolved before anything else starts.
+  await prepareSealing();
   guardWindows(isWorkspacePreview);
   registerWorkspaceBrowser(isMain);
   registerCommandCenterApi(isMain);
