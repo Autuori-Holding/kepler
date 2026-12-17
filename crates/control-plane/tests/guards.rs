@@ -341,6 +341,213 @@ async fn the_workflow_queue_is_closed_to_other_organizations() {
 
 guarded_test! {
 #[tokio::test]
+async fn a_runner_service_token_claims_only_its_organization_and_dies_on_revoke() {
+    use sha2::{Digest, Sha256};
+
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let mine = server.work(&owner).await;
+    let theirs = server.work(&other).await;
+
+    // Create: raw token is returned once, the stored value is its SHA-256 hash.
+    let (status, created) = server
+        .post(
+            "/api/v1/auth/service-tokens",
+            &owner,
+            json!({ "name": "workstation", "role": "runner" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let runner_token = text(&created["token"]);
+    assert!(runner_token.starts_with("kep_runner_"), "{runner_token}");
+    let token_id = text(&created["service_token"]["id"]);
+    assert_eq!(text(&created["service_token"]["role"]), "runner");
+    let (_, me) = server
+        .call(
+            Method::GET,
+            "/api/v1/auth/me",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        text(&created["service_token"]["organization_id"]),
+        text(&me["organization"]["id"])
+    );
+
+    let stored_hash: String =
+        sqlx::query_scalar("SELECT token_hash FROM service_tokens WHERE id = $1")
+            .bind(token_id.parse::<Uuid>().expect("token id"))
+            .fetch_one(&server.state.db)
+            .await
+            .expect("stored hash");
+    assert_ne!(stored_hash, runner_token);
+    assert_eq!(
+        stored_hash,
+        format!("{:x}", Sha256::digest(runner_token.as_bytes()))
+    );
+
+    // List: metadata only, never the token or its hash; other organizations see nothing.
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/auth/service-tokens",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed.as_array().expect("array").len(), 1);
+    assert!(listed[0].get("token").is_none(), "{listed}");
+    assert!(listed[0].get("token_hash").is_none(), "{listed}");
+    let (status, others) = server
+        .call(
+            Method::GET,
+            "/api/v1/auth/service-tokens",
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{others}");
+    assert!(others.as_array().expect("array").is_empty(), "{others}");
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/auth/service-tokens/{token_id}"),
+            Some(&other.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Only the runner role exists; unknown roles and anonymous callers are refused.
+    let (status, _) = server
+        .post(
+            "/api/v1/auth/service-tokens",
+            &owner,
+            json!({ "name": "admin token", "role": "admin" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = server
+        .call(
+            Method::POST,
+            "/api/v1/auth/service-tokens",
+            None,
+            json!({ "name": "anonymous", "role": "runner" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // KEP-RUN-01: the runner token claims the queued workflow of its own organization.
+    let (status, claimed) = server
+        .call(
+            Method::POST,
+            "/api/v1/workflows/claim",
+            Some(&runner_token),
+            json!({ "worker": "remote-host" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{claimed}");
+    assert_eq!(text(&claimed["id"]), mine.workflow);
+    let attempt = claimed["attempt"].as_u64().expect("attempt");
+
+    // The runner cannot complete a workflow of another organization.
+    let (status, _) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/workflows/{}/complete", theirs.workflow),
+            Some(&runner_token),
+            json!({ "result_summary": "done", "attempt": 1 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // The runner can report the result of its own claimed workflow.
+    let (status, completed) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/workflows/{}/complete", mine.workflow),
+            Some(&runner_token),
+            json!({ "result_summary": "done", "attempt": attempt }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{completed}");
+
+    // KEP-RUN-03: every route outside the runner role refuses the token with 401.
+    let denied = [
+        (Method::GET, "/api/v1/auth/me", Value::Null),
+        (Method::GET, "/api/v1/projects", Value::Null),
+        (Method::GET, "/api/v1/runs", Value::Null),
+        (Method::GET, "/api/v1/auth/service-tokens", Value::Null),
+        (
+            Method::GET,
+            &format!("/api/v1/workflows/{}", mine.workflow),
+            Value::Null,
+        ),
+        (Method::POST, "/api/v1/workflows/recover", json!({})),
+        (
+            Method::POST,
+            "/api/v1/workflows",
+            json!({ "run_id": mine.run, "workflow_type": "t" }),
+        ),
+        (
+            Method::PATCH,
+            &format!("/api/v1/tasks/{}", mine.task),
+            json!({ "status": "done" }),
+        ),
+    ];
+    for (method, path, body) in denied {
+        let (status, response) = server.call(method, path, Some(&runner_token), body).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}: {response}");
+    }
+
+    // KEP-RUN-02: revoking the token makes the next claim return 401.
+    let (status, _) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/auth/service-tokens/{token_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, denied) = server
+        .call(
+            Method::POST,
+            "/api/v1/workflows/claim",
+            Some(&runner_token),
+            json!({ "worker": "remote-host" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{denied}");
+    let (status, _) = server
+        .call(
+            Method::POST,
+            &format!("/api/v1/workflows/{}/complete", mine.workflow),
+            Some(&runner_token),
+            json!({ "result_summary": "again", "attempt": attempt }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (_, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/auth/service-tokens",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert!(!listed[0]["revoked_at"].is_null(), "{listed}");
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn an_id_in_the_body_cannot_reach_another_organization() {
     let Some(server) = server().await else {
         return;

@@ -167,15 +167,50 @@ pub async fn claim_next_workflow(
     headers: HeaderMap,
     Json(_payload): Json<ClaimWorkflowPayload>,
 ) -> Result<Json<WorkflowExecution>, ApiError> {
-    let context = guards::require_writer(&state, &headers).await?;
+    let organization_id = match crate::api::auth::runner_token_context(&state, &headers).await? {
+        Some(context) => context.organization.id,
+        None => {
+            guards::require_writer(&state, &headers)
+                .await?
+                .organization
+                .id
+        }
+    };
 
     state
         .workflows
-        .claim_next(context.organization.id)
+        .claim_next(organization_id)
         .await
         .map_err(ApiError::internal)?
         .map(Json)
         .ok_or_else(|| ApiError::validation("No workflow available"))
+}
+
+/// A runner service token may report the result of a workflow of its own organization; a user
+/// session goes through the usual workflow ownership guard. Any other route rejects the token.
+async fn authorize_workflow_result(
+    state: &AppState,
+    headers: &HeaderMap,
+    workflow_id: Uuid,
+) -> Result<(), ApiError> {
+    if let Some(context) = crate::api::auth::runner_token_context(state, headers).await? {
+        let organization_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT p.organization_id FROM workflow_executions w \
+             JOIN runs r ON r.id = w.run_id \
+             JOIN projects p ON p.id = r.project_id \
+             WHERE w.id = $1",
+        )
+        .bind(workflow_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(ApiError::internal)?;
+        if organization_id != Some(context.organization.id) {
+            return Err(ApiError::validation("Workflow not found"));
+        }
+        return Ok(());
+    }
+    guards::ensure_workflow_access(state, headers, workflow_id).await?;
+    Ok(())
 }
 
 #[utoipa::path(
@@ -250,7 +285,7 @@ pub async fn complete_workflow(
     Path(workflow_id): Path<Uuid>,
     Json(payload): Json<CompleteWorkflowPayload>,
 ) -> Result<Json<WorkflowExecution>, ApiError> {
-    guards::ensure_workflow_access(&state, &headers, workflow_id).await?;
+    authorize_workflow_result(&state, &headers, workflow_id).await?;
 
     state
         .workflows
@@ -280,7 +315,7 @@ pub async fn fail_workflow(
     Path(workflow_id): Path<Uuid>,
     Json(payload): Json<FailWorkflowPayload>,
 ) -> Result<Json<WorkflowExecution>, ApiError> {
-    guards::ensure_workflow_access(&state, &headers, workflow_id).await?;
+    authorize_workflow_result(&state, &headers, workflow_id).await?;
 
     state
         .workflows

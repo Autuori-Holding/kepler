@@ -88,6 +88,33 @@ pub struct TeamInvite {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct ServiceToken {
+    pub id: Uuid,
+    pub organization_id: Uuid,
+    pub name: String,
+    pub role: String,
+    pub created_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ServiceTokenContext {
+    pub token_id: Uuid,
+    pub organization: Organization,
+    pub role: String,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct ServiceTokenContextRow {
+    token_id: Uuid,
+    organization_id: Uuid,
+    organization_name: String,
+    organization_created_at: DateTime<Utc>,
+    role: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClaimError {
     AlreadyInitialized,
@@ -560,6 +587,94 @@ impl AuthStore {
         Ok(Ok((context, token, expires_at)))
     }
 
+    pub async fn create_service_token(
+        &self,
+        organization_id: Uuid,
+        created_by: Uuid,
+        name: &str,
+    ) -> anyhow::Result<(ServiceToken, String)> {
+        let raw_token = format!("{RUNNER_TOKEN_PREFIX}{}", generate_token());
+        let token = sqlx::query_as::<_, ServiceToken>(
+            r#"
+            INSERT INTO service_tokens (organization_id, name, role, token_hash, created_by)
+            VALUES ($1, $2, 'runner', $3, $4)
+            RETURNING id, organization_id, name, role, created_by, created_at, revoked_at
+            "#,
+        )
+        .bind(organization_id)
+        .bind(name)
+        .bind(hash_token(&raw_token))
+        .bind(created_by)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok((token, raw_token))
+    }
+
+    pub async fn list_service_tokens(
+        &self,
+        organization_id: Uuid,
+    ) -> anyhow::Result<Vec<ServiceToken>> {
+        Ok(sqlx::query_as::<_, ServiceToken>(
+            r#"
+            SELECT id, organization_id, name, role, created_by, created_at, revoked_at
+            FROM service_tokens
+            WHERE organization_id = $1
+            ORDER BY created_at DESC, id DESC
+            "#,
+        )
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn revoke_service_token(
+        &self,
+        organization_id: Uuid,
+        token_id: Uuid,
+    ) -> anyhow::Result<bool> {
+        let result = sqlx::query(
+            "UPDATE service_tokens SET revoked_at = now() \
+             WHERE id = $1 AND organization_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(token_id)
+        .bind(organization_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    pub async fn authenticate_service_token(
+        &self,
+        token: &str,
+    ) -> anyhow::Result<Option<ServiceTokenContext>> {
+        let token_hash = hash_token(token);
+        let row = sqlx::query_as::<_, ServiceTokenContextRow>(
+            r#"
+            SELECT
+                st.id AS token_id,
+                o.id AS organization_id,
+                o.name AS organization_name,
+                o.created_at AS organization_created_at,
+                st.role
+            FROM service_tokens st
+            JOIN organizations o ON o.id = st.organization_id
+            WHERE st.token_hash = $1 AND st.revoked_at IS NULL
+            "#,
+        )
+        .bind(&token_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|row| ServiceTokenContext {
+            token_id: row.token_id,
+            organization: Organization {
+                id: row.organization_id,
+                name: row.organization_name,
+                created_at: row.organization_created_at,
+            },
+            role: row.role,
+        }))
+    }
+
     pub async fn authenticate(&self, token: &str) -> anyhow::Result<Option<AuthContext>> {
         let token_hash = hash_token(token);
 
@@ -875,6 +990,8 @@ fn scrypt_kdf(password: &[u8], salt: &[u8], n: usize, r: usize, p: usize, dklen:
     }
     pbkdf2_one(password, &mixed, dklen)
 }
+
+pub(crate) const RUNNER_TOKEN_PREFIX: &str = "kep_runner_";
 
 fn generate_token() -> String {
     let mut bytes = [0u8; 32];

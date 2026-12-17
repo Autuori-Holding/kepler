@@ -16,7 +16,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    auth::{AuthContext, ClaimError, InviteError, PublicUser, Role, TeamInvite},
+    auth::{
+        AuthContext, ClaimError, InviteError, PublicUser, Role, ServiceToken, ServiceTokenContext,
+        TeamInvite, RUNNER_TOKEN_PREFIX,
+    },
     error::ApiError,
     state::AppState,
 };
@@ -72,6 +75,33 @@ pub(crate) async fn require_auth(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::unauthorized("Invalid or expired session"))
+}
+
+/// Resolves a runner service token from the Authorization header. `Ok(None)` means the header
+/// carries no service token (a session token or nothing), so the caller falls back to session
+/// auth. A token with the runner prefix that is unknown or revoked is a 401, never a fallback.
+pub(crate) async fn runner_token_context(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Option<ServiceTokenContext>, ApiError> {
+    let Some(token) = bearer_token(headers) else {
+        return Ok(None);
+    };
+    if !token.starts_with(RUNNER_TOKEN_PREFIX) {
+        return Ok(None);
+    }
+    let context = state
+        .auth
+        .authenticate_service_token(&token)
+        .await
+        .map_err(ApiError::internal)?;
+    let Some(context) = context else {
+        return Err(ApiError::unauthorized("Invalid or revoked service token"));
+    };
+    if context.role != "runner" {
+        return Err(ApiError::unauthorized("Invalid service token role"));
+    }
+    Ok(Some(context))
 }
 
 /// `KEPLER_ALLOW_SIGNUP`: registration stays open unless the value says no, so existing
@@ -770,6 +800,131 @@ pub async fn revoke_invite(
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateServiceTokenPayload {
+    pub name: String,
+    #[serde(default = "default_service_token_role")]
+    pub role: String,
+}
+
+fn default_service_token_role() -> String {
+    "runner".to_string()
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CreateServiceTokenResponse {
+    pub service_token: ServiceToken,
+    /// The only time the raw token is returned; the server stores its SHA-256 hash.
+    pub token: String,
+}
+
+async fn require_token_manager(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AuthContext, ApiError> {
+    let context = require_auth(state, headers).await?;
+    if !context.role.can_manage_members() {
+        return Err(ApiError::forbidden(
+            "Owner or admin role required to manage service tokens",
+        ));
+    }
+    Ok(context)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/service-tokens",
+    tag = "auth",
+    responses(
+        (status = 200, description = "Service tokens of the caller's organization", body = Vec<ServiceToken>),
+        (status = 401, description = "Authentication required", body = ApiError),
+        (status = 403, description = "Insufficient permissions", body = ApiError)
+    )
+)]
+pub async fn list_service_tokens(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<ServiceToken>>, ApiError> {
+    let context = require_token_manager(&state, &headers).await?;
+    let tokens = state
+        .auth
+        .list_service_tokens(context.organization.id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(tokens))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/service-tokens",
+    tag = "auth",
+    request_body = CreateServiceTokenPayload,
+    responses(
+        (status = 201, description = "Service token created; the raw token is returned once", body = CreateServiceTokenResponse),
+        (status = 401, description = "Authentication required", body = ApiError),
+        (status = 403, description = "Insufficient permissions", body = ApiError),
+        (status = 422, description = "Validation error", body = ApiError)
+    )
+)]
+pub async fn create_service_token(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateServiceTokenPayload>,
+) -> Result<(StatusCode, Json<CreateServiceTokenResponse>), ApiError> {
+    let context = require_token_manager(&state, &headers).await?;
+    let name = payload.name.trim();
+    if name.is_empty() || name.len() > 120 {
+        return Err(ApiError::validation(
+            "Token name is required and must be at most 120 characters",
+        ));
+    }
+    if payload.role != "runner" {
+        return Err(ApiError::validation("Service token role must be runner"));
+    }
+    let (service_token, token) = state
+        .auth
+        .create_service_token(context.organization.id, context.user.id, name)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreateServiceTokenResponse {
+            service_token,
+            token,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/auth/service-tokens/{token_id}",
+    tag = "auth",
+    params(("token_id" = Uuid, Path, description = "Service token identifier")),
+    responses(
+        (status = 204, description = "Service token revoked"),
+        (status = 401, description = "Authentication required", body = ApiError),
+        (status = 403, description = "Insufficient permissions", body = ApiError),
+        (status = 404, description = "Service token not found", body = ApiError)
+    )
+)]
+pub async fn revoke_service_token(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(token_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    let context = require_token_manager(&state, &headers).await?;
+    let revoked = state
+        .auth
+        .revoke_service_token(context.organization.id, token_id)
+        .await
+        .map_err(ApiError::internal)?;
+    if revoked {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::not_found("Service token not found"))
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct AcceptInvitePayload {
     #[serde(default, rename = "inviteToken", alias = "invite_token")]
     pub invite_token: Option<String>,
@@ -865,6 +1020,14 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/invites/{invite_id}", delete(revoke_invite))
         .route("/api/v1/auth/accept-invite", post(accept_invite))
         .route("/api/v1/desktop/session", post(desktop_session))
+        .route(
+            "/api/v1/auth/service-tokens",
+            get(list_service_tokens).post(create_service_token),
+        )
+        .route(
+            "/api/v1/auth/service-tokens/{token_id}",
+            delete(revoke_service_token),
+        )
 }
 
 fn is_reserved_email(email: &str) -> bool {
