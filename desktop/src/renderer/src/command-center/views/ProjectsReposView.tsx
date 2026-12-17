@@ -901,8 +901,8 @@ export function ProjectsReposView({
                                 type="button"
                                 className="cc-btn cc-btn-sm cc-btn-primary"
                                 onClick={() => void handleIndexRepo(repo.id)}
-                                disabled={indexingId === repo.id}
-                                title="Run incremental AST & architecture indexing"
+                                disabled={indexingId === repo.id || !repo.localPath}
+                                title={repo.localPath ? 'Run incremental AST & architecture indexing' : 'Attach a local folder to index this repository'}
                               >
                                 <Cpu size={12} aria-hidden="true" /> {indexingId === repo.id ? 'Indexing' : 'Index'}
                               </button>
