@@ -862,6 +862,14 @@ pub async fn brain_context(
         "securityConstraints": security_constraints,
         "recentDecisions": recent_decisions,
         "scopedMemoryCount": scoped_memory.len(),
+        // The count alone says a note exists, not which; list what will be injected.
+        "scopedMemory": scoped_memory
+            .iter()
+            .take(30)
+            .map(|m| json!({
+                "id": m.id, "title": m.title, "type": m.memory_type, "status": m.status,
+            }))
+            .collect::<Vec<_>>(),
     });
     Json(json!({ "context": bundle })).into_response()
 }
