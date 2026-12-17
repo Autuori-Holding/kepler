@@ -141,6 +141,13 @@ pub struct ImpactReport {
     pub impacted_nodes: Vec<KnowledgeNode>,
 }
 
+/// A file and its relevance to a set of seed files, from [`KnowledgeGraph::rank_files`].
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RankedFile {
+    pub file_path: String,
+    pub score: f64,
+}
+
 pub struct KnowledgeGraph {
     pub snapshot: KnowledgeGraphSnapshot,
     graph: DiGraph<KnowledgeNode, KnowledgeEdge>,
@@ -300,6 +307,131 @@ impl KnowledgeGraph {
             impacted_files: files,
             impacted_nodes,
         }
+    }
+
+    /// Ranks files by personalized PageRank over the file-level graph, so a worker is handed the
+    /// files most connected to the ones an order names instead of a fixed list.
+    ///
+    /// Edges between symbols are folded into edges between their files (weighted by the edge's
+    /// confidence, ignoring links inside one file) and read in both directions: a file that uses
+    /// the seed and a file the seed uses are both relevant. The walk restarts at the seed files
+    /// (damping 0.85); with no known seed it restarts uniformly. The seeds themselves are left out
+    /// of the list (the order already names them). Scores are PageRank mass over all files, which
+    /// sums to 1; ties break by path.
+    pub fn rank_files(&self, seed_files: &[String], limit: usize) -> Vec<RankedFile> {
+        const DAMPING: f64 = 0.85;
+        const MAX_ITERATIONS: usize = 100;
+        const TOLERANCE: f64 = 1e-10;
+
+        let mut files: Vec<&str> = self
+            .snapshot
+            .nodes
+            .iter()
+            .map(|node| node.file_path.as_str())
+            .collect();
+        files.sort_unstable();
+        files.dedup();
+        let count = files.len();
+        if count == 0 {
+            return Vec::new();
+        }
+        let file_index: HashMap<&str, usize> = files
+            .iter()
+            .enumerate()
+            .map(|(index, file)| (*file, index))
+            .collect();
+        let key_file: HashMap<&str, usize> = self
+            .snapshot
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                file_index
+                    .get(node.file_path.as_str())
+                    .map(|index| (node.key.as_str(), *index))
+            })
+            .collect();
+
+        let mut weights: HashMap<(usize, usize), f64> = HashMap::new();
+        for edge in &self.snapshot.edges {
+            let (Some(&from), Some(&to)) = (
+                key_file.get(edge.source_key.as_str()),
+                key_file.get(edge.target_key.as_str()),
+            ) else {
+                continue;
+            };
+            if from == to {
+                continue;
+            }
+            let weight = f64::from(edge.confidence_score.max(0.0));
+            *weights.entry((from, to)).or_insert(0.0) += weight;
+            *weights.entry((to, from)).or_insert(0.0) += weight;
+        }
+        let mut neighbours: Vec<Vec<(usize, f64)>> = vec![Vec::new(); count];
+        for ((from, to), weight) in weights {
+            neighbours[from].push((to, weight));
+        }
+        let out_weight: Vec<f64> = neighbours
+            .iter()
+            .map(|list| list.iter().map(|(_, weight)| weight).sum())
+            .collect();
+
+        let seeds: Vec<usize> = seed_files
+            .iter()
+            .filter_map(|file| file_index.get(file.as_str()).copied())
+            .collect();
+        let mut restart = vec![0.0_f64; count];
+        if seeds.is_empty() {
+            restart.fill(1.0 / count as f64);
+        } else {
+            let share = 1.0 / seeds.len() as f64;
+            for seed in &seeds {
+                restart[*seed] += share;
+            }
+        }
+
+        let mut rank = restart.clone();
+        for _ in 0..MAX_ITERATIONS {
+            let dangling: f64 = (0..count)
+                .filter(|index| out_weight[*index] == 0.0)
+                .map(|index| rank[index])
+                .sum();
+            let mut next: Vec<f64> = restart
+                .iter()
+                .map(|r| (1.0 - DAMPING + DAMPING * dangling) * r)
+                .collect();
+            for (from, list) in neighbours.iter().enumerate() {
+                if out_weight[from] == 0.0 {
+                    continue;
+                }
+                let share = DAMPING * rank[from] / out_weight[from];
+                for (to, weight) in list {
+                    next[*to] += share * weight;
+                }
+            }
+            let change: f64 = next.iter().zip(&rank).map(|(a, b)| (a - b).abs()).sum();
+            rank = next;
+            if change < TOLERANCE {
+                break;
+            }
+        }
+
+        let mut ranked: Vec<RankedFile> = files
+            .iter()
+            .zip(rank)
+            .enumerate()
+            .filter(|(index, _)| !seeds.contains(index))
+            .map(|(_, (file, score))| RankedFile {
+                file_path: (*file).to_string(),
+                score,
+            })
+            .collect();
+        ranked.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.file_path.cmp(&b.file_path))
+        });
+        ranked.truncate(limit);
+        ranked
     }
 
     pub fn detect_cycles(&self) -> Vec<Vec<String>> {
@@ -877,6 +1009,91 @@ mod tests {
         assert!(calls[0].contains(":only:"), "{calls:?}");
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    fn file_node(key: &str, file: &str) -> KnowledgeNode {
+        KnowledgeNode {
+            id: Uuid::new_v4(),
+            key: key.into(),
+            kind: NodeKind::Function,
+            name: key.into(),
+            file_path: file.into(),
+            start_line: 1,
+            end_line: 2,
+            language: "rust".into(),
+            commit_sha: None,
+        }
+    }
+
+    fn link(from: &str, to: &str) -> KnowledgeEdge {
+        KnowledgeEdge {
+            id: Uuid::new_v4(),
+            source_key: from.into(),
+            target_key: to.into(),
+            relation: EdgeRelation::Calls,
+            confidence_kind: ConfidenceKind::Extracted,
+            confidence_score: 1.0,
+            evidence_file: "x.rs".into(),
+            evidence_line: 1,
+            computed_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn ranking_puts_the_seeds_neighbours_first_and_leaves_unconnected_files_last() {
+        // a -> b -> c is a chain, d is unrelated.
+        let snapshot = KnowledgeGraphSnapshot {
+            repository_root: "r".into(),
+            commit_sha: None,
+            indexed_at: Utc::now(),
+            files_indexed: 4,
+            nodes: vec![
+                file_node("a", "a.rs"),
+                file_node("b", "b.rs"),
+                file_node("c", "c.rs"),
+                file_node("d", "d.rs"),
+            ],
+            edges: vec![link("a", "b"), link("b", "c")],
+        };
+        let kg = KnowledgeGraph::from_snapshot(snapshot);
+
+        let ranked = kg.rank_files(&["a.rs".to_string()], 10);
+        let order: Vec<&str> = ranked.iter().map(|r| r.file_path.as_str()).collect();
+        assert_eq!(
+            order,
+            vec!["b.rs", "c.rs", "d.rs"],
+            "seed excluded: {ranked:?}"
+        );
+        assert!(
+            ranked.windows(2).all(|pair| pair[0].score >= pair[1].score),
+            "decreasing: {ranked:?}"
+        );
+        assert!(
+            ranked[1].score > 0.0,
+            "a file two links away still scores: {ranked:?}"
+        );
+        assert!(
+            ranked[2].score == 0.0,
+            "an unconnected file scores nothing: {ranked:?}"
+        );
+
+        // Without a known seed every file restarts equally; the connected middle file leads.
+        let ranked = kg.rank_files(&["missing.rs".to_string()], 2);
+        assert_eq!(ranked.len(), 2);
+        assert_eq!(ranked[0].file_path, "b.rs", "{ranked:?}");
+    }
+
+    #[test]
+    fn ranking_an_empty_graph_returns_nothing() {
+        let kg = KnowledgeGraph::from_snapshot(KnowledgeGraphSnapshot {
+            repository_root: "r".into(),
+            commit_sha: None,
+            indexed_at: Utc::now(),
+            files_indexed: 0,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        });
+        assert!(kg.rank_files(&["a.rs".to_string()], 5).is_empty());
     }
 
     #[test]
