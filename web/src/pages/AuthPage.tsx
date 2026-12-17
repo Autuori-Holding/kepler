@@ -28,17 +28,17 @@ export function AuthPage() {
       <div className="k-auth__glow" aria-hidden />
       <section className="k-auth__intro">
         <Brand />
-        <h1 className="k-auth__headline">The command center for engineering with agents.</h1>
+        <h1 className="k-auth__headline">A workspace for engineering with coding agents.</h1>
         <p className="k-auth__lede">
-          Plan work, run agents in isolated worktrees, and review evidence in one workspace. Kepler
-          runs on your machine, against your own repository.
+          You describe a change. An orchestrator writes the orders, workers carry them out in isolated
+          worktrees, a second model reviews, and the result lands on a branch.
         </p>
         <ul className="k-auth__points">
-          <li>Projects, runs and task graphs in one place.</li>
+          <li>Projects, runs and orders in one place.</li>
           <li>Every result comes with commands, exit codes and evidence.</li>
           <li>Open source. Self-hosted. No cloud account required.</li>
         </ul>
-        <p className="k-auth__foot">Kepler · local-first engineering</p>
+        <p className="k-auth__foot">Kepler · open source</p>
       </section>
 
       <section className="k-auth__panel" aria-labelledby="auth-title">

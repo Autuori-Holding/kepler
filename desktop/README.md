@@ -1,6 +1,6 @@
 # Kepler
 
-![Kepler — AI Engineering Command Center](docs/brand/kepler-banner.png)
+![Kepler: a workspace for engineering with coding agents](docs/brand/kepler-banner.png)
 
 Kepler is an open-source desktop workspace for working with engineering agents. Open a repository, launch a Herdr mission in its own worktree, and review the plan, diff, and browser evidence in the same project. Connect n8n to draft, test, and run workflows from that workspace.
 

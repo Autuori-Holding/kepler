@@ -113,7 +113,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </button>
           <div className="k-topbar__title">
             <span className="k-topbar__eyebrow">Workspace</span>
-            <span className="k-topbar__name">Command Center</span>
+            <span className="k-topbar__name">Workspace</span>
           </div>
           <div className="k-topbar__actions">
             <CommandPalette
