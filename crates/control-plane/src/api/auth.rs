@@ -74,6 +74,16 @@ pub(crate) async fn require_auth(
         .ok_or_else(|| ApiError::unauthorized("Invalid or expired session"))
 }
 
+/// `KEPLER_ALLOW_SIGNUP`: registration stays open unless the value says no, so existing
+/// installations keep working; a server that runs agents on its own models should set it to
+/// `false` after creating the owner account.
+pub(crate) fn signup_allowed(value: Option<&str>) -> bool {
+    !matches!(
+        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+        Some("false" | "0" | "no" | "off")
+    )
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/auth/register",
@@ -81,6 +91,7 @@ pub(crate) async fn require_auth(
     request_body = RegisterPayload,
     responses(
         (status = 201, description = "User registered", body = AuthResponse),
+        (status = 403, description = "Registration is closed (KEPLER_ALLOW_SIGNUP=false)", body = ApiError),
         (status = 422, description = "Validation error", body = ApiError)
     )
 )]
@@ -88,6 +99,12 @@ pub async fn register(
     State(state): State<AppState>,
     Json(payload): Json<RegisterPayload>,
 ) -> Result<(StatusCode, Json<AuthResponse>), ApiError> {
+    if !signup_allowed(std::env::var("KEPLER_ALLOW_SIGNUP").ok().as_deref()) {
+        return Err(ApiError::forbidden(
+            "Registration is closed on this server (KEPLER_ALLOW_SIGNUP=false)",
+        ));
+    }
+
     // The desktop sidecar signs in as an account in this domain without a password. Whoever
     // registered that address first would share its organization.
     if is_reserved_email(&payload.email) {
@@ -877,5 +894,20 @@ mod tests {
         assert!(!credentials_match("kepler-credential", "kepler"));
         assert!(!credentials_match("kepler", "kepler-credential"));
         assert!(!credentials_match("", "kepler"));
+    }
+}
+
+#[cfg(test)]
+mod signup_tests {
+    use super::signup_allowed;
+
+    #[test]
+    fn registration_is_open_unless_the_setting_says_no() {
+        assert!(signup_allowed(None));
+        assert!(signup_allowed(Some("true")));
+        assert!(signup_allowed(Some("")));
+        for closed in ["false", "FALSE", " 0 ", "no", "Off"] {
+            assert!(!signup_allowed(Some(closed)), "{closed}");
+        }
     }
 }
