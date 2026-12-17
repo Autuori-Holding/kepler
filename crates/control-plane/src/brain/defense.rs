@@ -1023,6 +1023,6 @@ mod tests {
         let mut fields = [&mut field];
         let report = defend_with_policy(&policy, &mut fields).expect("disabled");
         assert!(report.findings.is_empty());
-        assert_eq!(fields[0], fake_ghp("1234567890abcdef"));
+        assert_eq!(fields[0].as_str(), fake_ghp("1234567890abcdef").as_str());
     }
 }
