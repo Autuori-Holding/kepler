@@ -480,7 +480,7 @@ pub async fn create_note(
             }),
         )
             .into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
+        Err(error) => ApiError::from_brain_error(error).into_response(),
     }
 }
 
@@ -597,6 +597,10 @@ pub async fn patch_note(
                     StatusCode::FORBIDDEN,
                     "Members can modify only their own draft Brain entries.",
                 )
+            } else if let Some(blocked) =
+                error.downcast_ref::<crate::brain::defense::MemoryDefenseBlocked>()
+            {
+                node_error(StatusCode::UNPROCESSABLE_ENTITY, blocked.to_string())
             } else {
                 let message = error.to_string();
                 if message.contains("Approved engineering decisions") {
@@ -730,7 +734,7 @@ pub async fn promote_note(
             }),
         )
             .into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
+        Err(error) => ApiError::from_brain_error(error).into_response(),
     }
 }
 

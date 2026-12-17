@@ -678,7 +678,7 @@ pub async fn add_memory(
             payload.importance,
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::from_brain_error)?;
 
     Ok(Json(memory))
 }

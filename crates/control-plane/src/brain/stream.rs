@@ -563,10 +563,23 @@ pub async fn patch_stream_session(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
-    let title: Option<String> = body
+    let mut title: Option<String> = body
         .title
         .as_ref()
         .map(|t| t.trim().chars().take(120).collect());
+    if let Some(title) = title.as_mut() {
+        let mut fields: Vec<&mut String> = vec![title];
+        if let Err(error) = crate::brain::defense::defend_fields(
+            &state.db,
+            Some(context.organization.id),
+            Some(context.user.id),
+            &mut fields,
+        )
+        .await
+        {
+            return ApiError::from_brain_error(error).into_response();
+        }
+    }
     let result = sqlx::query(
         r#"
         INSERT INTO brain_conversations (organization_id, session_id, title, pinned, archived)
@@ -713,13 +726,26 @@ pub async fn fork_stream_session(
             .take(8)
             .collect::<String>()
     );
-    let title: String = body
+    let mut title: String = body
         .title
         .as_deref()
         .map(|t| t.trim().chars().take(120).collect::<String>())
         .filter(|t: &String| !t.is_empty())
         .unwrap_or_else(|| "Forked conversation".to_string());
     let org = context.organization.id;
+    {
+        let mut fields: Vec<&mut String> = vec![&mut title];
+        if let Err(error) = crate::brain::defense::defend_fields(
+            &state.db,
+            Some(org),
+            Some(context.user.id),
+            &mut fields,
+        )
+        .await
+        {
+            return ApiError::from_brain_error(error).into_response();
+        }
+    }
 
     #[derive(sqlx::FromRow)]
     struct ForkTurnRow {

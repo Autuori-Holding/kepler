@@ -16,9 +16,13 @@ use uuid::Uuid;
 
 use crate::{
     api::auth::node_error,
+    audit::NewAudit,
     auth::AuthContext,
-    brain::scoped::{
-        BrainScopeTarget, HumanMemoryDraft, HumanMemoryPatch, HumanMemoryRow, HumanPatchOutcome,
+    brain::{
+        defense::{self, DefenseAction, DefensePolicy},
+        scoped::{
+            BrainScopeTarget, HumanMemoryDraft, HumanMemoryPatch, HumanMemoryRow, HumanPatchOutcome,
+        },
     },
     error::ApiError,
     governance::can_access_project_id,
@@ -35,6 +39,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/memory/{memory_id}/invalidate",
             post(invalidate_memory),
+        )
+        .route(
+            "/api/v1/memory/defense-policy",
+            get(get_memory_defense_policy).put(update_memory_defense_policy),
         )
 }
 
@@ -444,7 +452,7 @@ pub async fn create_memory(
             }),
         )
             .into_response(),
-        Err(e) => ApiError::internal(e).into_response(),
+        Err(e) => ApiError::from_brain_error(e).into_response(),
     }
 }
 
@@ -555,7 +563,7 @@ pub async fn patch_memory(
         Ok(HumanPatchOutcome::NotFound) => {
             node_error(StatusCode::NOT_FOUND, "Memory entry not found")
         }
-        Err(e) => ApiError::internal(e).into_response(),
+        Err(e) => ApiError::from_brain_error(e).into_response(),
     }
 }
 
@@ -602,8 +610,197 @@ pub async fn invalidate_memory(
         })
         .into_response(),
         Ok(None) => node_error(StatusCode::NOT_FOUND, "Memory entry not found"),
-        Err(e) => ApiError::internal(e).into_response(),
+        Err(e) => ApiError::from_brain_error(e).into_response(),
     }
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct MemoryDefensePolicyRecord {
+    #[serde(rename = "organizationId")]
+    pub organization_id: Uuid,
+    pub enabled: bool,
+    pub action: String,
+    #[serde(rename = "excludedLabels")]
+    pub excluded_labels: Vec<String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "Option::is_none")]
+    pub updated_by: Option<Uuid>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateMemoryDefensePolicyPayload {
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default, rename = "excludedLabels")]
+    pub excluded_labels: Option<Vec<String>>,
+}
+
+async fn load_policy_record(
+    state: &AppState,
+    organization_id: Uuid,
+) -> anyhow::Result<MemoryDefensePolicyRecord> {
+    let row = sqlx::query(
+        "SELECT enabled, action, excluded_labels, updated_by, updated_at \
+         FROM memory_defense_policies WHERE organization_id = $1",
+    )
+    .bind(organization_id)
+    .fetch_optional(&state.db)
+    .await?;
+    match row {
+        Some(row) => {
+            use sqlx::Row;
+            Ok(MemoryDefensePolicyRecord {
+                organization_id,
+                enabled: row.try_get("enabled")?,
+                action: row.try_get("action")?,
+                excluded_labels: row.try_get("excluded_labels")?,
+                updated_by: row.try_get("updated_by")?,
+                updated_at: Some(row.try_get("updated_at")?),
+            })
+        }
+        None => {
+            let policy = DefensePolicy::default();
+            Ok(MemoryDefensePolicyRecord {
+                organization_id,
+                enabled: policy.enabled,
+                action: policy.action.as_str().to_string(),
+                excluded_labels: policy.excluded_labels,
+                updated_by: None,
+                updated_at: None,
+            })
+        }
+    }
+}
+
+#[utoipa::path(get, path = "/api/v1/memory/defense-policy", tag = "brain",
+    responses(
+        (status = 200, description = "Effective memory defense policy for this organization", body = MemoryDefensePolicyRecord),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+    ))]
+pub async fn get_memory_defense_policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    match load_policy_record(&state, context.organization.id).await {
+        Ok(record) => Json(record).into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[utoipa::path(put, path = "/api/v1/memory/defense-policy", tag = "brain",
+    request_body = UpdateMemoryDefensePolicyPayload,
+    responses(
+        (status = 200, description = "Memory defense policy updated", body = MemoryDefensePolicyRecord),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Forbidden", body = crate::api::auth::NodeErrorBody),
+        (status = 422, description = "Validation error", body = crate::api::auth::NodeErrorBody)
+    ))]
+pub async fn update_memory_defense_policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<UpdateMemoryDefensePolicyPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    if !context.role.can_manage_members() {
+        return node_error(
+            StatusCode::FORBIDDEN,
+            "Insufficient role permissions (governance:write required)",
+        );
+    }
+    let current = match load_policy_record(&state, context.organization.id).await {
+        Ok(record) => record,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let enabled = body.enabled.unwrap_or(current.enabled);
+    let action = match body.action.as_deref() {
+        Some(raw) => match DefenseAction::parse(raw) {
+            Some(action) => action,
+            None => {
+                return node_error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "Memory defense action must be redact or block",
+                )
+            }
+        },
+        None => DefenseAction::parse(&current.action).unwrap_or_default(),
+    };
+    let excluded_labels = match body.excluded_labels {
+        Some(labels) => match defense::validate_excluded_labels(&labels) {
+            Ok(labels) => labels,
+            Err(message) => return node_error(StatusCode::UNPROCESSABLE_ENTITY, message),
+        },
+        None => current.excluded_labels.clone(),
+    };
+    let row = sqlx::query(
+        "INSERT INTO memory_defense_policies \
+         (organization_id, enabled, action, excluded_labels, updated_by, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, now()) \
+         ON CONFLICT (organization_id) DO UPDATE SET \
+           enabled = EXCLUDED.enabled, action = EXCLUDED.action, \
+           excluded_labels = EXCLUDED.excluded_labels, \
+           updated_by = EXCLUDED.updated_by, updated_at = now() \
+         RETURNING enabled, action, excluded_labels, updated_by, updated_at",
+    )
+    .bind(context.organization.id)
+    .bind(enabled)
+    .bind(action.as_str())
+    .bind(&excluded_labels)
+    .bind(context.user.id)
+    .fetch_one(&state.db)
+    .await;
+    let row = match row {
+        Ok(row) => row,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let policy = DefensePolicy {
+        enabled,
+        action,
+        excluded_labels: excluded_labels.clone(),
+    };
+    let details = serde_json::json!({
+        "enabled": enabled,
+        "action": action.as_str(),
+        "excludedLabels": excluded_labels,
+        "policyFingerprint": defense::policy_fingerprint(&policy),
+    })
+    .to_string();
+    crate::audit::audit_best_effort(
+        &state.db,
+        context.organization.id,
+        NewAudit {
+            actor_user_id: Some(context.user.id),
+            actor_email: context.user.email.clone(),
+            actor_role: context.role.as_str().to_string(),
+            action: "memory_defense.policy_updated".to_string(),
+            resource_type: "memory_defense_policy".to_string(),
+            resource_id: Some(context.organization.id.to_string()),
+            outcome: "success",
+            details,
+        },
+    )
+    .await;
+    use sqlx::Row;
+    let response = MemoryDefensePolicyRecord {
+        organization_id: context.organization.id,
+        enabled: row.try_get("enabled").unwrap_or(enabled),
+        action: row
+            .try_get::<String, _>("action")
+            .unwrap_or_else(|_| action.as_str().to_string()),
+        excluded_labels: row.try_get("excluded_labels").unwrap_or(excluded_labels),
+        updated_by: row.try_get("updated_by").ok(),
+        updated_at: row.try_get("updated_at").ok(),
+    };
+    Json(response).into_response()
 }
 
 #[cfg(test)]
