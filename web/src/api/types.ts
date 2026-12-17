@@ -17,6 +17,11 @@ export interface AuthResponse {
   token: string;
 }
 
+export interface AuthStatus {
+  claimed: boolean;
+  signupOpen: boolean;
+}
+
 export interface CurrentUserResponse {
   user: User;
   organization: Organization;

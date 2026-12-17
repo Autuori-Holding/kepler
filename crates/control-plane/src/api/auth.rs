@@ -382,6 +382,9 @@ pub struct AuthStatusResponse {
     pub ephemeral_encryption_key: bool,
     #[serde(rename = "oidcProviders")]
     pub oidc_providers: Vec<OidcProviderPublic>,
+    /// False when `KEPLER_ALLOW_SIGNUP` closes registration, so a client can hide the form.
+    #[serde(rename = "signupOpen")]
+    pub signup_open: bool,
 }
 
 #[utoipa::path(
@@ -408,6 +411,7 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResp
         eros_configured: false,
         ephemeral_encryption_key: crate::store_core::secrets::is_using_ephemeral_encryption_key(),
         oidc_providers: oidc_providers(),
+        signup_open: signup_allowed(std::env::var("KEPLER_ALLOW_SIGNUP").ok().as_deref()),
     }))
 }
 
