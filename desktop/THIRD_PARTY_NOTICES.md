@@ -43,8 +43,7 @@ yoji's own marks, the app icon, the menu bar glyph and the blossom, were made fo
 
 | What | Files |
 | --- | --- |
-| App icon (the blossom on the pink squircle) | `resources/icon.png`, `resources/icon.icns`, `resources/icon.ico`, `resources/icons/`, `src/renderer/src/assets/app-icon.png`, `src/renderer/src/assets/logo.png`, `mobile/assets/images/icon.png` |
-| Menu bar glyph | `resources/trayGlyph.png`, `resources/trayGlyph@2x.png`, `docs/trayGlyph.svg` |
+| App icon and menu bar glyph | Not in this repository any more: replaced on 2026-12-17 by Kepler's own mark, see [brand/BRAND.md](../brand/BRAND.md) |
 | yoji Agent's blossom mark | `src/shared/agentMark.ts`, `src/renderer/src/PetalLoader.tsx`, `convex/flower.ts`, `mobile/assets/agent-mark*.png` |
 
 Everything else yoji draws was made for yoji and is part of yoji under the Apache License 2.0:
