@@ -21199,6 +21199,13 @@
           "allowed_tools",
           "disallowed_tools",
           "enabled",
+          "assigned_vertical_ids",
+          "assigned_skill_slugs",
+          "assigned_mcp_server_ids",
+          "assigned_plugin_ids",
+          "max_concurrent_runs",
+          "max_cost_per_run_usd",
+          "project_permissions",
           "created_at",
           "updated_at"
         ],
@@ -21210,6 +21217,30 @@
             }
           },
           "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_mcp_server_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_plugin_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_skill_slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_vertical_ids": {
             "type": "array",
             "items": {
               "type": "string"
@@ -21244,6 +21275,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "max_concurrent_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_cost_per_run_usd": {
+            "type": "number",
+            "format": "double"
+          },
           "model": {
             "type": [
               "string",
@@ -21257,12 +21296,24 @@
             "type": "string",
             "format": "uuid"
           },
+          "preferred_cli_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "project_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid"
+          },
+          "project_permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "runtime": {
             "type": "string"

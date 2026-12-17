@@ -57,8 +57,53 @@ pub struct AgentRegistration {
     pub disallowed_tools: Vec<String>,
     pub model: Option<String>,
     pub enabled: bool,
+    pub assigned_vertical_ids: Vec<String>,
+    pub assigned_skill_slugs: Vec<String>,
+    pub assigned_mcp_server_ids: Vec<String>,
+    pub assigned_plugin_ids: Vec<String>,
+    pub preferred_cli_id: Option<String>,
+    pub max_concurrent_runs: i32,
+    pub max_cost_per_run_usd: f64,
+    pub project_permissions: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Safe defaults and caps for the Command Center profile fields, mirrored by migration 0056.
+pub const DEFAULT_MAX_CONCURRENT_RUNS: i32 = 3;
+pub const MAX_CONCURRENT_RUNS_CAP: i32 = 10;
+pub const DEFAULT_MAX_COST_PER_RUN_USD: f64 = 10.0;
+pub const MAX_COST_PER_RUN_USD_CAP: f64 = 500.0;
+
+/// Partial profile update used by the node-shaped agent handlers. Outer `Option` means "leave
+/// unchanged"; an inner `Option` on nullable fields means "set or clear".
+#[derive(Debug, Clone, Default)]
+pub struct AgentProfilePatch {
+    pub name: Option<String>,
+    pub project_id: Option<Option<Uuid>>,
+    pub assigned_vertical_ids: Option<Vec<String>>,
+    pub assigned_skill_slugs: Option<Vec<String>>,
+    pub assigned_mcp_server_ids: Option<Vec<String>>,
+    pub assigned_plugin_ids: Option<Vec<String>>,
+    pub preferred_cli_id: Option<Option<String>>,
+    pub max_concurrent_runs: Option<i32>,
+    pub max_cost_per_run_usd: Option<f64>,
+    pub project_permissions: Option<Vec<String>>,
+}
+
+impl AgentProfilePatch {
+    pub fn is_empty(&self) -> bool {
+        self.name.is_none()
+            && self.project_id.is_none()
+            && self.assigned_vertical_ids.is_none()
+            && self.assigned_skill_slugs.is_none()
+            && self.assigned_mcp_server_ids.is_none()
+            && self.assigned_plugin_ids.is_none()
+            && self.preferred_cli_id.is_none()
+            && self.max_concurrent_runs.is_none()
+            && self.max_cost_per_run_usd.is_none()
+            && self.project_permissions.is_none()
+    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
