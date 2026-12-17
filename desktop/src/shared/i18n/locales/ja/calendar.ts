@@ -16,9 +16,9 @@ export default {
   'calendar.weekNumber': '第{n}週',
   'calendar.connectGoogle': 'Google Calendarに接続',
   'calendar.hide': '非表示',
-  'calendar.offline.day': 'yojiサーバに接続できません。接続が戻りしだい、この日の予定を表示します。',
-  'calendar.offline.week': 'yojiサーバに接続できません。接続が戻りしだい、この週の予定を表示します。',
-  'calendar.offline.month': 'yojiサーバに接続できません。接続が戻りしだい、この月の予定を表示します。',
+  'calendar.offline.day': 'Keplerサーバに接続できません。接続が戻りしだい、この日の予定を表示します。',
+  'calendar.offline.week': 'Keplerサーバに接続できません。接続が戻りしだい、この週の予定を表示します。',
+  'calendar.offline.month': 'Keplerサーバに接続できません。接続が戻りしだい、この月の予定を表示します。',
   'calendar.new': '新規',
   'calendar.newTask': '新規タスク',
   'calendar.newEvent': '新規イベント',
@@ -55,7 +55,7 @@ export default {
   'calendar.event.delete': 'イベントを削除',
   'calendar.event.editTime': 'イベントの時刻を編集',
   'calendar.event.viewOnly': 'イベント · 表示のみ',
-  'calendar.event.readOnly': 'yojiは{calendar}のイベントを編集できません。',
+  'calendar.event.readOnly': 'Keplerは{calendar}のイベントを編集できません。',
   'calendar.event.gone': 'このイベントはもうカレンダーにありません。',
 
   'calendar.card.going': '参加',
@@ -78,7 +78,7 @@ export default {
   'calendar.card.copyFailed': 'コピーできませんでした',
   'calendar.card.allDayDays': { other: '終日 · {count}日間' },
   'calendar.card.zone': '{range}（{place}）',
-  'calendar.card.yojiSession': 'yojiセッション',
+  'calendar.card.yojiSession': 'Keplerセッション',
   'calendar.card.alsoOnGoogle': 'Google Calendarにもあります',
 
   'calendar.choice.type': '種類',
@@ -86,16 +86,16 @@ export default {
   'calendar.choice.event': 'イベント',
   'calendar.choice.calendar': 'カレンダー',
   'calendar.choice.sessionGoogle': 'セッション · Google Calendarにも表示',
-  'calendar.choice.sessionYoji': 'セッション · yojiのみ',
+  'calendar.choice.sessionYoji': 'セッション · Keplerのみ',
   'calendar.choice.eventPick': 'イベント · カレンダーを選択',
   'calendar.choice.alsoShow': 'Google Calendarにも表示',
-  'calendar.choice.onlyYojiNote': 'yojiにのみ表示されます。セッションをGoogle Calendarに表示するには、設定 → 連携でカレンダーを選んでください。',
+  'calendar.choice.onlyYojiNote': 'Keplerにのみ表示されます。セッションをGoogle Calendarに表示するには、設定 → 連携でカレンダーを選んでください。',
 
   'calendar.new.tasks': 'タスク',
   'calendar.new.addsTo': 'Google Calendarの{calendar}にイベントを追加します。',
   'calendar.new.addsToAccount': 'Google Calendarの{calendar}（{account}）にイベントを追加します。',
   'calendar.new.plansTask': 'カレンダーにドラッグしたときと同じように、このタスクを上の時間に予定します。',
-  'calendar.new.sessionNote': 'yojiのセッションです。名前を付けるか、タスクを追加するか、その両方ができます。',
+  'calendar.new.sessionNote': 'Keplerのセッションです。名前を付けるか、タスクを追加するか、その両方ができます。',
 
 
 

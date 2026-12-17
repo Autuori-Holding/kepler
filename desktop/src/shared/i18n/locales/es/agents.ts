@@ -633,7 +633,7 @@ export default {
   'agents.upload.gone': 'Kepler ya no tiene este archivo en este Mac.',
   'agents.upload.gonePc': 'Kepler ya no tiene este archivo en este PC.',
   'agents.upload.goneComputer': 'Kepler ya no tiene este archivo en este ordenador.',
-  'agents.upload.notConnected': 'Sin conexión con yoji.',
+  'agents.upload.notConnected': 'Sin conexión con Kepler.',
   'agents.upload.photos': 'Fotos y vídeos',
   'agents.newChat.none': 'No hay ningún agente con quien chatear',
   'agents.newChat.noneBody': 'Conecta Capy o {agent} en los Ajustes de Kepler en tu Mac para empezar un chat aquí.',

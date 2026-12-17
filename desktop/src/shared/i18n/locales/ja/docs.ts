@@ -84,7 +84,7 @@ export default {
   'docs.discardReload': '破棄して再読み込み',
   'docs.keepEditing': '編集を続ける',
   'docs.recoveryOff': 'ローカルの下書きを復元できません。変更が保存されるまで、このウインドウを開いたままにしてください。',
-  'docs.recoveryOffPhone': '下書きを復元できません。変更が保存されるまで、yojiを開いたままにしてください。',
+  'docs.recoveryOffPhone': '下書きを復元できません。変更が保存されるまで、Keplerを開いたままにしてください。',
   'docs.deletedElsewhere': 'このドキュメントは別のウインドウで削除されました。開いている下書きはここに残っています。',
   'docs.deletedElsewherePhone': 'このドキュメントはほかの場所で削除されました。開いている下書きはここに残っています。',
   'docs.saveCopy': 'コピーを保存',
@@ -156,7 +156,7 @@ export default {
   'docs.link.clearHint': '空にするとリンクを削除します。',
 
   'docs.camera.off': 'カメラへのアクセスがオフです',
-  'docs.camera.allow': '設定でyojiにカメラの使用を許可すると、ドキュメントやタスクの説明に使う写真を撮影できます。',
+  'docs.camera.allow': '設定でKeplerにカメラの使用を許可すると、ドキュメントやタスクの説明に使う写真を撮影できます。',
   'docs.camera.notNow': '今はしない',
   'docs.camera.openSettings': '設定を開く',
 
