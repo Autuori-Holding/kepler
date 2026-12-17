@@ -7,7 +7,8 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use super::models::{
-    AgentRegistration, AgentSessionEventRecord, AgentSessionRecord, ORCHESTRATOR_NAME,
+    AgentProfilePatch, AgentRegistration, AgentSessionEventRecord, AgentSessionRecord,
+    DEFAULT_MAX_CONCURRENT_RUNS, DEFAULT_MAX_COST_PER_RUN_USD, ORCHESTRATOR_NAME,
     ORCHESTRATOR_RUNTIME, ORCHESTRATOR_SLUG, ORCHESTRATOR_SYSTEM_PROMPT, VERTICAL_AGENTS,
     VERTICAL_AGENT_RUNTIME, VERTICAL_PROMPTS,
 };
@@ -20,7 +21,7 @@ fn vertical_prompt(slug: &str) -> &'static str {
         .map_or("", |(_, prompt)| *prompt)
 }
 
-const COLUMNS: &str = "id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at";
+const COLUMNS: &str = "id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, assigned_vertical_ids, assigned_skill_slugs, assigned_mcp_server_ids, assigned_plugin_ids, preferred_cli_id, max_concurrent_runs, max_cost_per_run_usd, project_permissions, created_at, updated_at";
 const SESSION_COLUMNS: &str = "id, organization_id, project_id, run_id, task_id, agent_registration_id, runtime, program, args, working_directory, status, pid, native_session_id, exit_code, created_at, ended_at, last_heartbeat_at";
 
 #[derive(Clone)]
@@ -64,6 +65,14 @@ impl AgentStore {
             disallowed_tools,
             model,
             enabled,
+            assigned_vertical_ids: Vec::new(),
+            assigned_skill_slugs: Vec::new(),
+            assigned_mcp_server_ids: Vec::new(),
+            assigned_plugin_ids: Vec::new(),
+            preferred_cli_id: None,
+            max_concurrent_runs: DEFAULT_MAX_CONCURRENT_RUNS,
+            max_cost_per_run_usd: DEFAULT_MAX_COST_PER_RUN_USD,
+            project_permissions: Vec::new(),
             created_at: now,
             updated_at: now,
         };
@@ -382,6 +391,72 @@ impl AgentStore {
         self.get(agent_id).await
     }
 
+    /// Applies the Command Center profile fields in one statement, leaving absent fields as they
+    /// are stored. Returns `None` when the agent row does not exist.
+    pub async fn update_profile(
+        &self,
+        agent_id: Uuid,
+        patch: AgentProfilePatch,
+    ) -> anyhow::Result<Option<AgentRegistration>> {
+        let changed = sqlx::query(
+            "UPDATE agent_registrations SET \
+             name = COALESCE($2, name), \
+             project_id = CASE WHEN $3::boolean THEN $4 ELSE project_id END, \
+             assigned_vertical_ids = COALESCE($5, assigned_vertical_ids), \
+             assigned_skill_slugs = COALESCE($6, assigned_skill_slugs), \
+             assigned_mcp_server_ids = COALESCE($7, assigned_mcp_server_ids), \
+             assigned_plugin_ids = COALESCE($8, assigned_plugin_ids), \
+             preferred_cli_id = CASE WHEN $9::boolean THEN $10::text ELSE preferred_cli_id END, \
+             max_concurrent_runs = COALESCE($11, max_concurrent_runs), \
+             max_cost_per_run_usd = COALESCE($12, max_cost_per_run_usd), \
+             project_permissions = COALESCE($13, project_permissions), \
+             updated_at = $14 WHERE id = $1",
+        )
+        .bind(agent_id)
+        .bind(patch.name)
+        .bind(patch.project_id.is_some())
+        .bind(patch.project_id.flatten())
+        .bind(
+            patch
+                .assigned_vertical_ids
+                .map(|items| serde_json::json!(items)),
+        )
+        .bind(
+            patch
+                .assigned_skill_slugs
+                .map(|items| serde_json::json!(items)),
+        )
+        .bind(
+            patch
+                .assigned_mcp_server_ids
+                .map(|items| serde_json::json!(items)),
+        )
+        .bind(
+            patch
+                .assigned_plugin_ids
+                .map(|items| serde_json::json!(items)),
+        )
+        .bind(patch.preferred_cli_id.is_some())
+        .bind(patch.preferred_cli_id.flatten())
+        .bind(patch.max_concurrent_runs)
+        .bind(patch.max_cost_per_run_usd)
+        .bind(
+            patch
+                .project_permissions
+                .map(|items| serde_json::json!(items)),
+        )
+        .bind(Utc::now())
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+
+        if changed == 0 {
+            return Ok(None);
+        }
+
+        self.get(agent_id).await
+    }
+
     pub async fn delete(&self, agent_id: Uuid) -> anyhow::Result<bool> {
         let changed = sqlx::query("DELETE FROM agent_registrations WHERE id = $1")
             .bind(agent_id)
@@ -649,8 +724,16 @@ fn map_agent(row: sqlx::postgres::PgRow) -> anyhow::Result<AgentRegistration> {
         disallowed_tools: json_value(row.try_get(11)?)?,
         model: row.try_get(12)?,
         enabled: row.try_get(13)?,
-        created_at: row.try_get(14)?,
-        updated_at: row.try_get(15)?,
+        assigned_vertical_ids: json_value(row.try_get(14)?)?,
+        assigned_skill_slugs: json_value(row.try_get(15)?)?,
+        assigned_mcp_server_ids: json_value(row.try_get(16)?)?,
+        assigned_plugin_ids: json_value(row.try_get(17)?)?,
+        preferred_cli_id: row.try_get(18)?,
+        max_concurrent_runs: row.try_get(19)?,
+        max_cost_per_run_usd: row.try_get(20)?,
+        project_permissions: json_value(row.try_get(21)?)?,
+        created_at: row.try_get(22)?,
+        updated_at: row.try_get(23)?,
     })
 }
 
@@ -782,5 +865,110 @@ mod tests {
         assert_eq!(adopted.slug.as_deref(), Some(ORCHESTRATOR_SLUG));
         assert_eq!(adopted.runtime, ORCHESTRATOR_RUNTIME);
         assert!(!adopted.system_prompt.is_empty());
+    }
+
+    #[tokio::test]
+    async fn agent_profile_fields_round_trip() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the agent profile case");
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+        let store = AgentStore::new(pool.clone());
+        let organization_id = Uuid::new_v4();
+        sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+            .bind(organization_id)
+            .bind("agent-profile-fields-test")
+            .execute(&pool)
+            .await
+            .expect("organization");
+
+        let created = store
+            .create(
+                organization_id,
+                None,
+                "Profile Bot".to_string(),
+                "opencode".to_string(),
+                "opencode".to_string(),
+                Vec::new(),
+                BTreeMap::new(),
+                vec!["git".to_string()],
+                Vec::new(),
+                Some("auto".to_string()),
+                true,
+            )
+            .await
+            .expect("create agent");
+        assert!(created.assigned_vertical_ids.is_empty());
+        assert!(created.assigned_skill_slugs.is_empty());
+        assert!(created.preferred_cli_id.is_none());
+        assert_eq!(created.max_concurrent_runs, DEFAULT_MAX_CONCURRENT_RUNS);
+        assert_eq!(created.max_cost_per_run_usd, DEFAULT_MAX_COST_PER_RUN_USD);
+        assert!(created.project_permissions.is_empty());
+
+        let updated = store
+            .update_profile(
+                created.id,
+                AgentProfilePatch {
+                    name: Some("Profile Bot Two".to_string()),
+                    assigned_vertical_ids: Some(vec!["v02-backend".to_string()]),
+                    assigned_skill_slugs: Some(vec!["skill-a".to_string()]),
+                    assigned_mcp_server_ids: Some(vec!["mcp-a".to_string()]),
+                    assigned_plugin_ids: Some(vec!["plugin-a".to_string()]),
+                    preferred_cli_id: Some(Some("codex".to_string())),
+                    max_concurrent_runs: Some(6),
+                    max_cost_per_run_usd: Some(18.5),
+                    project_permissions: Some(vec!["perm-a".to_string()]),
+                    ..AgentProfilePatch::default()
+                },
+            )
+            .await
+            .expect("update profile")
+            .expect("agent exists");
+        assert_eq!(updated.name, "Profile Bot Two");
+        assert_eq!(updated.assigned_vertical_ids, vec!["v02-backend"]);
+        assert_eq!(updated.assigned_skill_slugs, vec!["skill-a"]);
+        assert_eq!(updated.assigned_mcp_server_ids, vec!["mcp-a"]);
+        assert_eq!(updated.assigned_plugin_ids, vec!["plugin-a"]);
+        assert_eq!(updated.preferred_cli_id.as_deref(), Some("codex"));
+        assert_eq!(updated.max_concurrent_runs, 6);
+        assert_eq!(updated.max_cost_per_run_usd, 18.5);
+        assert_eq!(updated.project_permissions, vec!["perm-a"]);
+
+        let read = store
+            .get(created.id)
+            .await
+            .expect("read agent")
+            .expect("agent exists");
+        assert_eq!(read.name, updated.name);
+        assert_eq!(read.assigned_vertical_ids, updated.assigned_vertical_ids);
+        assert_eq!(read.assigned_skill_slugs, updated.assigned_skill_slugs);
+        assert_eq!(
+            read.assigned_mcp_server_ids,
+            updated.assigned_mcp_server_ids
+        );
+        assert_eq!(read.assigned_plugin_ids, updated.assigned_plugin_ids);
+        assert_eq!(read.preferred_cli_id, updated.preferred_cli_id);
+        assert_eq!(read.max_concurrent_runs, updated.max_concurrent_runs);
+        assert_eq!(read.max_cost_per_run_usd, updated.max_cost_per_run_usd);
+        assert_eq!(read.project_permissions, updated.project_permissions);
+
+        let cleared = store
+            .update_profile(
+                created.id,
+                AgentProfilePatch {
+                    preferred_cli_id: Some(None),
+                    ..AgentProfilePatch::default()
+                },
+            )
+            .await
+            .expect("clear preferred CLI")
+            .expect("agent exists");
+        assert!(cleared.preferred_cli_id.is_none());
+        assert_eq!(cleared.assigned_skill_slugs, vec!["skill-a"]);
     }
 }
