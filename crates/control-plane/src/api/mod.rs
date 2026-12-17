@@ -157,6 +157,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(teams::api::router())
         .merge(crate::repositories::router())
         .merge(crate::workspace::router())
+        .merge(crate::worktree_jobs::router())
         .merge(crate::inbox::router())
         .merge(crate::github_connector::router())
         .merge(crate::documents::router())

@@ -650,6 +650,21 @@ async fn finalize_task(
     review_model: Option<&str>,
 ) -> (bool, Option<f64>) {
     let dispatched = &assignment.dispatched;
+    if let (Some(branch), Some(path)) = (result.branch.as_deref(), result.worktree_path.as_ref()) {
+        if let Err(error) = crate::worktree_jobs::record_swarm_ready_job(
+            &state.db,
+            organization,
+            project_id,
+            run_id,
+            dispatched.task_id,
+            branch,
+            &path.display().to_string(),
+        )
+        .await
+        {
+            tracing::warn!(%error, task = %dispatched.task_id, "failed to record the task worktree for retry reuse");
+        }
+    }
     if !result.succeeded() {
         let message = summary_for(result);
         record_failure(state, run_id, assignment, &message).await;
