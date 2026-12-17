@@ -18,7 +18,12 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::models::{EvidenceRecord, Memory, ProjectTree, Run, SwarmEvent, Task};
-use crate::{api::guards, error::ApiError, state::AppState};
+use crate::{
+    api::guards,
+    error::ApiError,
+    inbox::{add_notification, NewNotification},
+    state::AppState,
+};
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateRunPayload {
@@ -506,7 +511,26 @@ pub async fn get_task(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Task not found"))?;
-    Ok(Json(task).into_response())
+    let pending_questions = state
+        .questions
+        .list(
+            context.organization.id,
+            &crate::questions::QuestionFilter {
+                status: Some("open".to_string()),
+                task_id: Some(task_id),
+                ..crate::questions::QuestionFilter::default()
+            },
+        )
+        .await
+        .unwrap_or_default();
+    let mut value = serde_json::to_value(&task).map_err(ApiError::internal)?;
+    if let Some(object) = value.as_object_mut() {
+        object.insert(
+            "pendingQuestions".to_string(),
+            serde_json::to_value(pending_questions).map_err(ApiError::internal)?,
+        );
+    }
+    Ok(Json(value).into_response())
 }
 
 #[utoipa::path(
@@ -566,6 +590,45 @@ pub async fn update_task(
         )
         .await
         .map_err(ApiError::internal)?;
+
+    if matches!(task.status.as_str(), "done" | "failed") {
+        if let Ok(project_id) =
+            sqlx::query_scalar::<_, Uuid>("SELECT project_id FROM runs WHERE id = $1")
+                .bind(task.run_id)
+                .fetch_one(&state.db)
+                .await
+        {
+            let finished = task.status == "done";
+            let _ = add_notification(
+                &state,
+                context.organization.id,
+                NewNotification {
+                    source: "system",
+                    severity: if finished { "info" } else { "critical" },
+                    kind: if finished { "finished" } else { "failed" },
+                    title: format!(
+                        "Task {}: {}",
+                        if finished { "finished" } else { "failed" },
+                        task.title
+                    ),
+                    body: task
+                        .result_summary
+                        .clone()
+                        .unwrap_or_else(|| task.title.clone()),
+                    project_id: Some(project_id),
+                    task_id: Some(task.id),
+                    session_id: None,
+                    approval_id: None,
+                    workspace_id: None,
+                    entity_type: Some("task".to_string()),
+                    entity_id: Some(task.id.to_string()),
+                    assigned_user_id: None,
+                    mentioned_user_ids: Vec::new(),
+                },
+            )
+            .await;
+        }
+    }
 
     Ok(Json(task).into_response())
 }

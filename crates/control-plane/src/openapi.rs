@@ -3,8 +3,8 @@ use utoipa::OpenApi;
 use crate::{
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
     github_connector, governance, herdr, inbox, integrations, knowledge, orchestrator,
-    project_cards, realtime, repositories, research, routines, skills, store_core, swarm,
-    swarm_boards, teams, visual_workflows, webhooks, workflow, workspace,
+    project_cards, questions, realtime, repositories, research, routines, skills, store_core,
+    swarm, swarm_boards, teams, visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -78,6 +78,11 @@ use crate::{
         workspace::pty_resize,
         workspace::pty_close,
         inbox::list_notifications,
+        questions::create_question,
+        questions::list_task_questions,
+        questions::list_questions,
+        questions::answer_question,
+        questions::cancel_question,
         inbox::patch_notification,
         inbox::mark_all_notifications_read,
         inbox::list_incidents,
@@ -770,6 +775,11 @@ use crate::{
         autonomous::DaemonRecoverResponse,
         webhooks::GithubWebhookResponse,
         webhooks::ErosWebhookResponse,
+        questions::TaskQuestionRecord,
+        questions::CreateQuestionPayload,
+        questions::AnswerQuestionPayload,
+        questions::TaskQuestionResponse,
+        questions::TaskQuestionListResponse,
         error::ApiError
     )),
     tags(
@@ -782,6 +792,7 @@ use crate::{
         (name = "tasks", description = "Agent tasks"),
         (name = "memories", description = "Project memory"),
         (name = "events", description = "Run event streams"),
+        (name = "questions", description = "Durable worker questions and decisions"),
         (name = "evidence", description = "Verification evidence"),
         (name = "workflows", description = "Workflow execution"),
         (name = "brain", description = "Project decisions and lessons"),

@@ -45,10 +45,20 @@ pub struct NotificationRecord {
     pub id: Uuid,
     pub source: String,
     pub severity: String,
+    /// Typed attention state: `needs_you`, `finished`, `failed` or `info`.
+    pub kind: String,
     pub title: String,
     pub body: String,
-    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "projectId")]
     pub project_id: Option<Uuid>,
+    #[serde(rename = "taskId")]
+    pub task_id: Option<Uuid>,
+    #[serde(rename = "sessionId")]
+    pub session_id: Option<String>,
+    #[serde(rename = "approvalId")]
+    pub approval_id: Option<Uuid>,
+    #[serde(rename = "workspaceId")]
+    pub workspace_id: Option<String>,
     #[serde(rename = "entityType", skip_serializing_if = "Option::is_none")]
     pub entity_type: Option<String>,
     #[serde(rename = "entityId", skip_serializing_if = "Option::is_none")]
@@ -59,6 +69,9 @@ pub struct NotificationRecord {
     pub mentioned_user_ids: Vec<Uuid>,
     pub read: bool,
     pub archived: bool,
+    pub muted: bool,
+    #[serde(rename = "acknowledgedAt")]
+    pub acknowledged_at: Option<DateTime<Utc>>,
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
 }
@@ -68,16 +81,34 @@ struct NotificationRow {
     id: Uuid,
     source: String,
     severity: String,
+    kind: String,
     title: String,
     body: String,
     project_id: Option<Uuid>,
+    task_id: Option<Uuid>,
+    session_id: Option<String>,
+    approval_id: Option<Uuid>,
+    workspace_id: Option<String>,
     entity_type: Option<String>,
     entity_id: Option<String>,
     assigned_user_id: Option<Uuid>,
     mentioned_user_ids: Vec<Uuid>,
     read: bool,
     archived: bool,
+    muted: bool,
+    acknowledged_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
+}
+
+const NOTIFICATION_COLUMNS: &str = "id, source, severity, kind, title, body, project_id, \
+    task_id, session_id, approval_id, workspace_id, entity_type, entity_id, assigned_user_id, \
+    mentioned_user_ids, read, archived, muted, acknowledged_at, created_at";
+
+pub const NOTIFICATION_KINDS: [&str; 4] = ["needs_you", "finished", "failed", "info"];
+
+/// True when a notification carries one of the typed attention states.
+pub fn notification_kind_is_valid(kind: &str) -> bool {
+    NOTIFICATION_KINDS.contains(&kind)
 }
 
 impl From<NotificationRow> for NotificationRecord {
@@ -86,15 +117,22 @@ impl From<NotificationRow> for NotificationRecord {
             id: row.id,
             source: row.source,
             severity: row.severity,
+            kind: row.kind,
             title: row.title,
             body: row.body,
             project_id: row.project_id,
+            task_id: row.task_id,
+            session_id: row.session_id,
+            approval_id: row.approval_id,
+            workspace_id: row.workspace_id,
             entity_type: row.entity_type,
             entity_id: row.entity_id,
             assigned_user_id: row.assigned_user_id,
             mentioned_user_ids: row.mentioned_user_ids,
             read: row.read,
             archived: row.archived,
+            muted: row.muted,
+            acknowledged_at: row.acknowledged_at,
             created_at: row.created_at,
         }
     }
@@ -103,9 +141,14 @@ impl From<NotificationRow> for NotificationRecord {
 pub struct NewNotification {
     pub source: &'static str,
     pub severity: &'static str,
+    pub kind: &'static str,
     pub title: String,
     pub body: String,
     pub project_id: Option<Uuid>,
+    pub task_id: Option<Uuid>,
+    pub session_id: Option<String>,
+    pub approval_id: Option<Uuid>,
+    pub workspace_id: Option<String>,
     pub entity_type: Option<String>,
     pub entity_id: Option<String>,
     pub assigned_user_id: Option<Uuid>,
@@ -119,22 +162,30 @@ pub(crate) async fn add_notification(
     organization_id: Uuid,
     input: NewNotification,
 ) -> anyhow::Result<NotificationRecord> {
-    let row = sqlx::query_as::<_, NotificationRow>(
+    if !notification_kind_is_valid(input.kind) {
+        anyhow::bail!("invalid notification kind: {}", input.kind);
+    }
+    let row = sqlx::query_as::<_, NotificationRow>(&format!(
         r#"
         INSERT INTO notifications
-            (organization_id, source, severity, title, body, project_id, entity_type, entity_id,
-             assigned_user_id, mentioned_user_ids)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-        RETURNING id, source, severity, title, body, project_id, entity_type, entity_id,
-                  assigned_user_id, mentioned_user_ids, read, archived, created_at
-        "#,
-    )
+            (organization_id, source, severity, kind, title, body, project_id, task_id,
+             session_id, approval_id, workspace_id, entity_type, entity_id, assigned_user_id,
+             mentioned_user_ids)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        RETURNING {NOTIFICATION_COLUMNS}
+        "#
+    ))
     .bind(organization_id)
     .bind(input.source)
     .bind(input.severity)
+    .bind(input.kind)
     .bind(&input.title)
     .bind(&input.body)
     .bind(input.project_id)
+    .bind(input.task_id)
+    .bind(input.session_id)
+    .bind(input.approval_id)
+    .bind(input.workspace_id)
     .bind(input.entity_type)
     .bind(input.entity_id)
     .bind(input.assigned_user_id)
@@ -168,7 +219,12 @@ pub(crate) async fn add_notification(
             "notificationId": record.id,
             "source": record.source,
             "severity": record.severity,
+            "kind": record.kind,
             "projectId": record.project_id,
+            "taskId": record.task_id,
+            "sessionId": record.session_id,
+            "approvalId": record.approval_id,
+            "workspaceId": record.workspace_id,
             "entityType": record.entity_type,
             "entityId": record.entity_id,
         })),
@@ -200,16 +256,15 @@ pub async fn list_notifications(
     headers: HeaderMap,
 ) -> Result<Json<NotificationListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
-    let rows = sqlx::query_as::<_, NotificationRow>(
+    let rows = sqlx::query_as::<_, NotificationRow>(&format!(
         r#"
-        SELECT id, source, severity, title, body, project_id, entity_type, entity_id,
-               assigned_user_id, mentioned_user_ids, read, archived, created_at
+        SELECT {NOTIFICATION_COLUMNS}
         FROM notifications
         WHERE organization_id = $1
         ORDER BY created_at DESC
         LIMIT 500
-        "#,
-    )
+        "#
+    ))
     .bind(context.organization.id)
     .fetch_all(&state.db)
     .await
@@ -225,6 +280,13 @@ pub struct PatchNotificationPayload {
     pub read: Option<bool>,
     #[serde(default)]
     pub archived: Option<bool>,
+    #[serde(default)]
+    pub muted: Option<bool>,
+    /// `true` stamps `acknowledged_at` once; `false` clears it.
+    #[serde(default)]
+    pub acknowledged: Option<bool>,
+    #[serde(default, rename = "acknowledgedAt", alias = "acknowledged_at")]
+    pub acknowledged_at: Option<DateTime<Utc>>,
 }
 
 #[utoipa::path(
@@ -249,19 +311,29 @@ pub async fn patch_notification(
         Ok(context) => context,
         Err(error) => return error.into_response(),
     };
-    let updated = sqlx::query_as::<_, NotificationRow>(
+    let updated = sqlx::query_as::<_, NotificationRow>(&format!(
         r#"
         UPDATE notifications
-        SET read = COALESCE($3, read), archived = COALESCE($4, archived)
+        SET read = COALESCE($3, read),
+            archived = COALESCE($4, archived),
+            muted = COALESCE($5, muted),
+            acknowledged_at = CASE
+                WHEN $6::bool IS TRUE THEN COALESCE(acknowledged_at, now())
+                WHEN $6::bool IS FALSE THEN NULL
+                WHEN $7::timestamptz IS NOT NULL THEN $7
+                ELSE acknowledged_at
+            END
         WHERE id = $1 AND organization_id = $2
-        RETURNING id, source, severity, title, body, project_id, entity_type, entity_id,
-                  assigned_user_id, mentioned_user_ids, read, archived, created_at
-        "#,
-    )
+        RETURNING {NOTIFICATION_COLUMNS}
+        "#
+    ))
     .bind(notification_id)
     .bind(context.organization.id)
     .bind(payload.read)
     .bind(payload.archived)
+    .bind(payload.muted)
+    .bind(payload.acknowledged)
+    .bind(payload.acknowledged_at)
     .fetch_optional(&state.db)
     .await;
     match updated {
@@ -559,6 +631,11 @@ pub async fn create_incident(
             } else {
                 "warning"
             },
+            kind: if severity == "sev1" || severity == "sev2" {
+                "failed"
+            } else {
+                "info"
+            },
             title: format!("[{}] {}", severity.to_uppercase(), title),
             body: if !impact.is_empty() {
                 impact.clone()
@@ -568,6 +645,10 @@ pub async fn create_incident(
                 "Incident opened".to_string()
             },
             project_id: project_uuid,
+            task_id: None,
+            session_id: None,
+            approval_id: None,
+            workspace_id: None,
             entity_type: Some("incident".to_string()),
             entity_id: Some(record.id.to_string()),
             assigned_user_id: None,
@@ -690,6 +771,16 @@ pub async fn patch_incident(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notification_kinds_are_closed_and_default_safe() {
+        for kind in ["needs_you", "finished", "failed", "info"] {
+            assert!(notification_kind_is_valid(kind), "{kind}");
+        }
+        for kind in ["", "NEEDS_YOU", "done", "waiting", "needs-you"] {
+            assert!(!notification_kind_is_valid(kind), "{kind}");
+        }
+    }
 
     #[test]
     fn timeline_entries_prepend_like_node() {
