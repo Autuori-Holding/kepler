@@ -26,7 +26,7 @@ export function agentWeb(): string | undefined {
 const SCOPE = 'openid email offline_access mcp:tools';
 
 export interface CanvasOutput { fileId: string; kind: 'image' | 'video' | 'audio'; name: string; bytes?: number; width?: number; height?: number; durationSeconds?: number }
-/** Kinds yoji stores and plays. Anything else is dropped so one new kind never fails the event. */
+/** Kinds Kepler stores and plays. Anything else is dropped so one new kind never fails the event. */
 export const OUTPUT_KINDS = new Set(['image', 'video', 'audio']);
 /** A file you attached to a turn, from that turn's `user` event; it is signed with its own event's id, not the turn's. */
 export interface CanvasAttachment { eventId: string; fileId: string; kind: CanvasOutput['kind']; name: string; mimeType?: string }
@@ -41,7 +41,7 @@ export interface CanvasEvent {
   canvasTitle?: string;
   chatId: string;
   turnId: string;
-  /** `user` carries only the files you attached to the turn; a kind yoji doesn't know is skipped. */
+  /** `user` carries only the files you attached to the turn; a kind Kepler doesn't know is skipped. */
   kind: TurnKind | 'user' | (string & {});
   replyText?: string | null;
   question?: CanvasQuestion | null;
@@ -79,7 +79,7 @@ function claims(idToken: unknown): { sub?: string; email?: string; name?: string
 export async function exchange(code: string, verifier?: string): Promise<Connected> {
   const { clientId } = requireCredentials(CANVAS);
   const { name, oauth } = overlayAgent();
-  if (!verifier) throw new Error(`${name} sign-in lost its PKCE verifier. Start again from yoji settings.`);
+  if (!verifier) throw new Error(`${name} sign-in lost its PKCE verifier. Start again from Kepler settings.`);
   const t = await request(name, oauth.token, form({ grant_type: 'authorization_code', code, redirect_uri: redirectUri(CANVAS), client_id: clientId, code_verifier: verifier, resource: oauth.resource }));
   const who = claims(t.id_token);
   if (!who.sub) throw new Error(`${name} didn’t say who signed in`);
@@ -183,9 +183,9 @@ export type QueueOp =
 export interface QueueComment { author: string; text: string; createdAt: number; requestId?: string; queued?: boolean; ranTurn?: string; files?: CanvasAttachment[] }
 type QueueRow<Id> = { _id: Id; createdAt: number; comments?: QueueComment[]; [CANVAS]?: { canvasId: string; chatId: string; turnId: string; startedAt?: number } };
 
-/** A queued message's text as yoji compares it: without its "📎" line and with spaces collapsed. */
+/** A queued message's text as Kepler compares it: without its "📎" line and with spaces collapsed. */
 const bareText = (s: string) => s.replace(/\n\n📎 \d+ attachments?$/, '').trim().replace(/\s+/g, ' ');
-/** A message of yours sent from yoji shows up as queued within this long of its send, when the agent's requestId isn't yoji's. */
+/** A message of yours sent from Kepler shows up as queued within this long of its send, when the agent's requestId isn't Kepler's. */
 const QUEUE_MATCH_MS = 2 * 60_000;
 /** A turn row keeps every message of yours up to this many, or this many characters, so it stays far under Convex's 1 MB document limit. */
 const COMMENTS_MAX = 100;
@@ -201,11 +201,11 @@ export function keepComments<T extends { text: string }>(list: readonly T[]): T[
 /**
  * Applies queue ops to a connection's recent agent rows and returns the rows whose comments changed.
  *
- * A queued message marks your message with its requestId (or, when the agent's requestId isn't yoji's, the same text sent
- * just before), so yoji's own send and the agent's event are one message, timed when the agent accepted it. One sent elsewhere
+ * A queued message marks your message with its requestId (or, when the agent's requestId isn't Kepler's, the same text sent
+ * just before), so Kepler's own send and the agent's event are one message, timed when the agent accepted it. One sent elsewhere
  * is added to the turn that was running.
  *
- * The first event of a turn new to yoji (`fresh`) clears the chat's oldest queued message: a `started` event carries
+ * The first event of a turn new to Kepler (`fresh`) clears the chat's oldest queued message: a `started` event carries
  * The agent’s own turn id, never the requestId, but the agent runs its queue in the order it accepted it and sends no second
  * `user` event. The message keeps that turn as `ranTurn` so it shows above it.
  */
@@ -237,7 +237,7 @@ export function applyQueue<Id>(rows: QueueRow<Id>[], ops: readonly QueueOp[], fr
     const started = (r: QueueRow<Id>) => r[CANVAS]?.startedAt ?? r.createdAt;
     const to = chat.filter((r) => started(r) <= op.at).sort((a, b) => started(b) - started(a))[0] ?? chat.sort((a, b) => started(b) - started(a))[0];
     if (!to) {
-      console.warn(`agent drift: a queued message in chat ${op.chatId} has no turn yoji knows, so it isn't shown`);
+      console.warn(`agent drift: a queued message in chat ${op.chatId} has no turn Kepler knows, so it isn't shown`);
       continue;
     }
     const added: QueueComment = compact({ author: 'You', text: op.text, createdAt: op.at, requestId: op.requestId, queued: true, ...(op.files.length ? { files: op.files } : {}) });
@@ -251,7 +251,7 @@ export function applyQueue<Id>(rows: QueueRow<Id>[], ops: readonly QueueOp[], fr
  * later `started` carrying a mid-turn message supersedes an earlier one while keeping the first start time),
  * plus the cursor to resume from. Reads at most `pages` pages of 100. A `user` event never stands for its turn:
  * its files ride on the turn's item, and a turn known only by its `user` event has started, so it reads as working.
- * Any other kind yoji doesn't know is skipped (and logged) so one new kind never stops the sync. A queued `user` event
+ * Any other kind Kepler doesn't know is skipped (and logged) so one new kind never stops the sync. A queued `user` event
  * isn't a turn: it goes to `queue` with the first event of each turn, in order, for applyQueue.
  */
 export async function fetchInbox(agent: McpAgent, meta: Pick<CanvasMeta, 'cursor'> | undefined, pages = 5): Promise<{ items: CanvasItem[]; queue: QueueOp[]; sent: string[]; cursor?: string }> {
@@ -283,7 +283,7 @@ export async function fetchInbox(agent: McpAgent, meta: Pick<CanvasMeta, 'cursor
     if (!r.nextCursor || !r.events?.length) break;
     cursor = r.nextCursor;
   }
-  if (unknown.size) console.warn(`agent drift: skipped events of kinds yoji doesn't know: ${[...unknown].join(', ')}`);
+  if (unknown.size) console.warn(`agent drift: skipped events of kinds Kepler doesn't know: ${[...unknown].join(', ')}`);
   for (const [turnId, list] of users) {
     const first = list[0]!;
     if (!turns.has(turnId)) {

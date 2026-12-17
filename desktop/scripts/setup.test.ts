@@ -25,24 +25,24 @@ describe('setup', () => {
   });
 
   it('knows a deployment that runs only while convex dev runs', () => {
-    expect(localDeployment({ CONVEX_DEPLOYMENT: 'anonymous:anonymous-yoji', VITE_CONVEX_URL: 'http://127.0.0.1:3210' })).toBe(true);
-    expect(localDeployment({ CONVEX_DEPLOYMENT: 'local:local-example-yoji' })).toBe(true);
+    expect(localDeployment({ CONVEX_DEPLOYMENT: 'anonymous:anonymous-kepler', VITE_CONVEX_URL: 'http://127.0.0.1:3210' })).toBe(true);
+    expect(localDeployment({ CONVEX_DEPLOYMENT: 'local:local-example-kepler' })).toBe(true);
     expect(localDeployment({ CONVEX_DEPLOYMENT: 'dev:quiet-otter-123', VITE_CONVEX_URL: 'https://quiet-otter-123.convex.cloud' })).toBe(false);
     expect(localDeployment({ CONVEX_SELF_HOSTED_URL: 'http://127.0.0.1:3210' })).toBe(false);
     expect(localDeployment({})).toBe(false);
   });
 
   it('sets only the secrets the deployment is missing', () => {
-    const names = envNames('YOJI_ENCRYPTION_KEY\nGOOGLE_CLIENT_ID\n');
+    const names = envNames('KEPLER_ENCRYPTION_KEY\nGOOGLE_CLIENT_ID\n');
     expect(missingSecrets(names).map((s) => s.name)).toEqual(['FILE_PROXY_SECRET']);
-    expect(missingSecrets(envNames('No environment variables set\n')).map((s) => s.name)).toEqual(['YOJI_ENCRYPTION_KEY', 'FILE_PROXY_SECRET']);
+    expect(missingSecrets(envNames('No environment variables set\n')).map((s) => s.name)).toEqual(['KEPLER_ENCRYPTION_KEY', 'FILE_PROXY_SECRET']);
   });
 
   it('lets only a local deployment reach private addresses, and leaves a value already set alone', () => {
-    const local = { CONVEX_DEPLOYMENT: 'local:local-example-yoji', VITE_CONVEX_URL: 'http://127.0.0.1:3210' };
-    expect(localSettings(local, envNames('YOJI_ENCRYPTION_KEY\n'))).toEqual([{ name: 'YOJI_ALLOW_PRIVATE_URLS', value: '1' }]);
-    expect(localSettings({ CONVEX_DEPLOYMENT: 'anonymous:anonymous-yoji' }, new Set())).toEqual([{ name: 'YOJI_ALLOW_PRIVATE_URLS', value: '1' }]);
-    expect(localSettings(local, envNames('YOJI_ALLOW_PRIVATE_URLS\n'))).toEqual([]);
+    const local = { CONVEX_DEPLOYMENT: 'local:local-example-kepler', VITE_CONVEX_URL: 'http://127.0.0.1:3210' };
+    expect(localSettings(local, envNames('KEPLER_ENCRYPTION_KEY\n'))).toEqual([{ name: 'KEPLER_ALLOW_PRIVATE_URLS', value: '1' }]);
+    expect(localSettings({ CONVEX_DEPLOYMENT: 'anonymous:anonymous-kepler' }, new Set())).toEqual([{ name: 'KEPLER_ALLOW_PRIVATE_URLS', value: '1' }]);
+    expect(localSettings(local, envNames('KEPLER_ALLOW_PRIVATE_URLS\n'))).toEqual([]);
     expect(localSettings({ CONVEX_DEPLOYMENT: 'dev:quiet-otter-123', VITE_CONVEX_URL: 'https://quiet-otter-123.convex.cloud' }, new Set())).toEqual([]);
     expect(localSettings({ CONVEX_SELF_HOSTED_URL: 'http://127.0.0.1:3210' }, new Set())).toEqual([]);
   });
@@ -57,8 +57,8 @@ describe('setup', () => {
 
   it('generates fresh secrets in the shapes the backend accepts, and never a claim code among them', () => {
     const byName = Object.fromEntries(SECRETS.map((s) => [s.name, s]));
-    expect(Object.keys(byName)).toEqual(['YOJI_ENCRYPTION_KEY', 'FILE_PROXY_SECRET']);
-    expect(Buffer.from(byName.YOJI_ENCRYPTION_KEY.make(), 'base64')).toHaveLength(32);
+    expect(Object.keys(byName)).toEqual(['KEPLER_ENCRYPTION_KEY', 'FILE_PROXY_SECRET']);
+    expect(Buffer.from(byName.KEPLER_ENCRYPTION_KEY.make(), 'base64')).toHaveLength(32);
     expect(byName.FILE_PROXY_SECRET.make()).not.toBe(byName.FILE_PROXY_SECRET.make());
   });
 
@@ -88,7 +88,7 @@ describe('setup', () => {
   });
 
   it("starts the Convex CLI through Node from the convex package's own bin script", () => {
-    const root = mkdtempSync(join(tmpdir(), 'yoji-setup-'));
+    const root = mkdtempSync(join(tmpdir(), 'kepler-setup-'));
     mkdirSync(join(root, 'node_modules', 'convex'), { recursive: true });
     writeFileSync(join(root, 'node_modules', 'convex', 'package.json'), JSON.stringify({ bin: { convex: 'bin/main.js' } }));
     expect(convexCommand(['dev', '--once'], root)).toEqual([process.execPath, [join(root, 'node_modules', 'convex', 'bin', 'main.js'), 'dev', '--once']]);
@@ -131,14 +131,14 @@ describe('setup', () => {
       expect(await confirmClaims(h.io)).toBe('used');
       expect(h.out()).toContain('Ada’s MacBook Pro (macOS) at');
       expect(h.out()).toContain('Check number      4821');
-      expect(h.asked).toEqual([{ q: "Let it sign in as this yoji's owner? [y/N] ", ms: 150_000 }]);
+      expect(h.asked).toEqual([{ q: "Let it sign in as this Kepler's owner? [y/N] ", ms: 150_000 }]);
       expect(h.decided).toEqual([['r1', true]]);
-      expect(h.out()).toMatch(/signed in as this yoji's owner\. The claim code is used up/);
+      expect(h.out()).toMatch(/signed in as this Kepler's owner\. The claim code is used up/);
       expect(h.slept).toEqual([POLL_MS, POLL_MS]);
     });
 
     it('prints a device’s name as one short plain line, so escapes or look-alike text can’t fake the check number', async () => {
-      const spoof = 'Ada’s Mac\x1b[2K\x1b[1A\rCheck number      ４８２１\u202e\u2028\x1b]0;yoji\x07' + ' '.repeat(60) + 'x'.repeat(60);
+      const spoof = 'Ada’s Mac\x1b[2K\x1b[1A\rCheck number      ４８２１\u202e\u2028\x1b]0;kepler\x07' + ' '.repeat(60) + 'x'.repeat(60);
       const h = harness([{ state: 'live', waiting: [{ ...req('r1', spoof, '7305'), platform: 'win\x1b[31m32\nCheck number 1111' }] }, { state: 'used' }], [false]);
       await confirmClaims(h.io);
       const lines = h.out().split('\n');

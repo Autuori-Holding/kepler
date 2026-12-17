@@ -5,24 +5,24 @@ import { describe, expect, it } from 'vitest';
 import { autostartCommand, autostartEntry, setAutostart } from './autostart';
 
 describe('launch at login on Linux', () => {
-  it('starts the AppImage itself when yoji runs from one, else the binary', () => {
-    expect(autostartCommand({ APPIMAGE: '/home/ana/Apps/yoji.AppImage' }, '/tmp/.mount_yojiAb/yoji')).toBe('/home/ana/Apps/yoji.AppImage');
-    expect(autostartCommand({}, '/opt/yoji/yoji')).toBe('/opt/yoji/yoji');
+  it('starts the AppImage itself when Kepler runs from one, else the binary', () => {
+    expect(autostartCommand({ APPIMAGE: '/home/ana/Apps/kepler.AppImage' }, '/tmp/.mount_keplerAb/kepler')).toBe('/home/ana/Apps/kepler.AppImage');
+    expect(autostartCommand({}, '/opt/kepler/kepler')).toBe('/opt/kepler/kepler');
   });
 
   it('writes an XDG autostart entry, quoting a path with spaces', () => {
-    expect(autostartEntry('/opt/yoji/yoji')).toContain('\nExec=/opt/yoji/yoji\n');
-    expect(autostartEntry('/home/ana/My Apps/yoji 100%.AppImage')).toContain('\nExec="/home/ana/My Apps/yoji 100%%.AppImage"\n');
-    expect(autostartEntry('/opt/yoji/yoji')).toMatch(/^\[Desktop Entry\]\nType=Application\nName=Kepler\n/);
+    expect(autostartEntry('/opt/kepler/kepler')).toContain('\nExec=/opt/kepler/kepler\n');
+    expect(autostartEntry('/home/ana/My Apps/kepler 100%.AppImage')).toContain('\nExec="/home/ana/My Apps/kepler 100%%.AppImage"\n');
+    expect(autostartEntry('/opt/kepler/kepler')).toMatch(/^\[Desktop Entry\]\nType=Application\nName=Kepler\n/);
   });
 
   it('turns on and off by adding and removing ~/.config/autostart/kepler.desktop', () => {
-    const home = mkdtempSync(join(tmpdir(), 'yoji-autostart-')), env = { XDG_CONFIG_HOME: home };
+    const home = mkdtempSync(join(tmpdir(), 'kepler-autostart-')), env = { XDG_CONFIG_HOME: home };
     const file = join(home, 'autostart', 'kepler.desktop');
-    setAutostart(true, env, '/opt/yoji/yoji');
-    expect(readFileSync(file, 'utf8')).toContain('Exec=/opt/yoji/yoji');
-    setAutostart(false, env, '/opt/yoji/yoji');
+    setAutostart(true, env, '/opt/kepler/kepler');
+    expect(readFileSync(file, 'utf8')).toContain('Exec=/opt/kepler/kepler');
+    setAutostart(false, env, '/opt/kepler/kepler');
     expect(existsSync(file)).toBe(false);
-    setAutostart(false, env, '/opt/yoji/yoji');
+    setAutostart(false, env, '/opt/kepler/kepler');
   });
 });

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// pnpm oss:export <sha>: the scrubbed copy of yoji/ that firecrawl/yoji publishes (private/README.md, Open source).
+// pnpm oss:export <sha>: the scrubbed copy of kepler/ that firecrawl/yoji publishes (private/README.md, Open source).
 //
-// It takes the files tracked under yoji/ at that private commit that ossPaths.mjs publishes (PUBLISHED, minus what
-// EXCLUDED leaves out, such as the phone app, the private overlay and the phone half of Yoji Post). It fails when a file
+// It takes the files tracked under kepler/ at that private commit that ossPaths.mjs publishes (PUBLISHED, minus what
+// EXCLUDED leaves out, such as the phone app, the private overlay and the phone half of Kepler Post). It fails when a file
 // is neither published nor left out, so nothing new ships by default, and it fails if that would ever include mobile/ or if the docs
 // stop saying the phone app is left out (macOnlyProblems). Nothing is rewritten: the public defaults already live in
 // the tree (src/shared/noOverlay.ts and each overlay's fallback), so a published file is byte for byte the private one.
@@ -15,7 +15,7 @@
 //                  doesn't exist or can't be read; repo/ holds both as commits for the sync to push
 //
 // --verify then installs the export on its own and runs its typecheck, tests and build. --public <git url> reads
-// another public repo (YOJI_PUBLIC_REMOTE does the same).
+// another public repo (KEPLER_PUBLIC_REMOTE does the same).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve } from 'node:path';
@@ -36,12 +36,12 @@ const sha = git(top, 'rev-parse', '--verify', `${rev}^{commit}`);
 const short = sha.slice(0, 12);
 const out = resolve(opt('--out') ?? join(ROOT, 'out', 'oss', short));
 const tree = join(out, 'tree');
-const remote = opt('--public') ?? process.env.YOJI_PUBLIC_REMOTE ?? 'https://github.com/firecrawl/yoji.git';
+const remote = opt('--public') ?? process.env.KEPLER_PUBLIC_REMOTE ?? 'https://github.com/firecrawl/yoji.git';
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(tree, { recursive: true });
 
-// The tracked files under yoji/ at the commit, with their modes and blob ids, and the ones the export publishes.
+// The tracked files under kepler/ at the commit, with their modes and blob ids, and the ones the export publishes.
 const tracked = git(top, 'ls-tree', '-r', '-z', '--full-tree', sha, '--', prefix)
   .split('\0')
   .filter(Boolean)
@@ -97,7 +97,7 @@ const base = fetchMain(repo);
 const env = { ...process.env, ...CLEAN, GIT_DIR: repo, GIT_WORK_TREE: tree, GIT_INDEX_FILE: join(repo, 'export-index') };
 execFileSync('git', ['add', '-A', '-f', '.'], { cwd: tree, env });
 const exportTree = execFileSync('git', ['write-tree'], { cwd: tree, env, encoding: 'utf8' }).trim();
-const commit = execFileSync('git', ['commit-tree', exportTree, ...(base ? ['-p', base] : []), '-m', `Export yoji from ${short}`], { cwd: tree, env: { ...env, ...exportCommitEnv() }, encoding: 'utf8' }).trim();
+const commit = execFileSync('git', ['commit-tree', exportTree, ...(base ? ['-p', base] : []), '-m', `Export kepler from ${short}`], { cwd: tree, env: { ...env, ...exportCommitEnv() }, encoding: 'utf8' }).trim();
 git(out, '--git-dir', repo, 'update-ref', 'refs/heads/export', commit);
 const from = base ?? git(out, '--git-dir', repo, 'hash-object', '-t', 'tree', '-w', '/dev/null');
 const diff = execFileSync('git', ['--git-dir', repo, 'diff', '--binary', from, commit], { encoding: 'utf8', maxBuffer: 1 << 30 });

@@ -1,4 +1,4 @@
-// yoji Agent: a chat that reads and changes yoji through the tools in src/shared/agent.ts. Models are called
+// Kepler Agent: a chat that reads and changes Kepler through the tools in src/shared/agent.ts. Models are called
 // text-only, so every provider in Settings › Chats works: each model step is a JSON object naming tools; this file
 // runs the loop, executes writes through the same runOp the apps use, and keeps each reply's change cards with their undo.
 import { ConvexError, v, type Infer } from 'convex/values';
@@ -204,7 +204,7 @@ export const send = userMutation({
       if ((await ctx.db.get(chat))?.plain) throw new ConvexError('That chat is a plain chat in Agents');
       const last = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', chat!)).order('desc').first();
       if (last?.status === 'working') {
-        if (!(await stalled(ctx, last))) throw new ConvexError('yoji Agent is still answering');
+        if (!(await stalled(ctx, last))) throw new ConvexError('Kepler Agent is still answering');
         await endStalled(ctx, last);
       }
       await ctx.db.patch(chat, { updatedAt: now });
@@ -278,9 +278,9 @@ export const undoCard = userMutation({
 const why = (e: unknown) => (e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message.split('\n')[0]! : String(e));
 
 /**
- * The only way a yoji Agent Slack message leaves yoji: you pressed Send on its card. The app sends the card's
+ * The only way a Kepler Agent Slack message leaves kepler: you pressed Send on its card. The app sends the card's
  * `sendKey`, which the agent loop never sees or passes, and the loop has no path to this action. It posts as you from
- * yoji's own Slack app, with `text` if you edited it. The card turns sent first, so a second press
+ * Kepler's own Slack app, with `text` if you edited it. The card turns sent first, so a second press
  * can't post it twice; if Slack refuses, it goes back to drafted with the reason.
  */
 export const sendSlackCard = userAction({
@@ -308,7 +308,7 @@ export const claimSlack = internalMutation({
     if (card.state !== 'drafted') throw new ConvexError(card.state === 'sent' ? 'That message was already sent' : 'That message was discarded');
     const body = (text ?? d.text).trim();
     if (!body) throw new ConvexError('Write a message first');
-    if (body.length > SEND_MAX) throw new ConvexError(`A Slack message from yoji is at most ${SEND_MAX} characters`);
+    if (body.length > SEND_MAX) throw new ConvexError(`A Slack message from Kepler is at most ${SEND_MAX} characters`);
     await ctx.db.patch(m._id, { cards: withCard(m, i, { ...card, state: 'sent', error: undefined, draft: { ...d, text: body } }) });
     return { target: d.target, text: body };
   },
@@ -508,7 +508,7 @@ export const commit = internalMutation({
 });
 
 /**
- * Ends a reply, yoji Agent's or a plain chat's, on every route. Tool-call markup a model wrote as text never lands in it
+ * Ends a reply, Kepler Agent's or a plain chat's, on every route. Tool-call markup a model wrote as text never lands in it
  * (shared/toolCallText.ts); a reply that was only markup says it got no answer instead.
  */
 export const finish = internalMutation({
@@ -563,7 +563,7 @@ async function readDocs(ctx: ActionCtx, world: World, c: AgentCall): Promise<{ t
 /** What one source tool's answer shows the model. */
 const clipText = (s: string) => (s.length > SOURCE_CHARS ? `${s.slice(0, SOURCE_CHARS)}…\n(Cut short.)` : s);
 
-/** Runs one read: yoji's own data from the world, a Slack thread for an Inbox item, the built-in docs, or a connected source's tool. */
+/** Runs one read: Kepler's own data from the world, a Slack thread for an Inbox item, the built-in docs, or a connected source's tool. */
 async function readOne(ctx: ActionCtx, world: World, c: AgentCall, docs: DocRef[], read: string[], { sources }: Pick<AgentSources, 'sources'>, specs: SourceSpec[]): Promise<{ text: string; step: string }> {
   if (convexOverlay.docs?.tools.some((t) => t.name === c.tool)) {
     const res = await readDocs(ctx, world, c);
@@ -590,7 +590,7 @@ async function readOne(ctx: ActionCtx, world: World, c: AgentCall, docs: DocRef[
 }
 
 /**
- * The channel or person a sendSlack call names, looked up in Slack with yoji's own token: the
+ * The channel or person a sendSlack call names, looked up in Slack with Kepler's own token: the
  * channels you're in and the workspace's people. A name that matches more than one, or none, is a CallError naming them.
  */
 async function slackTarget(ctx: ActionCtx, to: string): Promise<SlackTarget> {
@@ -624,11 +624,11 @@ function said(before: Doc<'agentMessages'>[]): string {
 }
 
 /** The key a hand-off goes to Capy under: the same for every try of one card, so Capy and the landing check see one send. */
-const handoffKey = (messageId: string, cardId: string) => `yoji-agent-${messageId}-${cardId}`.slice(0, 64);
+const handoffKey = (messageId: string, cardId: string) => `kepler-agent-${messageId}-${cardId}`.slice(0, 64);
 
 /**
  * A handToCaptain call: writes the brief (planHandoff) and adds its card, at most one per reply and never a brief this
- * chat already handed to the same Captain. A chat that has read text from outside yoji only drafts it, so you send it
+ * chat already handed to the same Captain. A chat that has read text from outside Kepler only drafts it, so you send it
  * from the card; otherwise it goes to Capy at once as you, on the Capy connection the Captain chats use. Either way the
  * card opens the Captain's chat only when you press it. Returns what the model reads back.
  */
@@ -640,7 +640,7 @@ async function handOff(ctx: ActionCtx, world: World, c: AgentCall, captains: WCa
   if (added === 'reply') return `Not sent: this reply already handed one brief to a Captain. Don't call it again; say what you already sent.`;
   if (added === 'chat') return `Not sent again: this chat already handed the same brief to ${to}. Tell ${me} it went earlier and they can open ${to}'s chat from that card.`;
   if (added === 'gone') return 'Not sent: the reply was stopped.';
-  if (untrusted) return `Shown to ${me} as a brief for ${to} with Send, because this chat read text from outside yoji. Nothing was sent, and you can't send it.`;
+  if (untrusted) return `Shown to ${me} as a brief for ${to} with Send, because this chat read text from outside Kepler. Nothing was sent, and you can't send it.`;
   const error = await deliverHandoff(ctx, messageId, id, captain.id, text);
   return error ? `Capy refused it (${error}). The card shows Send so ${me} can try again; nothing was sent.` : `Sent to ${to}${captain.via ? `, asking ${to} to route it to ${captain.via}` : ''}. ${me} sees it on a card that opens ${to}'s chat; ${to} replies there.`;
 }
@@ -673,7 +673,7 @@ export const addHandoff = internalMutation({
 });
 
 /**
- * Send on a hand-off card that waited (the chat had read text from outside yoji), or that Capy refused: sends the brief
+ * Send on a hand-off card that waited (the chat had read text from outside Kepler), or that Capy refused: sends the brief
  * the card shows to its Captain. Like Send on a Slack card it takes the card's key, which the model never sees; the
  * card turns sent first so a second press can't send it twice, and goes back to drafted with the reason if Capy refuses.
  */
@@ -731,7 +731,7 @@ export const run = internalAction({
     for (const m of t.before.slice(0, -1)) msgs.push(m.role === 'user' ? { role: 'user', content: userTurn(world, m.text, m.context) } : { role: 'assistant', content: pastReply(m) });
     const slash = slashSkill(ask.text, skills), invoked = slash && readSkill(skills, { args: { name: slash.skill } });
     if (invoked) loaded.add(invoked.name);
-    msgs.push({ role: 'user', content: invoked ? `[${callName(world.me)} started this message with /${invoked.name}, so yoji loaded that skill]\n${invoked.text}\n\n${userTurn(world, slash.rest || ask.text, ask.context)}` : userTurn(world, ask.text, ask.context) });
+    msgs.push({ role: 'user', content: invoked ? `[${callName(world.me)} started this message with /${invoked.name}, so Kepler loaded that skill]\n${invoked.text}\n\n${userTurn(world, slash.rest || ask.text, ask.context)}` : userTurn(world, ask.text, ask.context) });
     const started = Date.now();
     let calls = 0, cards = 0, retried = false, untrusted = t.untrusted;
     const guard = new RepeatGuard();
@@ -743,7 +743,7 @@ export const run = internalAction({
         if (Date.now() - started > MAX_MS) break;
         if (!(await ctx.runQuery(internal.agent.live, { messageId }))) return;
         const r = await generate(ctx, [...msgs], {}, { chat: t.reply.chatId });
-        if (!r) return void (await end('yoji Agent needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
+        if (!r) return void (await end('Kepler Agent needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
         const text = r.text ?? '', step = parseStep(text, (name) => !!specOf(name));
         if (!step) {
           if (retried || !text.trim()) return void (await end(text.trim() || 'I didn’t get an answer back. Try again?', text.trim() ? 'done' : 'error'));

@@ -1,5 +1,5 @@
 // Your time zone. Each app reports its device's zone, and Settings can pin one instead. Convex works in it for calendar
-// sync, event writes, task sessions on Google and yoji Agent, where no device is there to say what "today" is. The apps
+// sync, event writes, task sessions on Google and Kepler Agent, where no device is there to say what "today" is. The apps
 // keep drawing times on their own device's clock. The Mac app, the phone app and Convex share this file.
 import { TIME_ZONES } from './timeZones';
 
@@ -29,7 +29,7 @@ export function deviceZone(): string {
   return tz && validZone(tz) ? tz : 'UTC';
 }
 
-/** The zone yoji works in: the pinned one, else the one a device last reported, else the fallback. */
+/** The zone Kepler works in: the pinned one, else the one a device last reported, else the fallback. */
 export const chosenZone = (prefs: Record<string, string | undefined> | undefined, fallback = 'UTC'): string => prefs?.[ZONE_PREFS.pinned] || prefs?.[ZONE_PREFS.device] || fallback;
 
 /** Minutes a zone is ahead of UTC at an instant, or null where the runtime can't tell. */

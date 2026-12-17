@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // pnpm notices: regenerates the package list in THIRD_PARTY_NOTICES.md, the part between the notices:start and
 // notices:end markers, and licenses/THIRD_PARTY_LICENSES.txt, the licence and notice files of those packages, which the
-// Mac app ships (electron-builder.cjs) and shows under yoji › Acknowledgements. The rest of THIRD_PARTY_NOTICES.md is
+// Mac app ships (electron-builder.cjs) and shows under kepler › Acknowledgements. The rest of THIRD_PARTY_NOTICES.md is
 // written by hand. scripts/notices.test.ts fails when either file differs from a fresh run.
 //
 // The list has every production dependency (pnpm licenses list --prod) except the ones in LEFT_OUT, plus the packages

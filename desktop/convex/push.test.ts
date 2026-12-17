@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** A deployment with an owner signed in on a Mac and a phone; pushes are recorded in `sent`. */
 async function deployment() {
-  vi.stubEnv('YOJI_DEV_OPEN', '');
+  vi.stubEnv('KEPLER_DEV_OPEN', '');
   const sent: { to: string[]; title?: string }[] = [];
   vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
     const msgs = JSON.parse(String(init?.body));
@@ -59,7 +59,7 @@ describe('push tokens follow whoever registered them', () => {
     expect(await t.run((ctx) => ctx.db.query('pushTokens').collect())).toEqual([]);
   });
 
-  it('drops phones the access key added, and phones from before yoji kept track, at the next push', async () => {
+  it('drops phones the access key added, and phones from before Kepler kept track, at the next push', async () => {
     const { t, as, phone, pushedTo, leftover } = await deployment();
     await leftover('ExponentPushToken[keyed]', '0a1b2c3d4e5f');
     await leftover('ExponentPushToken[untracked]');
@@ -82,8 +82,8 @@ describe('push tokens follow whoever registered them', () => {
 
   it('adds no phone for a caller without a session, key or not', async () => {
     const { t } = await deployment();
-    vi.stubEnv('YOJI_ACCESS_KEY', 'old-key');
-    await expect(t.mutation(api.push.register, { token: 'ExponentPushToken[planted]' })).rejects.toThrow(/^Sign in to yoji/);
+    vi.stubEnv('KEPLER_ACCESS_KEY', 'old-key');
+    await expect(t.mutation(api.push.register, { token: 'ExponentPushToken[planted]' })).rejects.toThrow(/^Sign in to Kepler/);
     await expect(t.mutation(api.push.register, { key: 'old-key', token: 'ExponentPushToken[planted]' } as never)).rejects.toThrow(/Unexpected field `key`/);
     expect(await t.run((ctx) => ctx.db.query('pushTokens').collect())).toEqual([]);
   });
@@ -101,10 +101,10 @@ describe('Settings → Devices: phones receiving notifications', () => {
       { name: '', via: 'unknown', device: undefined, tail: '9876' },
     ]);
     expect(JSON.stringify(list)).not.toMatch(/PushToken|abcdef|zzzz/);
-    await expect(t.query(api.push.phones, {})).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.query(api.push.phones, {})).rejects.toThrow(/^Sign in to Kepler/);
     await as(mac).mutation(api.push.remove, { id: list.find((p) => p.via === 'unknown')!.id });
     expect(await pushedTo()).toEqual(['ExponentPushToken[abcdef123456]']);
-    await expect(t.mutation(api.push.remove, { id: list[0]!.id })).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.mutation(api.push.remove, { id: list[0]!.id })).rejects.toThrow(/^Sign in to Kepler/);
   });
 });
 

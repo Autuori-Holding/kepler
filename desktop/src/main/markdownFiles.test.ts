@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { NavEvent } from '../shared/bridge';
 import { fileOpener, isMarkdownFile, OpenedFiles, readMarkdown, saveMarkdown, watchMarkdown, writeAtomic } from './markdownFiles';
 
-const folder = () => mkdtempSync(join(tmpdir(), 'yoji-md-'));
+const folder = () => mkdtempSync(join(tmpdir(), 'kepler-md-'));
 /** Absolute on this computer: /Users/mara/Notes on a Mac or Linux, D:\Users\mara\Notes on Windows. */
 const notes = (name: string) => resolve('/Users/mara/Notes', name);
 
@@ -61,7 +61,7 @@ describe('opening Markdown files from Finder', () => {
     expect([again.has('/a.md'), again.has('/b.md'), again.has('/c.md'), again.has(42)]).toEqual([false, true, true, false]);
   });
 
-  it('registers yoji for Markdown in the app’s Info.plist', () => {
+  it('registers Kepler for Markdown in the app’s Info.plist', () => {
     const config = createRequire(import.meta.url)('../../electron-builder.cjs');
     const [type] = config.mac.extendInfo.CFBundleDocumentTypes;
     expect(type).toMatchObject({ CFBundleTypeRole: 'Editor', LSItemContentTypes: ['net.daringfireball.markdown'], CFBundleTypeExtensions: ['md', 'markdown'] });

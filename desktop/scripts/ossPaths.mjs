@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-// What the open-source export of yoji/ publishes: only the paths and globs below. In a glob, * matches within one path
-// segment, ** matches any number of segments and {a,b} matches either. A file under yoji/ that PUBLISHED doesn't list
+// What the open-source export of kepler/ publishes: only the paths and globs below. In a glob, * matches within one path
+// segment, ** matches any number of segments and {a,b} matches either. A file under kepler/ that PUBLISHED doesn't list
 // and EXCLUDED doesn't leave out fails the export and the leak gate, so a new file ships only once someone lists it here
 // or leaves it out on purpose. PUBLISHED matches case for case. EXCLUDED wins over PUBLISHED and ignores case, so
 // Private/ or MOBILE/ stays out on a case-insensitive disk too.
@@ -68,7 +68,7 @@ export const PUBLISHED = [
   'post/public/media/**/*.{png,mp4,m4a}',
 ];
 
-// What the open-source export of yoji/ leaves out: the phone app, the private overlay, the phone half of Yoji Post,
+// What the open-source export of kepler/ leaves out: the phone app, the private overlay, the phone half of Kepler Post,
 // the yoji.sh site, which deploys from this repo and credits its designer by name, the fullscreen check, which runs
 // from a checkout of the private repo, the internal design specs and their mockups, the product video's backgrounds, which
 // are built from the site's assets, and the release workflows' own checks, which would fail firecrawl/yoji's CI while a
@@ -95,8 +95,8 @@ export const REQUIRED = ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.git
 
 // The open-source release is the desktop app (macOS, with Windows and Linux in preview) and its Convex backend. The export
 // fails when it would publish the phone app, whatever EXCLUDED says, or when a doc below stops saying which platforms
-// yoji runs on and that the phone app is left out.
-export const MAC_ONLY = "yoji runs on macOS today. Windows and Linux builds are in preview. The phone app isn't part of the open-source release.";
+// kepler runs on and that the phone app is left out.
+export const MAC_ONLY = "kepler runs on macOS today. Windows and Linux builds are in preview. The phone app isn't part of the open-source release.";
 export const KEPLER_RELEASE_SCOPE = "Kepler ships a desktop beta for Arch and Omarchy. Windows and other Linux builds are previews. The phone app isn't part of the open-source release.";
 export const MAC_ONLY_DOCS = ['README.md', 'docs/self-hosting.md', 'CONTRIBUTING.md'];
 
@@ -114,7 +114,7 @@ export const macOnlyProblems = (paths, read) => [
 export const CLEAN = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' };
 
 /** The neutral identity every export commit is made as, so no commit in firecrawl/yoji names a person. */
-export const EXPORT_IDENT = { GIT_AUTHOR_NAME: 'yoji export', GIT_AUTHOR_EMAIL: 'export@yoji.invalid', GIT_COMMITTER_NAME: 'yoji export', GIT_COMMITTER_EMAIL: 'export@yoji.invalid' };
+export const EXPORT_IDENT = { GIT_AUTHOR_NAME: 'kepler export', GIT_AUTHOR_EMAIL: 'export@kepler.invalid', GIT_COMMITTER_NAME: 'kepler export', GIT_COMMITTER_EMAIL: 'export@kepler.invalid' };
 
 /** The environment an export commit is made in: the neutral identity, dated now in UTC, so no commit shows where it was made. */
 export const exportCommitEnv = (now = Date.now()) => {
@@ -122,7 +122,7 @@ export const exportCommitEnv = (now = Date.now()) => {
   return { ...EXPORT_IDENT, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
 };
 
-/** Whether a path relative to yoji/ stays out of the export, in any case. */
+/** Whether a path relative to kepler/ stays out of the export, in any case. */
 export const excluded = (path) => {
   const p = path.toLowerCase();
   return EXCLUDED.some((x) => (x.endsWith('/') ? p.startsWith(x.toLowerCase()) : p === x.toLowerCase()));
@@ -142,7 +142,7 @@ const globRe = (glob) =>
   );
 const PUBLISHED_RE = PUBLISHED.map(globRe);
 
-/** Whether a path relative to yoji/ goes into the export: PUBLISHED lists it and EXCLUDED doesn't leave it out. */
+/** Whether a path relative to kepler/ goes into the export: PUBLISHED lists it and EXCLUDED doesn't leave it out. */
 export const published = (path) => !excluded(path) && PUBLISHED_RE.some((re) => re.test(path));
 
 /** The paths PUBLISHED doesn't list and EXCLUDED doesn't leave out, which fail the export until one of them names them. */
@@ -150,10 +150,10 @@ export const unlisted = (paths) => paths.filter((p) => !excluded(p) && !PUBLISHE
 
 /** What the export and the leak gate say about unlisted paths. */
 export const unlistedProblem = (paths) =>
-  `${paths.length === 1 ? 'this file is' : `these ${paths.length} files are`} under yoji/ but neither published nor left out:\n${paths.map((p) => `  ${p}`).join('\n')}\nAdd each to PUBLISHED in scripts/ossPaths.mjs to publish it, or to EXCLUDED to keep it private.`;
+  `${paths.length === 1 ? 'this file is' : `these ${paths.length} files are`} under kepler/ but neither published nor left out:\n${paths.map((p) => `  ${p}`).join('\n')}\nAdd each to PUBLISHED in scripts/ossPaths.mjs to publish it, or to EXCLUDED to keep it private.`;
 
 /**
- * Whether yoji/ at root is the private repo's copy, with its private/ overlay beside it. firecrawl/yoji is the export
+ * Whether kepler/ at root is the private repo's copy, with its private/ overlay beside it. firecrawl/yoji is the export
  * itself and has no private/, so the export, sync and import scripts have nothing to do there.
  */
 export const privateCheckout = (root) => existsSync(join(root, 'private'));
@@ -161,6 +161,6 @@ export const privateCheckout = (root) => existsSync(join(root, 'private'));
 /** Ends a script that works only in the private repo, with a note saying so, when it runs in a public checkout. */
 export function privateOnly(root, script) {
   if (privateCheckout(root)) return;
-  console.log(`${script}: skipped. It runs only in the private repository yoji is exported from, and this checkout is the published copy.`);
+  console.log(`${script}: skipped. It runs only in the private repository kepler is exported from, and this checkout is the published copy.`);
   process.exit(0);
 }

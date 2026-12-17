@@ -1,7 +1,7 @@
 // Capy Drive files named in Captain text: `[name](drive://<location>/<path>)` links, `~/.capy/drive/<location>/<path>`
 // paths and inline code such as `reports/x.md` or `x-viral-formats-report.pdf`. Capy's API can't list a drive or read
-// a file by path, so yoji knows a drive file only from the chat itself: files Captains delivered with a message (their
-// copies open in yoji, by fileId) and drive files a Captain linked or wrote out in full. A link or full path is a drive
+// a file by path, so Kepler knows a drive file only from the chat itself: files Captains delivered with a message (their
+// copies open in Kepler, by fileId) and drive files a Captain linked or wrote out in full. A link or full path is a drive
 // file by how it's written. Inline code only counts when it names one of those files: the message's own first, then the
 // rest of the chat, by path and then by a filename only one file has. Anything else (`foo.ts`, `npm run x`, a name two
 // files share) stays code. Everything here is a lookup in what's on screen, so drawing a chat asks Capy for nothing.
@@ -211,7 +211,7 @@ export function driveFileUrl(f: Pick<DriveFile, 'location' | 'path'>, captains: 
 
 let projectList: { web: string; list: Promise<Named[]> } | null = null;
 /**
- * driveFileUrl for a file yoji opens: Capy's projects are asked for (capy:projects) only to open a project drive, once a
+ * driveFileUrl for a file Kepler opens: Capy's projects are asked for (capy:projects) only to open a project drive, once a
  * session for each Capy server; a failed ask opens the Drive page this time and asks again next time.
  */
 export async function openDriveUrl(f: Pick<DriveFile, 'location' | 'path'>, captains: readonly Named[], source: { capyProjects?: () => Promise<Named[]> } | null | undefined): Promise<string> {
@@ -223,7 +223,7 @@ export async function openDriveUrl(f: Pick<DriveFile, 'location' | 'path'>, capt
 
 /**
  * The drive files a Captain's message links that it didn't deliver, as file chips under its text (the delivered ones
- * already show there). They open in Capy Drive, or in yoji when another message in the chat carries their copy.
+ * already show there). They open in Capy Drive, or in Kepler when another message in the chat carries their copy.
  */
 export function linkedChips(m: Pick<CaptainMessage, 'text' | 'files' | 'mine'>, chat: DriveFile[]): (CaptainAttachment & { location?: string; path?: string })[] {
   if (m.mine) return [];

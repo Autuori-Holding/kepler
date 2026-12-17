@@ -182,7 +182,7 @@ svg{display:block;flex:none}
 @keyframes conn-in{from{opacity:0}}
 @keyframes conn-pulse{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.conn,.conn i{animation:none}}
-/* Update available (UpdateCard.tsx): the update card in yoji's popover tokens, bottom-left over the sidebar's foot */
+/* Update available (UpdateCard.tsx): the update card in Kepler's popover tokens, bottom-left over the sidebar's foot */
 .upd{position:fixed;left:12px;bottom:12px;z-index:94;width:260px;padding:12px;background:var(--popover);border:1px solid var(--b2);border-radius:12px;box-shadow:inset 0 1px 0 var(--hl),var(--sh-pop);color:var(--text);animation:upd-in var(--dur-base) var(--ease-enter)}
 .conn.float+.upd{bottom:44px}
 .upd-ic{width:40px;height:40px;display:grid;place-items:center;border-radius:8px;background:var(--sec);color:var(--text-2)}
@@ -641,7 +641,7 @@ svg{display:block;flex:none}
 .fr-ok{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);white-space:nowrap}
 .fr-ok i{width:7px;height:7px;border-radius:50%;background:var(--green)}
 .fr-ok .fr-spin{margin-top:0}
-/* "yoji isn't on it yet" (DeploySetup.tsx): set the deployment up from a deploy key, with the command line folded away. */
+/* "kepler isn't on it yet" (DeploySetup.tsx): set the deployment up from a deploy key, with the command line folded away. */
 .fr-setup{display:flex;flex-direction:column;gap:12px;border-radius:10px;border:1px solid var(--b1);background:var(--section);padding:14px 14px 12px}
 .fr-setup h2{font-size:14px;font-weight:600;letter-spacing:-.01em}
 .fr-setup>p{font-size:12.5px;line-height:1.5;color:var(--text-2);margin-top:-6px}

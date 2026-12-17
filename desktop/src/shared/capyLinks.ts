@@ -1,6 +1,6 @@
 // Capy codes in agent text as links. Capy's web app opens a thread or Captain only by its
 // jam id (capy.ai/thread/jam_…; a code there is "not found") and an issue by its code (capy.ai/issues/LUM-7302), and
-// Capy's API never hands out thread codes. So a code links to a stand-in that yoji resolves when you open it, once per
+// Capy's API never hands out thread codes. So a code links to a stand-in that Kepler resolves when you open it, once per
 // code: capy:resolveCode asks Capy which issue or thread it is. The Mac and phone apps share this file.
 import { captainUrl } from './captains';
 import { CAPY_WEB, capyWeb } from './config';

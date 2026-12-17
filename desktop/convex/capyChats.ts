@@ -1,7 +1,7 @@
 // New agents panel (beta): plain Capy chats, and making a conversation an agent. Every new conversation starts as a
-// chat: a Capy thread yoji started (POST /threads), kept here so the panel can list it, since Capy's own thread list
+// chat: a Capy thread Kepler started (POST /threads), kept here so the panel can list it, since Capy's own thread list
 // holds every thread you have. It becomes an agent through "Make this an agent", which Capy's API can't do in place
-// (Capy's Promote to Captain is in its app only): yoji creates a Captain with the name, the instructions as its brief and
+// (Capy's Promote to Captain is in its app only): Kepler creates a Captain with the name, the instructions as its brief and
 // the model (POST /captains), and moves the chat into its crew (POST /captains/{id}/crew), so its history stays
 // one click away. The Captain's crew threads use its model in Capy, which is how they inherit the agent's default.
 import { ConvexError, v } from 'convex/values';
@@ -43,7 +43,7 @@ export const project = internalQuery({
 });
 
 /**
- * Your chats, newest first, leaving out the ones you made agents and the ones archived in Capy. One you archived in yoji
+ * Your chats, newest first, leaving out the ones you made agents and the ones archived in Capy. One you archived in Kepler
  * comes with `archived`, so the panel's Archived count and list read the same rows as Chats.
  */
 export const list = userQuery({
@@ -145,7 +145,7 @@ export const pin = userMutation({
 });
 
 /**
- * Archives a chat in yoji only, as a Captain's Archive does: Capy keeps the thread as it is, and the chat is back in
+ * Archives a chat in Kepler only, as a Captain's Archive does: Capy keeps the thread as it is, and the chat is back in
  * Chats once it moves on. Archiving unpins it; bringing it back doesn't ask.
  */
 export const archive = userMutation({
@@ -188,7 +188,7 @@ export const makeAgent = capyAction({
       : await capyRequest(conn, `/captains/${encodeURIComponent(captain.id)}/crew`, { method: 'POST', body: JSON.stringify({ threadId: chatId }) }).then(
           () => true,
           (e: unknown) => {
-            console.warn(`yoji: the new agent ${captain.id} couldn't take chat ${chatId} into its crew: ${String(e instanceof ConvexError ? e.data : e)}`);
+            console.warn(`Kepler: the new agent ${captain.id} couldn't take chat ${chatId} into its crew: ${String(e instanceof ConvexError ? e.data : e)}`);
             return false;
           },
         );

@@ -11,7 +11,7 @@ import { sealedBefore } from './sealed.fixture';
 
 const modules = import.meta.glob('./**/*.ts');
 const at = (s: string) => `2026-11-18T18:${s}Z`;
-const ship = '<!-- yoji:ship {"repo":"lumen/studio","number":2401,"title":"Tabs reach every slot","sha":"677b9f9"} -->';
+const ship = '<!-- kepler:ship {"repo":"lumen/studio","number":2401,"title":"Tabs reach every slot","sha":"677b9f9"} -->';
 const shipAsk = { key: 'conversation', kind: 'conversation', text: 'Ship or hold #2401', causeKey: null };
 
 async function capyTest() {
@@ -49,7 +49,7 @@ function capy(world: () => World) {
 }
 
 const counts = async (t: Awaited<ReturnType<typeof capyTest>>) => (await t.query(api.attention.counts, {})).captains;
-const yoji = async (t: Awaited<ReturnType<typeof capyTest>>) => (await t.query(api.agents.captains, {})).find((c) => c.id === 'cap')!;
+const kepler = async (t: Awaited<ReturnType<typeof capyTest>>) => (await t.query(api.agents.captains, {})).find((c) => c.id === 'cap')!;
 
 /** the tabs thread at 18:29:23: green, carded to the Captain for Mara's ship word. */
 const asked: Row[] = [
@@ -105,7 +105,7 @@ describe('the needs-you counter clears once the ask is answered', () => {
     expect(await counts(t)).toBe(1);
     w = { ...w, cap: { ...w.cap, lastActivityAt: at('32:40') }, items: [...captainBusy, ...relay] };
     await t.action(api.capy.list, {});
-    const c = await yoji(t);
+    const c = await kepler(t);
     expect(c).toMatchObject({ needsYou: true, answered: 'relayed', answeredVia: 'Juniper' });
     expect(captainLine(c)).toBe('Answered through Juniper');
     expect(await counts(t)).toBe(0);
@@ -116,10 +116,10 @@ describe('the needs-you counter clears once the ask is answered', () => {
     let w: World = { cap: { needsYou: true, ask: shipAsk }, items: captainBusy, crew: [tabs()], crewItems: { tabs: asked } };
     capy(() => w);
     await t.action(api.capy.list, {});
-    expect(captainNeed(await yoji(t))).toBe(2);
+    expect(captainNeed(await kepler(t))).toBe(2);
     w = { cap: { needsYou: false, lastActivityAt: at('32:40') }, items: [...captainBusy, ...relay], crew: [tabs({ needsYou: false, ask: null, lastActivityAt: at('50:18') })], crewItems: { tabs: [...asked, { id: 'toolu_closed', source: 'tool', tool: 'end_turn', text: 'Closing the answered ask.', createdAt: at('50:18') }] } };
     await t.action(api.capy.list, {});
-    expect(captainNeed(await yoji(t))).toBe(0);
+    expect(captainNeed(await kepler(t))).toBe(0);
     expect(await counts(t)).toBe(0);
     expect(await t.run((ctx) => ctx.db.query('askStates').collect())).toEqual([]);
   });
@@ -129,17 +129,17 @@ describe('the needs-you counter clears once the ask is answered', () => {
     let w: World = { cap: { needsYou: true, ask: shipAsk }, items: captainBusy, crew: [tabs()], crewItems: { tabs: asked } };
     capy(() => w);
     await t.action(api.capy.list, {});
-    expect(captainNeed(await yoji(t))).toBe(2);
+    expect(captainNeed(await kepler(t))).toBe(2);
     w = { ...w, crew: [tabs({ lastActivityAt: at('32:17') })], crewItems: { tabs: [...asked, ...merged] } };
     await t.action(api.capy.list, {});
-    let c = await yoji(t);
+    let c = await kepler(t);
     expect(c).toMatchObject({ crewNeedsYou: 0, answered: 'closed' });
     expect(captainLine(c)).toBe('Answered in its crew');
     expect(await counts(t)).toBe(0);
     const again: Row = { id: '01M7R10000000000000000000C', source: 'assistant', text: `Pushed a fix, new sha. Ship or hold?\n\n${ship.replace('677b9f9', 'abc1234')}`, createdAt: at('55:00') };
     w = { ...w, crew: [tabs({ lastActivityAt: at('55:00') })], crewItems: { tabs: [...asked, ...merged, again] } };
     await t.action(api.capy.list, {});
-    c = await yoji(t);
+    c = await kepler(t);
     expect(c.crewNeedsYou).toBe(1);
     expect(c.answered).toBeUndefined();
     expect(await counts(t)).toBe(1);
@@ -154,7 +154,7 @@ describe('the needs-you counter clears once the ask is answered', () => {
       expect(await counts(t)).toBe(1);
       w = { ...w, crew: listed ? [tabs({ archived: true, status: 'archived', lastActivityAt: at('32:44') })] : [] };
       await t.action(api.capy.list, {});
-      expect(captainNeed(await yoji(t))).toBe(0);
+      expect(captainNeed(await kepler(t))).toBe(0);
       expect(await counts(t)).toBe(0);
     }
   });
@@ -193,11 +193,11 @@ describe('opening the chat', () => {
     let w: World = { cap: { needsYou: true, ask: shipAsk, hasUnreads: true, lastActivityAt: at('40:00') }, items: [...captainBusy, ask], crew: [tabs()], crewItems: { tabs: asked } };
     const calls = capy(() => w);
     await t.action(api.capy.list, {});
-    expect(captainNeed(await yoji(t))).toBe(2);
+    expect(captainNeed(await kepler(t))).toBe(2);
     expect(await t.query(api.attention.counts, {})).toMatchObject({ captains: 1, agents: 1, badge: 1 });
     await t.action(api.capy.read, { id: 'cap' });
     expect(calls).toContain('PUT /threads/cap/read');
-    const c = await yoji(t);
+    const c = await kepler(t);
     expect(c).toMatchObject({ unread: false, needsYou: true, seen: true, crewNeedsYou: 0 });
     expect(captainLine(c)).toBe('Needs you');
     expect(await t.query(api.attention.counts, {})).toMatchObject({ captains: 0, agents: 0, badge: 0 });
@@ -210,7 +210,7 @@ describe('opening the chat', () => {
     const next: Row = { id: '01M7R20000000000000000000D', source: 'assistant', text: 'New question: keep the old tab strip behind a flag?', createdAt: at('45:00') };
     w = { ...w, cap: { ...w.cap, ask: { ...shipAsk, text: 'Keep the old strip?' }, lastActivityAt: at('45:00') }, items: [...captainBusy, ask, next] };
     await t.action(api.capy.list, {});
-    const back = await yoji(t);
+    const back = await kepler(t);
     expect(back.seen).toBeUndefined();
     expect(back.crewNeedsYou).toBe(0);
     expect(await counts(t)).toBe(1);
@@ -224,7 +224,7 @@ describe('opening the chat', () => {
     expect(await counts(t)).toBe(1);
     w = { cap: { needsYou: false, lastActivityAt: at('50:30') }, items: [...captainBusy, ...relay], crew: [] };
     await t.action(api.capy.read, { id: 'cap' });
-    expect(await yoji(t)).toMatchObject({ needsYou: false, crewNeedsYou: 0 });
+    expect(await kepler(t)).toMatchObject({ needsYou: false, crewNeedsYou: 0 });
     expect(await counts(t)).toBe(0);
   });
 });

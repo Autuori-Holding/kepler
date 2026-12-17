@@ -1,11 +1,11 @@
-// window.yoji in Electron; a stand-in when the renderer runs in a plain browser (pnpm dev:web).
-import { DEFAULT_SHORTCUT, DEFAULT_THEME, type ConfigState, type NavEvent, type OS, type YojiBridge } from '../../shared/bridge';
+// window.kepler in Electron; a stand-in when the renderer runs in a plain browser (pnpm dev:web).
+import { DEFAULT_SHORTCUT, DEFAULT_THEME, type ConfigState, type NavEvent, type OS, type KeplerBridge } from '../../shared/bridge';
 import { isTheme } from '../../shared/theme';
 import { mediaTypeOf } from '../../shared/uploads';
 import { acceleratorKeys, pcChord, pcText } from './keyHints';
 import { t, type Key } from '../../shared/i18n';
 
-const CONFIG_KEY = 'yoji.config';
+const CONFIG_KEY = 'kepler.config';
 const navListeners = new Set<(e: NavEvent) => void>();
 
 function webConfig(): ConfigState {
@@ -31,7 +31,7 @@ function webConfig(): ConfigState {
 }
 
 const webPuts = new Map<string, XMLHttpRequest>();
-const web: YojiBridge = {
+const web: KeplerBridge = {
   isMac: false,
   os: 'web',
   wayland: false,
@@ -110,8 +110,8 @@ const web: YojiBridge = {
   restartToUpdate: () => undefined,
 };
 
-const electron = typeof window === 'undefined' ? undefined : window.yoji;
-export const bridge: YojiBridge = electron ?? web;
+const electron = typeof window === 'undefined' ? undefined : window.kepler;
+export const bridge: KeplerBridge = electron ?? web;
 export const inElectron = !!electron;
 
 /** Windows and Linux, where Ctrl does what ⌘ does on the Mac and shortcuts read Ctrl+K. The browser keeps the Mac's. */
@@ -121,10 +121,10 @@ export const pcKeys = bridge.os === 'windows' || bridge.os === 'linux';
 export const revealLabel = (verb: 'Show' | 'Reveal'): string =>
   t(bridge.os === 'windows' ? (verb === 'Show' ? 'shell.show.explorer' : 'shell.reveal.explorer') : bridge.os === 'linux' ? 'shell.show.folder' : verb === 'Show' ? 'shell.show.finder' : 'shell.reveal.finder');
 
-/** A message that names the computer yoji runs on: its Mac wording, its PC wording on Windows, its computer wording on Linux. The browser keeps the Mac's. */
+/** A message that names the computer Kepler runs on: its Mac wording, its PC wording on Windows, its computer wording on Linux. The browser keeps the Mac's. */
 export const onThis = (mac: Key, pc: Key, computer: Key, os: OS = bridge.os): Key => (os === 'windows' ? pc : os === 'linux' ? computer : mac);
 
-/** What Settings › Devices calls the computer yoji runs on: This Mac, This PC or This computer. */
+/** What Settings › Devices calls the computer Kepler runs on: This Mac, This PC or This computer. */
 export const thisDevice = (os: OS = bridge.os): string => t(onThis('settings.devices.thisMac', 'settings.devices.thisPc', 'settings.devices.thisComputer', os));
 
 /** "Control+Space" → ["⌃", "Space"] on a Mac, ["Ctrl", "Space"] on Windows and Linux, for kbd hints. */

@@ -41,7 +41,7 @@ export function mediaTypeOf(f: { name: string; type?: string | null }): string {
   return BY_EXT[extOf(f.name)] ?? 'application/octet-stream';
 }
 
-/** The pickers' filter for each target: a Captain takes any file, the agent only what upload_create takes (HEIC too, which yoji converts). */
+/** The pickers' filter for each target: a Captain takes any file, the agent only what upload_create takes (HEIC too, which Kepler converts). */
 export const UPLOAD_ACCEPT: Record<UploadTarget, string> = {
   [CANVAS]: 'application/pdf,image/png,image/jpeg,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,.mov',
   capy: '',
@@ -127,7 +127,7 @@ export function uploadsBlock(list: readonly Upload[]): string | null {
   return null;
 }
 
-/** An agent message as yoji keeps it once sent: the text, and a line saying how many files went with it. */
+/** An agent message as Kepler keeps it once sent: the text, and a line saying how many files went with it. */
 export const withFiles = (text: string, files: number): string => (files ? `${text}\n\n📎 ${files === 1 ? '1 attachment' : `${files} attachments`}` : text);
 
 /** A PUT knows its file's id up front; a POST to Convex storage (a plain chat's) answers with it, which postedId reads. */

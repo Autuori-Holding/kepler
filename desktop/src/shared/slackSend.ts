@@ -1,12 +1,12 @@
-// yoji Agent's Slack messages: which channel or person "to" names, and the "Sent using yoji" line Slack shows under
+// Kepler Agent's Slack messages: which channel or person "to" names, and the "Sent using kepler" line Slack shows under
 // it. Convex sends only when you press Send on the card the Mac and phone apps show.
 import { taggedChannelId } from './channelTags';
 
 /** Where an Agent message can go: a channel you're in, or a person (into your DM with them). */
 export interface SlackTarget { kind: 'channel' | 'person'; id: string; name: string; real?: string; private?: boolean }
 
-/** The grey line under every message yoji Agent sends, the way Slack's MCP signs "Sent using @Claude". */
-export const SIGNATURE = 'Sent using *yoji*';
+/** The grey line under every message Kepler Agent sends, the way Slack's MCP signs "Sent using @Claude". */
+export const SIGNATURE = 'Sent using *kepler*';
 /** One section block holds this much, so an Agent message is at most this long. */
 export const SEND_MAX = 3000;
 
@@ -31,7 +31,7 @@ export function resolveTarget(list: readonly SlackTarget[], to: string): { ok: t
   const tagged = taggedChannelId(to);
   if (tagged && to.trim().startsWith('<')) {
     const hit = list.find((t) => t.kind === 'channel' && t.id === tagged);
-    return hit ? { ok: true, target: hit } : { ok: false, error: `The tagged channel ${to.trim()} isn't one you're in, so yoji can't send there` };
+    return hit ? { ok: true, target: hit } : { ok: false, error: `The tagged channel ${to.trim()} isn't one you're in, so Kepler can't send there` };
   }
   const raw = to.trim(), q = raw.replace(/^[#@]/, '').trim().toLowerCase();
   const kind = raw.startsWith('#') ? 'channel' : raw.startsWith('@') ? 'person' : null;

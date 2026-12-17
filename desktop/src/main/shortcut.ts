@@ -31,7 +31,7 @@ export function registerShortcut(acc: string, handler: () => void): string | nul
   try {
     ok = globalShortcut.register(acc, handler);
   } catch {
-    return `“${acc}” isn't a shortcut yoji understands. Pick another one.`;
+    return `“${acc}” isn't a shortcut Kepler understands. Pick another one.`;
   }
   if (!ok) return taken(acc);
   current = acc;

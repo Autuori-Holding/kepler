@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// pnpm oss:first-import <sha> [--push <git url>] [--out <dir>] [--verify]: the one-time first import of yoji/ into a new, empty,
+// pnpm oss:first-import <sha> [--push <git url>] [--out <dir>] [--verify]: the one-time first import of kepler/ into a new, empty,
 // private firecrawl/yoji (private/first-import.md). firecrawl/yoji starts from a fresh history, never from this repo's:
-// yoji/'s history holds everything the export leaves out, and the leak gate scans files, never history.
+// kepler/'s history holds everything the export leaves out, and the leak gate scans files, never history.
 //
 // It runs pnpm oss:export at that commit, which fails on a leak, and makes a new repository from the export tree alone
-// with exactly one commit, "Import yoji from <short sha>", as the neutral export identity. oss:sync reads that message
+// with exactly one commit, "Import kepler from <short sha>", as the neutral export identity. oss:sync reads that message
 // to find where the next sync starts. It then checks the new repository and refuses it unless it has one ref (main),
 // one commit with no parent, no alternates, no object the commit doesn't reach, and exactly the files and blobs the
 // export's manifest lists, none of them a path the export leaves out; and the strict leak gate passes on the files as
@@ -12,7 +12,7 @@
 // carries: all of the export's .github/workflows, ci.yml, release.yml and release-notify.yml included. --verify then
 // runs the export's own install, typecheck, tests and build (as pnpm oss:export --verify does) on a checkout of the commit.
 //
-// Without --push it stops there and leaves the repository at <out>/yoji.git (default out/oss-first-import/<short sha>)
+// Without --push it stops there and leaves the repository at <out>/kepler.git (default out/oss-first-import/<short sha>)
 // to inspect. --push <url> pushes main, and only main, from that repository to a GitHub https URL or a local path. It
 // refuses a target that is this repo or one of its remotes, a target that already has any ref, a commit that isn't on
 // origin/main, and on GitHub a repository the API doesn't report as private. After the push it checks the target has
@@ -26,7 +26,7 @@
 // read GitHub answers with 401, 403 or 404 (a missing App install) can't verify that and refuses. It prints exactly what it
 // replaces, then forces main over that commit with a lease on that sha, so it runs only before any ruleset exists.
 //
-// A GitHub push authenticates with YOJI_SYNC_TOKEN or GH_TOKEN, sent as a header so no log or error message can show it.
+// A GitHub push authenticates with KEPLER_SYNC_TOKEN or GH_TOKEN, sent as a header so no log or error message can show it.
 // GitHub refuses a push that adds .github/workflows from an OAuth token without the workflow scope, so a token whose
 // scopes GitHub lists and that lacks it is refused before anything is exported.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -66,7 +66,7 @@ export function importProblems(gitDir, manifest, leftBehind = []) {
     problems.push(`its commit isn't authored and committed as ${ident.GIT_AUTHOR_NAME} <${ident.GIT_AUTHOR_EMAIL}>.`);
   }
   if (!ad.endsWith(' +0000') || !cd.endsWith(' +0000')) problems.push(`its commit is dated ${ad.split(' ')[1]} (author) and ${cd.split(' ')[1]} (committer), not +0000, so it shows the time zone it was made in.`);
-  if (message.trim() !== `Import yoji from ${short}`) problems.push(`its commit message isn't "Import yoji from ${short}".`);
+  if (message.trim() !== `Import kepler from ${short}`) problems.push(`its commit message isn't "Import kepler from ${short}".`);
 
   const dir = g('rev-parse', '--absolute-git-dir');
   for (const f of ['objects/info/alternates', 'objects/info/http-alternates', 'shallow', 'info/grafts']) {
@@ -132,7 +132,7 @@ export function targetProblems(url, top) {
   const gh = githubRepo(url);
   const local = gh ? null : localPath(url);
   if (!gh && !local) return [`${url} is neither a GitHub repository nor a local path.`];
-  if (gh && !/^https:\/\/github\.com\//i.test(url)) return [`use https://github.com/${gh}.git with no credentials in it; the token goes in YOJI_SYNC_TOKEN or GH_TOKEN.`];
+  if (gh && !/^https:\/\/github\.com\//i.test(url)) return [`use https://github.com/${gh}.git with no credentials in it; the token goes in KEPLER_SYNC_TOKEN or GH_TOKEN.`];
   const remotes = lines(git(['remote', '-v'], { cwd: top })).map((l) => l.split(/\s+/)[1]);
   const same = (u) => (gh ? githubRepo(u) === gh : localPath(u) !== null && real(localPath(u)) === real(local));
   if (remotes.some(same)) return [`${url} is a remote of this repo. The first import only ever goes into a new, separate repository.`];
@@ -173,7 +173,7 @@ export function boilerplateProblems(url, sha, auth = {}) {
   const names = refs.map(([, name]) => name);
   if (names.length !== 1 || names[0] !== 'refs/heads/main') return { problems: [`${url} has ${names.length} refs (${names.join(', ') || 'none'}), not just main, so it isn't a repository GitHub just created.`] };
   const head = refs[0][0];
-  const dir = mkdtempSync(join(tmpdir(), 'yoji-boilerplate-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kepler-boilerplate-'));
   try {
     git(['init', '-q', '--bare', '--template=', dir]);
     const fetched = spawnSync('git', ['--git-dir', dir, 'fetch', '-q', '--no-tags', url, 'refs/heads/main'], { encoding: 'utf8', env: { ...process.env, ...CLEAN, ...auth } });
@@ -296,7 +296,7 @@ async function main() {
   const sha = git(['rev-parse', '--verify', `${rev}^{commit}`], { cwd: top });
   const short = sha.slice(0, 12);
   const out = resolve(opt('--out') ?? join(ROOT, 'out', 'oss-first-import', short));
-  const token = process.env.YOJI_SYNC_TOKEN || process.env.GH_TOKEN || '';
+  const token = process.env.KEPLER_SYNC_TOKEN || process.env.GH_TOKEN || '';
   const auth = token ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` } : {};
 
   if (push) {
@@ -304,7 +304,7 @@ async function main() {
     if (spawnSync('git', ['merge-base', '--is-ancestor', sha, 'refs/remotes/origin/main'], { cwd: top }).status !== 0) {
       problems.push(`${short} isn't on origin/main. Import only a merged commit, after git fetch origin main.`);
     }
-    if (githubRepo(push) && !token) problems.push('a GitHub push needs YOJI_SYNC_TOKEN or GH_TOKEN.');
+    if (githubRepo(push) && !token) problems.push('a GitHub push needs KEPLER_SYNC_TOKEN or GH_TOKEN.');
     if (problems.length) throw new Refusal(problems);
     const remote = await remoteProblems(push, token, auth, replace);
     if (remote.problems.length) throw new Refusal(remote.problems);
@@ -318,12 +318,12 @@ async function main() {
   const manifest = JSON.parse(readFileSync(join(exported, 'manifest.json'), 'utf8'));
   if (manifest.privateSha !== sha) throw new Refusal([`the export's manifest is for ${manifest.privateSha}, not ${sha}.`]);
 
-  const repo = join(out, 'yoji.git');
+  const repo = join(out, 'kepler.git');
   git(['init', '-q', '--bare', '--template=', '-b', 'main', repo]);
   const env = { GIT_DIR: repo, GIT_WORK_TREE: tree, GIT_INDEX_FILE: join(out, 'index') };
   git(['add', '-A', '-f', '.'], { cwd: tree, env });
   const root = git(['write-tree'], { cwd: tree, env });
-  const commit = git(['commit-tree', root, '-m', `Import yoji from ${short}`], { cwd: tree, env: { ...env, ...exportCommitEnv() } });
+  const commit = git(['commit-tree', root, '-m', `Import kepler from ${short}`], { cwd: tree, env: { ...env, ...exportCommitEnv() } });
   git(['--git-dir', repo, 'update-ref', 'refs/heads/main', commit]);
   rmSync(join(out, 'index'));
 
@@ -351,7 +351,7 @@ async function main() {
   const workflows = manifest.files.map((f) => f.path).filter((p) => p.startsWith('.github/workflows/')).sort();
   console.log(`oss:first-import: commit ${commit}, tree ${root}, no parent, authored and committed as ${EXPORT_IDENT.GIT_AUTHOR_NAME} <${EXPORT_IDENT.GIT_AUTHOR_EMAIL}>, ${manifest.files.length} files.`);
   console.log(`oss:first-import: workflows: ${workflows.join(', ') || 'none'}.`);
-  console.log(`oss:first-import: ${repo} holds one commit, ${commit.slice(0, 12)} "Import yoji from ${short}", with the ${manifest.files.length} exported files and nothing else.`);
+  console.log(`oss:first-import: ${repo} holds one commit, ${commit.slice(0, 12)} "Import kepler from ${short}", with the ${manifest.files.length} exported files and nothing else.`);
 
   if (!push) {
     console.log('oss:first-import: nothing was pushed. Push it with --push <url> (private/first-import.md).');

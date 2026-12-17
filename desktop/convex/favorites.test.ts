@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 async function deployment() {
-  vi.stubEnv('YOJI_DEV_OPEN', '');
+  vi.stubEnv('KEPLER_DEV_OPEN', '');
   const t = convexTest(schema, modules);
   const { userId, session } = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', { email: 'owner@example.com' });
@@ -26,7 +26,7 @@ async function deployment() {
 describe('favorites pref', () => {
   it('keeps your favorite conversations in order, so another Mac sees the same list', async () => {
     const t = await deployment();
-    const list = JSON.stringify(['capy:c1', `${CANVAS}:a1`, 'yoji:y1']);
+    const list = JSON.stringify(['capy:c1', `${CANVAS}:a1`, 'kepler:y1']);
     await t.mutation(api.prefs.set, { name: 'favorites', value: '[]', ifUnset: true });
     await t.mutation(api.prefs.set, { name: 'favorites', value: list });
     expect(await t.query(api.prefs.get, {})).toEqual({ favorites: list });

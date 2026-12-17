@@ -1,5 +1,5 @@
-// Which tools from a connected MCP server yoji Agent may run without asking (Settings → Agent tools). Everything here
-// is a guess from what the server says about itself, so it only ever makes yoji ask more: a tool runs without a card
+// Which tools from a connected MCP server Kepler Agent may run without asking (Settings → Agent tools). Everything here
+// is a guess from what the server says about itself, so it only ever makes Kepler ask more: a tool runs without a card
 // only when the user marked it "run without asking", and once a turn has read Inbox, Slack, Asana, docs or another
 // tool's answer, a tool that could carry that text out (any string argument the model fills in, ids and dates
 // included, a messaging name, or no read-only mark) asks again whatever its marking.

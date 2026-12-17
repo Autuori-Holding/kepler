@@ -1,4 +1,4 @@
-// A quiet line while the connection to yoji's server is down: in the sidebar's foot, or floating in the corner while
+// A quiet line while the connection to Kepler's server is down: in the sidebar's foot, or floating in the corner while
 // the sidebar is hidden. Nothing is lost meanwhile: sends wait on this Mac and go once it's back, each saying so.
 // Surfaces that haven't loaded yet show Offline in place of their skeleton after the same delay.
 import { useEffect, useState, type ReactElement } from 'react';
@@ -17,7 +17,7 @@ const TRYING_MS = 1500;
 /** When the connection went down, shared by every view that asks, so one opened later doesn't wait out the delay again. */
 let downAt: number | null = null;
 
-/** Whether yoji's server has been out of reach for longer than a blip. */
+/** Whether Kepler's server has been out of reach for longer than a blip. */
 export function useOffline(): boolean {
   const up = useConnected();
   const [down, setDown] = useState(() => !up && downAt !== null && Date.now() - downAt >= SHOW_AFTER_MS);

@@ -144,7 +144,7 @@ export interface UI {
   detail: string | null;
   /** An Inbox item to select once Inbox shows (from a notification). */
   inboxFocus: string | null;
-  /** The Inbox item on screen, which yoji Agent's chip names while the Inbox shows. */
+  /** The Inbox item on screen, which Kepler Agent's chip names while the Inbox shows. */
   inboxItem: { id: string; label: string } | null;
   /** An Agents chat (its key) to open once Agents shows (from a notification or the Inbox). */
   agentFocus: string | null;
@@ -165,7 +165,7 @@ export interface UI {
   /** Where a session or Google event being dragged or resized currently sits; `left` and `width` keep the place it had in its column when lifted. */
   moving: { id: string; day: string; start: number; end: number; left: string; width: string } | null;
   layers: Layer[];
-  /** yoji Agent's panel (⌘J) is open. */
+  /** Kepler Agent's panel (⌘J) is open. */
   agent: boolean;
   /** The open panel is minimized to a pill in the corner, keeping its chat and draft. */
   agentMin: boolean;
@@ -179,7 +179,7 @@ export interface UI {
   flightOffered: boolean;
   /** The agents list's width after a drag on its edge (ListRail.tsx), or null for the default; remembered across launches. */
   agentListW: number | null;
-  /** yoji Agent's docked column width after a drag on its edge (AgentColumn.tsx), or null for the default; remembered across launches. */
+  /** Kepler Agent's docked column width after a drag on its edge (AgentColumn.tsx), or null for the default; remembered across launches. */
   agentW: number | null;
   /** The last settings section shown this session. */
   settingsSection: SettingsSection;
@@ -201,7 +201,7 @@ export interface UI {
   tick: number;
 }
 
-const PREFS_KEY = 'yoji.display';
+const PREFS_KEY = 'kepler.display';
 
 const PREF_KEYS = ['layout', 'group', 'order', 'hidden', 'showEmpty', 'showSubtasks', 'folded', 'filters', 'display', 'density', 'weekStart', 'timeFormat', 'clearChats', 'language', 'sideHidden', 'sideW', 'flight', 'agentListW', 'agentW', 'pjTab'] as const;
 type Prefs = Pick<UI, (typeof PREF_KEYS)[number]>;
@@ -244,7 +244,7 @@ setWeekStart(prefs.weekStart === 'sunday');
 applyLanguage(prefs.language);
 setTimeFormat(prefs.timeFormat, locale());
 
-/** Draws the app in the Language setting's language, or for System in the first of this Mac's languages yoji has. */
+/** Draws the app in the Language setting's language, or for System in the first of this Mac's languages Kepler has. */
 function applyLanguage(pref: LanguagePref): void {
   const tags = globalThis.navigator?.languages ?? [];
   const lang = resolveLanguage(languagePref(pref), tags);
@@ -252,16 +252,16 @@ function applyLanguage(pref: LanguagePref): void {
   if (globalThis.document) document.documentElement.lang = lang;
 }
 
-const PROFILE_KEY = 'yoji.profile';
+const PROFILE_KEY = 'kepler.profile';
 export const DEFAULT_PROFILE: Profile = { name: '', title: '', photo: '' };
 
-const AGENT_LAST_KEY = 'yoji.agentLast';
+const AGENT_LAST_KEY = 'kepler.agentLast';
 /**
  * Settings that are gone, forgotten on launch: Hide agents, so no Captain chat stays without its agents' messages, and
  * the old Agents list's All, Capy and agent tab. The agents panel's old beta switch lived in PREFS_KEY, which loadPrefs
  * reads only PREF_KEYS from, so any value it was left at is ignored.
  */
-const GONE_KEYS = ['yoji.capy.hideAgents', 'yoji.agentsFilter'];
+const GONE_KEYS = ['kepler.capy.hideAgents', 'kepler.agentsFilter'];
 
 function forgetGoneKeys(): void {
   try {

@@ -1,4 +1,4 @@
-// Slack files need the user's token, so thread images and videos load through yoji: a signed, expiring URL per file
+// Slack files need the user's token, so thread images and videos load through kepler: a signed, expiring URL per file
 // that this HTTP action checks before fetching the file from Slack with the connection's token. Inbox images copied
 // into storage load the same way, so a copied link stops working once it expires. Apps re-sign each link window
 // (@shared/fileLinks), so a link lives 1 to 2 hours; app builds from before that get the old 2 to 3 days.
@@ -22,7 +22,7 @@ const unb64url = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '
 async function mac(data: string): Promise<string> {
   const secret = process.env.FILE_PROXY_SECRET;
   if (!secret) throw new Error('FILE_PROXY_SECRET is not set');
-  if (secret.length < MIN_SECRET) throw new Error(`FILE_PROXY_SECRET is shorter than ${MIN_SECRET} characters, so yoji won’t sign file links with it. Set a random one: openssl rand -hex 32`);
+  if (secret.length < MIN_SECRET) throw new Error(`FILE_PROXY_SECRET is shorter than ${MIN_SECRET} characters, so Kepler won’t sign file links with it. Set a random one: openssl rand -hex 32`);
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64url(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data)))));
 }

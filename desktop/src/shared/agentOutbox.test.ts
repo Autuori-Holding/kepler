@@ -1,4 +1,4 @@
-// Ask yoji's durable sends and Stops: kept on the device
+// Ask Kepler's durable sends and Stops: kept on the device
 // until the server has them, sent once after a reconnect or a relaunch, and Stop holds where you pressed it.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessage } from './agentClient';
@@ -53,7 +53,7 @@ const msg = (m: Partial<Omit<AgentMessage, '_id'>> & { _id: string; role: AgentM
 
 afterEach(() => vi.useRealTimers());
 
-describe('Ask yoji outbox', () => {
+describe('Ask Kepler outbox', () => {
   it('keeps a question asked offline through a crash and sends it once, under its requestId, when the connection is back', async () => {
     const disk = diskOf();
     let app = await launch(disk.store);
@@ -104,10 +104,10 @@ describe('Ask yoji outbox', () => {
   it('a question the server refuses stays with Retry and Remove, and goes once more only on Retry', async () => {
     const app = await launch(diskOf().store);
     let refuse = true;
-    const link = connOf(true, () => (refuse ? new Error('yoji Agent is still answering') : { chatId: 'chat1', messageId: 'r9' }));
+    const link = connOf(true, () => (refuse ? new Error('Kepler Agent is still answering') : { chatId: 'chat1', messageId: 'r9' }));
     app.queueAgentSend(link.conn, { id: 'q3', chat: 'chat1', text: 'Again', context: null });
     await flush();
-    expect(app.sendsIn(app.agentOutbox(), 'chat1', [])).toEqual([expect.objectContaining({ failed: 'yoji Agent is still answering' })]);
+    expect(app.sendsIn(app.agentOutbox(), 'chat1', [])).toEqual([expect.objectContaining({ failed: 'Kepler Agent is still answering' })]);
     app.resumeAgentOutbox(link.conn);
     await flush();
     expect(link.calls).toHaveLength(1);

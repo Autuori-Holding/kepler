@@ -1,4 +1,4 @@
-// yoji › Acknowledgements: the licence texts the app ships, in a window of their own. electron-builder.cjs copies every
+// Kepler › Acknowledgements: the licence texts the app ships, in a window of their own. electron-builder.cjs copies every
 // file below into Contents/Resources/licenses/, and release.yml's Verify step fails when one is missing from the app.
 import { app, BrowserWindow, nativeTheme } from 'electron';
 import { readFileSync } from 'node:fs';
@@ -6,10 +6,10 @@ import { basename, join } from 'node:path';
 import { WINDOW_BG } from '../shared/theme';
 import { t } from '../shared/i18n';
 
-/** What the window lists, in order: a title and the file's path in yoji/. The app ships each one under its base name. */
+/** What the window lists, in order: a title and the file's path in Kepler/. The app ships each one under its base name. */
 export const LICENSE_FILES = [
-  { title: 'yoji (Apache License 2.0)', from: 'LICENSE' },
-  { title: 'yoji notice', from: 'NOTICE' },
+  { title: 'Kepler (Apache License 2.0)', from: 'LICENSE' },
+  { title: 'Kepler notice', from: 'NOTICE' },
   { title: 'Third-party notices', from: 'THIRD_PARTY_NOTICES.md' },
   { title: 'Third-party licences', from: 'licenses/THIRD_PARTY_LICENSES.txt' },
   { title: 'Terminal licences', from: 'licenses/VDO_TERMINAL_LICENSES.txt' },

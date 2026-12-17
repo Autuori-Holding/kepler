@@ -36,7 +36,7 @@ let urls: string[] = [];
 beforeEach(() => {
   rpcs = [];
   urls = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     urls.push(String(input));
     const h = new Headers(init?.headers), m = JSON.parse(String(init?.body));
@@ -122,7 +122,7 @@ describe('Settings → Agent tools', () => {
     expect(new Set(urls)).toEqual(new Set([keyed]));
   });
 
-  it('lets yoji Agent call an allowed tool marked to run without asking, and offers the deployment’s docs tools only with an agent connection', async () => {
+  it('lets Kepler Agent call an allowed tool marked to run without asking, and offers the deployment’s docs tools only with an agent connection', async () => {
     vi.useFakeTimers();
     const t = convexTest(schema, modules);
     await t.mutation(api.data.init, {});

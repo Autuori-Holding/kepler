@@ -7,7 +7,7 @@ const flags = { canUndo: false, canRedo: false, canCut: false, canCopy: true, ca
 const roles = (items: ReturnType<typeof textMenuItems>) => items.map((i) => (i.type === 'separator' ? '-' : `${i.role}${i.enabled === false ? ' (off)' : ''}`));
 
 describe('right-click on text', () => {
-  it('offers Copy on selected text, such as a yoji Agent reply', () => {
+  it('offers Copy on selected text, such as a Kepler Agent reply', () => {
     expect(roles(textMenuItems({ isEditable: false, selectionText: 'Moved YJ-41 to Friday', editFlags: flags }))).toEqual(['copy']);
   });
 

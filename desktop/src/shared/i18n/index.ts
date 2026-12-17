@@ -1,4 +1,4 @@
-// yoji's languages: one message catalog per language in ./locales, shared by the Mac app, the phone app and the
+// Kepler's languages: one message catalog per language in ./locales, shared by the Mac app, the phone app and the
 // backend (push text). A message is a string with {name} slots, or plural forms picked by {count}. Dates and numbers
 // go through Intl with locale(), never through English names glued together.
 //
@@ -8,7 +8,7 @@ import { catalogs, type Catalog, type Key, type Message } from './locales';
 
 export type { Key, Message } from './locales';
 
-/** The languages yoji ships, English first. */
+/** The languages Kepler ships, English first. */
 export const LANGUAGES = ['en', 'fr', 'es', 'de', 'ja'] as const;
 export type Lang = (typeof LANGUAGES)[number];
 /** The Language setting: follow the device, or one language. */
@@ -30,7 +30,7 @@ export const languagePref = (value: string | null | undefined): LanguagePref => 
 
 const base = (tag: string): string => tag.toLowerCase().split(/[-_]/)[0] ?? '';
 
-/** The first of the device's languages (BCP 47 tags, preferred first) that yoji has, else English. */
+/** The first of the device's languages (BCP 47 tags, preferred first) that Kepler has, else English. */
 export function matchLanguage(tags: readonly string[]): Lang {
   for (const tag of tags) {
     const b = base(tag);

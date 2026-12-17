@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsInMarkup, tagCallsInText, toolCallsInText, withoutToolCalls } from './toolCallText';
 
-// The reply yoji Agent saved on Nov 30 when Claude Sonnet 5.5 on the house route (text only) wrote its own tool-call
+// The reply Kepler Agent saved on Nov 30 when Claude Sonnet 5.5 on the house route (text only) wrote its own tool-call
 // markup instead of a JSON step: four getTask calls, none of them run, shown as the answer.
 export const LEAKED = '<invoke name="getTask">\n<parameter name="task">YJ-108</parameter>\n</invoke>\n<invoke name="getTask">\n<parameter name="task">YJ-107</parameter>\n</invoke>\n<invoke name="getTask">\n<parameter name="task">YJ-105</parameter>\n</invoke>\n\n\n\n<invoke name="getTask">\n<parameter name="task">YJ-113</parameter>\n</invoke>';
 const FENCE = '\x60\x60\x60';

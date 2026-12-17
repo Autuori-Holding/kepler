@@ -22,20 +22,20 @@ describe('index.html’s Content-Security-Policy', () => {
     expect(content).toBe(rendererCsp('', { dev: true }));
   });
 
-  it('leaves a build, whose policy app://yoji sends as a header for the deployment it is on', () => {
+  it('leaves a build, whose policy app://kepler sends as a header for the deployment it is on', () => {
     const built = html('build');
-    expect(built).not.toMatch(/Content-Security-Policy|%YOJI_CSP%/);
+    expect(built).not.toMatch(/Content-Security-Policy|%KEPLER_CSP%/);
     expect(built).toContain('<meta name="viewport"');
   });
 
   it('refuses an index.html that lost its placeholder rather than run without a policy', () => {
-    for (const command of ['serve', 'build'] as const) expect(() => html(command, '<html><head></head></html>')).toThrow(/%YOJI_CSP%/);
+    for (const command of ['serve', 'build'] as const) expect(() => html(command, '<html><head></head></html>')).toThrow(/%KEPLER_CSP%/);
   });
 
   it('is filled in by the desktop app’s and the browser preview’s Vite configs', async () => {
     const names = (plugins: unknown) => (plugins as Plugin[]).flat().map((p) => p?.name);
     const mac = await (electronConfig as unknown as (env: { command: string; mode: string }) => Promise<{ renderer: { plugins: unknown } }> | { renderer: { plugins: unknown } })({ command: 'build', mode: 'production' });
-    expect(names(mac.renderer.plugins)).toContain('yoji-csp');
-    expect(names(webConfig.plugins)).toContain('yoji-csp');
+    expect(names(mac.renderer.plugins)).toContain('kepler-csp');
+    expect(names(webConfig.plugins)).toContain('kepler-csp');
   });
 });

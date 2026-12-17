@@ -23,7 +23,7 @@ afterEach(() => {
 
 type T = ReturnType<typeof convexTest>;
 
-/** A plain chat with one working reply, sent at `readAt`; null is a chat from before yoji kept read state. */
+/** A plain chat with one working reply, sent at `readAt`; null is a chat from before Kepler kept read state. */
 async function turn(t: T, title: string, readAt: number | null = NOW - 5_000): Promise<{ chat: Id<'agentChats'>; reply: Id<'agentMessages'> }> {
   return t.run(async (ctx) => {
     const chat = await ctx.db.insert('agentChats', { title, createdAt: NOW - 10_000, updatedAt: NOW - 5_000, plain: true, ...(readAt !== null ? { readAt } : {}) });

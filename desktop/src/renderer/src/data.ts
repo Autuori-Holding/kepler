@@ -43,7 +43,7 @@ export { subscribe as subscribeModel };
 export const getConn = (): { ready: boolean; error: string | null } => conn;
 export const useConn = (): { ready: boolean; error: string | null } => useSyncExternalStore(subscribe, getConn);
 const getAgentConn = (): AgentConn | null => agentConn;
-/** The connection yoji Agent uses: the same client, so its edits land in this window's snapshot. */
+/** The connection Kepler Agent uses: the same client, so its edits land in this window's snapshot. */
 export const useAgentConn = (): AgentConn | null => useSyncExternalStore(subscribe, getAgentConn);
 
 /** The window's Convex client, for the screens that call functions of their own (Settings → Account). */
@@ -61,7 +61,7 @@ export async function settled(ms: number): Promise<boolean> {
 
 /**
  * Connects to Convex and keeps the snapshot (with any pending optimistic updates) in `model`. `signedIn` signs the
- * connection in to this Mac's yoji account with tokens from the main process.
+ * connection in to this Mac's Kepler account with tokens from the main process.
  */
 export function connect(url: string, signedIn = false): void {
   unwatch?.();
@@ -120,7 +120,7 @@ export function run(op: Op): Promise<OpReturn> {
 interface UndoItem {
   entries: UndoEntry[] | null;
   ready: Promise<void>;
-  /** Undo for changes outside yoji's own tables (Google Calendar edits); resolves false when it failed. */
+  /** Undo for changes outside Kepler's own tables (Google Calendar edits); resolves false when it failed. */
   revert?: () => Promise<boolean>;
 }
 const UNDO: UndoItem[] = [];
@@ -197,7 +197,7 @@ function applyRemap(remap: Record<string, string>) {
   setUI({ sel: ui.sel ? { ...ui.sel, id: m(ui.sel.id) } : null, detail: ui.detail ? m(ui.detail) : null, project: ui.project ? m(ui.project) : null });
 }
 
-/** Adds an action taken in another yoji window to this window's undo stack. */
+/** Adds an action taken in another Kepler window to this window's undo stack. */
 export function pushUndo(entries: UndoEntry[]): void {
   invalidateToastUndo();
   UNDO.push({ entries, ready: Promise.resolve() });

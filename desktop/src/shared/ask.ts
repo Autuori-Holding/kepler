@@ -1,9 +1,9 @@
 // Decision cards: a Captain asks you to approve something or pick between options by putting one marker per decision in
 // its needs-you message, an HTML comment Capy's markdown doesn't draw:
 //
-//   <!-- yoji:ask {"id":"orbit-post","title":"Publish the Orbit post","summary":"One sentence.","options":[{"label":"Publish","reply":"go on orbit-post"},{"label":"Hold","reply":"no on orbit-post"}]} -->
+//   <!-- kepler:ask {"id":"orbit-post","title":"Publish the Orbit post","summary":"One sentence.","options":[{"label":"Publish","reply":"go on orbit-post"},{"label":"Hold","reply":"no on orbit-post"}]} -->
 //
-// yoji draws a card for each one, and tapping an option sends its reply as your message in the Captain's chat. Without
+// Kepler draws a card for each one, and tapping an option sends its reply as your message in the Captain's chat. Without
 // options the card offers Approve ("go on <id or title>") and Deny ("no on <id or title>"). The format is written up in
 // the PR that added it and in the Captain drive's handoffs/ask-card-format.md.
 import { shipMarkers, shipRows, type ShipRow } from './ship';
@@ -11,7 +11,7 @@ import { shipMarkers, shipRows, type ShipRow } from './ship';
 /**
  * A picture on a decision card: `src` is an https URL or a Capy Drive file as `drive://<location>/<path>`, `alt` says
  * what it shows (and stands in for it when it can't load), and `fileId` is the drive file's copy on the Captain's
- * message once capy:view has matched it there, which is how yoji gets a link to it.
+ * message once capy:view has matched it there, which is how Kepler gets a link to it.
  */
 export interface AskImage { src: string; alt: string; fileId?: string }
 /** One choice on a decision card and the exact message it sends, with the picture of what it picks when the Captain gave one. */
@@ -33,8 +33,8 @@ export const ASK_OPTIONS_MAX = 5;
 /** The most pictures a card shows above its options; later ones are dropped. */
 export const ASK_IMAGES_MAX = 6;
 
-const MARKER = /<!--\s*yoji:ask\b([\s\S]*?)-->/g;
-const CLOSE = /<!--\s*yoji:close\b([\s\S]*?)-->/g;
+const MARKER = /<!--\s*kepler:ask\b([\s\S]*?)-->/g;
+const CLOSE = /<!--\s*kepler:close\b([\s\S]*?)-->/g;
 const one = (s: unknown): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '');
 const same = (a: string, b: string) => one(a).toLowerCase() === one(b).toLowerCase();
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -123,7 +123,7 @@ function readAsks(text: string): { asks: Ask[]; broken: string[] } {
 
 /**
  * A card the agent closes itself because it got its answer some other way, in a later message of its own:
- * `<!-- yoji:close {"id":"orbit-post"} -->` for a decision (its id), or `{"repo":"lumen/site","number":244}` for a ship request.
+ * `<!-- kepler:close {"id":"orbit-post"} -->` for a decision (its id), or `{"repo":"lumen/site","number":244}` for a ship request.
  */
 export type CardClose = { id: string } | { repo: string; number: number };
 
@@ -143,10 +143,10 @@ export function closeMarkers(text: string): { closes: CardClose[]; broken: strin
   return { closes, broken };
 }
 
-/** Why each broken yoji:ship, yoji:ask and yoji:close marker in a message was skipped, so a Captain's typo doesn't pass unnoticed. */
+/** Why each broken kepler:ship, kepler:ask and kepler:close marker in a message was skipped, so a Captain's typo doesn't pass unnoticed. */
 export const brokenMarkers = (text: string): string[] => [...shipMarkers(text).broken, ...readAsks(text).broken, ...closeMarkers(text).broken];
 
-/** A message without its decision and close markers, which only yoji reads. */
+/** A message without its decision and close markers, which only Kepler reads. */
 export const stripAsk = (text: string): string => text.replace(MARKER, '').replace(CLOSE, '');
 
 /** What "Other…" sends: the decision's name, a colon, and what you wrote. */
@@ -184,7 +184,7 @@ export function decisionCards(text: string, yours: readonly string[]): { ships: 
 export interface MessageFile { fileId: string; name?: string; location?: string; path?: string }
 
 /**
- * A decision's drive pictures matched to the files on the Captain's message, so yoji can ask Capy for a link: the
+ * A decision's drive pictures matched to the files on the Captain's message, so Kepler can ask Capy for a link: the
  * drive reference with the same location and path, else the only one with that path, else the only file with that
  * name. A drive picture the Captain didn't attach stays without a fileId and shows its alt text.
  */

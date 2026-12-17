@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Drive links in any Markdown yoji draws: a Captain's [folder/](drive://…/folder/) used to be a dead grey chip. Files and
-// folders now open (in yoji when the chat has the file's copy, else in Capy Drive), and an MP4 or MOV the chat has a copy
+// Drive links in any Markdown Kepler draws: a Captain's [folder/](drive://…/folder/) used to be a dead grey chip. Files and
+// folders now open (in Kepler when the chat has the file's copy, else in Capy Drive), and an MP4 or MOV the chat has a copy
 // of plays in place. A malformed or foreign link opens nothing.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

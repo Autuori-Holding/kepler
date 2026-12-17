@@ -1,4 +1,4 @@
-// Settings › yoji Agent: the standing instructions and skills every yoji Agent run gets (src/shared/agentGuidance.ts
+// Settings › Kepler Agent: the standing instructions and skills every Kepler Agent run gets (src/shared/agentGuidance.ts
 // has the rules and the prompt). Workspace instructions start as the built-in default until edited, so a newer default
 // reaches an account that never changed them; personal ones start empty. Skills are rows with their SKILL.md and files.
 import { ConvexError, v } from 'convex/values';
@@ -24,7 +24,7 @@ export async function loadGuidance(ctx: QueryCtx, all = false): Promise<Guidance
   };
 }
 
-/** What Settings › yoji Agent shows: both levels (and the default workspace text, for Reset) and every skill. */
+/** What Settings › Kepler Agent shows: both levels (and the default workspace text, for Reset) and every skill. */
 export const settings = userQuery({
   args: {},
   handler: async (ctx) => {
@@ -78,7 +78,7 @@ export const saveSkill = userMutation({
       await ctx.db.patch(own, { ...fields, ...(enabled !== undefined ? { enabled } : {}), updatedAt: now });
       return { id: own as string };
     }
-    if ((await ctx.db.query('agentSkills').collect()).length >= SKILLS_MAX) throw new ConvexError(`yoji Agent holds at most ${SKILLS_MAX} skills. Delete one first`);
+    if ((await ctx.db.query('agentSkills').collect()).length >= SKILLS_MAX) throw new ConvexError(`Kepler Agent holds at most ${SKILLS_MAX} skills. Delete one first`);
     return { id: (await ctx.db.insert('agentSkills', { ...fields, enabled: enabled ?? true, createdAt: now, updatedAt: now })) as string };
   },
 });

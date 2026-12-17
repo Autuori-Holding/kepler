@@ -1,5 +1,5 @@
 // Auto-update for official Mac releases. Only a build from the release workflow ships app-update.yml: electron-builder
-// writes it when YOJI_RELEASE=1 gives it a publish target (electron-builder.cjs). Local and private builds have no
+// writes it when KEPLER_RELEASE=1 gives it a publish target (electron-builder.cjs). Local and private builds have no
 // such file, so they never check for updates and a public release can never replace them.
 // The Windows and Linux previews have no publish target, so they never carry the file: nothing would check who made an
 // update for them, since the feed's sha512 comes from the same release as the download.
@@ -35,15 +35,15 @@ export function followUpdates(updater: Updater, notify: (version: string) => voi
   updater.autoDownload = false;
   updater.on('update-available', (info: UpdateInfo & { tag?: string }) => {
     if (!fromVersionTag(info)) {
-      console.warn(`yoji: ignoring update ${info.version}, published under the tag ${info.tag ?? 'none'}, not v${info.version}`);
+      console.warn(`Kepler: ignoring update ${info.version}, published under the tag ${info.tag ?? 'none'}, not v${info.version}`);
       return;
     }
-    void updater.downloadUpdate().catch((e: unknown) => console.warn('yoji: update download failed', e));
+    void updater.downloadUpdate().catch((e: unknown) => console.warn('Kepler: update download failed', e));
   });
   updater.on('update-downloaded', (info: UpdateInfo) => notify(info.version));
 }
 
-/** Checks now and every 6 hours. A downloaded update installs when yoji quits, and a notification says once it's ready. */
+/** Checks now and every 6 hours. A downloaded update installs when Kepler quits, and a notification says once it's ready. */
 export function startUpdates(): void {
   if (!updatesOn(app.isPackaged, process.resourcesPath)) return;
   followUpdates(autoUpdater, (version) =>
@@ -52,7 +52,7 @@ export function startUpdates(): void {
       body: `${app.name} version ${version} has been downloaded and will be automatically installed on exit`,
     }).show(),
   );
-  const check = (): void => void autoUpdater.checkForUpdates().catch((e: unknown) => console.warn('yoji: update check failed', e));
+  const check = (): void => void autoUpdater.checkForUpdates().catch((e: unknown) => console.warn('Kepler: update check failed', e));
   check();
   setInterval(check, EVERY);
 }

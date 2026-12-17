@@ -15,26 +15,26 @@ const PRIVATE = { appId: 'com.example.private', signIdentity: 'Developer ID Appl
 
 describe('buildConfig', () => {
   it('ships releases as the release id, signed only by the release identity and team', () => {
-    expect(buildConfig({ YOJI_RELEASE: '1', YOJI_SIGN_IDENTITY: IDENTITY, YOJI_TEAM_ID: TEAM }, PRIVATE)).toEqual({
+    expect(buildConfig({ KEPLER_RELEASE: '1', KEPLER_SIGN_IDENTITY: IDENTITY, KEPLER_TEAM_ID: TEAM }, PRIVATE)).toEqual({
       release: true,
       appId: RELEASE_APP_ID,
       signIdentity: IDENTITY,
       teamId: TEAM,
     });
-    expect(buildConfig({ YOJI_RELEASE: '1' }, PRIVATE).signIdentity).toBe('');
+    expect(buildConfig({ KEPLER_RELEASE: '1' }, PRIVATE).signIdentity).toBe('');
   });
 
   it('refuses another app id for a release', () => {
-    expect(() => buildConfig({ YOJI_RELEASE: '1', YOJI_APP_ID: 'com.example.private' }, {})).toThrow(/Releases ship as/);
+    expect(() => buildConfig({ KEPLER_RELEASE: '1', KEPLER_APP_ID: 'com.example.private' }, {})).toThrow(/Releases ship as/);
   });
 
   it('keeps private and local builds as they are', () => {
     expect(buildConfig({}, PRIVATE)).toEqual({ release: false, appId: PRIVATE.appId, signIdentity: PRIVATE.signIdentity, teamId: '' });
-    expect(buildConfig({ YOJI_TEAM_ID: TEAM }, {})).toEqual({ release: false, appId: 'dev.kepler.desktop', signIdentity: '', teamId: '' });
+    expect(buildConfig({ KEPLER_TEAM_ID: TEAM }, {})).toEqual({ release: false, appId: 'dev.kepler.desktop', signIdentity: '', teamId: '' });
   });
 
   it('refuses the release id outside a release', () => {
-    expect(() => buildConfig({ YOJI_APP_ID: RELEASE_APP_ID }, {})).toThrow(/only the release workflow builds/);
+    expect(() => buildConfig({ KEPLER_APP_ID: RELEASE_APP_ID }, {})).toThrow(/only the release workflow builds/);
     expect(() => buildConfig({}, { appId: RELEASE_APP_ID })).toThrow(/only the release workflow builds/);
   });
 });
@@ -42,7 +42,7 @@ describe('buildConfig', () => {
 describe('releaseProblem', () => {
   const ok = { appId: RELEASE_APP_ID, identity: IDENTITY, teamId: TEAM, privateBuild: PRIVATE };
 
-  it('accepts the release identity on YOJI_TEAM_ID', () => {
+  it('accepts the release identity on KEPLER_TEAM_ID', () => {
     expect(releaseProblem(ok)).toBeNull();
     expect(releaseProblem({ ...ok, privateBuild: {} })).toBeNull();
   });
@@ -53,12 +53,12 @@ describe('releaseProblem', () => {
   });
 
   it('refuses a missing or malformed team', () => {
-    expect(releaseProblem({ ...ok, teamId: '' })).toMatch(/YOJI_TEAM_ID/);
-    expect(releaseProblem({ ...ok, teamId: 'release12' })).toMatch(/YOJI_TEAM_ID/);
+    expect(releaseProblem({ ...ok, teamId: '' })).toMatch(/KEPLER_TEAM_ID/);
+    expect(releaseProblem({ ...ok, teamId: 'release12' })).toMatch(/KEPLER_TEAM_ID/);
   });
 
   it('refuses an identity that is not a Developer ID', () => {
-    expect(releaseProblem({ ...ok, identity: 'yoji Local Signing' })).toMatch(/Developer ID Application/);
+    expect(releaseProblem({ ...ok, identity: 'kepler Local Signing' })).toMatch(/Developer ID Application/);
     expect(releaseProblem({ ...ok, identity: '' })).toMatch(/Developer ID Application/);
   });
 
@@ -66,7 +66,7 @@ describe('releaseProblem', () => {
     expect(releaseProblem({ ...ok, identity: 'Developer ID Application: Other Inc (OTHER12345)' })).toMatch(/isn't on team/);
   });
 
-  it("refuses the private build's team even when YOJI_TEAM_ID names it", () => {
+  it("refuses the private build's team even when KEPLER_TEAM_ID names it", () => {
     expect(releaseProblem({ ...ok, identity: PRIVATE.signIdentity, teamId: 'PRIVATE999' })).toMatch(/private builds/);
   });
 });
@@ -106,7 +106,7 @@ describe('release workflow', () => {
 
   it('is given no signing key, secret or variable, and signs nothing', () => {
     const code = yml.replace(/^\s*#.*$/gm, '');
-    expect(code).not.toMatch(/secrets\.|vars\.|APPLE_API|MAC_CERTIFICATE|YOJI_SIGN_IDENTITY|YOJI_TEAM_ID|codesign|notar|sign\.cjs|release-dmg/);
+    expect(code).not.toMatch(/secrets\.|vars\.|APPLE_API|MAC_CERTIFICATE|KEPLER_SIGN_IDENTITY|KEPLER_TEAM_ID|codesign|notar|sign\.cjs|release-dmg/);
   });
 
   it('checks the unsigned app before keeping it for the maintainer to sign', () => {
@@ -117,7 +117,7 @@ describe('release workflow', () => {
     expect(verify).toMatch(/CFBundleShortVersionString raw "\$app\/Contents\/Info\.plist"\)" = "\$\{TAG#v\}"/);
     expect(verify).toMatch(/node scripts\/fuses\.mjs "\$app\/Contents\/Frameworks\/Electron Framework\.framework\/Electron Framework" --asar-integrity/);
     const upload = steps('build')[at('build', /upload-artifact/)];
-    expect(upload).toMatch(/name: yoji-mac-unsigned\n/);
+    expect(upload).toMatch(/name: kepler-mac-unsigned\n/);
     expect(upload).toMatch(/retention-days: 7\n/);
   });
 
@@ -154,7 +154,7 @@ describe('release-mac.sh', () => {
   it('signs only the unsigned app the release workflow built from the tag', () => {
     expect(sh).toMatch(/\[ "\$\(git rev-parse HEAD\)" = "\$sha" \]/);
     expect(sh).toMatch(/--workflow release\.yml --commit "\$sha" --status success/);
-    expect(sh).toMatch(/gh run download "\$run" -R "\$repo" -n yoji-mac-unsigned/);
+    expect(sh).toMatch(/gh run download "\$run" -R "\$repo" -n kepler-mac-unsigned/);
     expect(sh).not.toMatch(/pnpm build|electron-vite/);
   });
 
@@ -167,9 +167,9 @@ describe('release-mac.sh', () => {
       'rm -rf dist',
       'open_keychain',
       'read_secrets',
-      'signing=(YOJI_TEAM_ID="$YOJI_TEAM_ID" YOJI_SIGN_IDENTITY="$YOJI_SIGN_IDENTITY" APPLE_API_KEY="$work/notary.p8"',
+      'signing=(KEPLER_TEAM_ID="$KEPLER_TEAM_ID" KEPLER_SIGN_IDENTITY="$KEPLER_SIGN_IDENTITY" APPLE_API_KEY="$work/notary.p8"',
       '  APPLE_API_KEY_ID="$APPLE_API_KEY_ID" APPLE_API_ISSUER="$APPLE_API_ISSUER")',
-      'export YOJI_RELEASE=1 YOJI_RELEASE_REPO="$repo"',
+      'export KEPLER_RELEASE=1 KEPLER_RELEASE_REPO="$repo"',
       'env "${signing[@]}" node scripts/sign.cjs "$app"',
       'close_keychain',
       'pnpm exec electron-builder --mac --arm64 --prepackaged "$app" --publish never',
@@ -180,12 +180,12 @@ describe('release-mac.sh', () => {
   });
 
   it('gives the signing values only to the steps that sign and notarize', () => {
-    const names = ['YOJI_TEAM_ID', 'YOJI_SIGN_IDENTITY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
+    const names = ['KEPLER_TEAM_ID', 'KEPLER_SIGN_IDENTITY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
     expect(sh).toContain(`secrets=(${names.join(' ')})`);
     expect(line(/^unset "\$\{secrets\[@\]\}" APPLE_API_KEY$/)).toBeGreaterThan(-1);
     expect(line(/^unset /)).toBeLessThan(line(/^read_secrets\(\) \{$/));
     expect(sh).toContain('printf -v "$name" %s "$value"');
-    expect(sh).not.toMatch(/export "\$name|export (YOJI_TEAM_ID|YOJI_SIGN_IDENTITY|APPLE_)/);
+    expect(sh).not.toMatch(/export "\$name|export (KEPLER_TEAM_ID|KEPLER_SIGN_IDENTITY|APPLE_)/);
     expect(sh.split('\n').filter((l) => l.includes('"${signing[@]}"'))).toEqual([
       'env "${signing[@]}" node scripts/sign.cjs "$app"',
       'env "${signing[@]}" node scripts/release-dmg.mjs',
@@ -226,14 +226,14 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, before it signs a
 
   /** A repository tagged v0.1.0, then a commit that applies change, and what the check says about that commit. */
   function check(change: (dir: string) => void, env: (sha: string) => Record<string, string> = () => ({}), tagged = true) {
-    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'yoji-release-paths-'));
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'kepler-release-paths-'));
     dirs.push(dir);
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Mara', '-c', 'user.email=mara@example.com', ...args], { cwd: dir, encoding: 'utf8' }).trim();
     git('init', '-q');
     mkdirSync(join(dir, 'scripts'));
-    writeFileSync(join(dir, 'package.json'), '{\n  "name": "yoji",\n  "version": "0.1.0",\n  "private": true\n}\n');
+    writeFileSync(join(dir, 'package.json'), '{\n  "name": "kepler",\n  "version": "0.1.0",\n  "private": true\n}\n');
     writeFileSync(join(dir, 'scripts', 'sign.cjs'), 'sign\n');
-    writeFileSync(join(dir, 'README.md'), 'yoji\n');
+    writeFileSync(join(dir, 'README.md'), 'kepler\n');
     git('add', '.');
     git('commit', '-qm', 'first');
     if (tagged) git('tag', 'v0.1.0');
@@ -242,15 +242,15 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, before it signs a
     git('commit', '-qm', 'second');
     const sha = git('rev-parse', 'HEAD');
     const script = `set -euo pipefail\nfail() { echo "release-mac: $*" >&2; exit 1; }\ntag=v0.1.1\nsha=${sha}\n${gate}\ncheck_release_paths\necho passed\n`;
-    const res = spawnSync('bash', ['-c', script], { cwd: dir, encoding: 'utf8', input: '', env: { ...process.env, YOJI_RELEASE_PATHS_OK: '', ...env(sha) } });
+    const res = spawnSync('bash', ['-c', script], { cwd: dir, encoding: 'utf8', input: '', env: { ...process.env, KEPLER_RELEASE_PATHS_OK: '', ...env(sha) } });
     return { ...res, sha };
   }
-  const bump = (dir: string) => writeFileSync(join(dir, 'package.json'), '{\n  "name": "yoji",\n  "version": "0.1.1",\n  "private": true\n}\n');
+  const bump = (dir: string) => writeFileSync(join(dir, 'package.json'), '{\n  "name": "kepler",\n  "version": "0.1.1",\n  "private": true\n}\n');
 
   it('lets a release through that changes only the version and paths that do not decide signing', () => {
     const res = check((dir) => {
       bump(dir);
-      writeFileSync(join(dir, 'README.md'), 'yoji, changed\n');
+      writeFileSync(join(dir, 'README.md'), 'kepler, changed\n');
     });
     expect(res.stdout).toBe('passed\n');
     expect(res.status).toBe(0);
@@ -265,20 +265,20 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, before it signs a
     expect(res.status).toBe(1);
     expect(res.stdout).toBe('');
     expect(res.stderr).toBe(
-      `release-mac: stopped before signing v0.1.1: release-critical paths changed since v0.1.0 (.pnpmfile.cjs, scripts/sign.cjs). Read them, then run again with YOJI_RELEASE_PATHS_OK=${res.sha} to sign v0.1.1.\n`,
+      `release-mac: stopped before signing v0.1.1: release-critical paths changed since v0.1.0 (.pnpmfile.cjs, scripts/sign.cjs). Read them, then run again with KEPLER_RELEASE_PATHS_OK=${res.sha} to sign v0.1.1.\n`,
     );
   });
 
   it('stops for any change to package.json but its version', () => {
-    const res = check((dir) => writeFileSync(join(dir, 'package.json'), '{\n  "name": "yoji",\n  "version": "0.1.1",\n  "private": true,\n  "pnpm": {}\n}\n'));
+    const res = check((dir) => writeFileSync(join(dir, 'package.json'), '{\n  "name": "kepler",\n  "version": "0.1.1",\n  "private": true,\n  "pnpm": {}\n}\n'));
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('release-critical paths changed since v0.1.0 (package.json). Read them');
   });
 
-  it('goes on once YOJI_RELEASE_PATHS_OK names this commit, and only this one', () => {
+  it('goes on once KEPLER_RELEASE_PATHS_OK names this commit, and only this one', () => {
     const change = (dir: string) => writeFileSync(join(dir, 'scripts', 'sign.cjs'), 'sign differently\n');
-    expect(check(change, () => ({ YOJI_RELEASE_PATHS_OK: 'b'.repeat(40) })).status).toBe(1);
-    const res = check(change, (sha) => ({ YOJI_RELEASE_PATHS_OK: sha }));
+    expect(check(change, () => ({ KEPLER_RELEASE_PATHS_OK: 'b'.repeat(40) })).status).toBe(1);
+    const res = check(change, (sha) => ({ KEPLER_RELEASE_PATHS_OK: sha }));
     expect(res.stdout).toBe('passed\n');
     expect(res.status).toBe(0);
   });
@@ -287,7 +287,7 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, before it signs a
     const res = check(bump, undefined, false);
     expect(res.status).toBe(1);
     expect(res.stderr).toBe(
-      `release-mac: stopped before signing v0.1.1: there is no earlier v* tag to compare its release-critical paths with. Read them, then run again with YOJI_RELEASE_PATHS_OK=${res.sha} to sign v0.1.1.\n`,
+      `release-mac: stopped before signing v0.1.1: there is no earlier v* tag to compare its release-critical paths with. Read them, then run again with KEPLER_RELEASE_PATHS_OK=${res.sha} to sign v0.1.1.\n`,
     );
   });
 
@@ -312,12 +312,12 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, the release keych
 
   /** Runs open, sign, close, open and then ending, against a release keychain that starts locked, and what it left behind. */
   function run(ending: string, { stored = PASSWORD as string | null, terminal = false } = {}) {
-    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'yoji-release-keychain-'));
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'kepler-release-keychain-'));
     dirs.push(dir);
     const home = join(dir, 'home');
     const state = join(dir, 'state');
     const bin = join(dir, 'bin');
-    const kc = join(home, 'Library', 'Keychains', 'yoji-release.keychain-db');
+    const kc = join(home, 'Library', 'Keychains', 'kepler-release.keychain-db');
     const login = join(home, 'Library', 'Keychains', 'login.keychain-db');
     for (const d of [join(home, 'Library', 'Keychains'), join(state, 'items'), bin]) mkdirSync(d, { recursive: true });
     writeFileSync(kc, '');
@@ -325,7 +325,7 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, the release keych
     if (stored !== null) writeFileSync(join(state, 'unlock'), stored);
     writeFileSync(join(state, 'locked'), '');
     writeFileSync(join(state, 'list'), `${login}\n/Library/Keychains/Shared.keychain\n`);
-    const items = { YOJI_TEAM_ID: 'RELEASE123', YOJI_SIGN_IDENTITY: `Developer ID Application: Example Inc (RELEASE123)`, APPLE_API_KEY_ID: 'KEY1234567', APPLE_API_ISSUER: 'issuer-uuid', APPLE_API_KEY_P8: Buffer.from(P8).toString('base64') };
+    const items = { KEPLER_TEAM_ID: 'RELEASE123', KEPLER_SIGN_IDENTITY: `Developer ID Application: Example Inc (RELEASE123)`, APPLE_API_KEY_ID: 'KEY1234567', APPLE_API_ISSUER: 'issuer-uuid', APPLE_API_KEY_P8: Buffer.from(P8).toString('base64') };
     for (const [name, value] of Object.entries(items)) writeFileSync(join(state, 'items', name), value);
     writeFileSync(
       join(bin, 'security'),
@@ -343,7 +343,7 @@ case "$1" in
       rm -f "$S/locked"
     done ;;
   find-generic-password)
-    if [ "$3" = yoji-release-unlock ]; then [ "$last" = ${JSON.stringify(login)} ] && [ -f "$S/unlock" ] && cat "$S/unlock" && echo || exit 44
+    if [ "$3" = kepler-release-unlock ]; then [ "$last" = ${JSON.stringify(login)} ] && [ -f "$S/unlock" ] && cat "$S/unlock" && echo || exit 44
     else [ "$last" = ${JSON.stringify(kc)} ] && [ ! -f "$S/locked" ] && [ -f "$S/items/$5" ] && cat "$S/items/$5" && echo || exit 44; fi ;;
   show-keychain-info) [ ! -f "$S/locked" ] || exit 51; echo "Keychain \\"$2\\" lock-on-sleep timeout=1800s" >&2 ;;
   list-keychains)
@@ -361,7 +361,7 @@ ${terminal ? 'at_terminal() { true; }' : ''}
 echo "work $work"
 open_keychain
 read_secrets
-signing=(YOJI_TEAM_ID="$YOJI_TEAM_ID" YOJI_SIGN_IDENTITY="$YOJI_SIGN_IDENTITY" APPLE_API_KEY="$work/notary.p8"
+signing=(KEPLER_TEAM_ID="$KEPLER_TEAM_ID" KEPLER_SIGN_IDENTITY="$KEPLER_SIGN_IDENTITY" APPLE_API_KEY="$work/notary.p8"
   APPLE_API_KEY_ID="$APPLE_API_KEY_ID" APPLE_API_ISSUER="$APPLE_API_ISSUER")
 env "\${signing[@]}" bash -c 'env > "$0/child.env"; cat "$APPLE_API_KEY" > "$0/child.p8"; printf "%s\\n" "$(cat "$0/list")" > "$0/child.list"' ${JSON.stringify(state)}
 close_keychain
@@ -372,7 +372,7 @@ echo "after: ${ending}"
 `;
     const res = spawnSync('bash', ['-c', script], {
       encoding: 'utf8',
-      env: { PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: home, USER: 'mara', YOJI_SIGN_IDENTITY: 'from the shell', APPLE_API_KEY: '/tmp/AuthKey.p8' },
+      env: { PATH: `${bin}${delimiter}${process.env.PATH}`, HOME: home, USER: 'mara', KEPLER_SIGN_IDENTITY: 'from the shell', APPLE_API_KEY: '/tmp/AuthKey.p8' },
     });
     const read = (name: string) => {
       try {
@@ -405,7 +405,7 @@ echo "after: ${ending}"
     expect(r.read('child.p8')).toBe(P8);
     const child = r.read('child.env');
     expect(child).toContain(`APPLE_API_KEY=${r.work}/notary.p8\n`);
-    expect(child).toContain('YOJI_SIGN_IDENTITY=Developer ID Application: Example Inc (RELEASE123)\n');
+    expect(child).toContain('KEPLER_SIGN_IDENTITY=Developer ID Application: Example Inc (RELEASE123)\n');
     expect(r.read('calls.log').split('\n').filter((l) => l.startsWith('lock-keychain'))).toEqual([`lock-keychain ${r.kc}`, `lock-keychain ${r.kc}`]);
   });
 
@@ -428,7 +428,7 @@ echo "after: ${ending}"
   it('stops at once with no terminal when no password is stored, asking the locked keychain nothing', () => {
     const r = run('close_keychain', { stored: null });
     expect(r.status).toBe(1);
-    expect(r.stderr).toBe('release-mac: there is no yoji-release-unlock item, so the release keychain opens only with its password typed at a terminal. Run this at the Mac (docs/releasing.md, One-time setup).\n');
+    expect(r.stderr).toBe('release-mac: there is no kepler-release-unlock item, so the release keychain opens only with its password typed at a terminal. Run this at the Mac (docs/releasing.md, One-time setup).\n');
     expect(r.read('stdin.log')).toBe('');
     expect(r.read('calls.log').split('\n').filter((l) => l.endsWith(r.kc) && !l.startsWith('lock-keychain'))).toEqual([]);
     expect(r.read('child.env')).toBe('');
@@ -448,12 +448,12 @@ echo "after: ${ending}"
   it('stops when the stored password is not the keychain password, or not one it made', () => {
     const wrong = run('close_keychain', { stored: 'b2'.repeat(32) });
     expect(wrong.status).toBe(1);
-    expect(wrong.stderr).toBe("release-mac: the login keychain's yoji-release-unlock item doesn't unlock the release keychain (docs/releasing.md, One-time setup).\n");
+    expect(wrong.stderr).toBe("release-mac: the login keychain's kepler-release-unlock item doesn't unlock the release keychain (docs/releasing.md, One-time setup).\n");
     expect(wrong.read('child.env')).toBe('');
     settled(wrong);
     const odd = run('close_keychain', { stored: 'x -p y' });
     expect(odd.status).toBe(1);
-    expect(odd.stderr).toContain("yoji-release-unlock item isn't 64 hex characters");
+    expect(odd.stderr).toContain("kepler-release-unlock item isn't 64 hex characters");
     expect(odd.read('stdin.log')).toBe('');
   });
 
@@ -478,7 +478,7 @@ describe('release-mac.sh --build, what build:mac packages with', () => {
   });
 
   it('opens the release keychain for codesign alone, only for a Developer ID no other keychain holds, and never for a release', () => {
-    expect(build).toContain('[ "${YOJI_RELEASE:-}" != 1 ] || fail');
+    expect(build).toContain('[ "${KEPLER_RELEASE:-}" != 1 ] || fail');
     expect(build).toContain('open_keychain codesign');
     expect(build).toContain('! security find-identity -p codesigning | grep -qF');
     expect(build).not.toMatch(/read_secrets|notary|signing\[@\]|security find-identity[^|]*\$kc/);
@@ -511,19 +511,19 @@ describe('electron-builder config', () => {
   };
 
   it('keeps the Mac on the latest channel', () => {
-    const config = load({ YOJI_RELEASE: '1', YOJI_RELEASE_REPO: 'firecrawl/yoji' });
+    const config = load({ KEPLER_RELEASE: '1', KEPLER_RELEASE_REPO: 'firecrawl/yoji' });
     expect(config.publish).toEqual({ provider: 'github', owner: 'firecrawl', repo: 'yoji', releaseType: 'release' });
     expect(config.mac.publish).toBeUndefined();
   });
 
   it('gives the unsigned Windows and Linux builds no publish target, so they never update', () => {
-    const config = load({ YOJI_RELEASE: '1' });
+    const config = load({ KEPLER_RELEASE: '1' });
     expect(config.win.publish).toBeNull();
     expect(config.linux.publish).toBeNull();
   });
 
   it('publishes nothing outside a release', () => {
-    const config = load({ YOJI_RELEASE: '' });
+    const config = load({ KEPLER_RELEASE: '' });
     expect(config.publish).toBeNull();
     expect(config.linux.publish).toBeNull();
   });

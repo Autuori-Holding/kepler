@@ -114,7 +114,7 @@ export function WorkspaceBrowser({
   onUseAgent,
   onUseSelection,
 }: Props): ReactElement {
-  const browser = window.yoji?.workspaceBrowser;
+  const browser = window.kepler?.workspaceBrowser;
   const viewport = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const inputId = useId();

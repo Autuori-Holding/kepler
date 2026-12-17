@@ -105,14 +105,14 @@ export const eventDetailInput = {
 };
 export const eventDetailFields = { connectionId: v.id('connections'), calendarId: v.string(), eventId: v.string(), ...eventDetailInput };
 
-/** Bookkeeping for edits made in yoji; never part of what a sync writes. */
+/** Bookkeeping for edits made in Kepler; never part of what a sync writes. */
 export const eventEditFields = {
   /**
-   * Set by every yoji edit. A sync whose fetch began before this leaves the row alone, so a write
+   * Set by every Kepler edit. A sync whose fetch began before this leaves the row alone, so a write
    * that is in flight (or just landed) never flickers back to Google's older copy.
    */
   heldUntil: v.optional(v.number()),
-  /** Deleted in yoji; hidden at once and removed from Google when `deleteJob` runs. */
+  /** Deleted in Kepler; hidden at once and removed from Google when `deleteJob` runs. */
   deleted: v.optional(v.boolean()),
   deleteJob: v.optional(v.id('_scheduled_functions')),
 };
@@ -145,14 +145,14 @@ export const canvasFields = v.object({
   answeredAt: v.optional(v.number()),
   /** When the turn started, so a finished turn can say how long the agent worked. */
   startedAt: v.optional(v.number()),
-  /** What you answered from yoji, shown read-only once sent (secret answers are never kept). */
+  /** What you answered from Kepler, shown read-only once sent (secret answers are never kept). */
   answers: v.optional(v.record(v.string(), v.array(v.string()))),
   /** When the agent's session ended under a turn that never got its terminal event, and why (the agent's state_reason). */
   endedAt: v.optional(v.number()),
   endReason: v.optional(v.string()),
   /** When sync last saw this working turn's session running in the agent (canvasSessions), so a turn nothing confirms goes stale. */
   liveAt: v.optional(v.number()),
-  /** A chat yoji started (canvasStart.ts): this row carries your brief and shows Working… until the agent's first event for the chat arrives (reconciledAt). */
+  /** A chat Kepler started (canvasStart.ts): this row carries your brief and shows Working… until the agent's first event for the chat arrives (reconciledAt). */
   start: v.optional(v.object({ requestId: v.string(), reconciledAt: v.optional(v.number()) })),
 });
 /** What one sync tells the agent chats' queues (providers/canvas.ts QueueOp). */
@@ -169,7 +169,7 @@ export const inboxComment = v.object({
   createdAt: v.number(),
   mine: v.optional(v.boolean()),
   edited: v.optional(v.boolean()),
-  /** The agent: the send's requestId, so the agent's queued event for it and yoji's own copy are one message. */
+  /** The agent: the send's requestId, so the agent's queued event for it and Kepler's own copy are one message. */
   requestId: v.optional(v.string()),
   /** The agent: accepted behind a running turn and not started yet (providers/canvas.ts applyQueue). */
   queued: v.optional(v.boolean()),
@@ -248,7 +248,7 @@ export const canvasSendFields = {
 };
 
 /** A Captain as Capy last listed it (see src/shared/captains.ts), kept so both apps read it live. */
-/** yoji's word on one thread's needs-you (the askStates table). */
+/** Kepler's word on one thread's needs-you (the askStates table). */
 /** What GitHub last said about one pull request behind a ship card (pulls.ts): `key` is pullKey's owner/name#number. */
 export const pullStateFields = v.object({
   key: v.string(),
@@ -266,7 +266,7 @@ export const askStateFields = v.object({
   state: v.union(v.literal('open'), v.literal('you'), v.literal('relayed'), v.literal('kept'), v.literal('final'), v.literal('closed')),
   via: v.optional(v.string()),
   seenAt: v.number(),
-  /** Capy's wording of the ask when yoji pinned it to `anchor`; a new wording is a new ask. */
+  /** Capy's wording of the ask when Kepler pinned it to `anchor`; a new wording is a new ask. */
   text: v.optional(v.string()),
   /** No row of the thread's own raised the ask: Capy brought it up from the Captain's crew (or it's older than the page read). */
   surfaced: v.optional(v.boolean()),
@@ -298,7 +298,7 @@ export const captainFields = v.object({
  * An agent you connect in Settings → Agents. Capy connects with a key sealed by tokens.ts; a Capy row with no secret is
  * one you disconnected.
  * The kinds 'acp' (Claude Code and Codex), 'http' (custom agents) and 'cursor', and the local, remote and cursor fields,
- * are kept only so rows made before yoji stopped connecting them still validate. Nothing writes or lists them.
+ * are kept only so rows made before Kepler stopped connecting them still validate. Nothing writes or lists them.
  */
 export const agentConnectionFields = {
   kind: v.union(v.literal('capy'), v.literal('acp'), v.literal('http'), v.literal('cursor')),
@@ -362,7 +362,7 @@ export const agentThreadFields = v.object({
   queued: v.optional(v.boolean()),
   /** What a crew thread resting on its own wake waits on, once read ("Waiting for the debug render to finish"). */
   reason: v.optional(v.string()),
-  /** sessionId, followFrom, activity and archivedAt are kept only for the rows of the kinds yoji no longer connects. */
+  /** sessionId, followFrom, activity and archivedAt are kept only for the rows of the kinds Kepler no longer connects. */
   sessionId: v.optional(v.string()),
   followFrom: v.optional(v.number()),
   activity: v.optional(v.string()),
@@ -404,7 +404,7 @@ export const agentOutboxFields = v.object({
   attempts: v.number(),
   error: v.optional(v.string()),
   at: v.number(),
-  /** answer and by are kept only for the outbox rows of the kinds yoji no longer connects. */
+  /** answer and by are kept only for the outbox rows of the kinds Kepler no longer connects. */
   answer: v.optional(v.object({ itemId: v.string(), option: v.string() })),
   by: v.optional(v.id('authSessions')),
 });
@@ -456,14 +456,14 @@ export const integrationTables = {
   pullStates: defineTable(pullStateFields.fields).index('by_key', ['key']),
   clearedCaptains: defineTable({ captainId: v.string(), at: v.number(), needs: v.optional(v.boolean()), crew: v.optional(v.number()) }).index('by_captain', ['captainId']),
   /**
-   * yoji's own word on a needs-you Capy still holds open, one row per Captain or crew thread (`captainId` is set for a
+   * Kepler's own word on a needs-you Capy still holds open, one row per Captain or crew thread (`captainId` is set for a
    * crew thread). `anchor` is the ask it holds for (askAnchor), checked against the thread as of `seenAt` (its
    * lastActivityAt then). `you`: you marked it answered. `relayed`: an agent relayed your answer (from `via`) and the
    * Captain finished a turn since. `kept`: you said it still needs you, so the relayed rule leaves it. `open`: checked,
    * still waiting. A row goes once the thread stops waiting, and stops counting once its ask changes.
    */
   askStates: defineTable(askStateFields.fields).index('by_thread', ['threadId']),
-  /** Capy Captains you pinned in Agents (yoji only), so they sit on top on every device; clearing one unpins it. */
+  /** Capy Captains you pinned in Agents (Kepler only), so they sit on top on every device; clearing one unpins it. */
   pinnedCaptains: defineTable({ captainId: v.string(), at: v.number() }).index('by_captain', ['captainId']),
   /** Unused since the Open asks tray went: cards dismissed from it with its ×, by message id and card key. Kept, not dropped. */
   dismissedCards: defineTable({ captainId: v.string(), card: v.string(), at: v.number() }).index('by_captain', ['captainId']),
@@ -472,9 +472,9 @@ export const integrationTables = {
   /** New agents panel: the workspace's default model, each agent's (agent:<captain id>), and the Capy project new chats and agents go in (convex/capyModels.ts). */
   agentDefaults: defineTable(agentDefaultFields).index('by_key', ['key']),
   /**
-   * New agents panel: the Capy threads yoji started as chats (convex/capyChats.ts), as Capy last said they were. `line` is
+   * New agents panel: the Capy threads Kepler started as chats (convex/capyChats.ts), as Capy last said they were. `line` is
    * the newest message, read when the chat moved on (`lineAt`); `captainId` is set once the chat became an agent's crew.
-   * `archived` is Capy's own archive; `archivedAt` is when you archived it in yoji (Capy is untouched), until it moves on.
+   * `archived` is Capy's own archive; `archivedAt` is when you archived it in Kepler (Capy is untouched), until it moves on.
    */
   capyChats: defineTable({ id: v.string(), title: v.string(), status: v.string(), needsYou: v.boolean(), unread: v.boolean(), lastActivityAt: v.number(), createdAt: v.number(), line: v.optional(v.string()), lineAt: v.optional(v.number()), captainId: v.optional(v.string()), archived: v.optional(v.boolean()), pinnedAt: v.optional(v.number()), archivedAt: v.optional(v.number()) }).index('by_thread', ['id']),
   /**
@@ -502,7 +502,7 @@ export const integrationTables = {
   capyIssues: defineTable({ id: v.string(), code: v.string(), title: v.string(), state: v.string(), at: v.number(), description: v.optional(v.string()), readAt: v.optional(v.number()), askedAt: v.optional(v.number()) }).index('by_issue', ['id']),
   /** One row: your Capy user (`me`, the key's own) and name, and the organization's issue states, for Your tasks' header and status menu; reread every 30 minutes. */
   /**
-   * Your recent In flight moves, one row per issue: the version Capy answered (`at`, its updatedAt) and when yoji wrote
+   * Your recent In flight moves, one row per issue: the version Capy answered (`at`, its updatedAt) and when Kepler wrote
    * it (`writtenAt`). A refresh that read Capy before a move leaves that issue alone (storeIssues); kept MOVE_KEPT.
    */
   capyIssueMoves: defineTable({ id: v.string(), at: v.number(), writtenAt: v.number() }).index('by_issue', ['id']),
@@ -521,7 +521,7 @@ export const integrationTables = {
   /** Settings both apps share, by name: `clearChats` (how long a finished chat you've read stays in Agents). */
   prefs: defineTable({ name: v.string(), value: v.string() }).index('by_name', ['name']),
   /**
-   * One row: when a yoji app last said it was in the foreground (`at`), and when one last said it was open at all
+   * One row: when a Kepler app last said it was in the foreground (`at`), and when one last said it was open at all
    * (`openAt`; a hidden Mac says so every few minutes). Together with pushTokens they set how often everything syncs
    * (presence.ts).
    */

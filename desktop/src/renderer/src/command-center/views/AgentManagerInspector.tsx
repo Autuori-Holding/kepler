@@ -174,7 +174,7 @@ export function AgentManagerInspector(props: Props): ReactElement {
 
   const [screenshots, setScreenshots] = useState<BrowserReviewEvidence[]>([]);
   useEffect(() => {
-    const browser = window.yoji?.workspaceBrowser;
+    const browser = window.kepler?.workspaceBrowser;
     setScreenshots([]);
     if (!browser || !activeSession?.id) return;
     let active = true;
@@ -769,7 +769,7 @@ export function AgentManagerInspector(props: Props): ReactElement {
                     <strong>Browser evidence</strong>
                     {screenshots.map(({ file, capturedAt, page, phase, outcome, baseCommitSha }) => (
                       <button key={file} type="button" className="ag-ghost-btn"
-                        onClick={() => void window.yoji?.workspaceBrowser?.revealEvidence(activeSession.id, file)}>
+                        onClick={() => void window.kepler?.workspaceBrowser?.revealEvidence(activeSession.id, file)}>
                         {phase === 'before' ? 'Before · ' : phase === 'after' ? 'After · ' : ''}
                         {new Date(capturedAt).toLocaleString()} · PNG
                         {outcome && <span>{outcome === 'pass' ? 'Passed' : 'Failed'}</span>}

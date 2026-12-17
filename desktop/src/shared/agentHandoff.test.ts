@@ -41,10 +41,10 @@ describe('handToCaptain: who it goes to', () => {
     expect(planHandoff(world(), call({ ask: 'Make the storyboard' }), captains, 'make the storyboard').captain).toEqual({ id: 'cap_juniper', name: 'Juniper Desk' });
   });
 
-  it('goes through Juniper, asked to route it, when the name isn\'t a Captain yoji lists', () => {
+  it('goes through Juniper, asked to route it, when the name isn\'t a Captain Kepler lists', () => {
     const { captain, text } = planHandoff(world(), call({ ask: 'Make the storyboard', captain: 'Wren' }), captains, '');
     expect(captain).toEqual({ id: 'cap_juniper', name: 'Juniper Desk', via: 'Wren' });
-    expect(text.split('\n')[0]).toBe('Hand-off from yoji Agent, on behalf of Mara Quinn. Juniper Desk: please route this to Wren, or whoever owns it.');
+    expect(text.split('\n')[0]).toBe('Hand-off from Kepler Agent, on behalf of Mara Quinn. Juniper Desk: please route this to Wren, or whoever owns it.');
   });
 
   it('goes straight to a listed Captain named exactly, or by its first word, any case', () => {
@@ -59,7 +59,7 @@ describe('handToCaptain: who it goes to', () => {
   it('refuses with no ask, an unknown task, or nobody to route it', () => {
     expect(err(() => planHandoff(world(), call({ ask: '  ' }), captains, ''))).toMatch(/ask is required/);
     expect(err(() => planHandoff(world(), call({ ask: 'x', task: 'YJ-999' }), captains, ''))).toBe('No task YJ-999');
-    expect(err(() => planHandoff(world(), call({ ask: 'x', captain: 'Wren' }), [{ id: 'cap_bramble', name: 'Bramble' }], ''))).toBe('no Captain is called "Wren" and Juniper isn\'t among Mara\'s Captains to route it. Their Captains in yoji: Bramble. Ask which one');
+    expect(err(() => planHandoff(world(), call({ ask: 'x', captain: 'Wren' }), [{ id: 'cap_bramble', name: 'Bramble' }], ''))).toBe('no Captain is called "Wren" and Juniper isn\'t among Mara\'s Captains to route it. Their Captains in Kepler: Bramble. Ask which one');
     expect(err(() => planHandoff(world(), call({ ask: 'x' }), [], ''))).toBe('Juniper isn\'t among Mara\'s Captains to route it, so name the Captain to hand it to.');
   });
 });
@@ -67,7 +67,7 @@ describe('handToCaptain: who it goes to', () => {
 describe('handToCaptain without a routing Captain (a build without the overlay)', () => {
   it('sends only to a Captain named in the request', () => {
     expect(planHandoff(world(), call({ ask: 'x', captain: 'Bramble' }), captains, '', '').captain).toEqual({ id: 'cap_bramble', name: 'Bramble' });
-    expect(err(() => planHandoff(world(), call({ ask: 'x' }), captains, '', ''))).toBe('no Captain routes hand-offs, so name the Captain to hand it to. Their Captains in yoji: Juniper Desk, Bramble, Atlas Studio, Atlas Research.');
+    expect(err(() => planHandoff(world(), call({ ask: 'x' }), captains, '', ''))).toBe('no Captain routes hand-offs, so name the Captain to hand it to. Their Captains in Kepler: Juniper Desk, Bramble, Atlas Studio, Atlas Research.');
     expect(err(() => planHandoff(world(), call({ ask: 'x', captain: 'Wren' }), captains, '', ''))).toMatch(/^no Captain is called "Wren" and no Captain routes hand-offs\./);
   });
 });
@@ -77,11 +77,11 @@ describe('handToCaptain: the brief stands on its own', () => {
     const said = 'hand this to Wren: 3 light style frames,\nsame bar as the others';
     const { text } = planHandoff(world(), call({ ask: 'Make three light-themed style frames for the 20 s holiday film in a new design file.', captain: 'Wren', task: 'YJ-105' }), captains, said);
     expect(text).toBe([
-      'Hand-off from yoji Agent, on behalf of Mara Quinn. Juniper Desk: please route this to Wren, or whoever owns it.',
+      'Hand-off from Kepler Agent, on behalf of Mara Quinn. Juniper Desk: please route this to Wren, or whoever owns it.',
       'Make three light-themed style frames for the 20 s holiday film in a new design file.',
       'Mara Quinn\'s message, word for word:\n> hand this to Wren: 3 light style frames,\n> same bar as the others',
       'Task YJ-105 · Holiday deals launch: visual · In Progress · project Launch · day 2026-11-24 · 1/2 subtasks\nDescription:\nThree light style frames for a 20 s film.\nSame bar as the spring storyboards.\nSubtasks:\n- [x] Copy locked\n- [ ] Style frames · 2026-11-25',
-      'Sent from yoji Agent. Reply in this chat; Mara reads it in yoji.',
+      'Sent from Kepler Agent. Reply in this chat; Mara reads it in kepler.',
     ].join('\n\n'));
   });
 
@@ -89,8 +89,8 @@ describe('handToCaptain: the brief stands on its own', () => {
     const { text } = planHandoff(world(''), call({ ask: 'Write the pricing page copy.', task: 106 }), captains, 'write the pricing page copy');
     expect(text).not.toContain('word for word');
     expect(text).toContain('Task YJ-106 · Pricing page copy · Todo\nDescription: none');
-    expect(text.startsWith('Hand-off from yoji Agent.\n\n')).toBe(true);
-    expect(text.endsWith('Reply in this chat; they read it in yoji.')).toBe(true);
+    expect(text.startsWith('Hand-off from Kepler Agent.\n\n')).toBe(true);
+    expect(text.endsWith('Reply in this chat; they read it in kepler.')).toBe(true);
   });
 });
 

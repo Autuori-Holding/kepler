@@ -1,9 +1,9 @@
-// Reads the Electron fuses of a packed yoji binary and fails unless they're the ones scripts/sign.cjs sets: no
+// Reads the Electron fuses of a packed kepler binary and fails unless they're the ones scripts/sign.cjs sets: no
 // RunAsNode, no NODE_OPTIONS, no --inspect, cookies encrypted, the app loads only from its asar, and file:// pages get
 // no extra privileges. release.yml's Verify steps run it on the signed Mac app (its Electron Framework, where macOS
 // keeps the fuse wire) and on the Windows and Linux previews, so no release build can ship with the fuses off.
 //
-//   node scripts/fuses.mjs <yoji binary> [--asar-integrity]
+//   node scripts/fuses.mjs <kepler binary> [--asar-integrity]
 //
 // --asar-integrity also requires embedded asar integrity validation, which Electron supports on macOS and Windows only.
 import { readFileSync } from 'node:fs';
@@ -54,7 +54,7 @@ export function fuseProblems(fuses, asarIntegrity) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [file, flag] = process.argv.slice(2);
   if (!file) {
-    console.error('usage: node scripts/fuses.mjs <yoji binary> [--asar-integrity]');
+    console.error('usage: node scripts/fuses.mjs <kepler binary> [--asar-integrity]');
     process.exit(2);
   }
   const problems = fuseProblems(readFuses(readFileSync(file)), flag === '--asar-integrity');

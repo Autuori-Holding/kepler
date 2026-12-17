@@ -1,5 +1,5 @@
 // Calendar rules desktop and phone share: the month grid, the range title, 15-minute snapping, what a
-// day shows in the All day row and in a month cell, which Google calendars yoji may add events to, and
+// day shows in the All day row and in a month cell, which Google calendars Kepler may add events to, and
 // which date the calendar opens on.
 import { allDayForDay, eventsForDay, eventTitle, type Calendar, type Connection, type ExternalEvent } from './integrations';
 import type { Model } from './model';
@@ -120,7 +120,7 @@ export function monthItems(m: Model, external: readonly ExternalEvent[], day: st
   ];
 }
 
-/** Enabled calendars yoji can write to, with their account. */
+/** Enabled calendars Kepler can write to, with their account. */
 export const writableCalendars = (calendars: readonly Calendar[], connections: readonly Connection[]): { cal: Calendar; conn: Connection }[] =>
   calendars.flatMap((cal) => {
     const conn = connections.find((c) => c._id === cal.connectionId);
@@ -156,7 +156,7 @@ export function calendarControls(calendars: readonly Calendar[], connections: re
 }
 
 /** What a session's closed calendar row says will happen. */
-export const sessionSummary = (google: CalendarControls['google']): string => t(google?.on ? 'calendar.choice.sessionGoogle' : 'calendar.choice.sessionYoji');
+export const sessionSummary = (google: CalendarControls['google']): string => t(google?.on ? 'calendar.choice.sessionGoogle' : 'calendar.choice.sessionKepler');
 
 /** The toggle's write: the session's existing `unmirrored` flag, which the mirror sync reads (cleared when it's back on). */
 export const googleToggle = (id: string, on: boolean): Extract<Op, { kind: 'updateSession' }> => ({ kind: 'updateSession', id, unmirrored: !on });

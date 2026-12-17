@@ -17,24 +17,24 @@ function agents(captains: Captain[], chats: string[], archived: string[], picked
 }
 
 describe('Agents pane: an update never moves the view', () => {
-  const crew = [cap('yoji', { lastActivityAt: 30 }), cap('bramble', { lastActivityAt: 10 }), cap('quill', { lastActivityAt: 5 })];
+  const crew = [cap('kepler', { lastActivityAt: 30 }), cap('bramble', { lastActivityAt: 10 }), cap('quill', { lastActivityAt: 5 })];
 
   it('arrives on the first row when nothing is picked or on screen yet', () => {
-    expect(agents(crew, [`${CANVAS}:a`], [], null, null).shown).toBe('capy:yoji');
+    expect(agents(crew, [`${CANVAS}:a`], [], null, null).shown).toBe('capy:kepler');
   });
 
   it('stays on the row on screen when another Captain posts and sorts to the top', () => {
     const posted = crew.map((c) => (c.id === 'bramble' ? { ...c, lastActivityAt: 99 } : c));
-    const after = agents(posted, [`${CANVAS}:a`], [], null, 'capy:yoji');
+    const after = agents(posted, [`${CANVAS}:a`], [], null, 'capy:kepler');
     expect(after.top).toBe('capy:bramble');
-    expect(after.shown).toBe('capy:yoji');
+    expect(after.shown).toBe('capy:kepler');
   });
 
   it('stays on the row on screen when another Captain starts needing you', () => {
     const needs = crew.map((c) => (c.id === 'quill' ? { ...c, needsYou: true, status: 'waiting' as const } : c));
-    const after = agents(needs, [], [], null, 'capy:yoji');
+    const after = agents(needs, [], [], null, 'capy:kepler');
     expect(after.top).toBe('capy:quill');
-    expect(after.shown).toBe('capy:yoji');
+    expect(after.shown).toBe('capy:kepler');
   });
 
   it('stays on the row on screen when a brand-new agent sends its first message', () => {
@@ -53,12 +53,12 @@ describe('Agents pane: an update never moves the view', () => {
   });
 
   it('stays on the Captain on screen when it is cleared from another device', () => {
-    const cleared = crew.map((c) => (c.id === 'yoji' ? { ...c, cleared: true } : c));
-    expect(agents(cleared, [], [], null, 'capy:yoji').shown).toBe('capy:yoji');
+    const cleared = crew.map((c) => (c.id === 'kepler' ? { ...c, cleared: true } : c));
+    expect(agents(cleared, [], [], null, 'capy:kepler').shown).toBe('capy:kepler');
   });
 
   it('shows what you pick, wherever it sits in the list', () => {
-    expect(agents(crew, [`${CANVAS}:a`], [], 'capy:quill', 'capy:yoji').shown).toBe('capy:quill');
+    expect(agents(crew, [`${CANVAS}:a`], [], 'capy:quill', 'capy:kepler').shown).toBe('capy:quill');
   });
 
   it('stays on the row on screen while the lists are still loading, as at launch, and once they arrive reordered', () => {
@@ -69,7 +69,7 @@ describe('Agents pane: an update never moves the view', () => {
   });
 
   it('moves on only when the row on screen is gone altogether', () => {
-    expect(agents(crew.filter((c) => c.id !== 'yoji'), [], [], null, 'capy:yoji').shown).toBe('capy:bramble');
+    expect(agents(crew.filter((c) => c.id !== 'kepler'), [], [], null, 'capy:kepler').shown).toBe('capy:bramble');
   });
 
   it('stays on the row on screen when you pin or unpin it, or another row, and the list reorders', () => {

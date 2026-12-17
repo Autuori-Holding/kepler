@@ -74,7 +74,7 @@ export const pin = userMutation({
   },
 });
 
-/** Links every turn of a chat to one yoji task, or unlinks it (null). A task can have several chats. */
+/** Links every turn of a chat to one Kepler task, or unlinks it (null). A task can have several chats. */
 export const setTask = userMutation({
   args: { ...chat, taskId: v.union(v.string(), v.null()) },
   handler: async (ctx, { canvasId, chatId, taskId }) => {
@@ -111,7 +111,7 @@ export const convertCanvas = internalMutation({
 /**
  * The agents you've connected, in the order the Agents list shows them, with what each can do: Capy while its key is
  * set, then each MCP agent connection (the agent today). The Mac's one agent-chat list builds its filters and row badges from
- * this, and In flight shows only while one of them offers work items. agentConnections rows of the kinds yoji no longer
+ * this, and In flight shows only while one of them offers work items. agentConnections rows of the kinds Kepler no longer
  * connects ('acp', 'cursor', 'http') stay in the table and are never listed.
  */
 export const connections = userQuery({
@@ -196,7 +196,7 @@ export const disconnectCapy = userMutation({
 });
 
 /**
- * `npx convex run agents:forgetRetired` clears the key of every agentConnections row of a kind yoji no longer connects
+ * `npx convex run agents:forgetRetired` clears the key of every agentConnections row of a kind Kepler no longer connects
  * ('acp', 'cursor', 'http'), which nothing reads or lists, so no secret stays behind for them. The rows stay, keyless.
  * Returns how many keys it cleared. Running it is optional and safe to repeat.
  */

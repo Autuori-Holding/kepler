@@ -7,10 +7,10 @@ import { maskUrl } from './net';
 declare const process: { env: Record<string, string | undefined> };
 
 /**
- * Connection tokens are stored as `yoji-enc:v3:<kid>:<iv>:<ciphertext>`: AES-256-GCM under YOJI_ENCRYPTION_KEY, 32
+ * Connection tokens are stored as `kepler-enc:v3:<kid>:<iv>:<ciphertext>`: AES-256-GCM under KEPLER_ENCRYPTION_KEY, 32
  * random bytes in base64 (`openssl rand -base64 32`). `<kid>` names the key without revealing it (an HMAC of a fixed
  * label under the key), so a token sealed under another key is told apart from a damaged one. Every deployment needs
- * the key: yoji never stores a plain token, and a plain token it finds is refused, never sent. Sealing needs a random
+ * the key: Kepler never stores a plain token, and a plain token it finds is refused, never sent. Sealing needs a random
  * IV, so it runs only in actions: queries and mutations get a seeded random.
  *
  * A v3 token is bound to where it is stored: its key id, table, field and row id are its additional authenticated
@@ -18,16 +18,16 @@ declare const process: { env: Record<string, string | undefined> };
  * row does, so a new row's secrets are sealed for their table and field with no row (id ''), stored, then bound to the
  * row by bindRow. A token still waiting for its row opens there too, and tokens:reseal binds any left that way.
  *
- * Older formats still open, unbound: `yoji-enc:v2:<kid>:<iv>:<ciphertext>` and, from before key ids,
- * `yoji-enc:v1:<iv>:<ciphertext>`. A deploy never needs a reseal: they keep working as they are, and tokens:reseal
+ * Older formats still open, unbound: `kepler-enc:v2:<kid>:<iv>:<ciphertext>` and, from before key ids,
+ * `kepler-enc:v1:<iv>:<ciphertext>`. A deploy never needs a reseal: they keep working as they are, and tokens:reseal
  * upgrades them whenever the owner chooses to run it.
  *
- * Rotating: set YOJI_ENCRYPTION_KEY_PREVIOUS to the old key and YOJI_ENCRYPTION_KEY to the new one, run
- * `tokens:reseal`, check `tokens:staleCount` reads 0, then remove YOJI_ENCRYPTION_KEY_PREVIOUS (docs/self-hosting.md).
+ * Rotating: set KEPLER_ENCRYPTION_KEY_PREVIOUS to the old key and KEPLER_ENCRYPTION_KEY to the new one, run
+ * `tokens:reseal`, check `tokens:staleCount` reads 0, then remove KEPLER_ENCRYPTION_KEY_PREVIOUS (docs/self-hosting.md).
  */
-const V1 = 'yoji-enc:v1:';
-const V2 = 'yoji-enc:v2:';
-const V3 = 'yoji-enc:v3:';
+const V1 = 'kepler-enc:v1:';
+const V2 = 'kepler-enc:v2:';
+const V3 = 'kepler-enc:v3:';
 
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -36,7 +36,7 @@ type Key = { kid: string; key: CryptoKey };
 
 const cache = new Map<string, Promise<Key>>();
 
-function loadKey(name: 'YOJI_ENCRYPTION_KEY' | 'YOJI_ENCRYPTION_KEY_PREVIOUS'): Promise<Key> | undefined {
+function loadKey(name: 'KEPLER_ENCRYPTION_KEY' | 'KEPLER_ENCRYPTION_KEY_PREVIOUS'): Promise<Key> | undefined {
   const raw = process.env[name]?.trim();
   if (!raw) return undefined;
   let key = cache.get(raw);
@@ -45,7 +45,7 @@ function loadKey(name: 'YOJI_ENCRYPTION_KEY' | 'YOJI_ENCRYPTION_KEY_PREVIOUS'): 
     if (bytes.length !== 32) throw new Error(`${name} must be 32 bytes in base64 (openssl rand -base64 32)`);
     key = (async () => {
       const hmac = await crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-      const id = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode('yoji-enc key id')));
+      const id = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode('kepler-enc key id')));
       const kid = Array.from(id.slice(0, 4), (b) => b.toString(16).padStart(2, '0')).join('');
       return { kid, key: await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']) };
     })();
@@ -56,9 +56,9 @@ function loadKey(name: 'YOJI_ENCRYPTION_KEY' | 'YOJI_ENCRYPTION_KEY_PREVIOUS'): 
 
 /** The key new tokens are sealed under, and the keys a stored token may open with, current first. */
 async function keys(): Promise<{ current: Key; open: Key[] } | undefined> {
-  const current = loadKey('YOJI_ENCRYPTION_KEY');
+  const current = loadKey('KEPLER_ENCRYPTION_KEY');
   if (!current) return undefined;
-  const previous = loadKey('YOJI_ENCRYPTION_KEY_PREVIOUS');
+  const previous = loadKey('KEPLER_ENCRYPTION_KEY_PREVIOUS');
   const open = [await current, ...(previous ? [await previous] : [])];
   return { current: open[0]!, open };
 }
@@ -85,11 +85,11 @@ export type SealedAt = { [T in Table]: { table: T; field: (typeof SEALED)[T][num
 
 const aad = (kid: string, at: SealedAt): Uint8Array<ArrayBuffer> => new TextEncoder().encode(`${V3}${kid}:${at.table}:${at.field}:${at.id}`);
 
-/** A deployment without YOJI_ENCRYPTION_KEY refuses to store tokens. */
+/** A deployment without KEPLER_ENCRYPTION_KEY refuses to store tokens. */
 export async function sealToken(token: string, at: SealedAt): Promise<string> {
   if (!token || isSealed(token)) return token;
   const k = await keys();
-  if (!k) throw new Error('This deployment has no YOJI_ENCRYPTION_KEY to encrypt connection tokens with. Set one with npx convex env set YOJI_ENCRYPTION_KEY, using a value from openssl rand -base64 32.');
+  if (!k) throw new Error('This deployment has no KEPLER_ENCRYPTION_KEY to encrypt connection tokens with. Set one with npx convex env set KEPLER_ENCRYPTION_KEY, using a value from openssl rand -base64 32.');
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(k.current.kid, at) }, k.current.key, new TextEncoder().encode(token)));
   return `${V3}${k.current.kid}:${toBase64(iv)}:${toBase64(sealed)}`;
@@ -121,11 +121,11 @@ async function unseal(stored: string, at: SealedAt, k: { current: Key; open: Key
 /** Only a sealed token opens, and a v3 one only where it was sealed for. An empty one stays empty. */
 export async function openToken(stored: string, at: SealedAt): Promise<string> {
   if (!stored) return stored;
-  if (!isSealed(stored)) throw new Error('This connection’s token is stored unencrypted, and yoji won’t use it. Reconnect to continue.');
+  if (!isSealed(stored)) throw new Error('This connection’s token is stored unencrypted, and Kepler won’t use it. Reconnect to continue.');
   const k = await keys();
-  if (!k) throw new Error('This connection’s token is encrypted, and the deployment has no YOJI_ENCRYPTION_KEY to read it with');
+  if (!k) throw new Error('This connection’s token is encrypted, and the deployment has no KEPLER_ENCRYPTION_KEY to read it with');
   const opened = await unseal(stored, at, k);
-  if (!opened) throw new Error('This connection’s token doesn’t decrypt with YOJI_ENCRYPTION_KEY. Reconnect to continue.');
+  if (!opened) throw new Error('This connection’s token doesn’t decrypt with KEPLER_ENCRYPTION_KEY. Reconnect to continue.');
   return opened.plain;
 }
 
@@ -134,7 +134,7 @@ export async function openToken(stored: string, at: SealedAt): Promise<string> {
  * copied out of a database export would open and be sent wherever its new connection points.
  */
 export function sealInput(token: string, at: SealedAt): Promise<string> {
-  if (isSealed(token.trim())) throw new ConvexError('That’s a token yoji encrypted, not one from the service. Paste the original token.');
+  if (isSealed(token.trim())) throw new ConvexError('That’s a token Kepler encrypted, not one from the service. Paste the original token.');
   return sealToken(token, at);
 }
 
@@ -202,7 +202,7 @@ export const resealable = internalQuery({
 
 /**
  * What reseal would change in `stored`, each with what it opens to: every secret not yet bound to its row under
- * YOJI_ENCRYPTION_KEY (v1, v2, another key, or still waiting for its row), null when no key opens it; and every plain
+ * KEPLER_ENCRYPTION_KEY (v1, v2, another key, or still waiting for its row), null when no key opens it; and every plain
  * URL that carries a key.
  */
 async function stale(stored: Stored[], k: { current: Key; open: Key[] }): Promise<{ s: Stored; plain: string | null }[]> {
@@ -230,7 +230,7 @@ export const staleCount = internalAction({
   args: {},
   handler: async (ctx): Promise<number> => {
     const k = await keys();
-    if (!k) throw new Error('This deployment has no YOJI_ENCRYPTION_KEY');
+    if (!k) throw new Error('This deployment has no KEPLER_ENCRYPTION_KEY');
     const left = await stale(await ctx.runQuery(internal.tokens.resealable, {}), k);
     const plain = (await ctx.runQuery(internal.tokens.plainRows, {})).filter((id) => !left.some(({ s }) => s.id === id));
     return new Set(left.map(({ s }) => s.id)).size + plain.length;
@@ -295,9 +295,9 @@ async function resealAll(ctx: Pick<ActionCtx, 'runMutation'>, stored: Stored[], 
 
 /**
  * `npx convex run tokens:reseal` rewrites everything staleCount counts: each sealed secret is opened with
- * YOJI_ENCRYPTION_KEY or YOJI_ENCRYPTION_KEY_PREVIOUS and sealed again as v3 under YOJI_ENCRYPTION_KEY, bound to its
+ * KEPLER_ENCRYPTION_KEY or KEPLER_ENCRYPTION_KEY_PREVIOUS and sealed again as v3 under KEPLER_ENCRYPTION_KEY, bound to its
  * row, and each plain URL that carries a key is sealed. It returns counts only. A secret that opens with neither key,
- * or was moved from another row, is left as it is and counted in `failed`. A plain secret is never sealed here (yoji
+ * or was moved from another row, is left as it is and counted in `failed`. A plain secret is never sealed here (Kepler
  * refuses it and the owner reconnects), so it stays in staleCount. Running it again is safe, and running it is never
  * required: everything it would change works as it is.
  */
@@ -305,7 +305,7 @@ export const reseal = internalAction({
   args: {},
   handler: async (ctx): Promise<{ resealed: number; skipped: number; failed: number }> => {
     const k = await keys();
-    if (!k) throw new Error('This deployment has no YOJI_ENCRYPTION_KEY to reseal with');
+    if (!k) throw new Error('This deployment has no KEPLER_ENCRYPTION_KEY to reseal with');
     return resealAll(ctx, await ctx.runQuery(internal.tokens.resealable, {}), k);
   },
 });

@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** A signed-in phone registered for pushes; each arrival is pushed at once and recorded in `sent`. */
 async function deployment() {
-  vi.stubEnv('YOJI_DEV_OPEN', '');
+  vi.stubEnv('KEPLER_DEV_OPEN', '');
   const sent: { to: string[]; title?: string; badge?: number }[] = [];
   vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
     const msgs = JSON.parse(String(init?.body));

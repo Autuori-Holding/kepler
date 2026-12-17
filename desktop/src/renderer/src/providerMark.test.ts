@@ -9,7 +9,7 @@ vi.mock('./brands', () => ({ brandLogo: (b: string) => `/brands/${b}.svg` }));
 const { MODEL_MARKS, ModelProviderMark, ProviderMark } = await import('./ProviderMark');
 const html = (provider: string) => renderToStaticMarkup(createElement(ModelProviderMark, { provider }));
 
-/** Every company prefix in Capy's catalog (GET /v1/models) as of Nov 2026, plus the ones yoji has a label for. */
+/** Every company prefix in Capy's catalog (GET /v1/models) as of Nov 2026, plus the ones Kepler has a label for. */
 const CATALOG = ['anthropic', 'openai', 'google', 'xai', 'moonshotai', 'zai', 'deepseek', 'qwen', 'minimax', 'xiaomi', 'tencent', 'meituan', 'meta', 'nvidia', 'particle', 'thinkingmachines'];
 const PROVIDERS = [...new Set([...CATALOG, ...Object.keys(PROVIDER_LABELS)])];
 /** No official vector mark: these show their initial. */

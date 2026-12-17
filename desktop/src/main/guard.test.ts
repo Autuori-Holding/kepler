@@ -8,10 +8,10 @@ const defaultSession = { setPermissionRequestHandler: vi.fn(), setPermissionChec
 vi.mock('electron', () => ({ app: { isPackaged: true, on: appOn }, ipcMain: {}, protocol: {}, net: {}, session: { defaultSession }, shell: { openExternal } }));
 const { appHome, devToolsAllowed, guardSession, guardWindows, isAppFrame, isAppUrl, openExternal: open, refuseDebugSwitches, uploadAllowed } = await import('./guard');
 
-const HOME = 'app://yoji/index.html';
+const HOME = 'app://kepler/index.html';
 
 describe('isAppUrl', () => {
-  it('accepts yoji’s own page on any route', () => {
+  it('accepts Kepler’s own page on any route', () => {
     expect(isAppUrl(HOME, HOME)).toBe(true);
     expect(isAppUrl(`${HOME}#/tray`, HOME)).toBe(true);
     expect(isAppUrl(`${HOME}?x=1#/quick`, HOME)).toBe(true);
@@ -22,12 +22,12 @@ describe('isAppUrl', () => {
       'http://127.0.0.1:5555/evil.html',
       'https://example-deployment-123.convex.cloud/',
       'file:///Users/mara/Downloads/evil.html',
-      'file:///Applications/yoji.app/Contents/Resources/app.asar/out/renderer/index.html',
+      'file:///Applications/kepler.app/Contents/Resources/app.asar/out/renderer/index.html',
       'file://halcyon.example/share/index.html',
-      'app://yoji/blank.html',
-      'app://yoji/assets/index.js',
+      'app://kepler/blank.html',
+      'app://kepler/assets/index.js',
       'app://halcyon/index.html',
-      'yoji://yoji/index.html',
+      'kepler://kepler/index.html',
       'data:text/html,<script>1</script>',
       'about:blank',
       'javascript:alert(1)',
@@ -37,7 +37,7 @@ describe('isAppUrl', () => {
       expect(isAppUrl(url, HOME), String(url)).toBe(false);
   });
 
-  it('is index.html on app://yoji in a packaged build, wherever yoji is installed', () => {
+  it('is index.html on app://kepler in a packaged build, wherever Kepler is installed', () => {
     expect(appHome()).toBe(HOME);
     expect(isAppUrl(`${HOME}#/quick`)).toBe(true);
   });
@@ -52,7 +52,7 @@ describe('isAppUrl', () => {
 });
 
 describe('isAppFrame', () => {
-  it('trusts only the top frame of yoji’s page', () => {
+  it('trusts only the top frame of Kepler’s page', () => {
     expect(isAppFrame({ url: `${HOME}#/`, parent: null }, HOME)).toBe(true);
     expect(isAppFrame({ url: `${HOME}#/`, parent: {} as never }, HOME)).toBe(false);
     expect(isAppFrame({ url: 'http://127.0.0.1:5555/evil.html', parent: null }, HOME)).toBe(false);
@@ -63,7 +63,7 @@ describe('isAppFrame', () => {
 describe('openExternal', () => {
   it('hands only web and mail links to the Mac', () => {
     for (const url of ['https://example.com/a?b=1', 'http://example.com', 'mailto:mara@example.com']) expect(open(url), url).toBe(true);
-    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'x-apple.systempreferences:com.apple.preference.security', 'smb://evil/share', `yoji://${CANVAS}`, 'not a url']) expect(open(url), url).toBe(false);
+    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'x-apple.systempreferences:com.apple.preference.security', 'smb://evil/share', `kepler://${CANVAS}`, 'not a url']) expect(open(url), url).toBe(false);
     expect(openExternal.mock.calls.map((c) => c[0])).toEqual(['https://example.com/a?b=1', 'http://example.com/', 'mailto:mara@example.com']);
   });
 });

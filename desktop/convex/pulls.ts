@@ -7,7 +7,7 @@
 // There is no cron and no webhook: only the ship cards a chat shows are checked, at most PULL_READS pull requests a read
 // and each again only after PULL_RECHECK, and a landed one is never read again (the pullStates table keeps them). A
 // private repository needs GITHUB_TOKEN on the deployment (read access to its contents and pull requests); public ones
-// work without it, within GitHub's unauthenticated limit. A pull request yoji can't read leaves its card as it is.
+// work without it, within GitHub's unauthenticated limit. A pull request Kepler can't read leaves its card as it is.
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalMutation, internalQuery, type ActionCtx } from './_generated/server';
@@ -25,9 +25,9 @@ export interface PullState { key: string; state: PullCheck; base?: string; commi
 
 /** How long a check of a pull request that hasn't landed holds before a chat read asks GitHub again. */
 export const PULL_RECHECK = 2 * 60_000;
-/** How long an unreadable pull request is left before yoji tries again (a token set since, a repository made public). */
+/** How long an unreadable pull request is left before Kepler tries again (a token set since, a repository made public). */
 export const UNREADABLE_RECHECK = 30 * 60_000;
-/** How long after a pull request closed yoji keeps looking for its squash on the base branch; after that, closed is final. */
+/** How long after a pull request closed Kepler keeps looking for its squash on the base branch; after that, closed is final. */
 export const CLOSED_SETTLE = 60 * 60_000;
 /** The most pull requests one chat read asks GitHub about, newest cards first; the rest wait for the next read. */
 export const PULL_READS = 8;
@@ -47,14 +47,14 @@ type Got = { status: number; json: unknown };
 async function github(path: string): Promise<Got | null> {
   const token = process.env.GITHUB_TOKEN?.trim();
   try {
-    const { res, text } = await fetchText(`https://api.github.com${path}`, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'yoji', ...(token ? { Authorization: `Bearer ${token}` } : {}) } }, { name: 'GitHub', timeoutMs: 8_000, maxBytes: 4 * MB });
+    const { res, text } = await fetchText(`https://api.github.com${path}`, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'kepler', ...(token ? { Authorization: `Bearer ${token}` } : {}) } }, { name: 'GitHub', timeoutMs: 8_000, maxBytes: 4 * MB });
     let json: unknown = null;
     try {
       json = JSON.parse(text);
     } catch {}
     return { status: res.status, json };
   } catch (e) {
-    console.warn(`yoji: GitHub ${path.split('?')[0]}: ${e instanceof Error ? e.message : String(e)}`);
+    console.warn(`Kepler: GitHub ${path.split('?')[0]}: ${e instanceof Error ? e.message : String(e)}`);
     return null;
   }
 }

@@ -47,12 +47,12 @@ describe('the original behind a chat file', () => {
   });
 
   it('never downloads a PDF\'s first-page preview', () => {
-    expect(originalLink({ name: 'x.pdf', mediaType: 'application/pdf', preview: 'blob:yoji/page' }, link)).toBeNull();
+    expect(originalLink({ name: 'x.pdf', mediaType: 'application/pdf', preview: 'blob:kepler/page' }, link)).toBeNull();
   });
 
   it('uses this device\'s copy of a photo, video, audio or local file until Capy has one', async () => {
-    expect(await originalLink({ name: 'a.png', mediaType: 'image/png', preview: 'blob:yoji/a' }, link)!()).toBe('blob:yoji/a');
-    expect(await originalLink({ name: 'take 2.wav', mediaType: 'audio/wav', preview: 'blob:yoji/w' }, link)!()).toBe('blob:yoji/w');
+    expect(await originalLink({ name: 'a.png', mediaType: 'image/png', preview: 'blob:kepler/a' }, link)!()).toBe('blob:kepler/a');
+    expect(await originalLink({ name: 'take 2.wav', mediaType: 'audio/wav', preview: 'blob:kepler/w' }, link)!()).toBe('blob:kepler/w');
     expect(await originalLink({ name: 'a.pdf', mediaType: 'application/pdf', preview: 'file:///tmp/a.pdf' }, link)!()).toBe('file:///tmp/a.pdf');
     expect(originalLink({ name: 'a.wav', mediaType: 'audio/wav' }, link)).toBeNull();
   });

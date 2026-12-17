@@ -1,5 +1,5 @@
 // Your own message, drawn the moment you send it: in its final place and style, with a quiet line under it while it
-// goes out, and Retry under it if it fails. Every composer (Slack, agent chats, Captains, yoji Agent) uses these.
+// goes out, and Retry under it if it fails. Every composer (Slack, agent chats, Captains, Kepler Agent) uses these.
 import { slackTs, type InboxItem, type Provider, type SlackSelf, type ThreadMessage } from './integrations';
 import { CANVAS } from './canvasAgent';
 import { t } from './i18n';

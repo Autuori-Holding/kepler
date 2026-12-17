@@ -22,13 +22,13 @@ interface Opts {
 
 /**
  * Development only: wipes everything and loads the mockup's sample week around `today`.
- * Run it with `pnpm seed`. It runs only on an open development deployment (YOJI_DEV_OPEN=1 on a local backend,
+ * Run it with `pnpm seed`. It runs only on an open development deployment (KEPLER_DEV_OPEN=1 on a local backend,
  * lib.ts devOpen), which keeps it away from a real one.
  */
 export const run = internalMutation({
   args: { today: v.string(), nowMin: v.number(), now: v.optional(v.number()) },
   handler: async (ctx, { today, nowMin, now = Date.now() }) => {
-    if (!devOpen()) throw new ConvexError('Seeding is for local development. Set YOJI_DEV_OPEN=1 on a local backend to use it.');
+    if (!devOpen()) throw new ConvexError('Seeding is for local development. Set KEPLER_DEV_OPEN=1 on a local backend to use it.');
     for (const t of await ctx.db.query('tasks').collect()) await ctx.db.delete(t._id);
     for (const s of await ctx.db.query('sessions').collect()) await ctx.db.delete(s._id);
     for (const g of await ctx.db.query('tags').collect()) await ctx.db.delete(g._id);

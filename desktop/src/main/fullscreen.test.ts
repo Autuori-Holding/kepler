@@ -40,7 +40,7 @@ const win = (fullScreen = false) => {
 };
 const as = (w: FakeWindow) => w as unknown as BrowserWindow;
 
-describe('Mac: closing yoji from native fullscreen leaves no black Space', () => {
+describe('Mac: closing Kepler from native fullscreen leaves no black Space', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

@@ -11,9 +11,9 @@
 //                                        it, and that its tag is a merged sync pull request on main, then publishes it
 //                                        as the latest release.
 //
-// Both read GitHub with gh as whoever it's signed in as, for YOJI_RELEASE_REPO (default autcir/kepler). A sync pull
-// request is one the sync App opened, YOJI_SYNC_BOT (default yoji-sync[bot]). The Mac files have to be uploaded by
-// YOJI_RELEASE_MAINTAINER, or by gh's own account when that's unset. Every check is a pure function below, so the tests
+// Both read GitHub with gh as whoever it's signed in as, for KEPLER_RELEASE_REPO (default autcir/kepler). A sync pull
+// request is one the sync App opened, KEPLER_SYNC_BOT (default kepler-sync[bot]). The Mac files have to be uploaded by
+// KEPLER_RELEASE_MAINTAINER, or by gh's own account when that's unset. Every check is a pure function below, so the tests
 // cover them without GitHub.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -27,7 +27,7 @@ import { tagProblem } from './releaseVersion.mjs';
 export const NO_RELEASE = 'no release';
 
 /** Who opens sync pull requests: the sync App's bot. */
-export const SYNC_BOT = process.env.YOJI_SYNC_BOT || 'yoji-sync[bot]';
+export const SYNC_BOT = process.env.KEPLER_SYNC_BOT || 'kepler-sync[bot]';
 
 /** Who attaches the previews to the draft: the release workflow's draft job. */
 export const ACTIONS_BOT = 'github-actions[bot]';
@@ -60,11 +60,11 @@ export const releaseFiles = (version) => {
 
 /** The version-free name of each download. */
 export const LATEST_FILES = {
-  mac: 'yoji-mac-arm64.dmg',
-  windows: 'yoji-win-x64-setup.exe',
-  appImage: 'yoji-linux-x86_64.AppImage',
-  deb: 'yoji-linux-amd64.deb',
-  rpm: 'yoji-linux-x86_64.rpm',
+  mac: 'kepler-mac-arm64.dmg',
+  windows: 'kepler-win-x64-setup.exe',
+  appImage: 'kepler-linux-x86_64.AppImage',
+  deb: 'kepler-linux-amd64.deb',
+  rpm: 'kepler-linux-x86_64.rpm',
 };
 
 /** The files a release of version still lacks, given the names of the assets it has. */
@@ -156,7 +156,7 @@ export function publishProblem({ tag, release, pulls, sha, repo, expected }) {
   return null;
 }
 
-const REPO = process.env.YOJI_RELEASE_REPO ?? 'autcir/kepler';
+const REPO = process.env.KEPLER_RELEASE_REPO ?? 'autcir/kepler';
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
@@ -205,9 +205,9 @@ function previewDigests(repo, tag, sha) {
   const runs = JSON.parse(gh('run', 'list', '-R', repo, '--workflow', 'release.yml', '--commit', sha, '--status', 'success', '--json', 'databaseId,headBranch'));
   const run = runs.find((r) => r.headBranch === tag)?.databaseId;
   if (!run) fail(`no successful release workflow run for ${tag}, so nothing was published.`);
-  const dir = mkdtempSync(join(tmpdir(), 'yoji-release-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kepler-release-'));
   try {
-    gh('run', 'download', String(run), '-R', repo, '-n', 'yoji-windows', '-n', 'yoji-linux', '-D', dir);
+    gh('run', 'download', String(run), '-R', repo, '-n', 'kepler-windows', '-n', 'kepler-linux', '-D', dir);
     return digestsIn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -227,7 +227,7 @@ function publishCommand(tag) {
     release.assets = JSON.parse(gh('api', `repos/${repo}/releases/${release.databaseId}/assets?per_page=100`));
     if (release.assets.length >= 100) fail(`the draft ${tag} has more files than a release carries, so nothing was published.`);
     if (!existsSync(MAC_DIGESTS)) fail(`${MAC_DIGESTS} is missing, so nothing was published. Run pnpm release:mac ${tag} in this checkout first.`);
-    const maintainer = process.env.YOJI_RELEASE_MAINTAINER || gh('api', 'user', '--jq', '.login');
+    const maintainer = process.env.KEPLER_RELEASE_MAINTAINER || gh('api', 'user', '--jq', '.login');
     expected = expectedAssets(tag.slice(1), { previews: previewDigests(repo, tag, sha), mac: parseDigests(readFileSync(MAC_DIGESTS, 'utf8')), maintainer });
   }
   const problem = publishProblem({ tag, release, pulls, sha, repo, expected });

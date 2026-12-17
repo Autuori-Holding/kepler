@@ -1,7 +1,7 @@
 // Tool calls a model wrote as text instead of in the format it was asked for. A model reached without native tools (the
-// house model, a server that refuses them, yoji Agent's JSON steps on every route) or a local/open-weight model on a
+// house model, a server that refuses them, Kepler Agent's JSON steps on every route) or a local/open-weight model on a
 // native tool route sometimes falls back to the markup it was trained to call tools with: Anthropic's invoke and
-// parameter tags, the tool_call tag Qwen, Hermes and others use, or Qwen's XML function/parameter tags. yoji reads
+// parameter tags, the tool_call tag Qwen, Hermes and others use, or Qwen's XML function/parameter tags. Kepler reads
 // those calls so they run (shared/agent.ts parseStep, providers/models.ts generate and textTools), and never shows the
 // markup: every reply is saved (agent.finish) and drawn without it, even when the reply stops partway through a tag.
 // Markup inside a code block or inline code is left alone, so an answer about the syntax still reads.

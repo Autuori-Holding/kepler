@@ -13,8 +13,8 @@ export interface SplitState {
   ratio: number;
 }
 
-export const SPLIT_STORAGE_KEY = 'yoji.split';
-export const SPLIT_BETA_KEY = 'yoji.split.beta';
+export const SPLIT_STORAGE_KEY = 'kepler.split';
+export const SPLIT_BETA_KEY = 'kepler.split.beta';
 
 /** The narrowest a pane gets side by side. */
 export const PANE_MIN_W = 360;

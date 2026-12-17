@@ -81,7 +81,7 @@ export type PickKind = 'status' | 'prio' | 'tags' | 'project' | 'len' | 'link' |
 /** Who a task can be given to, fetched from Slack once per launch. */
 let owners: Promise<Person[]> | null = null, ownersNow: Person[] | null = null;
 /** The last three people you made an owner, newest first; 1, 2 and 3 pick them in the owner menu. */
-const RECENT_OWNERS = 'yoji.recentOwners';
+const RECENT_OWNERS = 'kepler.recentOwners';
 const recentOwners = (): Person[] => {
   try {
     return (JSON.parse(localStorage.getItem(RECENT_OWNERS) || '[]') as Person[]).slice(0, 3);
@@ -761,7 +761,7 @@ export function openChatTab(chat: string): void {
   setUI({ agentFocus: chat });
 }
 
-/** A link in a message: an agent chat opens in yoji, everything else in the browser. */
+/** A link in a message: an agent chat opens in Kepler, everything else in the browser. */
 export function openLink(url: string): void {
   const ref = canvasChatRef(url), code = capyCodeOf(url);
   if (ref) openChatTab(chatKey(ref));
@@ -902,7 +902,7 @@ export function scrollCalToNow(): void {
   });
 }
 
-/** The anchor yoji last set on its own (at launch, Today, a new day); any other anchor is somewhere you navigated. */
+/** The anchor Kepler last set on its own (at launch, Today, a new day); any other anchor is somewhere you navigated. */
 let autoAnchor = getUI().anchor;
 let anchorDay = todayKey();
 /** A tab keeps its calendar date as null while it follows today, and otherwise with the day it was kept on: a new day opens on today. */

@@ -86,7 +86,7 @@ export function dismissHandled(handled: ReadonlySet<string>): void {
 }
 
 /**
- * A notification for each Inbox item that arrives while yoji runs. The first list after
+ * A notification for each Inbox item that arrives while Kepler runs. The first list after
  * connecting only records what's there, and items older than ten minutes (a reconnect's
  * backfill) stay quiet. More than three at once become one summary.
  */
@@ -128,7 +128,7 @@ const plainNow = new Map<string, PlainPanelChat>();
 const PLAIN_SETTLE_MS = 1500;
 
 /**
- * A notification for each plain chat whose reply finishes or fails while yoji runs and you haven't opened it, like an
+ * A notification for each plain chat whose reply finishes or fails while Kepler runs and you haven't opened it, like an
  * agent chat's (src/shared/inboxNotice.ts plainNotices). The first list after connecting only records what's there,
  * and a reply older than ten minutes stays quiet. It comes down once you open the chat (dismissHandled).
  */

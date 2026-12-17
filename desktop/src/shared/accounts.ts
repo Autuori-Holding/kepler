@@ -1,4 +1,4 @@
-// The yoji accounts on one device. A yoji account is a Convex deployment and its owner (convex/auth.ts), so each
+// The Kepler accounts on one device. A Kepler account is a Convex deployment and its owner (convex/auth.ts), so each
 // entry is a deployment URL with how this device signs in to it. The Mac and the phone keep the list in their own
 // storage and the secrets in their Keychains; this file holds the rules both follow.
 
@@ -33,7 +33,7 @@ export function deploymentUrl(input: string): string {
 }
 
 /**
- * Why yoji won't sign in to or set up a deployment at this URL, or null when it will: `notUrl` for anything but an
+ * Why Kepler won't sign in to or set up a deployment at this URL, or null when it will: `notUrl` for anything but an
  * http(s) URL, `http` for http:// to another computer. Codes, tokens and a backend's admin key cross the network only
  * over https; http:// is only for a backend on this computer (localhost, 127.x.x.x or [::1]).
  */
@@ -59,7 +59,7 @@ export function deploymentName(url: string): string {
 }
 
 /**
- * An email address, trimmed and lowercased, or null for anything else. Every yoji account signs in with a code, so its owner has no
+ * An email address, trimmed and lowercased, or null for anything else. Every Kepler account signs in with a code, so its owner has no
  * email until they add one (Settings → Profile); a URL or a deployment's name is never an email, wherever it was kept.
  */
 export function emailAddress(v: unknown): string | null {

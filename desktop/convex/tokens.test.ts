@@ -10,13 +10,13 @@ import base from './schema';
 import { sealedBefore } from './sealed.fixture';
 import { isSealed, openToken, sealToken, type SealedAt } from './tokens';
 
-/** A token in the format from before key ids, sealed the way yoji sealed it then. */
+/** A token in the format from before key ids, sealed the way Kepler sealed it then. */
 async function sealV1(token: string, b64: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), 'AES-GCM', false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(token)));
   const b = (u: Uint8Array) => btoa(String.fromCharCode(...u));
-  return `yoji-enc:v1:${b(iv)}:${b(ct)}`;
+  return `kepler-enc:v1:${b(iv)}:${b(ct)}`;
 }
 
 const schema = defineSchema({ ...base.tables, ...integrationTables });
@@ -31,7 +31,7 @@ let refreshes: string[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_A);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_A);
   vi.stubEnv('GOOGLE_CLIENT_ID', 'google-id');
   vi.stubEnv('GOOGLE_CLIENT_SECRET', 'google-secret');
   bearers = [];
@@ -64,9 +64,9 @@ afterEach(() => {
 const settle = (t: ReturnType<typeof convexTest>) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
 describe('sealToken and openToken', () => {
-  it('round-trip under YOJI_ENCRYPTION_KEY with a fresh IV each time', async () => {
+  it('round-trip under KEPLER_ENCRYPTION_KEY with a fresh IV each time', async () => {
     const a = await sealToken('xoxp-secret', AT), b = await sealToken('xoxp-secret', AT);
-    expect(a).toMatch(/^yoji-enc:v3:[0-9a-f]{8}:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/);
+    expect(a).toMatch(/^kepler-enc:v3:[0-9a-f]{8}:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/);
     expect(a).not.toBe(b);
     expect(a).not.toContain('xoxp');
     expect(await openToken(a, AT)).toBe('xoxp-secret');
@@ -81,21 +81,21 @@ describe('sealToken and openToken', () => {
 
   it('refuse a token sealed under another key', async () => {
     const sealed = await sealToken('xoxp-secret', AT);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_B);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_B);
     await expect(openToken(sealed, AT)).rejects.toThrow(/doesn’t decrypt/);
   });
 
   it('refuse a key that is not 32 bytes', async () => {
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', btoa('too short'));
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', btoa('too short'));
     await expect(sealToken('x', AT)).rejects.toThrow(/32 bytes/);
   });
 
   it('never store a plain token, even on an open development deployment, and never read a sealed token without the key', async () => {
     const sealed = await sealToken('xoxp-secret', AT);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', '');
-    vi.stubEnv('YOJI_DEV_OPEN', '1');
-    await expect(sealToken('xoxp-secret', AT)).rejects.toThrow(/no YOJI_ENCRYPTION_KEY/);
-    await expect(openToken(sealed, AT)).rejects.toThrow(/no YOJI_ENCRYPTION_KEY/);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', '');
+    vi.stubEnv('KEPLER_DEV_OPEN', '1');
+    await expect(sealToken('xoxp-secret', AT)).rejects.toThrow(/no KEPLER_ENCRYPTION_KEY/);
+    await expect(openToken(sealed, AT)).rejects.toThrow(/no KEPLER_ENCRYPTION_KEY/);
   });
 });
 
@@ -116,46 +116,46 @@ describe('binding a token to where it is stored', () => {
   });
 
   it('authenticates the key id: a token whose key id was changed fails', async () => {
-    vi.stubEnv('YOJI_ENCRYPTION_KEY_PREVIOUS', KEY_B);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY_PREVIOUS', KEY_B);
     const sealed = await sealToken('xoxp-secret', AT);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_B);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY_PREVIOUS', KEY_A);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_B);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY_PREVIOUS', KEY_A);
     const otherKid = (await sealToken('x', AT)).split(':')[2]!;
-    await expect(openToken(sealed.replace(/^yoji-enc:v3:[0-9a-f]{8}:/, `yoji-enc:v3:${otherKid}:`), AT)).rejects.toThrow(/doesn’t decrypt/);
+    await expect(openToken(sealed.replace(/^kepler-enc:v3:[0-9a-f]{8}:/, `kepler-enc:v3:${otherKid}:`), AT)).rejects.toThrow(/doesn’t decrypt/);
     expect(await openToken(sealed, AT)).toBe('xoxp-secret');
   });
 
   it('still opens v2 and v1 tokens from before binding, in any field, and seals new ones as v3', async () => {
     const v2 = await sealedBefore('ya29.v2'), v1 = await sealV1('ya29.v1', KEY_A);
-    expect(v2).toMatch(/^yoji-enc:v2:/);
+    expect(v2).toMatch(/^kepler-enc:v2:/);
     for (const at of [AT, { table: 'voiceKeys', field: 'apiKey', id: 'x' }] as SealedAt[]) {
       expect(await openToken(v2, at)).toBe('ya29.v2');
       expect(await openToken(v1, at)).toBe('ya29.v1');
     }
-    expect(await sealToken('new', AT)).toMatch(/^yoji-enc:v3:/);
+    expect(await sealToken('new', AT)).toMatch(/^kepler-enc:v3:/);
   });
 });
 
-describe('rotating YOJI_ENCRYPTION_KEY', () => {
+describe('rotating KEPLER_ENCRYPTION_KEY', () => {
   const kidOf = (s: string) => s.split(':')[2];
 
   it('names the key in each token, so the same key gives the same id and another key a different one', async () => {
     const a = await sealToken('x', AT);
     expect(kidOf(await sealToken('y', AT))).toBe(kidOf(a));
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_B);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_B);
     expect(kidOf(await sealToken('x', AT))).not.toBe(kidOf(a));
   });
 
-  it('opens a token sealed under YOJI_ENCRYPTION_KEY_PREVIOUS, and seals new ones only under the new key', async () => {
+  it('opens a token sealed under KEPLER_ENCRYPTION_KEY_PREVIOUS, and seals new ones only under the new key', async () => {
     const old = await sealToken('xoxp-secret', AT);
     const v1 = await sealV1('ya29.legacy', KEY_A);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_B);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_B);
     await expect(openToken(old, AT)).rejects.toThrow(/doesn’t decrypt/);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY_PREVIOUS', KEY_A);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY_PREVIOUS', KEY_A);
     expect(await openToken(old, AT)).toBe('xoxp-secret');
     expect(await openToken(v1, AT)).toBe('ya29.legacy');
     const fresh = await sealToken('xoxp-secret', AT);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY_PREVIOUS', '');
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY_PREVIOUS', '');
     expect(await openToken(fresh, AT)).toBe('xoxp-secret');
   });
 
@@ -176,14 +176,14 @@ describe('rotating YOJI_ENCRYPTION_KEY', () => {
     });
     expect(await t.action(internal.tokens.staleCount, {})).toBe(3);
 
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_B);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY_PREVIOUS', KEY_A);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_B);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY_PREVIOUS', KEY_A);
     expect(await t.action(internal.tokens.staleCount, {})).toBe(4);
     expect(await t.action(internal.tokens.reseal, {})).toEqual({ resealed: 5, skipped: 0, failed: 0 });
     expect(await t.action(internal.tokens.staleCount, {})).toBe(0);
     expect(await t.action(internal.tokens.reseal, {})).toEqual({ resealed: 0, skipped: 0, failed: 0 });
 
-    vi.stubEnv('YOJI_ENCRYPTION_KEY_PREVIOUS', '');
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY_PREVIOUS', '');
     const rows = await t.run(async (ctx) => ({ conn: (await ctx.db.get(ids.conn))!, empty: (await ctx.db.get(ids.empty))!, agent: (await ctx.db.get(ids.agent))!, model: (await ctx.db.get(ids.model))!, tool: (await ctx.db.get(ids.tool))! }));
     const stored: [string, SealedAt][] = [
       [rows.conn.accessToken, { table: 'connections', field: 'accessToken', id: ids.conn }],
@@ -193,7 +193,7 @@ describe('rotating YOJI_ENCRYPTION_KEY', () => {
       [rows.tool.token, { table: 'toolSources', field: 'token', id: ids.tool }],
     ];
     expect(await Promise.all(stored.map(([s, at]) => openToken(s, at)))).toEqual(['g-access', 'g-refresh', 'capy-key', 'sk-model', 'mcp-token']);
-    expect(stored.every(([s]) => s.startsWith('yoji-enc:v3:'))).toBe(true);
+    expect(stored.every(([s]) => s.startsWith('kepler-enc:v3:'))).toBe(true);
     await expect(openToken(rows.model.apiKey, { table: 'modelProviders', field: 'apiKey', id: ids.tool })).rejects.toThrow(/doesn’t decrypt/);
     expect(rows.empty.accessToken).toBe('');
   });
@@ -209,7 +209,7 @@ describe('rotating YOJI_ENCRYPTION_KEY', () => {
 
     expect(await t.action(internal.tokens.reseal, {})).toEqual({ resealed: 1, skipped: 0, failed: 0 });
     const bound = (await t.run((ctx) => ctx.db.get(id)))!.accessToken;
-    expect(bound).toMatch(/^yoji-enc:v3:/);
+    expect(bound).toMatch(/^kepler-enc:v3:/);
     expect(await openToken(bound, { table: 'connections', field: 'accessToken', id })).toBe('g-access');
     bearers = [];
     await t.action(internal.integrations.syncConnection, { id });
@@ -236,9 +236,9 @@ describe('rotating YOJI_ENCRYPTION_KEY', () => {
 
   it('reseal leaves a secret no key opens, and a plain one, and counts them', async () => {
     const t = convexTest(schema, modules);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_B);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_B);
     const lost = await sealToken('sealed-under-a-lost-key', AT);
-    vi.stubEnv('YOJI_ENCRYPTION_KEY', KEY_A);
+    vi.stubEnv('KEPLER_ENCRYPTION_KEY', KEY_A);
     await t.run(async (ctx) => {
       await ctx.db.insert('connections', { provider: 'google', accountId: 'lost', label: 'lost', status: 'active', accessToken: lost, createdAt: NOW });
       await ctx.db.insert('connections', { provider: 'google', accountId: 'plain', label: 'plain', status: 'active', accessToken: 'ya29.plain', createdAt: NOW });
@@ -269,7 +269,7 @@ describe('connection tokens at rest', () => {
     expect(isSealed(c!.accessToken) && isSealed(c!.refreshToken!)).toBe(true);
     expect(JSON.stringify(c)).not.toMatch(/g-access|g-refresh/);
     expect(await openToken(c!.accessToken, { table: 'connections', field: 'accessToken', id: c!._id })).toBe('g-access');
-    expect(c!.accessToken).toMatch(/^yoji-enc:v3:/);
+    expect(c!.accessToken).toMatch(/^kepler-enc:v3:/);
     expect(await t.action(internal.tokens.staleCount, {})).toBe(0);
     expect(c!.status).toBe('active');
     expect(bearers.at(-1)).toBe('Bearer g-access');

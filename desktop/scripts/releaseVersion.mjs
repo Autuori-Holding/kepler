@@ -1,4 +1,4 @@
-// The version a release of yoji ships as, shared by the sync (ossSync.mjs), which writes it into the sync pull request's
+// The version a release of kepler ships as, shared by the sync (ossSync.mjs), which writes it into the sync pull request's
 // package.json, and pnpm release:tag (releaseAuto.mjs), which tags a merged sync with it.
 // Versions are plain major.minor.patch; release tags are v<version>.
 

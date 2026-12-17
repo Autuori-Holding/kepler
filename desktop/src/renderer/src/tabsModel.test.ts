@@ -348,7 +348,7 @@ describe('per-tab views', () => {
     expect(createTabsStore(storage).getView('cal')).toEqual({ calView: 'week' });
   });
 
-  it('forgets a calendar date an older yoji stored, at launch', () => {
+  it('forgets a calendar date an older Kepler stored, at launch', () => {
     const storage = memory();
     storage.setItem(TABS_STORAGE_KEY, serializeTabs({ tabs: [{ kind: 'cal' }, { kind: 'chat', id: 'c1' }], active: 'cal' }));
     storage.setItem(TAB_VIEWS_STORAGE_KEY, JSON.stringify({ version: 1, views: { cal: { calView: 'week', anchor: 1_796_623_200_000 }, 'chat:c1': { calView: 'week', anchor: 1_796_623_200_000 } } }));
@@ -381,7 +381,7 @@ describe('per-tab views', () => {
   it('turns the current tab into Agents and leaves another Agents tab on its own chat', () => {
     const storage = memory(), store = createTabsStore(storage);
     store.open({ kind: 'agents' });
-    store.setView({ agentChat: 'capy:yoji' });
+    store.setView({ agentChat: 'capy:kepler' });
     store.add({ kind: 'cal' });
     store.open({ kind: 'agents' });
     expect(store.getState()).toEqual({ tabs: [{ kind: 'agents' }, { kind: 'agents', copy: 2 }], active: 'agents~2' });
@@ -389,13 +389,13 @@ describe('per-tab views', () => {
     store.setView({ agentChat: `${CANVAS}:board:chat` });
     store.open({ kind: 'agents' });
     expect(store.getState().active).toBe('agents~2');
-    expect(store.getViews()).toEqual({ agents: { agentChat: 'capy:yoji' }, 'agents~2': { agentChat: `${CANVAS}:board:chat` } });
+    expect(store.getViews()).toEqual({ agents: { agentChat: 'capy:kepler' }, 'agents~2': { agentChat: `${CANVAS}:board:chat` } });
     const relaunched = createTabsStore(storage);
     expect(relaunched.getState()).toEqual(store.getState());
     expect(relaunched.getViews()).toEqual(store.getViews());
     expect(relaunched.takeView()).toEqual({ agentChat: `${CANVAS}:board:chat` });
     relaunched.select('agents');
-    expect(relaunched.takeView()).toEqual({ agentChat: 'capy:yoji' });
+    expect(relaunched.takeView()).toEqual({ agentChat: 'capy:kepler' });
   });
 
   it('tells the strip when a tab picks another chat, so each Agents tab can show what it is open on', () => {
@@ -445,7 +445,7 @@ describe('per-tab views', () => {
 
   it('migrates the shared view into the active tab once, and other open tabs start from a copy of it', () => {
     const storage = memory();
-    storage.setItem('yoji.tabs', serializeTabs(addRoute(addRoute(initialTabs(), { kind: 'cal' }), { kind: 'inbox' })));
+    storage.setItem('kepler.tabs', serializeTabs(addRoute(addRoute(initialTabs(), { kind: 'cal' }), { kind: 'inbox' })));
     const store = createTabsStore(storage);
     expect(store.takeView()).toBeUndefined();
     expect(store.getView()).toBeUndefined();

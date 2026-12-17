@@ -33,7 +33,7 @@ const STORE = 'uploads';
 let opened: Promise<IDBDatabase> | null = null;
 function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open('yoji-document-uploads', 1);
+    const req = indexedDB.open('kepler-document-uploads', 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

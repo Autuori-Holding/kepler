@@ -4,7 +4,7 @@
 // the Captain poll stops until an app comes back.
 import type { QueryCtx } from './_generated/server';
 
-/** A heartbeat this recent means a yoji app is in the foreground; apps send one every minute while they are. */
+/** A heartbeat this recent means a Kepler app is in the foreground; apps send one every minute while they are. */
 const FOREGROUND_FOR = 150_000;
 
 /** How long an app counts as open after it last said so; a hidden Mac says so every OPEN_EVERY (src/shared/integrations.ts). */

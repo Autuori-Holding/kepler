@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 // Inbox triage on the backend: Later (snooze and wake), Archived (archive, the archived list, unarchive), and the read
-// state yoji sends back to Slack (a DM's read cursor) and Asana (Inbox notifications), and reads back from Asana.
+// state Kepler sends back to Slack (a DM's read cursor) and Asana (Inbox notifications), and reads back from Asana.
 import { convexTest } from 'convex-test';
 import { defineSchema } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,7 +25,7 @@ let asanaInbox: { gid: string; is_read: boolean; story: { gid: string } | null; 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-23T15:00:00Z'));
-  vi.stubEnv('YOJI_DEV_OPEN', '1');
+  vi.stubEnv('KEPLER_DEV_OPEN', '1');
   calls = [];
   asanaInbox = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
@@ -143,7 +143,7 @@ describe('read state at the source', () => {
     expect(marks).toEqual([{ url: 'https://slack.com/api/conversations.mark', body: { channel: 'D1', ts: '1763900000.124000' } }]);
   });
 
-  it('marks unread in yoji without touching Slack, and archives an Asana comment as read there', async () => {
+  it('marks unread in Kepler without touching Slack, and archives an Asana comment as read there', async () => {
     const { t, add } = await setup();
     const dm = await add({ provider: 'slack', externalId: 'T1:U1:D1:dm', kind: 'dm', context: 'Direct message', read: true });
     const comment = await add({ provider: 'asana', externalId: 'u1:story:55', kind: 'comment' });
@@ -184,7 +184,7 @@ describe('read state at the source', () => {
 });
 
 describe('helpers', () => {
-  it('knows which Slack items have a read cursor yoji may move', () => {
+  it('knows which Slack items have a read cursor Kepler may move', () => {
     const dm = { provider: 'slack' as const, kind: 'dm' as const, externalId: 'T1:U1:D1:dm', url: '', createdAt: 1000, context: 'Direct message' };
     expect(slackMark(dm, 'im:write')).toEqual({ channel: 'D1', ts: '1.001000' });
     expect(slackMark(dm, undefined)).toEqual({ channel: 'D1', ts: '1.001000' });

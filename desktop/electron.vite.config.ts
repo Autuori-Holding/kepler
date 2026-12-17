@@ -14,7 +14,7 @@ const { appId } = createRequire(resolve(__dirname, 'package.json'))('./scripts/b
 // (src/main/bundle.ts).
 const buildId = randomUUID();
 const buildIdFile: Plugin = {
-  name: 'yoji-build-id',
+  name: 'kepler-build-id',
   generateBundle() {
     this.emitFile({ type: 'asset', fileName: 'build-id', source: buildId });
   },
@@ -30,7 +30,7 @@ export default defineConfig(({ command }) => {
     main: {
       plugins: [privateOverlay(__dirname), buildIdFile],
       // Windows files notifications under the app id (src/main/index.ts).
-      define: { __YOJI_APP_ID__: JSON.stringify(appId), __YOJI_BUILD__: JSON.stringify(buildId) },
+      define: { __KEPLER_APP_ID__: JSON.stringify(appId), __KEPLER_BUILD__: JSON.stringify(buildId) },
       build: {
         ...shipped,
         rollupOptions: {

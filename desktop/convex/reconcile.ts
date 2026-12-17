@@ -2,7 +2,7 @@
 // requests and its threads, not the state an agent last wrote), keeps that for both apps (issueTruth, joined into
 // capy:issues, capy:crewIssues and agents:workItems), and closes an issue whose work has visibly finished, with a
 // comment saying why. It is a backstop for an agent that forgot, so it is conservative (decide), rate-limited, logs
-// every decision (reconcileLog), and runs dry unless YOJI_RECONCILE is "on".
+// every decision (reconcileLog), and runs dry unless KEPLER_RECONCILE is "on".
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery } from './_generated/server';
@@ -16,9 +16,9 @@ declare const process: { env: Record<string, string | undefined> };
 /** What the check does: `on` closes finished issues, `dry` logs what it would close, `off` only reads for the panel. */
 export type Mode = 'off' | 'dry' | 'on';
 
-/** The mode from the YOJI_RECONCILE env: `on` or `off`; unset or anything else is a dry run. */
+/** The mode from the KEPLER_RECONCILE env: `on` or `off`; unset or anything else is a dry run. */
 export const reconcileMode = (): Mode => {
-  const m = (process.env.YOJI_RECONCILE ?? '').trim().toLowerCase();
+  const m = (process.env.KEPLER_RECONCILE ?? '').trim().toLowerCase();
   return m === 'on' || m === 'off' ? m : 'dry';
 };
 
@@ -87,7 +87,7 @@ export function decide(c: Candidate, now: number, h: History): Decision {
 
 /** The comment the check leaves on an issue it closes. Capy credits it to the key's own user, so it says it's automatic. */
 export const closeComment = (reason: string, state: string): string =>
-  `Closed as ${state} by yoji's automatic In flight check: ${reason}, and no thread on it is working, waiting or asking. Reopen it if work remains.`;
+  `Closed as ${state} by Kepler's automatic In flight check: ${reason}, and no thread on it is working, waiting or asking. Reopen it if work remains.`;
 
 const prValidator = v.union(v.literal('open'), v.literal('merged'), v.literal('closed'));
 const truthFields = v.object({ id: v.string(), code: v.string(), pr: v.optional(prValidator), prs: v.array(v.object({ repo: v.string(), number: v.number(), state: v.string() })), threads: v.array(v.string()), ended: v.optional(v.boolean()), rest: v.optional(v.boolean()), at: v.number(), readAt: v.number() });
@@ -182,7 +182,7 @@ export const check = internalAction({
       })
       .sort((a, b) => (stored.get(a.id)?.readAt ?? 0) - (stored.get(b.id)?.readAt ?? 0))
       .slice(0, TRUTH_READS);
-    const details = (await Promise.all(due.map((i) => capyRequest<Detail>(conn, `/issues/${encodeURIComponent(i.code)}`).catch((e: unknown) => (console.warn(`yoji check: ${i.code}: ${e instanceof Error ? e.message : String(e)}`), null))))).filter((d): d is Detail => d !== null);
+    const details = (await Promise.all(due.map((i) => capyRequest<Detail>(conn, `/issues/${encodeURIComponent(i.code)}`).catch((e: unknown) => (console.warn(`Kepler check: ${i.code}: ${e instanceof Error ? e.message : String(e)}`), null))))).filter((d): d is Detail => d !== null);
     const captainIds = new Set(captains.map((c) => c.id));
     const threadsOf = (d: Detail) => [...new Set([...d.assignees.filter((a) => a.kind === 'thread').map((a) => a.id), ...(d.threads ?? []).map((t) => t.id)])].filter((id) => !captainIds.has(id));
     const known = new Map<string, ThreadNow>();
@@ -225,7 +225,7 @@ export const check = internalAction({
           }
         }
       }
-      console.log(`yoji check (${entry.mode}): ${entry.code} ${entry.from} -> ${entry.to}: ${entry.reason}: ${entry.outcome}`);
+      console.log(`Kepler check (${entry.mode}): ${entry.code} ${entry.from} -> ${entry.to}: ${entry.reason}: ${entry.outcome}`);
       logs.push(entry);
     }
     if (logs.length) await ctx.runMutation(internal.reconcile.record, { rows: logs });

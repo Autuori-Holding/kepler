@@ -11,14 +11,14 @@ export interface TabsState {
   active: string;
 }
 
-export const TABS_STORAGE_KEY = 'yoji.tabs';
-export const TAB_VIEWS_STORAGE_KEY = 'yoji.tabViews';
+export const TABS_STORAGE_KEY = 'kepler.tabs';
+export const TAB_VIEWS_STORAGE_KEY = 'kepler.tabViews';
 
 /** A tab's own view settings (filters, calendar view and date, scroll); the app decides what goes in. */
 export type TabView = Record<string, unknown>;
 export type TabViews = Record<string, TabView>;
 
-/** What a tab keeps only while yoji runs and never writes to disk: the calendar's date, so every launch opens on today. */
+/** What a tab keeps only while Kepler runs and never writes to disk: the calendar's date, so every launch opens on today. */
 const SESSION_ONLY = ['anchor'];
 
 const lasting = (view: TabView): TabView => (view && typeof view === 'object' && !Array.isArray(view) ? Object.fromEntries(Object.entries(view).filter(([key]) => !SESSION_ONLY.includes(key))) : view);

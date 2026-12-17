@@ -13,7 +13,7 @@ afterEach(() => {
 
 /** A deployment with an owner and two signed-in sessions, made directly (auth.test.ts covers signing in itself). */
 async function owned() {
-  vi.stubEnv('YOJI_DEV_OPEN', '');
+  vi.stubEnv('KEPLER_DEV_OPEN', '');
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', { email: 'owner@example.com' });
@@ -35,7 +35,7 @@ describe('account.me', () => {
     });
     const me = { email: 'owner@example.com', name: 'Mara Quinn', title: 'Studio Lumen', photo: '' };
     expect(await as(mac).query(api.account.me, {})).toEqual(me);
-    await expect(t.query(api.account.me, {})).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.query(api.account.me, {})).rejects.toThrow(/^Sign in to Kepler/);
   });
 
   it('answers no email on an open development deployment with no owner yet', async () => {
@@ -53,7 +53,7 @@ describe('Settings → Devices', () => {
       [mac, 'Studio Mac', true],
       [laptop, 'Unnamed device', false],
     ]);
-    await expect(t.query(api.account.devices, {})).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.query(api.account.devices, {})).rejects.toThrow(/^Sign in to Kepler/);
   });
 
   it('signs one device out: its session, tokens and name go, and its next call is refused', async () => {
@@ -62,7 +62,7 @@ describe('Settings → Devices', () => {
     await as(mac).mutation(api.account.signOutDevice, { id: laptop });
     expect((await as(mac).query(api.account.devices, {})).map((d) => d.id)).toEqual([mac]);
     expect(await t.run(async (ctx) => [(await ctx.db.query('authRefreshTokens').collect()).length, (await ctx.db.query('devices').collect()).length])).toEqual([0, 0]);
-    await expect(as(laptop).query(api.data.snapshot, {})).rejects.toThrow(/^Sign in to yoji/);
+    await expect(as(laptop).query(api.data.snapshot, {})).rejects.toThrow(/^Sign in to Kepler/);
     await as(mac).mutation(api.data.init, {});
   });
 
@@ -72,7 +72,7 @@ describe('Settings → Devices', () => {
       const userId = await ctx.db.insert('users', { email: 'someone@example.com' });
       return ctx.db.insert('authSessions', { userId, expirationTime: Date.now() + 3_600_000 });
     });
-    await expect(t.mutation(api.account.signOutDevice, { id: laptop })).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.mutation(api.account.signOutDevice, { id: laptop })).rejects.toThrow(/^Sign in to Kepler/);
     expect(await t.run((ctx) => ctx.db.get(laptop))).not.toBeNull();
     await as(mac).mutation(api.account.signOutDevice, { id: stranger });
     expect(await t.run((ctx) => ctx.db.get(stranger))).not.toBeNull();
@@ -82,7 +82,7 @@ describe('Settings → Devices', () => {
 
   it('refuses to name a device for a caller without a session', async () => {
     const { t } = await owned();
-    await expect(t.mutation(api.account.nameDevice, { name: 'Key Mac' })).rejects.toThrow(/^Sign in to yoji/);
+    await expect(t.mutation(api.account.nameDevice, { name: 'Key Mac' })).rejects.toThrow(/^Sign in to Kepler/);
     expect(await t.run((ctx) => ctx.db.query('devices').collect())).toEqual([]);
   });
 });

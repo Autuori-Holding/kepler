@@ -23,9 +23,9 @@ export interface Captain {
   /** The Captain itself is waiting on you. */
   needsYou: boolean;
   /**
-   * Capy still holds the Captain's ask open, but yoji counts it answered: you marked it answered (`you`), an agent
+   * Capy still holds the Captain's ask open, but Kepler counts it answered: you marked it answered (`you`), an agent
    * relayed your answer and the Captain finished a turn since (`relayed`, from `answeredVia`), or the ask came up from
-   * its crew and no crew thread holds it any more (`closed`). yoji then shows it quiet instead of Needs you; Capy and
+   * its crew and no crew thread holds it any more (`closed`). Kepler then shows it quiet instead of Needs you; Capy and
    * its other surfaces still show it waiting.
    */
   answered?: Answered;
@@ -55,21 +55,21 @@ export interface AgentFace { name: string; color: string; avatar?: Captain['avat
  */
 export interface CaptainMessage { id: string; mine: boolean; text: string; at: number; key?: string; from?: string; sender?: AgentFace; senderId?: string; qa?: { q: string; a: string }[]; files?: CaptainAttachment[]; form?: CapyForm; ships?: ShipRow[]; asks?: AskRow[]; closes?: CardClose[] }
 
-/** How yoji came to count an ask Capy still holds open as answered (Captain.answered). */
+/** How Kepler came to count an ask Capy still holds open as answered (Captain.answered). */
 export type Answered = 'you' | 'relayed' | 'closed';
 /**
- * yoji's word on one thread's ask (the askStates table): still open, kept open on your word, or answered. A crew thread
+ * Kepler's word on one thread's ask (the askStates table): still open, kept open on your word, or answered. A crew thread
  * also counts as answered once it reported again after asking (`final`), since a crew report can't close an ask in Capy.
  */
 export type AskStateName = 'open' | 'kept' | Answered | 'final';
 /**
- * yoji's word on one ask: the row it's pinned to (`anchor`), its state, who relayed the answer, Capy's wording when it
+ * Kepler's word on one ask: the row it's pinned to (`anchor`), its state, who relayed the answer, Capy's wording when it
  * was pinned, whether no row of the thread's own raised it (`surfaced`, an ask Capy brings up from a Captain's crew),
  * whether a crew thread held an ask while that one was open (`fromCrew`), and whether you opened the chat since (`acked`).
  */
 export interface AskWord { anchor: string; state: AskStateName; via?: string; text?: string; surfaced?: boolean; fromCrew?: boolean; acked?: boolean }
 
-/** Whether yoji counts an ask answered: anything but open or kept open on your word. */
+/** Whether Kepler counts an ask answered: anything but open or kept open on your word. */
 export const askAnswered = (r: Pick<AskWord, 'state'> | null | undefined): boolean => !!r && r.state !== 'open' && r.state !== 'kept';
 /** Whether an ask stays off the counters: answered, or seen when you opened its chat. */
 export const askOff = (r: Pick<AskWord, 'state' | 'acked'> | null | undefined): boolean => askAnswered(r) || !!r?.acked;
@@ -86,7 +86,7 @@ export interface AskTranscriptRow { id: string; source: string; tool?: string; t
 const raisedAsk = (m: AskTranscriptRow) => m.source === 'assistant' || (m.source === 'tool' && !!m.tool && m.tool in FORM_TOOLS);
 
 /**
- * Which ask a thread waits on, so yoji's own answer holds for that ask only. A form's key is its own (`environment:toolu_…`),
+ * Which ask a thread waits on, so Kepler's own answer holds for that ask only. A form's key is its own (`environment:toolu_…`),
  * but every needs-you message and clarify card shares the key `conversation`, so those go by the row that raised them:
  * the newest Captain message or form row in `items` (oldest first). Null when `items` doesn't reach back to it.
  */
@@ -115,15 +115,15 @@ export function relayedBy(items: readonly AskTranscriptRow[], anchor: string): s
   return i >= 0 && after.slice(i + 1).some((m) => m.source === 'tool' || m.source === 'assistant') ? after[i]!.sender!.id! : null;
 }
 
-/** Whether a message carries a decision card (yoji:ship or yoji:ask), which makes it an ask of its own. */
+/** Whether a message carries a decision card (kepler:ship or kepler:ask), which makes it an ask of its own. */
 const asksAgain = (m: AskTranscriptRow): boolean => raisedAsk(m) && (m.source === 'tool' || shipAsks(m.text ?? '').length > 0 || askMarkers(m.text ?? '').length > 0);
 
 /**
- * Where a waiting thread's ask stands now, from its newest transcript page (oldest first) and yoji's last word on it
+ * Where a waiting thread's ask stands now, from its newest transcript page (oldest first) and Kepler's last word on it
  * (`row`). A Captain's ask is the newest message or form that raised it (askAnchor), as before: a Captain's later
  * message is a new ask, since one that answers closes the ask in Capy. When the page has none (an ask Capy brought
- * up from the crew, or one older than the page), it's pinned to the newest row when yoji first saw it. A crew thread's
- * ask stays pinned where yoji first saw it while Capy's wording stays the same, since its reports to the Captain
+ * up from the crew, or one older than the page), it's pinned to the newest row when Kepler first saw it. A crew thread's
+ * ask stays pinned where Kepler first saw it while Capy's wording stays the same, since its reports to the Captain
  * can't close it in Capy, so what comes later reads as an answer to it:
  * - a later message with a decision card, or a later form, asks again: pinned there, open;
  * - your own word (marked answered, or still needing you) and an answer already found hold;
@@ -148,7 +148,7 @@ export function askNow(t: { captainId?: string; ask?: CapyAsk | null }, items: r
 }
 
 /**
- * A Capy form as yoji shows it. `reply` (a needs-you ask) and `questions` (clarify_questions) are answered with a
+ * A Capy form as Kepler shows it. `reply` (a needs-you ask) and `questions` (clarify_questions) are answered with a
  * message, which is all Capy's API takes; the API gives a clarify card's wording ("Answer 2 questions") but not its
  * questions or choices, so those are answered in your own words. Environment, desktop and terminal requests have no
  * API answer and open Capy.
@@ -162,7 +162,7 @@ export const FORM_TOOLS: Record<string, AskKind> = { clarify_questions: 'convers
 const OPENS_CAPY: FormKind[] = ['environment', 'desktop', 'terminal'];
 
 /**
- * The form for Capy's ask, or null when there's no real one to show: no ask, a kind yoji draws no card for, or empty
+ * The form for Capy's ask, or null when there's no real one to show: no ask, a kind Kepler draws no card for, or empty
  * wording. `tool` is the transcript row that raised it, when known; a clarify row is a form even when the ask has no
  * wording.
  */
@@ -176,10 +176,10 @@ export function capyForm(ask: CapyAsk | null | undefined, tool?: string): CapyFo
 /** The form a thread puts in front of you now: its ask, only while Capy says it needs you. A plain final message has none. */
 export const liveForm = (t: { needsYou: boolean; ask?: CapyAsk | null }, tool?: string): CapyForm | null => (t.needsYou ? capyForm(t.ask, tool) : null);
 
-/** Whether yoji can answer the form itself (with a message); the rest open Capy. */
-export const answersInYoji = (f: Pick<CapyForm, 'kind'>): boolean => f.kind === 'reply' || f.kind === 'questions';
+/** Whether Kepler can answer the form itself (with a message); the rest open Capy. */
+export const answersInKepler = (f: Pick<CapyForm, 'kind'>): boolean => f.kind === 'reply' || f.kind === 'questions';
 
-/** A form's heading, and what to do when yoji can't answer it. */
+/** A form's heading, and what to do when Kepler can't answer it. */
 export const FORM_COPY: Record<FormKind, { title: string; note?: string }> = {
   reply: { get title() { return t('agents.status.restYou'); } },
   questions: { get title() { return t('agents.form.questions'); }, get note() { return t('agents.form.questionsNote'); } },
@@ -265,7 +265,7 @@ export interface CaptainView {
   captain: Captain;
   /** The digest's "Needs you" items, newest Captain wording. */
   needs: string[];
-  /** The crew threads waiting on you, with the form each waits on when Capy says (answered in yoji, or opening Capy). */
+  /** The crew threads waiting on you, with the form each waits on when Capy says (answered in Kepler, or opening Capy). */
   crew: { id: string; title: string; form?: CapyForm }[];
   /** What the Captain itself waits on you for when no transcript row shows it (a needs-you ask), else null. */
   ask?: CapyForm | null;
@@ -304,12 +304,12 @@ export interface CrewThread { id: string; title?: string; status: string; archiv
  */
 export const crewWaitsOnYou = (t: CrewThread): boolean => !t.archived && t.status !== 'working' && t.needsYou && (t.mentionCount ?? 0) > 0;
 
-/** A crew thread with an ask yoji should read: flagged and not archived (a working one keeps its word until its turn ends). */
+/** A crew thread with an ask Kepler should read: flagged and not archived (a working one keeps its word until its turn ends). */
 export const crewAsking = (t: CrewThread): boolean => !t.archived && t.needsYou;
 
 /**
  * Whether a crew thread still holds an ask its Captain can bring up: at rest, not archived, flagged, and not answered,
- * moved on or relayed by yoji's word (`word`). Mentions don't matter here: a crew thread asks its Captain, not you.
+ * moved on or relayed by Kepler's word (`word`). Mentions don't matter here: a crew thread asks its Captain, not you.
  */
 export const crewHolds = (t: CrewThread, word: Pick<AskWord, 'state'> | null | undefined): boolean => !t.archived && t.status !== 'working' && t.needsYou && !askAnswered(word);
 
@@ -358,7 +358,7 @@ export const captainLine = (c: Captain): string =>
 export const captainWord = (c: Pick<Captain, 'status' | 'queued'>): string =>
   c.status === 'working' ? CAPTAIN_STATUS.working : c.queued ? t('agents.status.queued') : c.status === 'failed' ? CAPTAIN_STATUS.idle : CAPTAIN_STATUS[c.status];
 
-/** What a Captain whose ask yoji counts answered says instead of Needs you. */
+/** What a Captain whose ask Kepler counts answered says instead of Needs you. */
 export const answeredLine = (c: Pick<Captain, 'answered' | 'answeredVia'>): string =>
   c.answered === 'relayed' ? (c.answeredVia ? t('agents.status.answeredVia', { name: c.answeredVia }) : t('agents.status.answeredViaAgent')) : c.answered === 'closed' ? t('agents.status.answeredInCrew') : t('agents.status.markedAnswered');
 

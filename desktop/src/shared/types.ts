@@ -12,7 +12,7 @@ export const STATUSES: [Status, string][] = [
 ];
 export const SNAME = Object.fromEntries(STATUSES) as Record<Status, string>;
 export const PRIOS = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
-/** Each status's name as people see it, in the language in use: t(STATUS_KEY[s]). SNAME stays English for yoji Agent and imports. */
+/** Each status's name as people see it, in the language in use: t(STATUS_KEY[s]). SNAME stays English for Kepler Agent and imports. */
 export const STATUS_KEY = { backlog: 'tasks.status.backlog', todo: 'tasks.status.todo', progress: 'tasks.status.progress', review: 'tasks.status.review', blocked: 'tasks.status.blocked', done: 'tasks.status.done', canceled: 'tasks.status.canceled' } as const satisfies Record<Status, Key>;
 /** Each priority's name as people see it, by number like PRIOS: t(PRIO_KEY[p]). */
 export const PRIO_KEY = ['tasks.prio.0', 'tasks.prio.1', 'tasks.prio.2', 'tasks.prio.3', 'tasks.prio.4'] as const satisfies readonly Key[];

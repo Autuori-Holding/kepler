@@ -1,5 +1,5 @@
-// Settings › Chats: the model behind task drafts, Captain summaries and yoji Agent. A user connects their own
-// Anthropic or OpenAI key, or an OpenAI-compatible server; keys are sealed under YOJI_ENCRYPTION_KEY (convex/tokens.ts)
+// Settings › Chats: the model behind task drafts, Captain summaries and Kepler Agent. A user connects their own
+// Anthropic or OpenAI key, or an OpenAI-compatible server; keys are sealed under KEPLER_ENCRYPTION_KEY (convex/tokens.ts)
 // and never leave internal functions. With no connected model active, a deployment with the overlay's model
 // (convex/overlay.ts, the house model) and an agent connection uses that on the connection's token.
 import { ConvexError, v, type ObjectType } from 'convex/values';
@@ -205,7 +205,7 @@ async function pickEndpoint(ctx: QueryCtx, pick: AgentPick | null | undefined): 
   return at === HOUSE ? { kind: HOUSE, model: await houseChoice(ctx, pick.model) } : { _id: at._id, kind: at.kind, apiKey: at.apiKey, baseUrl: at.baseUrl, sealedBaseUrl: at.sealedBaseUrl, model: pick.model };
 }
 
-/** What generate() runs a yoji Agent chat on: its own pick, else the default, else null to follow the model in use. */
+/** What generate() runs a Kepler Agent chat on: its own pick, else the default, else null to follow the model in use. */
 export const agentEndpoint = internalQuery({
   args: { chatId: v.optional(v.id('agentChats')) },
   handler: async (ctx, { chatId }): Promise<Endpoint | null> => {
@@ -233,7 +233,7 @@ export const backgroundEndpoint = internalQuery({
   handler: async (ctx): Promise<Endpoint | null> => pickEndpoint(ctx, (await agentPickRow(ctx)).pick),
 });
 
-/** The connected providers, the one in use first, and whether the house model can answer: what yoji Agent's picker lists. */
+/** The connected providers, the one in use first, and whether the house model can answer: what Kepler Agent's picker lists. */
 export const connected = internalQuery({
   args: {},
   handler: async (ctx) => {

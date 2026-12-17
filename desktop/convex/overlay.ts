@@ -1,6 +1,6 @@
-// What only this repo's own deployment carries: the values in yoji/private/convex.ts. A deployment built without
+// What only this repo's own deployment carries: the values in Kepler/private/convex.ts. A deployment built without
 // private/ has none of them, so it has no MCP agent to sign in to, nothing answers until a model is connected in
-// Settings → Models, yoji Agent has no built-in docs tools, and voice runs on the keys set in Settings or the env.
+// Settings → Models, Kepler Agent has no built-in docs tools, and voice runs on the keys set in Settings or the env.
 import values from '@private/convex';
 import type { McpAgentConfig } from './adapters/mcpClient';
 import type { Found, Page } from './providers/firecrawl';
@@ -25,7 +25,7 @@ export interface AgentOverlay {
   canvasUrl(canvasId: string): string;
 }
 
-/** Read tools yoji Agent gets for docs only this deployment can reach, run on the agent connection's token. */
+/** Read tools Kepler Agent gets for docs only this deployment can reach, run on the agent connection's token. */
 export interface DocsOverlay {
   /** What Settings › MCP servers calls them. */
   name: string;

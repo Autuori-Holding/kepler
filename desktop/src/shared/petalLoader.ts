@@ -1,9 +1,9 @@
-// The working indicator: v04 "bloom-build" of the petal loader studies. Each pink petal of yoji's blossom grows out of
+// The working indicator: v04 "bloom-build" of the petal loader studies. Each pink petal of Kepler's blossom grows out of
 // the hub over its grey ghost, 0.22 s apart, the full flower holds, then the whole bloom lets go together. Mac (CSS
 // keyframes in PetalLoader.css) and phone (Reanimated, on the UI thread) both draw it from this; `petalAt` is the
 // v04 reference render's own timeline, ported as is.
 
-/** Which working indicator Agents, Captains, local chats and yoji Agent show. 'matrix' brings back the 3×3 grid. */
+/** Which working indicator Agents, Captains, local chats and Kepler Agent show. 'matrix' brings back the 3×3 grid. */
 export const THINKING_LOADER: 'petal' | 'matrix' = 'petal';
 
 /** The loop, in seconds. */
@@ -43,7 +43,7 @@ function bezier(x1: number, y1: number, x2: number, y2: number, x: number): numb
 
 /**
  * Lit petal `i`'s opacity `a` and scale about the hub `s` at loop phase `p` (0..1, wrapped). It fades in on smoothstep
- * and grows on yoji's --ease-enter, cubic-bezier(.23, 1, .32, 1); the release fades every petal on ease-in-out while it
+ * and grows on Kepler's --ease-enter, cubic-bezier(.23, 1, .32, 1); the release fades every petal on ease-in-out while it
  * swells 5%. `still` is reduced motion: the full bloom, held.
  */
 export function petalAt(i: number, p: number, still = false): { a: number; s: number } {

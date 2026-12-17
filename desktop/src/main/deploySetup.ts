@@ -1,9 +1,9 @@
-// Puts yoji on a Convex deployment from the first run, with a deploy key the owner pasted, so a downloaded yoji needs no
+// Puts Kepler on a Convex deployment from the first run, with a deploy key the owner pasted, so a downloaded Kepler needs no
 // Node, git or terminal: the same steps as pnpm run setup (scripts/setup.mjs), run from here.
 //
 // 1. Pushes the backend this build carries (resources/backend, written by scripts/backendKit.mjs) with its own Convex
 //    CLI, in a utility process: Electron's Node child, which works with the RunAsNode fuse off (scripts/fuses.mjs).
-// 2. Sets YOJI_ENCRYPTION_KEY and FILE_PROXY_SECRET where they're missing, and drops a plain YOJI_CLAIM_CODE.
+// 2. Sets KEPLER_ENCRYPTION_KEY and FILE_PROXY_SECRET where they're missing, and drops a plain KEPLER_CLAIM_CODE.
 // 3. Sets Convex Auth's signing keys unless the deployment has them, as scripts/authKeys.mjs does.
 // 4. Mints a claim code (convex/claim.ts) and spends it on this device's sign-in at once, so it lands signed in as the
 //    owner with no code to copy and no y/N.
@@ -28,12 +28,12 @@ import { signIn } from './session';
 
 /** The deployment secrets pnpm run setup creates (scripts/setup.mjs SECRETS), made the same way. */
 export const SECRETS = [
-  { name: 'YOJI_ENCRYPTION_KEY', make: () => randomBytes(32).toString('base64') },
+  { name: 'KEPLER_ENCRYPTION_KEY', make: () => randomBytes(32).toString('base64') },
   { name: 'FILE_PROXY_SECRET', make: () => randomBytes(32).toString('hex') },
 ];
 
-/** Where older yojis kept the claim code in plain text. */
-const LEGACY_CLAIM_VAR = 'YOJI_CLAIM_CODE';
+/** Where older keplers kept the claim code in plain text. */
+const LEGACY_CLAIM_VAR = 'KEPLER_CLAIM_CODE';
 
 /** How long a push may take before setup gives up on it. */
 const PUSH_MS = 5 * 60_000;
@@ -78,7 +78,7 @@ function push(target: SetupTarget, kit: string): Promise<string | null> {
       cwd: kit,
       env: cliEnv(target),
       stdio: 'pipe',
-      serviceName: 'yoji setup',
+      serviceName: 'Kepler setup',
     });
     let said = '';
     const hear = (d: Buffer) => (said = (said + d.toString()).slice(-8000));
@@ -117,7 +117,7 @@ const setEnv = (target: SetupTarget, changes: { name: string; value: string | nu
 let running = false;
 
 /**
- * Puts yoji on the deployment at `url` with `key` and signs this device in as its owner, telling `step` as each part
+ * Puts Kepler on the deployment at `url` with `key` and signs this device in as its owner, telling `step` as each part
  * starts. Answers null when it's signed in, or why not, in words for the window, with the key never in them.
  */
 export async function setUpDeployment(input: { url: string; key: string }, step: (s: SetupStep) => void): Promise<string | null> {

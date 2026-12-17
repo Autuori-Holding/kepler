@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanCaptainText } from './captains';
 import { askDecision, askMarkers, askOtherReply, askPictures, askRows, brokenMarkers, decisionCards, driveRef, linkAskImages, stripAsk } from './ask';
 
-const marker = (o: object) => `<!-- yoji:ask ${JSON.stringify(o)} -->`;
+const marker = (o: object) => `<!-- kepler:ask ${JSON.stringify(o)} -->`;
 const go = { id: 'orbit-post', title: 'Publish the Orbit post', summary: 'Goes live on the blog at 9am.' };
 const pick = { title: 'Pick the end-card line', other: true, options: [{ label: 'Plan in orbit', reply: 'end card: plan in orbit' }, { label: 'Everything, in orbit', reply: 'end card: everything', primary: true }, { label: 'Neither' }] };
 const msg = `Two calls for you.\n\n${marker(go)}\n${marker(pick)}\n\nTap one each.`;
@@ -30,21 +30,21 @@ describe('ask markers', () => {
   });
 
   it('skips broken, nameless, repeated and option-less markers', () => {
-    const text = ['<!-- yoji:ask {not json} -->', marker({ summary: 'no name' }), marker({ id: 'x', options: 'yes' }), marker({ id: 'x', options: [{ reply: 'no label' }] }), marker({ id: 'ok' }), marker({ id: 'ok', title: 'again' })].join('\n');
+    const text = ['<!-- kepler:ask {not json} -->', marker({ summary: 'no name' }), marker({ id: 'x', options: 'yes' }), marker({ id: 'x', options: [{ reply: 'no label' }] }), marker({ id: 'ok' }), marker({ id: 'ok', title: 'again' })].join('\n');
     expect(askMarkers(text).map((a) => a.key)).toEqual(['ok']);
     expect(askMarkers('No markers, and <!-- a plain comment -->.')).toEqual([]);
   });
 
   it('says why it skipped each broken ask or ship marker, and nothing for good ones', () => {
-    const text = ['Pick one. <!-- yoji:ask {not json} -->', marker({ summary: 'no name' }), marker({ id: 'x', options: 'yes' }), marker({ id: 'y', options: [{ reply: 'no label' }] }), marker({ id: 'ok' }), marker({ id: 'ok', title: 'again' }), '<!-- yoji:ship {"repo":"a/b"} -->'].join('\n');
+    const text = ['Pick one. <!-- kepler:ask {not json} -->', marker({ summary: 'no name' }), marker({ id: 'x', options: 'yes' }), marker({ id: 'y', options: [{ reply: 'no label' }] }), marker({ id: 'ok' }), marker({ id: 'ok', title: 'again' }), '<!-- kepler:ship {"repo":"a/b"} -->'].join('\n');
     expect(brokenMarkers(text).map((b) => b.slice(b.lastIndexOf('-->: ') + 5))).toEqual(['no "number", "pr" or "url"', 'not JSON', 'neither "id" nor "title"', '"options" isn\'t a list', 'no option has a "label"']);
-    expect(brokenMarkers(`${msg}\n<!-- yoji:ship {"repo":"a/b","pr":3} -->`)).toEqual([]);
+    expect(brokenMarkers(`${msg}\n<!-- kepler:ship {"repo":"a/b","pr":3} -->`)).toEqual([]);
     expect(brokenMarkers('No markers, and <!-- a plain comment -->.')).toEqual([]);
   });
 
   it('never shows the markers as text, beside ship markers too', () => {
-    const both = `${msg}\n<!-- yoji:ship {"repo":"a/b","number":3} -->`;
-    expect(stripAsk(msg)).not.toContain('yoji:ask');
+    const both = `${msg}\n<!-- kepler:ship {"repo":"a/b","number":3} -->`;
+    expect(stripAsk(msg)).not.toContain('kepler:ask');
     expect(cleanCaptainText(`<@user_01ABC> ${both}`)).toBe('Two calls for you.\n\n\n\n\nTap one each.');
   });
 
@@ -78,7 +78,7 @@ describe('askRows', () => {
 });
 
 describe('decisionCards', () => {
-  const both = `${marker(go)}\n<!-- yoji:ship {"repo":"lumen/site","number":244,"title":"PR 244"} -->`;
+  const both = `${marker(go)}\n<!-- kepler:ship {"repo":"lumen/site","number":244,"title":"PR 244"} -->`;
   it('counts only a card’s own reply as its answer', () => {
     expect(decisionCards(both, ['go on orbit-post'])).toMatchObject({ asks: [{ state: 'chosen', chosen: 'Approve' }], ships: [{ number: 244, state: 'open' }] });
     expect(decisionCards(both, ['ship it on lumen/site#244'])).toMatchObject({ asks: [{ state: 'open' }], ships: [{ state: 'approved' }] });
@@ -88,7 +88,7 @@ describe('decisionCards', () => {
 
 describe('ask images', () => {
   const layout = {
-    id: 'yoji-p6-layout',
+    id: 'kepler-p6-layout',
     title: 'First-run layout',
     images: [{ src: 'drive://captain-halcyon/renders/p6/p6-layout-options.png', alt: 'A and B side by side' }],
     options: [

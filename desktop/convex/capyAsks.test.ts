@@ -19,7 +19,7 @@ const conversation = { key: 'conversation', kind: 'conversation', text: 'Ship en
 
 type World = { cap: Record<string, unknown>; items: object[]; crew?: object[]; crewItems?: object[] };
 
-/** Capy's API: Bramble (cap1), which may need you, beside Juniper (jam_major); returns every path yoji asked for. */
+/** Capy's API: Bramble (cap1), which may need you, beside Juniper (jam_major); returns every path Kepler asked for. */
 function capy(world: World) {
   const calls: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
@@ -56,7 +56,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('a needs-you yoji counts answered', () => {
+describe('a needs-you Kepler counts answered', () => {
   it('quiets a Captain whose ask an agent relayed once it finished a turn, and counts it out of the badge', async () => {
     const t = await capyTest();
     capy({ cap: { needsYou: true, ask: conversation }, items: relayed });

@@ -45,8 +45,8 @@ describe('Capy chats (new agents panel)', () => {
   it('starts a chat as a plain Capy thread in the first project, on the picked model, and lists it', async () => {
     const t = await capyTest();
     const calls = capy();
-    expect(await t.action(api.capyChats.start, { requestId: 'yoji-1', text: '  Cut a 6s loop from the launch film ', model: opus })).toEqual({ id: 'jam_chat' });
-    expect(calls.find((c) => c.method === 'POST' && c.path === '/threads')!.body).toEqual({ requestId: 'yoji-1', projectId: 'prj_1', message: 'Cut a 6s loop from the launch film', model: opus });
+    expect(await t.action(api.capyChats.start, { requestId: 'kepler-1', text: '  Cut a 6s loop from the launch film ', model: opus })).toEqual({ id: 'jam_chat' });
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/threads')!.body).toEqual({ requestId: 'kepler-1', projectId: 'prj_1', message: 'Cut a 6s loop from the launch film', model: opus });
     expect(await t.query(api.capyChats.list, {})).toMatchObject([{ id: 'jam_chat', title: 'Cut the launch reel', status: 'working', line: 'Cut a 6s loop from the launch film' }]);
   });
 
@@ -54,15 +54,15 @@ describe('Capy chats (new agents panel)', () => {
     const t = await capyTest();
     const calls = capy();
     await t.mutation(api.capyModels.setProject, { projectId: 'prj_9' });
-    await t.action(api.capyChats.start, { requestId: 'yoji-2', text: 'hi' });
+    await t.action(api.capyChats.start, { requestId: 'kepler-2', text: 'hi' });
     expect(calls.some((c) => c.path === '/projects')).toBe(false);
-    expect(calls.find((c) => c.path === '/threads')!.body).toEqual({ requestId: 'yoji-2', projectId: 'prj_9', message: 'hi' });
+    expect(calls.find((c) => c.path === '/threads')!.body).toEqual({ requestId: 'kepler-2', projectId: 'prj_9', message: 'hi' });
   });
 
   it('refreshes status from Capy and the newest message as the line once the chat moved on', async () => {
     const t = await capyTest();
     capy();
-    await t.action(api.capyChats.start, { requestId: 'yoji-3', text: 'hi' });
+    await t.action(api.capyChats.start, { requestId: 'kepler-3', text: 'hi' });
     capy({ thread: { status: 'idle', lastActivityAt: at(9) }, items: [{ id: 'A', source: 'assistant', text: 'Here are\n three cuts.', createdAt: at(9) }, { id: 'U', source: 'user', text: 'hi', createdAt: at(5) }] });
     await t.action(api.capyChats.refresh, {});
     expect(await t.query(api.capyChats.list, {})).toMatchObject([{ status: 'idle', line: 'Here are three cuts.' }]);
@@ -81,11 +81,11 @@ describe('Make this an agent', () => {
   it('makes a Captain from the name, instructions and model, takes the chat into its crew, and keeps the model as the agent default', async () => {
     const t = await capyTest();
     const calls = capy();
-    await t.action(api.capyChats.start, { requestId: 'yoji-4', text: 'hi' });
-    const made = await t.action(api.capyChats.makeAgent, { requestId: 'yoji-5', name: ' Editor ', instructions: 'Cut every launch film.', model: opus, chatId: 'jam_chat' });
+    await t.action(api.capyChats.start, { requestId: 'kepler-4', text: 'hi' });
+    const made = await t.action(api.capyChats.makeAgent, { requestId: 'kepler-5', name: ' Editor ', instructions: 'Cut every launch film.', model: opus, chatId: 'jam_chat' });
     expect(made).toEqual({ captainId: 'cap_new', joined: true });
     const create = calls.find((c) => c.method === 'POST' && c.path === '/captains')!.body!;
-    expect(create).toMatchObject({ requestId: 'yoji-5', projectId: 'prj_1', name: 'Editor', model: opus });
+    expect(create).toMatchObject({ requestId: 'kepler-5', projectId: 'prj_1', name: 'Editor', model: opus });
     expect(create.brief).toMatch(/^Cut every launch film\.\n\n.*now in your crew/);
     expect(calls.find((c) => c.path === '/captains/cap_new/crew')!.body).toEqual({ threadId: 'jam_chat' });
     expect(await t.query(api.capyChats.list, {})).toEqual([]);
@@ -95,18 +95,18 @@ describe('Make this an agent', () => {
   it('keeps the chat a chat when Capy refuses the crew move', async () => {
     const t = await capyTest();
     capy({ crew: 409 });
-    await t.action(api.capyChats.start, { requestId: 'yoji-6', text: 'hi' });
+    await t.action(api.capyChats.start, { requestId: 'kepler-6', text: 'hi' });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    expect(await t.action(api.capyChats.makeAgent, { requestId: 'yoji-7', name: 'Editor', instructions: 'Cut.', chatId: 'jam_chat' })).toEqual({ captainId: 'cap_new', joined: false });
+    expect(await t.action(api.capyChats.makeAgent, { requestId: 'kepler-7', name: 'Editor', instructions: 'Cut.', chatId: 'jam_chat' })).toEqual({ captainId: 'cap_new', joined: false });
     expect(await t.query(api.capyChats.list, {})).toHaveLength(1);
   });
 
   it('links a chat from another backend in the brief, and refuses an agent with no instructions', async () => {
     const t = await capyTest();
     const calls = capy();
-    await t.action(api.capyChats.makeAgent, { requestId: 'yoji-8', name: 'Reel', instructions: 'Keep cutting.', from: { title: 'Orbit film', url: 'https://example.com/chat/1' } });
+    await t.action(api.capyChats.makeAgent, { requestId: 'kepler-8', name: 'Reel', instructions: 'Keep cutting.', from: { title: 'Orbit film', url: 'https://example.com/chat/1' } });
     expect(calls.find((c) => c.path === '/captains')!.body!.brief).toBe('Keep cutting.\n\nYou were made from the chat “Orbit film” (https://example.com/chat/1). Read it for what we already said.');
     expect(calls.some((c) => c.path.endsWith('/crew'))).toBe(false);
-    await expect(t.action(api.capyChats.makeAgent, { requestId: 'yoji-9', name: 'Reel', instructions: ' ' })).rejects.toThrow(/Write what the Captain should do/);
+    await expect(t.action(api.capyChats.makeAgent, { requestId: 'kepler-9', name: 'Reel', instructions: ' ' })).rejects.toThrow(/Write what the Captain should do/);
   });
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pnpm build writes out/backend: what the app needs to put yoji on a Convex deployment from a deploy key, with no Node,
+// pnpm build writes out/backend: what the app needs to put kepler on a Convex deployment from a deploy key, with no Node,
 // git or terminal on the computer (src/main/deploySetup.ts). electron-builder ships it outside app.asar as
 // resources/backend, because the Convex CLI spawns its own esbuild binary, which can't run from inside an asar.
 //
@@ -78,7 +78,7 @@ export function buildKit(out = join(ROOT, 'out', 'backend')) {
   const packages = closure(ROOTS);
   const version = (name) => JSON.parse(readFileSync(join(packages.get(name), 'package.json'), 'utf8')).version;
   const dependencies = Object.fromEntries(ROOTS.map((name) => [name, version(name)]));
-  writeFileSync(join(out, 'package.json'), `${JSON.stringify({ name: 'yoji-backend', version: own.version, private: true, dependencies }, null, 2)}\n`);
+  writeFileSync(join(out, 'package.json'), `${JSON.stringify({ name: 'kepler-backend', version: own.version, private: true, dependencies }, null, 2)}\n`);
   for (const [name, dir] of packages) {
     const inside = (src) => relative(dir, src).split(sep);
     cpSync(dir, join(out, 'node_modules', ...name.split('/')), { recursive: true, dereference: true, filter: (src) => !skipped(src) && !inside(src).includes('node_modules') && !(name === 'esbuild' && nativeCopy(inside(src))) });

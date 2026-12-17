@@ -1,4 +1,4 @@
-// The # picker in the Mac composers (yoji Agent, plain and agent chats, Captain chats, Inbox replies): typing # lists
+// The # picker in the Mac composers (Kepler Agent, plain and agent chats, Captain chats, Inbox replies): typing # lists
 // the Slack channels you're in, and the one you pick goes in as a chip, "#name", that Backspace deletes whole and that
 // is sent as <#id|name> (src/shared/channelTags.ts). With no Slack connection, # is just a #.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject, type SetStateAction } from 'react';

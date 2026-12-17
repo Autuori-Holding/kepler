@@ -126,7 +126,7 @@ export function CommandCenterApp(): ReactElement {
       return DEFAULT_WORKSPACE_THEME;
     }
   });
-  const desktop = Boolean(window.yoji?.requestCommandCenter);
+  const desktop = Boolean(window.kepler?.requestCommandCenter);
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<UserPublic | null>(null);
@@ -433,7 +433,7 @@ export function CommandCenterApp(): ReactElement {
   }, [toastMsg]);
 
   useEffect(() => {
-    if (!desktop || !user || !window.yoji?.installWorkspaceUpdate) return;
+    if (!desktop || !user || !window.kepler?.installWorkspaceUpdate) return;
     let active = true;
     const check = async () => {
       try {
@@ -446,7 +446,7 @@ export function CommandCenterApp(): ReactElement {
           window.localStorage.getItem(WORKSPACE_AUTO_UPDATE_KEY) !== 'true'
         )
           return;
-        const installed = await window.yoji?.installWorkspaceUpdate?.(update.version);
+        const installed = await window.kepler?.installWorkspaceUpdate?.(update.version);
         if (active && installed) showToast(`Verified Kepler ${installed.version} is installed. Restart when ready.`);
       } catch {
         // Keep the installed version on an unavailable feed or failed verification.

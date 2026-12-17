@@ -1,5 +1,5 @@
 // Your profile: the name, the line under it and the photo, kept in Convex prefs so they come from your data
-// rather than the code, and so yoji Agent can call you by name. Mac and Convex share this file.
+// rather than the code, and so Kepler Agent can call you by name. Mac and Convex share this file.
 
 /** The prefs rows that hold the profile. */
 export const PROFILE_PREFS = { name: 'profileName', title: 'profileTitle', photo: 'profilePhoto' } as const;
@@ -17,7 +17,7 @@ export const PROFILE_VALID: Record<string, (value: string) => boolean> = {
   [PROFILE_PREFS.photo]: (value) => !value || (value.length <= PHOTO_MAX && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(value)),
 };
 
-/** What yoji Agent calls you: the first name of your profile, or "the user" before you set one. */
+/** What Kepler Agent calls you: the first name of your profile, or "the user" before you set one. */
 export const callName = (name?: string | null): string => name?.trim().split(/\s+/)[0] || 'the user';
 
 /** The letters of the initials avatar: first and last name, or "?" without a name. */

@@ -25,7 +25,7 @@ describe('the backend first run deploys (out/backend)', () => {
   });
 
   it('leaves out tests and the private overlay, resolving @private to noOverlay', { timeout: slow(120_000) }, () => {
-    const out = buildKit(join(mkdtempSync(join(tmpdir(), 'yoji-kit-')), 'backend'));
+    const out = buildKit(join(mkdtempSync(join(tmpdir(), 'kepler-kit-')), 'backend'));
     const all = files(out).map((f) => f.slice(out.length + 1).split('\\').join('/'));
     expect(all.some((f) => /\.test\.ts$/.test(f) && !f.startsWith('node_modules/'))).toBe(false);
     expect(all.some((f) => f.startsWith('private/'))).toBe(false);

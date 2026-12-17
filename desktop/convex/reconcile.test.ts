@@ -54,7 +54,7 @@ describe('decide', () => {
   });
 
   it('says in its comment that it closed the issue automatically, and why', () => {
-    expect(closeComment('acme/app#12 merged', 'Done')).toBe("Closed as Done by yoji's automatic In flight check: acme/app#12 merged, and no thread on it is working, waiting or asking. Reopen it if work remains.");
+    expect(closeComment('acme/app#12 merged', 'Done')).toBe("Closed as Done by Kepler's automatic In flight check: acme/app#12 merged, and no thread on it is working, waiting or asking. Reopen it if work remains.");
   });
 });
 
@@ -155,7 +155,7 @@ describe('the In flight check', () => {
   });
 
   it('when on, closes PER_RUN finished issues a run with a comment saying why, never the guarded ones, and leaves one people reopened, while one past its grace period closes', async () => {
-    vi.stubEnv('YOJI_RECONCILE', 'on');
+    vi.stubEnv('KEPLER_RECONCILE', 'on');
     const t = await capyTest();
     const { fixtures, writes } = fakeCapy();
     await t.action(internal.reconcile.check, {});
@@ -163,7 +163,7 @@ describe('the In flight check', () => {
     expect(closed.length).toBe(PER_RUN);
     expect(writes.filter((w) => w.startsWith('POST')).length).toBe(PER_RUN);
     expect(writes[0]).toMatch(/^PATCH \/issues\/[A-Z]+-\d+ {"stateId":"st_(done|cancel)"}$/);
-    expect(writes[1]).toContain("by yoji's automatic In flight check");
+    expect(writes[1]).toContain("by Kepler's automatic In flight check");
     vi.setSystemTime(NOW + 10 * 60_000);
     await t.action(internal.reconcile.check, {});
     expect(await logged(t)).toEqual([['LUM-1', 'Done', 'on', 'closed'], ['ORB-1', 'Done', 'on', 'closed'], ['ORB-2', 'Done', 'on', 'closed'], ['ORB-3', 'Done', 'on', 'closed'], ['ORB-7', 'Canceled', 'on', 'closed']]);
@@ -180,7 +180,7 @@ describe('the In flight check', () => {
   });
 
   it('only reads for the panel when off', async () => {
-    vi.stubEnv('YOJI_RECONCILE', 'off');
+    vi.stubEnv('KEPLER_RECONCILE', 'off');
     const t = await capyTest();
     const { writes } = fakeCapy();
     expect((await t.action(internal.reconcile.check, {}))?.read).toBe(10);

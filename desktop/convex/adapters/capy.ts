@@ -34,7 +34,7 @@ export async function capyRowData(ctx: QueryCtx): Promise<CapyRow> {
 }
 
 /**
- * What yoji seals for a key: the key alone for Capy's own servers, as it always has, or the Capy server's API address,
+ * What Kepler seals for a key: the key alone for Capy's own servers, as it always has, or the Capy server's API address,
  * a newline and the key when one is set. A key has no whitespace (agents:connectCapy), so the two never mix up.
  */
 export const capyKeyToSeal = (key: string, server?: CapyServer): string => (server ? `${server.api}\n${key}` : key);

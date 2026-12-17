@@ -156,7 +156,7 @@ describe('briefLine', () => {
   });
 
   it('takes the sentence that asks for something, without asides in parentheses', () => {
-    const brief = "New feature from Mara (current Issues panel: handoffs/yoji-issues-panel.png). She's tired of asking what agents are working on.\n\nBuild a side panel she can open (Mac first; phone too if it's cheap, else say so) that lists in-flight work grouped by Captain or agent.\n- Each row: a concise task name.";
+    const brief = "New feature from Mara (current Issues panel: handoffs/kepler-issues-panel.png). She's tired of asking what agents are working on.\n\nBuild a side panel she can open (Mac first; phone too if it's cheap, else say so) that lists in-flight work grouped by Captain or agent.\n- Each row: a concise task name.";
     expect(briefLine(brief)).toBe('Build a side panel she can open that lists in-flight work grouped by Captain or agent.');
   });
 

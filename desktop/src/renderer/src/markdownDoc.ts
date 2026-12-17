@@ -10,7 +10,7 @@ export type MdNode = { type: string; attrs?: Record<string, unknown>; content?: 
 export interface MarkdownOptions {
   /**
    * `file`: a Markdown file, where the editor has every heading level, table alignment and raw blocks. `document`: a
-   * yoji document, where headings stop at level 3, pictures must be https and raw Markdown becomes a code block.
+   * Kepler document, where headings stop at level 3, pictures must be https and raw Markdown becomes a code block.
    */
   flavour: 'file' | 'document';
   /** The block as the editor holds it (its schema's JSON): how an unchanged block is recognised. Throws for a block the editor can't hold. */
@@ -210,7 +210,7 @@ export function parseMarkdown(input: string, options: MarkdownOptions, previous?
   return { doc: { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }, source: { blocks: out, tail: gap } };
 }
 
-/** A yoji document's blocks as Markdown, each written fresh: what its Markdown view starts from. */
+/** A Kepler document's blocks as Markdown, each written fresh: what its Markdown view starts from. */
 export function documentSource(doc: MdNode, options: MarkdownOptions): MarkdownSource {
   const nodes = (doc.content ?? []).filter((node) => !empty(node));
   return { blocks: nodes.map((node, i) => ({ raw: blockMarkdown(node, options), gap: i ? '\n\n' : '', key: safeKey(node, options), node })), tail: '\n' };

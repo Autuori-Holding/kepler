@@ -124,7 +124,7 @@ export async function people(api: AsanaApi, workspaces: Workspace[]): Promise<{ 
 
 interface Workspace { gid: string; name: string }
 
-/** How yoji reaches Asana: `direct` with yoji's own Asana token, handing back Asana's own objects. */
+/** How Kepler reaches Asana: `direct` with Kepler's own Asana token, handing back Asana's own objects. */
 export interface AsanaApi {
   me(): Promise<AsanaMeta>;
   /** Tasks assigned to you in one workspace, incomplete or completed since `since`, and modified since then. */

@@ -1,12 +1,12 @@
 // Ship requests: a Captain asks you to approve or deny shipping a pull request by putting one marker per PR in its
 // needs-you message, an HTML comment Capy's markdown doesn't draw:
 //
-//   <!-- yoji:ship {"repo":"lumen/site","number":244,"title":"Speaker and seek bar","sha":"abc1234","summary":"One sentence."} -->
+//   <!-- kepler:ship {"repo":"lumen/site","number":244,"title":"Speaker and seek bar","sha":"abc1234","summary":"One sentence."} -->
 //
 // The pull request can also be named by `pr` (a number, "#244" or "lumen/site#244") or by `url` (its GitHub
 // link), in which case `repo` may be left out.
 //
-// yoji draws a card for each one, and its buttons answer in the Captain's chat with a fixed line ("ship it on
+// Kepler draws a card for each one, and its buttons answer in the Captain's chat with a fixed line ("ship it on
 // lumen/site#244" or "no on lumen/site#244") that the Captain acts on. The format is written up in
 // the PR that added it and in the Captain drive's handoffs/ship-card-format.md.
 
@@ -14,7 +14,7 @@
 export interface ShipAsk { repo: string; number: number; title: string; summary: string; sha?: string }
 /**
  * A ship request where it was asked: still waiting on you, what you answered (`said`: your message that named it, when
- * you answered in your own words), closed by the agent with a yoji:close marker (`by`, the Captain's name), or replaced by
+ * you answered in your own words), closed by the agent with a kepler:close marker (`by`, the Captain's name), or replaced by
  * the same request in a later message (`head`, the newer copy's sha when it moved). `closedAt` is when the message that
  * closed or replaced it came.
  */
@@ -34,7 +34,7 @@ export const pullLanded = (s: Pick<ShipRow, 'pull'>): boolean => s.pull?.state =
 /** `owner/name#number` in lower case: how a pull request's GitHub state is stored and looked up. */
 export const pullKey = (a: Pick<ShipAsk, 'repo' | 'number'>): string => `${a.repo.toLowerCase()}#${a.number}`;
 
-const MARKER = /<!--\s*yoji:ship\b([\s\S]*?)-->/g;
+const MARKER = /<!--\s*kepler:ship\b([\s\S]*?)-->/g;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const GITHUB = /^(?:https?:\/\/)?(?:www\.)?github\.com\//i;
 
@@ -84,7 +84,7 @@ export function shipMarkers(text: string): { asks: ShipAsk[]; broken: string[] }
 /** The ship requests in a message, in order, one per pull request; a broken marker is skipped (`shipMarkers` says why). */
 export const shipAsks = (text: string): ShipAsk[] => shipMarkers(text).asks;
 
-/** A message without its ship markers, which only yoji reads. */
+/** A message without its ship markers, which only Kepler reads. */
 export const stripShip = (text: string): string => text.replace(MARKER, '');
 
 /** `repo#number`, as the card shows and the answer names it. */

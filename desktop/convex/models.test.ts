@@ -23,7 +23,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 beforeEach(() => {
   calls = [];
   answer = () => json({ error: { message: 'unmocked' } }, 404);
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const c = { url: String(input), headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined };
     calls.push(c);
@@ -88,7 +88,7 @@ describe('Settings → Models', () => {
   });
 
   it('hands over to the newest other provider when the active one is removed, then to the house model or nothing', async () => {
-    vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+    vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
     answer = (c) => (c.url.endsWith('/models') ? json({ data: [{ id: 'llama3.3' }] }) : json({}, 404));
     const t = convexTest(schema, modules);
     const a = await t.action(api.models.connect, { kind: 'openaiCompatible', apiKey: '', baseUrl: 'http://localhost:11434/v1/', model: 'llama3.3' });

@@ -82,20 +82,20 @@ async function setup() {
 describe('canvasStart.start', () => {
   it('starts once per requestId: a double tap and a retry make one provisional Working row that carries the brief', async () => {
     const { t, rows } = await setup();
-    const args = { requestId: 'yoji-r1', brief: '  test from yoji, ignore  ', title: 'yoji test' };
+    const args = { requestId: 'kepler-r1', brief: '  test from Kepler, ignore  ', title: 'Kepler test' };
     const [a, b] = await Promise.all([t.action(api.canvasStart.start, args), t.action(api.canvasStart.start, args)]);
     const c = await t.action(api.canvasStart.start, args);
     expect(a).toEqual({ ok: true, canvasId: 'cv-new', chatId: 'ch-new', url: 'https://brain.example/canvas/#canvas/cv-new', key: `${CANVAS}:cv-new:ch-new` });
     expect(b).toEqual(a);
     expect(c).toEqual(a);
     const sent = tools.filter((x) => x.name === 'lumen_chat_start');
-    expect(sent.map((x) => x.args)).toEqual(Array(3).fill({ requestId: 'yoji-r1', brief: 'test from yoji, ignore', title: 'yoji test' }));
+    expect(sent.map((x) => x.args)).toEqual(Array(3).fill({ requestId: 'kepler-r1', brief: 'test from Kepler, ignore', title: 'Kepler test' }));
     const all = await rows();
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({
-      provider: CANVAS, externalId: 'u1:start:yoji-r1', kind: 'working', title: 'Working…', context: 'yoji test', read: true, archived: false,
-      comments: [{ author: 'You', text: 'test from yoji, ignore' }],
-      [CANVAS]: { canvasId: 'cv-new', chatId: 'ch-new', start: { requestId: 'yoji-r1' } },
+      provider: CANVAS, externalId: 'u1:start:kepler-r1', kind: 'working', title: 'Working…', context: 'Kepler test', read: true, archived: false,
+      comments: [{ author: 'You', text: 'test from Kepler, ignore' }],
+      [CANVAS]: { canvasId: 'cv-new', chatId: 'ch-new', start: { requestId: 'kepler-r1' } },
     });
     expect(all[0]![CANVAS]!.start!.reconciledAt).toBeUndefined();
   });
@@ -213,7 +213,7 @@ describe(`reconciling a start with ${CANVAS_NAME}`, () => {
       [CANVAS]: { eventId: 'start:old', canvasId: 'cv-new', chatId: 'ch-new', turnId: 'start:old', outputs: [], start: { requestId: 'old', reconciledAt: NOW - 50_000 } },
     }));
     await sync();
-    expect((await rows())[0]).toMatchObject({ externalId: 'u1:start:old', kind: 'ready', title: 'Started from yoji', [CANVAS]: { start: { reconciledAt: NOW - 50_000 } } });
+    expect((await rows())[0]).toMatchObject({ externalId: 'u1:start:old', kind: 'ready', title: 'Started from kepler', [CANVAS]: { start: { reconciledAt: NOW - 50_000 } } });
   });
 
   it('archives with its chat', async () => {

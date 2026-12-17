@@ -1,4 +1,4 @@
-// yoji's own accounts, with Convex Auth: one owner per deployment, signed in with a code instead of a password.
+// Kepler's own accounts, with Convex Auth: one owner per deployment, signed in with a code instead of a password.
 //
 // Every device signs in the same way, with the deployment's URL and one code (pairing.ts `redeem` decides which kind):
 // - the claim code, which `pnpm run setup` mints and prints (claim.ts keeps only its hash), creates the owner on a
@@ -43,7 +43,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   callbacks: {
     beforeSessionCreation: async (ctx, { userId }) => {
       const owner = await (ctx as unknown as MutationCtx).db.query('owner').first();
-      if (owner?.userId !== userId) throw new ConvexError('Only this yoji’s owner can sign in.');
+      if (owner?.userId !== userId) throw new ConvexError('Only this Kepler’s owner can sign in.');
     },
   },
 });

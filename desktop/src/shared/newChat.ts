@@ -22,7 +22,7 @@ const BY_EXT: Record<string, AttachType> = { pdf: 'application/pdf', png: 'image
 /** Whether the agent takes this file, and as what type: the file’s own type, else its extension. */
 export function attachType(f: { name: string; type?: string | null; size: number }): { type: AttachType } | { error: string } {
   const own = (f.type ?? '').toLowerCase(), ext = f.name.split('.').pop()?.toLowerCase() ?? '';
-  if (own.includes('heic') || own.includes('heif') || ext === 'heic' || ext === 'heif') return { error: `${f.name} is HEIC, which ${CANVAS_NAME} doesn’t take, and yoji couldn’t convert it to JPEG.` };
+  if (own.includes('heic') || own.includes('heif') || ext === 'heic' || ext === 'heif') return { error: `${f.name} is HEIC, which ${CANVAS_NAME} doesn’t take, and Kepler couldn’t convert it to JPEG.` };
   const type = (ATTACH_TYPES as readonly string[]).includes(own) ? (own as AttachType) : BY_EXT[ext];
   if (!type) return { error: `${f.name} can’t go to ${CANVAS_NAME}: it takes only PDFs, images (PNG, JPEG, WebP, GIF, AVIF, HEIC) and MP4 or MOV videos.` };
   if (f.size < 1) return { error: `${f.name} is empty.` };
@@ -38,7 +38,7 @@ export interface NewChatDraft { brief: string; title: string; place: ChatPlace; 
 
 /** Hermes on the phone has no crypto.randomUUID, so the id falls back to a random v4 there. */
 export const newRequestId = (): string =>
-  `yoji-${globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); })}`;
+  `kepler-${globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); })}`;
 export type StartArgs = { requestId: string; brief: string; title?: string; canvasId?: string; projectId?: string; attachments?: { uploadId: string }[] };
 export type UploadArgs = { requestId: string; name: string; mimeType: AttachType; bytes: number };
 export type UploadResult = { ok: true; uploadId: string; putUrl: string; expiresAt: string } | { ok: false; failure: StartFailure };
@@ -66,7 +66,7 @@ export interface CanvasRow { id: string; name: string; project_id: string | null
 /** Why a start failed, as the sheet says it. `rotate` means this draft needs a new requestId before it can go again. */
 export interface StartFailure { kind: 'quota' | 'missing' | 'conflict' | 'starting' | 'signin' | 'other'; message: string; rotate?: boolean }
 
-/** The agent server refuses a tool call with {"ok":false,"error":code,"message":…}; yoji's call() passes it on as "the agent: …". */
+/** The agent server refuses a tool call with {"ok":false,"error":code,"message":…}; Kepler's call() passes it on as "the agent: …". */
 function refusal(raw: string): { code?: string; message: string } {
   const text = raw.replace(/^(Uncaught )?(ConvexError: )?/, '').replace(new RegExp(`^${CANVAS_NAME}: `), '').trim();
   try {
@@ -89,7 +89,7 @@ export function startFailure(raw: string, given?: string): StartFailure {
   if (isCode(code, 'studio_unavailable')) return { kind: 'starting', message: `Your ${CANVAS_NAME} session is still starting. Send again in a minute; it won’t send twice.` };
   if (specific(code)) return { kind: 'other', message: `${CANVAS_NAME} didn’t start the chat: ${message}` };
   if (/endpoint does not exist/i.test(message)) return { kind: 'starting', message: `Your ${CANVAS_NAME} session is running an older ${CANVAS_NAME} that can’t start chats. Restart the session in ${CANVAS_NAME}, then send again; it won’t send twice.` };
-  if (/Tool \w*chat_start not found/i.test(message)) return { kind: 'other', message: 'The agent hasn’t turned on new chats for yoji yet (its chat_start tool isn’t available to yoji’s sign-in).' };
+  if (/Tool \w*chat_start not found/i.test(message)) return { kind: 'other', message: 'The agent hasn’t turned on new chats for Kepler yet (its chat_start tool isn’t available to Kepler’s sign-in).' };
   if (/requestId already started a different chat|\b409\b/i.test(message)) {
     return { kind: 'conflict', rotate: true, message: `${CANVAS_NAME} already started a chat from an earlier version of this brief, so it’s on its way to Agents. Send again to start this version as another chat.` };
   }
@@ -98,7 +98,7 @@ export function startFailure(raw: string, given?: string): StartFailure {
     return { kind: 'missing', message: `That canvas or project isn’t in ${CANVAS_NAME} anymore. Pick another place or a new canvas.` };
   }
   if (code === 'upstream_error' || /is starting|session is ready|\b503\b/i.test(message)) return { kind: 'starting', message: `Your ${CANVAS_NAME} session is still starting. Send again in a minute; it won’t send twice.` };
-  if (code === 'auth_required' || code === 'auth_invalid' || /\b401\b|sign in to/i.test(message)) return { kind: 'signin', message: `Sign in to ${CANVAS_NAME} again from yoji settings, then send.` };
+  if (code === 'auth_required' || code === 'auth_invalid' || /\b401\b|sign in to/i.test(message)) return { kind: 'signin', message: `Sign in to ${CANVAS_NAME} again from Kepler settings, then send.` };
   return { kind: 'other', message: message.startsWith(CANVAS_NAME) ? message : `${CANVAS_NAME} didn’t start the chat: ${message}` };
 }
 

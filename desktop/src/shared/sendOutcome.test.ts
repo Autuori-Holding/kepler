@@ -47,7 +47,7 @@ describe('a reply sent just before the app goes to the background', () => {
   });
 
   it('reaches the server, fails on the phone when the socket comes back, and counts as sent once the chat shows it', async () => {
-    client = new BaseConvexClient('https://yoji-test-123.convex.cloud', () => undefined, { webSocketConstructor: PhoneSocket as unknown as typeof WebSocket, unsavedChangesWarning: false });
+    client = new BaseConvexClient('https://kepler-test-123.convex.cloud', () => undefined, { webSocketConstructor: PhoneSocket as unknown as typeof WebSocket, unsavedChangesWarning: false });
     const text = 'The toggle is too complicated, just use a pill for each.';
     const before = sentCopies(['Rip all of the designs'], text);
     const sending = client.action('inbox:reply', { id: 'i1', text, requestId: 'r1' }).then(() => null, (e: unknown) => e);

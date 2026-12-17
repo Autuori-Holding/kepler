@@ -13,15 +13,15 @@ English (`locales/en`) is the source. French, Spanish, German and Japanese are a
 | inbox | first pass | first pass | first pass | first pass |
 | calendar | first pass | first pass | first pass | first pass |
 | docs (Documents and the document editor) | first pass | first pass | first pass | first pass |
-| agents (Agents, plain and Capy chats, yoji Agent, Voice, Captains, In flight) | first pass | first pass | first pass | first pass |
+| agents (Agents, plain and Capy chats, Kepler Agent, Voice, Captains, In flight) | first pass | first pass | first pass | first pass |
 | channels (the # channel picker in the composers; Mac and phone) | first pass | first pass | first pass | first pass |
 | pairing (the phone's full-screen pairing steps, the pairing check, Settings → Pairing; the Mac's Pair a device panel lines in settings) | first pass | first pass | first pass | first pass |
-| setup (first run's Convex URL step: "Let yoji set it up" with a deploy key, its progress and errors, and the folded command-line steps) | first pass | first pass | first pass | first pass |
+| setup (first run's Convex URL step: "Let Kepler set it up" with a deploy key, its progress and errors, and the folded command-line steps) | first pass | first pass | first pass | first pass |
 | leftovers (strings that fell between the batches, in time, settings, shell, agents and docs under a "Leftovers" comment) | first pass | first pass | first pass | first pass |
 
 ## Rules
 
-- Keep product and service names as they are: yoji, yoji Agent, Captain, Capy, Convex, Slack, Asana, Google, GitHub.
+- Keep product and service names as they are: Kepler, Kepler Agent, Captain, Capy, Convex, Slack, Asana, Google, GitHub.
 - Keep every `{slot}` exactly. `i18n.test.ts` fails when a translation drops or adds one.
 - A plural message (`{ one, other }`) stays plural. Japanese uses only `other`. French uses `one` for 0 and 1.
 - French uses vous, as macOS and iOS do, with a no-break space before : ; ? ! and inside « ».

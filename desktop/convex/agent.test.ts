@@ -65,7 +65,7 @@ async function ask(t: ReturnType<typeof convexTest>, text: string, chatId?: stri
   return { ...sent, reply: msgs.find((m) => m._id === sent.messageId)! };
 }
 
-describe('yoji Agent', () => {
+describe('Kepler Agent', () => {
   it('applies a small edit at once with a change card, and Undo puts it back', async () => {
     vi.useFakeTimers();
     const { t, snap } = await setup();
@@ -258,7 +258,7 @@ async function withInbox() {
   return { ...s, ...ids };
 }
 
-describe('yoji Agent v1.1: Inbox and the built-in docs', () => {
+describe('Kepler Agent v1.1: Inbox and the built-in docs', () => {
   it('answers from the deployment’s docs with links, drafts a reply it never sends, and makes a linked spike task', async () => {
     vi.useFakeTimers();
     const { t, mention, snap } = await withInbox();
@@ -290,7 +290,7 @@ describe('yoji Agent v1.1: Inbox and the built-in docs', () => {
     const { generate } = await import('./ai');
     const seen = vi.mocked(generate).mock.calls.at(-3)![1];
     expect(seen.at(-1)!.content).toContain('Theo Park: For me a lightweight cue sheet shared with the edit');
-    expect(seen[0].content).toContain("inside yoji, Ada Lovelace's personal task and calendar app. Call them Ada.");
+    expect(seen[0].content).toContain("inside Kepler, Ada Lovelace's personal task and calendar app. Call them Ada.");
     expect(seen[1].content).toMatch(/^\[Ada is looking at Inbox item i:\S+ \(Slack, Theo Park in #orbit/);
     const user = (await t.query(api.agent.messages, { chatId: first.chatId })).find((m) => m.role === 'user')!;
     expect(user.context).toEqual(context);
@@ -342,7 +342,7 @@ describe('yoji Agent v1.1: Inbox and the built-in docs', () => {
     vi.useRealTimers();
   });
 
-  it('holds every change for Apply once the turn has read text from outside yoji, and in later turns of that chat', async () => {
+  it('holds every change for Apply once the turn has read text from outside Kepler, and in later turns of that chat', async () => {
     vi.useFakeTimers();
     const { t, mention, snap } = await withInbox();
     replies.push(
@@ -376,7 +376,7 @@ describe('yoji Agent v1.1: Inbox and the built-in docs', () => {
   });
 });
 
-describe('yoji Agent: work line and Stop', () => {
+describe('Kepler Agent: work line and Stop', () => {
   it('records when a reply finished and where each card came among its steps', async () => {
     vi.useFakeTimers();
     const { t } = await setup();

@@ -44,14 +44,14 @@ describe('urlRefusal on a cloud backend', () => {
     expect(urlRefusal('not a url')).toBe('That isn’t a URL');
   });
 
-  it('takes private addresses with YOJI_ALLOW_PRIVATE_URLS=1, and http only for this computer', () => {
-    vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+  it('takes private addresses with KEPLER_ALLOW_PRIVATE_URLS=1, and http only for this computer', () => {
+    vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
     expect(urlRefusal('https://192.168.1.20/v1')).toBeNull();
     expect(urlRefusal('http://localhost:11434/v1')).toBeNull();
     expect(urlRefusal('http://127.0.0.1:8000/mcp')).toBeNull();
     expect(urlRefusal('http://[::1]:8000/mcp')).toBeNull();
     expect(urlRefusal('http://192.168.1.20/v1')).toBe(HTTPS_ONLY);
-    vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', 'true');
+    vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', 'true');
     expect(urlRefusal('https://192.168.1.20/v1')).toBe(PRIVATE_URL);
   });
 });
@@ -67,9 +67,9 @@ describe('urlRefusal on a backend that says it is local', () => {
     }
   });
 
-  it('takes private addresses, and http on this computer, with YOJI_ALLOW_PRIVATE_URLS=1 as pnpm run setup sets it', () => {
+  it('takes private addresses, and http on this computer, with KEPLER_ALLOW_PRIVATE_URLS=1 as pnpm run setup sets it', () => {
     vi.stubEnv('CONVEX_CLOUD_URL', 'http://127.0.0.1:3210');
-    vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+    vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
     expect(urlRefusal('http://localhost:11434/v1')).toBeNull();
     expect(urlRefusal('https://10.0.0.8/mcp')).toBeNull();
     expect(urlRefusal('http://10.0.0.8/mcp')).toBe(HTTPS_ONLY);
@@ -86,7 +86,7 @@ describe('maskUrl', () => {
   });
 
   it('leaves an ordinary URL as it is', () => {
-    for (const url of ['https://openrouter.ai/api/v1', 'https://docs.example.com/mcp', 'http://localhost:11434/v1', 'https://agent.example.com/yoji/2025-06-18', 'https://mcp.example.com/server_endpoints_v2']) expect(maskUrl(url)).toBe(url);
+    for (const url of ['https://openrouter.ai/api/v1', 'https://docs.example.com/mcp', 'http://localhost:11434/v1', 'https://agent.example.com/kepler/2025-06-18', 'https://mcp.example.com/server_endpoints_v2']) expect(maskUrl(url)).toBe(url);
   });
 });
 
@@ -114,14 +114,14 @@ describe('fetchText', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('secret page', { status: 302, headers: { location: 'http://169.254.169.254/' } })));
     const e = await fetchText('https://docs.example.com/mcp', { headers: { authorization: 'Bearer t' } }, limits).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ProviderError);
-    expect((e as ProviderError).message).toBe('Docs answered with a redirect, which yoji doesn’t follow. Use the address it redirects to.');
+    expect((e as ProviderError).message).toBe('Docs answered with a redirect, which Kepler doesn’t follow. Use the address it redirects to.');
     expect((e as ProviderError).status).toBe(302);
   });
 
   it('stops reading past the size limit, an SSE stream included', async () => {
     const cancel = vi.fn();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new TextEncoder().encode('data: ' + 'x'.repeat(64 * 1024) + '\n\n')), cancel }), { headers: { 'content-type': 'text/event-stream' } })));
-    await expect(fetchText('https://docs.example.com/mcp', {}, limits)).rejects.toThrow('Docs sent a reply over 1 MB, more than yoji reads');
+    await expect(fetchText('https://docs.example.com/mcp', {}, limits)).rejects.toThrow('Docs sent a reply over 1 MB, more than Kepler reads');
     expect(cancel).toHaveBeenCalled();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(stream(4, 256 * 1024))));
     expect((await fetchText('https://docs.example.com/mcp', {}, limits)).text).toHaveLength(MB);
@@ -167,7 +167,7 @@ describe('fetchBytes', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(png)));
     expect((await fetchBytes('https://files.example.com/shot.png', { headers: { authorization: 'Bearer t' } }, limits)).body).toEqual(png);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(MB + 1))));
-    await expect(fetchBytes('https://files.example.com/big.png', {}, limits)).rejects.toThrow('Slack sent a reply over 1 MB, more than yoji reads');
+    await expect(fetchBytes('https://files.example.com/big.png', {}, limits)).rejects.toThrow('Slack sent a reply over 1 MB, more than Kepler reads');
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 301, headers: { location: 'https://elsewhere.example/' } })));
     await expect(fetchBytes('https://files.example.com/moved.png', { headers: { authorization: 'Bearer t' } }, limits)).rejects.toThrow('redirect');
   });

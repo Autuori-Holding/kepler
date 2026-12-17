@@ -31,7 +31,7 @@ describe('catalogs', () => {
 });
 
 describe('picking the language', () => {
-  it('takes the first device language yoji has, by its base tag, else English', () => {
+  it('takes the first device language Kepler has, by its base tag, else English', () => {
     expect(matchLanguage(['it-IT', 'de-AT', 'ja-JP'])).toBe('de');
     expect(matchLanguage(['ja_JP'])).toBe('ja');
     expect(matchLanguage(['fr-CA', 'es'])).toBe('fr');

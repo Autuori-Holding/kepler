@@ -78,7 +78,7 @@ export default {
   'calendar.card.copyFailed': 'Impossible de copier',
   'calendar.card.allDayDays': { one: 'Journée entière · {count} jour', other: 'Journée entière · {count} jours' },
   'calendar.card.zone': '{range}, heure de {place}',
-  'calendar.card.yojiSession': 'Session Kepler',
+  'calendar.card.keplerSession': 'Session Kepler',
   'calendar.card.alsoOnGoogle': 'Également dans Google Calendar',
 
   'calendar.choice.type': 'Type',
@@ -86,10 +86,10 @@ export default {
   'calendar.choice.event': 'Événement',
   'calendar.choice.calendar': 'Calendrier',
   'calendar.choice.sessionGoogle': 'Session · également dans Google Calendar',
-  'calendar.choice.sessionYoji': 'Session · uniquement dans Kepler',
+  'calendar.choice.sessionKepler': 'Session · uniquement dans Kepler',
   'calendar.choice.eventPick': 'Événement · choisissez un calendrier',
   'calendar.choice.alsoShow': 'Afficher aussi dans Google Calendar',
-  'calendar.choice.onlyYojiNote': 'Uniquement dans Kepler. Pour afficher les sessions dans Google Calendar, choisissez un calendrier dans Réglages → Intégrations.',
+  'calendar.choice.onlyKeplerNote': 'Uniquement dans Kepler. Pour afficher les sessions dans Google Calendar, choisissez un calendrier dans Réglages → Intégrations.',
 
   'calendar.new.tasks': 'Tâches',
   'calendar.new.addsTo': 'Ajoute l’événement à {calendar} dans Google Calendar.',

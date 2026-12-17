@@ -11,7 +11,7 @@ import { STALLED_TEXT } from './turns';
 import { CANVAS, CANVAS_NAME } from '../src/shared/canvasAgent';
 import { TURN_LEASE_MS } from '../src/shared/turnLease';
 
-// A reply's turn in plain Chats and in yoji Agent, on the house model (text only), with the model and Firecrawl mocked:
+// A reply's turn in plain Chats and in Kepler Agent, on the house model (text only), with the model and Firecrawl mocked:
 // the turn runs on the server whatever the app does, a run that ends without finishing its reply reads as stalled and
 // never blocks the next message, the lease check ends it in the database, and a reply cut off partway through a tag
 // never keeps the fragment. On Nov 30 a plain chat saved "</" as its reply after the model wrote its search
@@ -35,7 +35,7 @@ beforeEach(() => {
   firecrawl = [];
   overlay.replies = [];
   overlay.messages = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
   vi.stubEnv('FIRECRAWL_API_KEY', 'fc-env');
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input), body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -75,7 +75,7 @@ const killRun = async (t: T, id: string) => {
 const runAll = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
 for (const kind of ['plain', 'agent'] as const) {
-  const name = kind === 'plain' ? 'plain Chats' : 'yoji Agent';
+  const name = kind === 'plain' ? 'plain Chats' : 'Kepler Agent';
   const answer = kind === 'plain' ? 'Hi there.' : '{"reply": "Hi there."}';
 
   describe(name + ': a turn and the app', () => {
@@ -184,7 +184,7 @@ describe('plain Chats: a reply cut off partway through a tag', () => {
   });
 });
 
-describe('yoji Agent: a reply cut off partway through a tag', () => {
+describe('Kepler Agent: a reply cut off partway through a tag', () => {
   it('is saved without the fragment', async () => {
     const t = await setup();
     vi.useFakeTimers();

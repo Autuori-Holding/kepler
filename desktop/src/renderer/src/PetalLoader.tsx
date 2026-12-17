@@ -1,4 +1,4 @@
-// The working indicator on Mac: v04 bloom-build, drawn live in SVG from yoji's blossom (shared/agentMark.ts). Each
+// The working indicator on Mac: v04 bloom-build, drawn live in SVG from Kepler's blossom (shared/agentMark.ts). Each
 // petal's grey ghost is drawn under its pink, petal by petal, as in the v04 render; the motion is CSS (PetalLoader.css).
 // Not live, it's the ghost alone, in the text colour, for a run that stopped.
 import type { ReactElement } from 'react';

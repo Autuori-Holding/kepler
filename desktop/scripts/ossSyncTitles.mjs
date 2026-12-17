@@ -17,11 +17,11 @@ const REF = String.raw`(?:#\d+|${CODE})`;
 
 /**
  * The private commit a public main commit came from, as its message names it, or null. A sync pull request squash-merges
- * as "Sync from <sha>" or, when GitHub takes the title from its one commit, "Export yoji from <sha>"; the first import
- * is "Import yoji from <sha>".
+ * as "Sync from <sha>" or, when GitHub takes the title from its one commit, "Export kepler from <sha>"; the first import
+ * is "Import kepler from <sha>".
  */
 export function syncedFrom(message) {
-  return /^(?:Sync|Export yoji|Import yoji) from ([0-9a-f]{7,40})\b/m.exec(message)?.[1] ?? null;
+  return /^(?:Sync|Export kepler|Import kepler) from ([0-9a-f]{7,40})\b/m.exec(message)?.[1] ?? null;
 }
 
 /** A commit title without tracker codes (CODE) or pull request numbers (#123), and without the punctuation they leave. */
@@ -40,11 +40,11 @@ export function cleanTitle(title) {
 
 /**
  * The cleaned titles of the commits after `from` up to `sha` (the last 50 without `from`) that change a file the
- * export publishes, oldest first. `top` is the private repo's root, where yoji/ lives.
+ * export publishes, oldest first. `top` is the private repo's root, where kepler/ lives.
  */
 export function syncTitles(top, from, sha) {
   const range = from ? [`${from}..${sha}`] : ['-n', '50', sha];
-  const paths = ['yoji/', ...EXCLUDED.map((x) => `:(exclude)yoji/${x}`)];
+  const paths = ['kepler/', ...EXCLUDED.map((x) => `:(exclude)kepler/${x}`)];
   return execFileSync('git', ['log', '--reverse', '--no-merges', '--format=%s', ...range, '--', ...paths], { cwd: top, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\n')
     .map(cleanTitle)
@@ -59,7 +59,7 @@ export const leakGate = (dir, denylist) => spawnSync(process.execPath, [join(ROO
  * (clean) or 1 with the flagged lines of titles.txt named, such as gitleaks missing or the gate crashing.
  */
 export function flaggedTitles(titles, gate = leakGate) {
-  const dir = mkdtempSync(join(tmpdir(), 'yoji-sync-titles-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kepler-sync-titles-'));
   try {
     writeFileSync(join(dir, 'titles.txt'), titles.join('\n'));
     const res = gate(dir);

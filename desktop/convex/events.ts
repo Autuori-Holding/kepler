@@ -64,7 +64,7 @@ export const details = userQuery({
 
 /* ---------- editing Google events ---------- */
 
-/** How long a yoji edit keeps syncs that asked Google earlier from overwriting the row. */
+/** How long a Kepler edit keeps syncs that asked Google earlier from overwriting the row. */
 const HOLD = 60_000;
 /** Deletes reach Google after this long, so the toast's Undo can still bring the event back. */
 const UNDO_WINDOW = 8_000;
@@ -74,7 +74,7 @@ const before = v.object({ title: v.string(), start: v.number(), end: v.number(),
 type Fields = Infer<typeof before>;
 const fieldsOf = (e: Fields): Fields => ({ title: e.title, start: e.start, end: e.end, allDay: e.allDay, day: e.day, endDay: e.endDay });
 
-/** The connection and calendar behind an event, if yoji may change it. */
+/** The connection and calendar behind an event, if Kepler may change it. */
 async function writableCalendar(ctx: MutationCtx, connectionId: Id<'connections'>, calendarId: string) {
   const conn = await ctx.db.get(connectionId);
   const cal = (await ctx.db.query('calendars').withIndex('by_connection', (q) => q.eq('connectionId', connectionId)).collect()).find((c) => c.calendarId === calendarId);
@@ -142,7 +142,7 @@ export const beginUpdate = internalMutation({
   },
 });
 
-/** Writes Google's copy of an event yoji just changed, unless a newer edit has taken over the row. */
+/** Writes Google's copy of an event Kepler just changed, unless a newer edit has taken over the row. */
 export const settle = internalMutation({
   args: { id: v.id('events'), heldUntil: v.number(), event: v.object(eventInput) },
   handler: async (ctx, { id, heldUntil, event }): Promise<null> => {
@@ -184,7 +184,7 @@ export const update = userAction({
   },
 });
 
-/** Events made in yoji alert when they start, in place of the calendar's default reminders. */
+/** Events made in Kepler alert when they start, in place of the calendar's default reminders. */
 const AT_START = { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] };
 
 export const beginCreate = internalMutation({

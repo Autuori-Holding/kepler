@@ -1,4 +1,4 @@
-// Voice input in yoji Agent's composer, matching Capy's composer: click the mic or hold ⌘⌥V,
+// Voice input in Kepler Agent's composer, matching Capy's composer: click the mic or hold ⌘⌥V,
 // talk with a live level and timer, then ✓ inserts the text at the cursor for editing and ✕ throws it away.
 // Mac and phone record their own way; these are the parts they share. A long recording goes up as several
 // compressed segments, each its own recorder file, because one transcription call carries at most ~2.4 MB of audio.
@@ -99,7 +99,7 @@ export function replaceTranscript(value: string, previous: string, transcript: s
 }
 
 /**
- * What a key in a composer means for voice input, as yoji Agent reads it. `metaKey` is the primary modifier, ⌘ on a Mac
+ * What a key in a composer means for voice input, as Kepler Agent reads it. `metaKey` is the primary modifier, ⌘ on a Mac
  * and Ctrl on Windows and Linux (the caller passes it), so ⌘⌥V or Ctrl+Alt+V starts a hold-to-talk recording when
  * the mic is free, Enter while recording stops it and keeps the text, and Enter while the mic starts or transcribes
  * does nothing, so nothing is sent ahead of the text. Null leaves the key to the composer.

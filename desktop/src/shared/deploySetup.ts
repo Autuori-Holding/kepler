@@ -1,4 +1,4 @@
-// Setting yoji up on a Convex deployment from the first run, with a deploy key from the Convex dashboard
+// Setting Kepler up on a Convex deployment from the first run, with a deploy key from the Convex dashboard
 // (src/main/deploySetup.ts does the work). These are the parts the window and the main process share: which
 // deployment a key is for, where the dashboard keeps its deploy keys, and how a key is kept out of every message.
 import { deploymentUrlProblem } from './accounts';

@@ -19,7 +19,7 @@ import {
   syncPullProblem,
 } from './releaseAuto.mjs';
 
-const REPO = 'example-org/yoji';
+const REPO = 'example-org/kepler';
 const SHA = 'a'.repeat(40);
 const pull = (over: Record<string, unknown> = {}) => ({
   number: 7,
@@ -28,7 +28,7 @@ const pull = (over: Record<string, unknown> = {}) => ({
   merge_commit_sha: SHA,
   base: { ref: 'main' },
   head: { ref: 'sync/0123456789ab', repo: { full_name: REPO } },
-  user: { login: 'yoji-sync[bot]' },
+  user: { login: 'kepler-sync[bot]' },
   labels: [],
   ...over,
 });
@@ -64,7 +64,7 @@ describe('which pushes to main are released', () => {
       [pull({ merge_commit_sha: 'b'.repeat(40) })],
       [pull({ base: { ref: 'next' } })],
       [pull({ head: { ref: 'feature/x', repo: { full_name: REPO } } })],
-      [pull({ head: { ref: 'sync/0123456789ab', repo: { full_name: 'someone/yoji' } } })],
+      [pull({ head: { ref: 'sync/0123456789ab', repo: { full_name: 'someone/kepler' } } })],
       [pull({ title: 'Bump electron' })],
       [pull({ user: { login: 'sol-example' } })],
       [pull({ user: undefined })],
@@ -99,10 +99,10 @@ describe('publishing a draft', () => {
   it('refuses a missing or published release, a missing file, and a tag that is not a merged sync', () => {
     expect(publishProblem({ ...ready, release: null })).toMatch(/has no release v0.1.1/);
     expect(publishProblem({ ...ready, release: { isDraft: false, assets } })).toMatch(/already published/);
-    expect(publishProblem({ ...ready, release: { isDraft: true, assets: assets.filter((a) => a.name !== 'yoji-mac-arm64.dmg') } })).toBe('the draft v0.1.1 lacks yoji-mac-arm64.dmg');
+    expect(publishProblem({ ...ready, release: { isDraft: true, assets: assets.filter((a) => a.name !== 'kepler-mac-arm64.dmg') } })).toBe('the draft v0.1.1 lacks kepler-mac-arm64.dmg');
     expect(publishProblem({ ...ready, pulls: [pull({ title: 'Something else' })] })).toMatch(/v0.1.1 points at #7 isn't a sync pull request/);
     expect(publishProblem({ ...ready, pulls: [pull({ user: { login: 'sol-example' } })] })).toBe(
-      "v0.1.1 points at #7 isn't a sync pull request: sol-example opened it, not yoji-sync[bot]",
+      "v0.1.1 points at #7 isn't a sync pull request: sol-example opened it, not kepler-sync[bot]",
     );
   });
 
@@ -115,7 +115,7 @@ describe('publishing a draft', () => {
 
   it('refuses a version-free copy that differs from the download it copies', () => {
     const swapped = assets.map((a) => (a.name === LATEST_FILES.windows ? { ...a, digest: `sha256:${sha256('Kepler-0.1.0-win-x64-setup.exe')}` } : a));
-    expect(publishProblem({ ...ready, release: { isDraft: true, assets: swapped } })).toMatch(/^yoji-win-x64-setup\.exe on the draft/);
+    expect(publishProblem({ ...ready, release: { isDraft: true, assets: swapped } })).toMatch(/^kepler-win-x64-setup\.exe on the draft/);
   });
 
   it('refuses a file uploaded by anyone but the workflow (previews) or the maintainer (Mac files)', () => {
@@ -145,11 +145,11 @@ describe('publishing a draft', () => {
       'Kepler-0.1.1-linux-x86_64.AppImage',
       'kepler_0.1.1_amd64.deb',
       'kepler-0.1.1.x86_64.rpm',
-      'yoji-mac-arm64.dmg',
-      'yoji-win-x64-setup.exe',
-      'yoji-linux-x86_64.AppImage',
-      'yoji-linux-amd64.deb',
-      'yoji-linux-x86_64.rpm',
+      'kepler-mac-arm64.dmg',
+      'kepler-win-x64-setup.exe',
+      'kepler-linux-x86_64.AppImage',
+      'kepler-linux-amd64.deb',
+      'kepler-linux-x86_64.rpm',
     ]);
   });
 });
@@ -159,11 +159,11 @@ describe('syncPullProblem', () => {
     expect(syncPullProblem([], SHA, REPO)).toBe("aaaaaaaaaaaa isn't the merge commit of a pull request into main");
   });
 
-  it('takes only a pull request the sync App opened, yoji-sync[bot] unless another bot is named', () => {
-    expect(SYNC_BOT).toBe('yoji-sync[bot]');
+  it('takes only a pull request the sync App opened, kepler-sync[bot] unless another bot is named', () => {
+    expect(SYNC_BOT).toBe('kepler-sync[bot]');
     expect(syncPullProblem([pull()], SHA, REPO)).toBeNull();
     expect(syncPullProblem([pull({ user: { login: 'orbit-sync[bot]' } })], SHA, REPO, 'orbit-sync[bot]')).toBeNull();
-    expect(syncPullProblem([pull()], SHA, REPO, 'orbit-sync[bot]')).toBe("#7 isn't a sync pull request: yoji-sync[bot] opened it, not orbit-sync[bot]");
+    expect(syncPullProblem([pull()], SHA, REPO, 'orbit-sync[bot]')).toBe("#7 isn't a sync pull request: kepler-sync[bot] opened it, not orbit-sync[bot]");
   });
 });
 
@@ -205,15 +205,15 @@ describe('release-mac.sh, unattended', () => {
   const sh = readFileSync(join(import.meta.dirname, 'release-mac.sh'), 'utf8');
 
   it('reads each signing value from the release keychain, and nowhere else', () => {
-    expect(sh).toContain('security find-generic-password -s yoji-release -a "$name" -w "$kc"');
-    expect(sh).toContain('security find-generic-password -s yoji-release -a APPLE_API_KEY_P8 -w "$kc"');
+    expect(sh).toContain('security find-generic-password -s kepler-release -a "$name" -w "$kc"');
+    expect(sh).toContain('security find-generic-password -s kepler-release -a APPLE_API_KEY_P8 -w "$kc"');
     expect(sh).not.toMatch(/source |\.env|\.profile|zshrc/);
   });
 
   it('checks a Mac without a tag, signing only a throwaway copy of true, and stops there', () => {
     const check = sh.slice(sh.indexOf('if [ "$tag" = --check ]; then'), sh.indexOf('\nfi\n', sh.indexOf('if [ "$tag" = --check ]; then')));
     expect(check).toMatch(/security find-identity -v -p codesigning/);
-    expect(check).toMatch(/codesign --force --sign "\$YOJI_SIGN_IDENTITY" --timestamp=none "\$work\/probe"/);
+    expect(check).toMatch(/codesign --force --sign "\$KEPLER_SIGN_IDENTITY" --timestamp=none "\$work\/probe"/);
     expect(check).toMatch(/xcrun notarytool history /);
     expect(check).toMatch(/exit 0$/);
     expect(check).not.toMatch(/gh release|notarytool submit|stapler/);
@@ -230,7 +230,7 @@ describe.skipIf(process.platform === 'win32')('pnpm release:tag, against a stand
 
   /** Runs release:tag with a gh that answers from fixture and logs every call, and returns the output and the calls. */
   function run(fixture: { pulls: unknown[]; tags: string[]; version: string }, ...args: string[]) {
-    const bin = mkdtempSync(join(realpathSync(tmpdir()), 'yoji-release-tag-'));
+    const bin = mkdtempSync(join(realpathSync(tmpdir()), 'kepler-release-tag-'));
     dirs.push(bin);
     writeFileSync(join(bin, 'fixture.json'), JSON.stringify(fixture));
     writeFileSync(
@@ -243,7 +243,7 @@ const f = JSON.parse(fs.readFileSync(${JSON.stringify(join(bin, 'fixture.json'))
 const path = args.find((a) => a.startsWith('repos/'));
 if (args.includes('POST')) process.stdout.write('{}');
 else if (path.endsWith('/pulls')) process.stdout.write(JSON.stringify(f.pulls));
-else if (path.includes('/contents/package.json')) process.stdout.write(JSON.stringify({ name: 'yoji', version: f.version }));
+else if (path.includes('/contents/package.json')) process.stdout.write(JSON.stringify({ name: 'kepler', version: f.version }));
 else if (path.includes('/git/matching-refs/tags/v')) {
   const prefix = 'refs/tags/v' + path.split('/git/matching-refs/tags/v')[1];
   process.stdout.write(JSON.stringify(f.tags.filter((t) => t.startsWith(prefix)).map((t) => ({ ref: t, object: { sha: f.tagged?.[t] ?? '0'.repeat(40) } }))));
@@ -253,7 +253,7 @@ else if (path.includes('/git/matching-refs/tags/v')) {
     chmodSync(join(bin, 'gh'), 0o755);
     const res = spawnSync(process.execPath, [join(import.meta.dirname, 'releaseAuto.mjs'), 'tag', ...args], {
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, YOJI_RELEASE_REPO: REPO },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, KEPLER_RELEASE_REPO: REPO },
     });
     let calls: string[][] = [];
     try {
@@ -310,7 +310,7 @@ describe.skipIf(process.platform === 'win32')('pnpm release:publish, against a s
 
   /** Runs release:publish v0.1.1 in a checkout with fixture's dist/mac-digests.txt, against a gh that answers from fixture. */
   function run(fixture: Fixture, env: Record<string, string> = {}) {
-    const bin = mkdtempSync(join(realpathSync(tmpdir()), 'yoji-release-publish-'));
+    const bin = mkdtempSync(join(realpathSync(tmpdir()), 'kepler-release-publish-'));
     dirs.push(bin);
     const checkout = join(bin, 'checkout');
     mkdirSync(join(checkout, 'dist'), { recursive: true });
@@ -340,7 +340,7 @@ else if (args[0] === 'run' && args[1] === 'list') process.stdout.write(JSON.stri
 else if (args[0] === 'run' && args[1] === 'download') {
   const dir = args[args.indexOf('-D') + 1];
   for (const name of f.previews) {
-    const artifact = path.join(dir, name.endsWith('.exe') ? 'yoji-windows' : 'yoji-linux');
+    const artifact = path.join(dir, name.endsWith('.exe') ? 'kepler-windows' : 'kepler-linux');
     fs.mkdirSync(artifact, { recursive: true });
     fs.writeFileSync(path.join(artifact, name), name);
   }
@@ -354,11 +354,11 @@ else { console.error('unexpected gh ' + args.join(' ')); process.exit(1); }
 `,
     );
     chmodSync(join(bin, 'gh'), 0o755);
-    const { YOJI_RELEASE_MAINTAINER: _, YOJI_SYNC_BOT: __, ...base } = process.env;
+    const { KEPLER_RELEASE_MAINTAINER: _, KEPLER_SYNC_BOT: __, ...base } = process.env;
     const res = spawnSync(process.execPath, [join(import.meta.dirname, 'releaseAuto.mjs'), 'publish', 'v0.1.1'], {
       cwd: checkout,
       encoding: 'utf8',
-      env: { ...base, PATH: `${bin}${delimiter}${process.env.PATH}`, YOJI_RELEASE_REPO: REPO, ...env },
+      env: { ...base, PATH: `${bin}${delimiter}${process.env.PATH}`, KEPLER_RELEASE_REPO: REPO, ...env },
     });
     const calls: string[][] = readFileSync(join(bin, 'calls.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     return { ...res, calls, published: calls.filter((c) => c.includes('PATCH')) };
@@ -368,14 +368,14 @@ else { console.error('unexpected gh ' + args.join(' ')); process.exit(1); }
     const res = run({ assets: draftAssets('0.1.1') });
     expect(res.stderr).toBe('');
     expect(res.status).toBe(0);
-    expect(res.calls).toContainEqual(['run', 'download', '99', '-R', REPO, '-n', 'yoji-windows', '-n', 'yoji-linux', '-D', expect.any(String)]);
+    expect(res.calls).toContainEqual(['run', 'download', '99', '-R', REPO, '-n', 'kepler-windows', '-n', 'kepler-linux', '-D', expect.any(String)]);
     expect(res.published).toEqual([['api', '-X', 'PATCH', `repos/${REPO}/releases/42`, '-F', 'draft=false', '-f', 'make_latest=true']]);
     expect(res.stdout).toContain('v0.1.1 is published and is the latest release');
   });
 
-  it('takes the maintainer from YOJI_RELEASE_MAINTAINER before the account gh is signed in as', () => {
+  it('takes the maintainer from KEPLER_RELEASE_MAINTAINER before the account gh is signed in as', () => {
     expect(run({ assets: draftAssets('0.1.1'), login: 'sol-example' })).toMatchObject({ status: 1, published: [] });
-    const res = run({ assets: draftAssets('0.1.1'), login: 'sol-example' }, { YOJI_RELEASE_MAINTAINER: MAINTAINER });
+    const res = run({ assets: draftAssets('0.1.1'), login: 'sol-example' }, { KEPLER_RELEASE_MAINTAINER: MAINTAINER });
     expect(res.status).toBe(0);
     expect(res.calls.some((c) => c.includes('user'))).toBe(false);
   });
@@ -404,7 +404,7 @@ else { console.error('unexpected gh ' + args.join(' ')); process.exit(1); }
     expect(run({ assets: draftAssets('0.1.1'), pulls: [pull({ user: { login: 'sol-example' } })] })).toMatchObject({
       status: 1,
       published: [],
-      stderr: expect.stringContaining('sol-example opened it, not yoji-sync[bot]'),
+      stderr: expect.stringContaining('sol-example opened it, not kepler-sync[bot]'),
     });
   });
 

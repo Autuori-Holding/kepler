@@ -65,6 +65,6 @@ export default defineSchema({
   voiceKeys: defineTable({ service: v.literal('elevenlabs'), apiKey: v.string(), createdAt: v.number() }).index('by_service', ['service']),
   /** The Firecrawl key plain Chats search the web on (convex/webSearch.ts), sealed (tokens.ts). */
   webKeys: defineTable({ service: v.literal('firecrawl'), apiKey: v.string(), createdAt: v.number() }).index('by_service', ['service']),
-  /** MCP servers whose allowed tools yoji Agent may call (convex/toolSources.ts). */
+  /** MCP servers whose allowed tools Kepler Agent may call (convex/toolSources.ts). */
   toolSources: defineTable(toolSourceFields),
 });

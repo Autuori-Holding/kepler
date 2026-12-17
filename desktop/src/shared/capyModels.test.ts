@@ -24,7 +24,7 @@ describe('pickerGroups', () => {
     expect(groups[1]!.models.map((m) => m.id)).toEqual(['anthropic/claude-opus-5-5', 'anthropic/claude-haiku-5-5']);
   });
 
-  it('shows a company yoji has no name for, capitalised', () => {
+  it('shows a company Kepler has no name for, capitalised', () => {
     expect(groups[2]).toMatchObject({ provider: 'acme', label: 'Acme', models: [{ id: 'acme/rocket-1', billing: 'Acme key', credits: false }] });
   });
 
@@ -93,7 +93,7 @@ describe('choiceTail', () => {
 describe('the pill names the model and effort in effect, never "default"', () => {
   const pill = (choice: ModelChoice, catalog = list) => [catalog.items.find((m) => m.id === choice.modelId)?.name, choiceTail(choice)].filter(Boolean).join(' ');
 
-  it('with nothing pinned anywhere: Capy’s default model at Medium, the effort yoji sends', () => {
+  it('with nothing pinned anywhere: Capy’s default model at Medium, the effort Kepler sends', () => {
     expect(pill(resolveModel({ chat: null, agent: null, workspace: null, list }).choice)).toBe('Claude Opus 5.5 Medium');
     expect(pill(resolveModel({ list: { ...list, default: { modelId: 'anthropic/claude-haiku-5-5', source: 'personal' } } }).choice)).toBe('Claude Haiku 5.5 High');
   });

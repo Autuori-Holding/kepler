@@ -9,7 +9,7 @@ const { BUILD_ID_FILE, installedBuild, restartToUpdate, updateReady, watchBuild,
 
 const RUNNING = 'b3c1e0d2-7a4f-4e8b-9c2d-1f0e5a6b7c8d';
 const NEXT = '9f8e7d6c-5b4a-4321-8fed-cba987654321';
-const resources = join('/Applications', 'yoji.app', 'Contents', 'Resources');
+const resources = join('/Applications', 'kepler.app', 'Contents', 'Resources');
 const file = join(resources, BUILD_ID_FILE);
 
 /** The installed bundle as the watcher reads it: a build id, or nothing there (mid-swap). */

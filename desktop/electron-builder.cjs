@@ -6,15 +6,15 @@ const { existsSync, readFileSync, realpathSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { appId } = require('./scripts/buildConfig.cjs');
 
-// Only release builds set YOJI_RELEASE=1: the release workflow (.github/workflows/release.yml), and scripts/release-mac.sh
+// Only release builds set KEPLER_RELEASE=1: the release workflow (.github/workflows/release.yml), and scripts/release-mac.sh
 // when it packages the signed Mac app. It gives electron-builder a GitHub
 // Releases target, so the app carries app-update.yml and auto-updates (src/main/updates.ts), and dist/ gets the
 // latest-mac.yml feed. Every other build has neither and never updates.
 // The Windows and Linux previews ship unsigned with auto-update off: they have no publish target, because nothing would
 // check who made an update (the feed's sha512 comes from the same release), so they carry no app-update.yml and never
 // update themselves.
-const release = process.env.YOJI_RELEASE === '1';
-const [owner, repo] = (process.env.YOJI_RELEASE_REPO || process.env.GITHUB_REPOSITORY || 'autcir/kepler').split('/');
+const release = process.env.KEPLER_RELEASE === '1';
+const [owner, repo] = (process.env.KEPLER_RELEASE_REPO || process.env.GITHUB_REPOSITORY || 'autcir/kepler').split('/');
 const github = { provider: 'github', owner, repo, releaseType: 'release' };
 // One entry per extension: given both in one entry, electron-builder writes the Linux mime glob as "*.md,markdown".
 const markdown = ['md', 'markdown'].map((ext) => ({ ext, name: 'Markdown document', mimeType: 'text/markdown', role: 'Editor' }));
@@ -63,7 +63,7 @@ module.exports = {
     '!node_modules/@napi-rs/canvas*{,/**/*}',
     `!node_modules/{${bundled.join(',')}}{,/**/*}`,
   ],
-  // The licence texts, shown under yoji › Acknowledgements (src/main/acknowledgements.ts lists the same files) and
+  // The licence texts, shown under Kepler › Acknowledgements (src/main/acknowledgements.ts lists the same files) and
   // checked by release.yml's Verify step.
   extraResources: [
     'LICENSE',
@@ -78,7 +78,7 @@ module.exports = {
     'src/renderer/src/assets/fonts/PlusJakartaSans-OFL.txt',
     'src/renderer/src/assets/fonts/JetBrainsMono-OFL.txt',
   ].map((from) => ({ from, to: `licenses/${from.split('/').pop()}` }))
-    // This build's id, outside app.asar so a running yoji can see that another build replaced it (src/main/bundle.ts).
+    // This build's id, outside app.asar so a running Kepler can see that another build replaced it (src/main/bundle.ts).
     .concat({ from: 'out/main/build-id', to: 'build-id' }, { from: 'out/vdo-tools', to: 'vdo-tools' })
     // The backend first run puts on a Convex deployment from a deploy key (scripts/backendKit.mjs, src/main/deploySetup.ts),
     // outside app.asar because the Convex CLI in it runs esbuild's own binary. sign.cjs signs that binary on a Mac.
@@ -115,9 +115,9 @@ module.exports = {
     extendInfo: {
       // Show session notifications as alerts so Open and Snooze stay on screen.
       NSUserNotificationAlertStyle: 'alert',
-      // yoji Agent's mic. The hardened runtime also needs the audio-input entitlement.
+      // Kepler Agent's mic. The hardened runtime also needs the audio-input entitlement.
       NSMicrophoneUsageDescription: 'Kepler uses the microphone only while you dictate to its assistant.',
-      // Markdown files open in yoji's Documents (main/markdownFiles.ts): Open With lists yoji, and Get Info → Open
+      // Markdown files open in Kepler's Documents (main/markdownFiles.ts): Open With lists Kepler, and Get Info → Open
       // with → Change All makes it the default. The imported type covers Macs where no other app declares Markdown.
       CFBundleDocumentTypes: [{
         CFBundleTypeName: 'Markdown document',

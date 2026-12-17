@@ -1,11 +1,11 @@
-// Pairing a device with a yoji account: a signed-in device shows the deployment and a one-time code
+// Pairing a device with a Kepler account: a signed-in device shows the deployment and a one-time code
 // (convex/pairing.ts), and the new device types both to sign in (convex/auth.ts). What every client shares about it.
 
 /**
  * Whether an error's text is the deployment refusing this device (convex/lib.ts SIGN_IN): it isn't signed in, or its
  * session no longer belongs to the owner. Every client goes back to its sign-in or pairing screen on it.
  */
-export const refusedSignIn = (text: string | null | undefined): boolean => !!text && /^Sign in to yoji/.test(text);
+export const refusedSignIn = (text: string | null | undefined): boolean => !!text && /^Sign in to Kepler/.test(text);
 
 /**
  * The deployment URL a typed server stands for: a deployment's name as the pairing panel shows it

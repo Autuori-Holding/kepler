@@ -262,7 +262,7 @@ export function AntigravityComposer({
     };
     return w.SpeechRecognition ?? w.webkitSpeechRecognition;
   }, []);
-  const voiceAvailable = Boolean(speechCtor || window.yoji?.transcribeVoiceSegment);
+  const voiceAvailable = Boolean(speechCtor || window.kepler?.transcribeVoiceSegment);
 
   const mediaRef = useRef<{ stream: MediaStream; recorder: MediaRecorder } | null>(null);
   const mediaTimerRef = useRef<number | null>(null);
@@ -319,7 +319,7 @@ export function AntigravityComposer({
   // when the desktop bridge (or voxtype itself) is unavailable.
   const startMediaRecognition = async (): Promise<boolean> => {
     if (mediaRef.current || !navigator.mediaDevices?.getUserMedia) return false;
-    const transcribe = window.yoji?.transcribeVoiceSegment;
+    const transcribe = window.kepler?.transcribeVoiceSegment;
     if (!transcribe) return false;
     let stream: MediaStream;
     try {
@@ -443,7 +443,7 @@ export function AntigravityComposer({
   };
 
   const startRecognition = () => {
-    if (window.yoji?.transcribeVoiceSegment) {
+    if (window.kepler?.transcribeVoiceSegment) {
       void startMediaRecognition().then((ok) => {
         if (!ok) startWebkitRecognition();
       });

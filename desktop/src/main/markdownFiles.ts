@@ -11,14 +11,14 @@ import { t } from '../shared/i18n';
 export const isMarkdownFile = (path: string): boolean => /\.(md|markdown)$/i.test(path);
 
 /**
- * What to do with a file macOS asks yoji to open, or Windows and Linux name on its command line: until the main window exists (a cold start, where macOS sends
+ * What to do with a file macOS asks Kepler to open, or Windows and Linux name on its command line: until the main window exists (a cold start, where macOS sends
  * open-file before the app is ready) files wait; after `ready()` each opens at once. Answers whether it was Markdown.
  */
 export function fileOpener(show: (nav: NavEvent) => void, allow: (path: string) => void): { open: (path: string, cwd?: string) => boolean; ready: () => void } {
   let ready = false;
   const waiting: string[] = [];
   return {
-    // A relative name on the command line (`yoji notes.md` in a terminal) is relative to where that command ran, which a
+    // A relative name on the command line (`kepler notes.md` in a terminal) is relative to where that command ran, which a
     // second launch reports as `cwd`, not to this process's own folder.
     open: (path, cwd) => {
       if (!isMarkdownFile(path)) return false;
@@ -35,7 +35,7 @@ export function fileOpener(show: (nav: NavEvent) => void, allow: (path: string) 
   };
 }
 
-/** The files you opened in yoji, newest last, kept across launches so a document tab still opens its file after a restart. */
+/** The files you opened in Kepler, newest last, kept across launches so a document tab still opens its file after a restart. */
 export class OpenedFiles {
   private paths: string[] = [];
   constructor(private store: string, private keep = 200) {
@@ -69,7 +69,7 @@ export async function readMarkdown(path: string): Promise<MarkdownFileRead> {
 export async function writeAtomic(path: string, text: string): Promise<number> {
   const target = await realpath(path).catch(() => path);
   const mode = await stat(target).then((info) => info.mode & 0o777, () => 0o644);
-  const temp = join(dirname(target), `.${basename(target)}.yoji-${randomBytes(4).toString('hex')}`);
+  const temp = join(dirname(target), `.${basename(target)}.kepler-${randomBytes(4).toString('hex')}`);
   try {
     const handle = await open(temp, 'w', mode);
     try {
@@ -85,7 +85,7 @@ export async function writeAtomic(path: string, text: string): Promise<number> {
 }
 
 /**
- * Saves `text` unless another app changed the file since `base` (its modified time when yoji last read or wrote it): then
+ * Saves `text` unless another app changed the file since `base` (its modified time when Kepler last read or wrote it): then
  * answers with what's on disk instead. A `base` of 0 writes anyway.
  */
 export async function saveMarkdown(path: string, text: string, base: number): Promise<MarkdownFileWrite> {

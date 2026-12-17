@@ -1,4 +1,4 @@
-// Which source tools yoji Agent runs without asking (src/shared/toolTrust.ts), and what of a server's own naming
+// Which source tools Kepler Agent runs without asking (src/shared/toolTrust.ts), and what of a server's own naming
 // reaches the prompt (sourceSpecs).
 import { describe, expect, it } from 'vitest';
 import { sourceSpecs } from './agent';

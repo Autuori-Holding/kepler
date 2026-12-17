@@ -46,12 +46,12 @@ describe('tool registry', () => {
   it('flags every tool read, write or draft, in its group', () => {
     expect(TOOLS.filter((t) => t.access === 'read').map((t) => t.name)).toEqual(['findTasks', 'getTask', 'listProjects', 'listLabels', 'listPlaybooks', 'inbox', 'getItem']);
     expect(TOOLS.filter((t) => t.access === 'draft').map((t) => t.name)).toEqual(['draftReply', 'sendSlack', 'handoff', 'handToCaptain']);
-    expect(new Set(TOOLS.map((t) => t.group))).toEqual(new Set(['yoji', 'inbox', 'handoff', 'captain', 'slack']));
+    expect(new Set(TOOLS.map((t) => t.group))).toEqual(new Set(['kepler', 'inbox', 'handoff', 'captain', 'slack']));
     expect(new Set(TOOLS.map((t) => t.name)).size).toBe(TOOLS.length);
   });
 
-  it('posts outside yoji only through a sendSlack card’s Send, and offers sendSlack only with yoji’s own Slack app', () => {
-    const outside = TOOLS.filter((t) => t.group !== 'yoji');
+  it('posts outside Kepler only through a sendSlack card’s Send, and offers sendSlack only with Kepler’s own Slack app', () => {
+    const outside = TOOLS.filter((t) => t.group !== 'kepler');
     expect(outside.every((t) => t.access !== 'write' || t.name === 'taskFromItem')).toBe(true);
     expect(TOOLS.filter((t) => /^(send|post|reply|comment)/i.test(t.name)).map((t) => [t.name, t.access, t.group])).toEqual([['sendSlack', 'draft', 'slack']]);
     const without = systemPrompt('2026-10-21', 'UTC');
@@ -64,12 +64,12 @@ describe('tool registry', () => {
 describe('the profile name', () => {
   it('is who the prompt is for, and no name is written into it', () => {
     const named = systemPrompt('2026-10-21', 'UTC', 'Ada Lovelace');
-    expect(named).toContain("inside yoji, Ada Lovelace's personal task and calendar app. Call them Ada.");
+    expect(named).toContain("inside Kepler, Ada Lovelace's personal task and calendar app. Call them Ada.");
     expect(named).toContain('Use scheduleAt when Ada names a time.');
     expect(named).toContain('Write as Ada, in their voice');
     expect(named).not.toContain('{me}');
     const unnamed = systemPrompt('2026-10-21', 'UTC');
-    expect(unnamed).toContain("inside yoji, the user's personal task and calendar app. You read");
+    expect(unnamed).toContain("inside Kepler, the user's personal task and calendar app. You read");
     expect(unnamed).not.toMatch(/\b(he|him|his|himself)\b/i);
     expect(systemPrompt('2026-10-21', 'UTC', '  ')).toBe(unnamed);
   });

@@ -1,4 +1,4 @@
-// Model providers for task drafts, Captain summaries and yoji Agent: the user's own Anthropic or OpenAI key, or any
+// Model providers for task drafts, Captain summaries and Kepler Agent: the user's own Anthropic or OpenAI key, or any
 // OpenAI-compatible server (Ollama, LM Studio, OpenRouter). Each adapter turns one list of chat turns into one reply.
 // The private overlay's model is a provider too, but it runs on the agent connection's token (convex/ai.ts generate).
 // A turn's images and PDFs (a plain chat's) go in each API's own format: base64 blocks for Anthropic, data URLs for OpenAI.

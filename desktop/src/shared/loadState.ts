@@ -1,5 +1,5 @@
-// What a screen shows before its data arrives, the same on every surface: a skeleton while yoji's server is on its way,
-// and "Can't reach your yoji server" once the connection has been down for longer than a blip. Data that has already
+// What a screen shows before its data arrives, the same on every surface: a skeleton while Kepler's server is on its way,
+// and "Can't reach your Kepler server" once the connection has been down for longer than a blip. Data that has already
 // arrived stays on screen while offline, under the sidebar's Offline line.
 import type { Key } from './i18n';
 

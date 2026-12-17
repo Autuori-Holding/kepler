@@ -1,5 +1,5 @@
 // The quiet line under a message of yours that isn't settled: "Sending…" (only once it has taken a moment), "Waiting
-// for connection…" while it's kept on this device, or why it didn't go with Retry, Edit and (Ask yoji) Remove. A sent
+// for connection…" while it's kept on this device, or why it didn't go with Retry, Edit and (Ask Kepler) Remove. A sent
 // message needs no line.
 import type { ReactElement } from 'react';
 import { sendLine, waitingLine, type SendStatus } from '../../shared/outbox';

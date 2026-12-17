@@ -92,7 +92,7 @@ export const save = internalMutation({
 const status = (e: unknown, ...codes: number[]) => e instanceof ProviderError && codes.includes(e.status);
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Writes the event under its fixed id: a patch when yoji made it before, else an insert that falls back to a patch when the id is taken (which also brings back one deleted earlier). */
+/** Writes the event under its fixed id: a patch when Kepler made it before, else an insert that falls back to a patch when the id is taken (which also brings back one deleted earlier). */
 async function put(token: string, calendarId: string, eventId: string, body: object, made: boolean): Promise<void> {
   if (made) {
     try {

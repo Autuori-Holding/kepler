@@ -1,4 +1,4 @@
-// The MCP client yoji's agents and tool calls share: Streamable HTTP with a bearer token, one session per caller.
+// The MCP client Kepler's agents and tool calls share: Streamable HTTP with a bearer token, one session per caller.
 import { fetchText, MB } from '../net';
 import { ProviderError } from '../providers/shared';
 
@@ -11,7 +11,7 @@ export const UNSURE = 'mcp_unsure';
 export interface McpServer { url: string; label: string }
 
 /**
- * The tool names an MCP agent offers, by role. The defaults are yoji's agent-chat contract (docs/agent-cards.md lists
+ * The tool names an MCP agent offers, by role. The defaults are Kepler's agent-chat contract (docs/agent-cards.md lists
  * the payloads); `sessions` and `canvases` are optional extras an agent may offer.
  */
 export interface McpAgentTools { start: string; send: string; events: string; answer: string; upload: string; mediaUrl: string; sessions?: string; canvases?: string }
@@ -27,7 +27,7 @@ export type McpAgent = McpAgentConfig & { token: string };
 /** One JSON-RPC message to the MCP endpoint, reading either a JSON body or the matching SSE `data:` frame. */
 async function rpc(server: McpServer, headers: Record<string, string>, message: { id?: number; method: string; params?: unknown }): Promise<{ result: any; session: string | null }> {
   const { res, text } = await fetchText(server.url, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', ...message }) }, { name: server.label, timeoutMs: 90_000, maxBytes: 4 * MB });
-  if (res.status === 401) throw new ProviderError(`${server.label} 401: sign in to ${server.label} again from yoji settings`, 401);
+  if (res.status === 401) throw new ProviderError(`${server.label} 401: sign in to ${server.label} again from Kepler settings`, 401);
   if (!res.ok) throw new ProviderError(`${server.label} ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}`, res.status, undefined, Number(res.headers.get('retry-after')) || undefined);
   if (message.id === undefined) return { result: null, session: res.headers.get('mcp-session-id') };
   const frames = (res.headers.get('content-type') ?? '').includes('text/event-stream')
@@ -68,7 +68,7 @@ export function session(server: McpServer, token: string): ToolCall {
   let next = 1;
   let ready: Promise<void> | undefined;
   const open = async () => {
-    const init = await rpc(server, headers, { id: next++, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'yoji', version: '1.0.0' } } });
+    const init = await rpc(server, headers, { id: next++, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'kepler', version: '1.0.0' } } });
     if (init.session) headers['Mcp-Session-Id'] = init.session;
     await rpc(server, headers, { method: 'notifications/initialized' });
   };

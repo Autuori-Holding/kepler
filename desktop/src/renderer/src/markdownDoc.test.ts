@@ -119,8 +119,8 @@ describe('Markdown files round trip', () => {
   });
 });
 
-describe('Markdown view of a yoji document', () => {
-  it('fits what a yoji document holds', () => {
+describe('Markdown view of a Kepler document', () => {
+  it('fits what a Kepler document holds', () => {
     const { doc } = parseMarkdown(README, document);
     expect(kinds(doc)).not.toContain('rawBlock');
     expect(doc.content![0]).toMatchObject({ type: 'codeBlock', attrs: { language: 'yaml' } });

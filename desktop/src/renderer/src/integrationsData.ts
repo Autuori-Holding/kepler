@@ -46,16 +46,16 @@ import {
 export * from '../../shared/integrations';
 
 /**
- * Messages still on their way, to Captains and to yoji Agent, are kept in localStorage, so quitting yoji or a crash can't
+ * Messages still on their way, to Captains and to Kepler Agent, are kept in localStorage, so quitting Kepler or a crash can't
  * lose one; Captain views stay in memory.
  */
 keepCaptainSends({
-  read: (id) => globalThis.localStorage?.getItem(`yoji.sends.${id}`) ?? null,
-  write: (id, json) => globalThis.localStorage?.setItem(`yoji.sends.${id}`, json),
+  read: (id) => globalThis.localStorage?.getItem(`kepler.sends.${id}`) ?? null,
+  write: (id, json) => globalThis.localStorage?.setItem(`kepler.sends.${id}`, json),
 });
 keepAgentSends({
-  read: (id) => globalThis.localStorage?.getItem(`yoji.sends.${id}`) ?? null,
-  write: (id, json) => globalThis.localStorage?.setItem(`yoji.sends.${id}`, json),
+  read: (id) => globalThis.localStorage?.getItem(`kepler.sends.${id}`) ?? null,
+  write: (id, json) => globalThis.localStorage?.setItem(`kepler.sends.${id}`, json),
 });
 
 /** Opens a URL in the default browser: Electron's window open handler hands http(s) URLs to shell.openExternal. */
@@ -89,7 +89,7 @@ export function useCapyModels(on = true) {
   const source = useIntegrationsSource();
   return useCapyModelsFrom(on ? source : null);
 }
-/** yoji's model defaults (workspace, each agent's) and the Capy project; null until the backend answers. */
+/** Kepler's model defaults (workspace, each agent's) and the Capy project; null until the backend answers. */
 export function useModelDefaults() {
   return useModelDefaultsFrom(useIntegrationsSource());
 }
@@ -155,7 +155,7 @@ export function setNotifySource(off: ReadonlySet<NotifySource>, source: NotifySo
   void getIntegrationsSource()?.setPref(NOTIFY_PREF, withSource(off, source, on)).catch(() => toast(t('settings.saveSettingFailed')));
 }
 
-/** Settings → Profile: here at once, and in Convex, where yoji Agent reads your name. */
+/** Settings → Profile: here at once, and in Convex, where Kepler Agent reads your name. */
 export function setProfile(field: ProfileField, value: string): void {
   setUI({ profile: { ...getUI().profile, [field]: value } });
   void getIntegrationsSource()?.setPref(PROFILE_PREFS[field], value).catch(() => undefined);

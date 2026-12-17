@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe('clearing an In flight row, undoably', () => {
-  const row: FlightRow = { key: 'th_a', title: 'yoji: focus mode', status: 'waiting', summary: '', since: 50 };
+  const row: FlightRow = { key: 'th_a', title: 'Kepler: focus mode', status: 'waiting', summary: '', since: 50 };
   const hide: FlightHide = { row: 'th_a', at: 50, status: 'waiting' };
   const hidden = (stored: FlightHide[] = []) => renderToStaticMarkup(createElement(() => String(useFlightHides(stored).has('th_a'))));
   const hiding = (hideFlight: (h: FlightHide) => Promise<unknown>, showFlight: (row: string) => Promise<unknown> = async () => null) =>
@@ -43,7 +43,7 @@ describe('clearing an In flight row, undoably', () => {
     const marking = hideFlightUndoable(source, row, ui);
     expect(hidden()).toBe('true');
     expect(source.hideFlight.mock.calls).toEqual([[hide]]);
-    expect(ui.moved).toHaveBeenCalledWith('“yoji: focus mode” cleared');
+    expect(ui.moved).toHaveBeenCalledWith('“Kepler: focus mode” cleared');
     land();
     await marking;
     expect(hidden()).toBe('false');
@@ -74,7 +74,7 @@ describe('clearing an In flight row, undoably', () => {
     expect(hidden()).toBe('false');
     expect(stack).toEqual([]);
     expect(ui.invalidateToastUndo).toHaveBeenCalledOnce();
-    expect(ui.failed).toHaveBeenCalledWith('Couldn’t clear “yoji: focus mode”: Not signed in');
+    expect(ui.failed).toHaveBeenCalledWith('Couldn’t clear “Kepler: focus mode”: Not signed in');
   });
 
   it('says so when the undo can’t be saved, and keeps the row hidden', async () => {
@@ -82,6 +82,6 @@ describe('clearing an In flight row, undoably', () => {
     await hideFlightUndoable(source, row, ui);
     expect(await undo()).toBe(false);
     expect(hidden([hide])).toBe('true');
-    expect(ui.failed).toHaveBeenCalledWith('Couldn’t bring back “yoji: focus mode”: Offline');
+    expect(ui.failed).toHaveBeenCalledWith('Couldn’t bring back “Kepler: focus mode”: Offline');
   });
 });

@@ -1,4 +1,4 @@
-// What yoji's backend fetches from servers outside it: every fetch here has a time limit and a size limit, never follows
+// What Kepler's backend fetches from servers outside it: every fetch here has a time limit and a size limit, never follows
 // a redirect while it carries a key or goes to a URL a user gave, and a user's URL must be https and public.
 //
 // "Public" is judged by the URL's host, not by the address it resolves to: Convex's runtime resolves and connects inside
@@ -24,7 +24,7 @@ export function localBackend(): boolean {
   }
 }
 
-export const PRIVATE_URL = 'yoji won’t connect to a private or local address. A self-hosted backend can allow it with YOJI_ALLOW_PRIVATE_URLS=1.';
+export const PRIVATE_URL = 'Kepler won’t connect to a private or local address. A self-hosted backend can allow it with KEPLER_ALLOW_PRIVATE_URLS=1.';
 export const HTTPS_ONLY = 'Use an https:// address. Only a server on the same computer as a self-hosted backend can use http://.';
 
 /** Loopback, private, shared (CGNAT), link-local, benchmarking, multicast and reserved IPv4 ranges, as [base, prefix bits]. */
@@ -62,8 +62,8 @@ export function privateHost(hostname: string): boolean {
 const loopback = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) || host === '[::1]';
 
 /**
- * Why yoji won't fetch a URL a user gave, or null when it may: it must be https and public. A backend with
- * YOJI_ALLOW_PRIVATE_URLS=1 may reach private addresses too, and http:// on this computer. A backend that only says it is
+ * Why Kepler won't fetch a URL a user gave, or null when it may: it must be https and public. A backend with
+ * KEPLER_ALLOW_PRIVATE_URLS=1 may reach private addresses too, and http:// on this computer. A backend that only says it is
  * local doesn't: a self-hosted Docker backend reports 127.0.0.1 unless its origins are set, wherever it runs.
  */
 export function urlRefusal(url: string): string | null {
@@ -73,7 +73,7 @@ export function urlRefusal(url: string): string | null {
   } catch {
     return 'That isn’t a URL';
   }
-  const open = process.env.YOJI_ALLOW_PRIVATE_URLS === '1';
+  const open = process.env.KEPLER_ALLOW_PRIVATE_URLS === '1';
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && open && loopback(u.hostname))) return HTTPS_ONLY;
   return !open && privateHost(u.hostname) ? PRIVATE_URL : null;
 }
@@ -121,12 +121,12 @@ export async function fetchBytes(url: string, init: RequestInit & { headers?: Re
   if (why) throw new ProviderError(why, 400, 'url_refused');
   const keyed = Object.keys(init.headers ?? {}).some((h) => /authorization|key|token|secret/i.test(h));
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), l.timeoutMs);
-  const tooBig = () => new ProviderError(`${l.name} sent a reply over ${Math.round(l.maxBytes / MB)} MB, more than yoji reads`, 502);
+  const tooBig = () => new ProviderError(`${l.name} sent a reply over ${Math.round(l.maxBytes / MB)} MB, more than Kepler reads`, 502);
   try {
     const res = await fetch(url, { ...init, signal: ac.signal, ...(keyed || l.userUrl ? { redirect: 'manual' as const } : {}) });
     if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
       void res.body?.cancel().catch(() => undefined);
-      throw new ProviderError(`${l.name} answered with a redirect, which yoji doesn’t follow. Use the address it redirects to.`, res.status || 302);
+      throw new ProviderError(`${l.name} answered with a redirect, which Kepler doesn’t follow. Use the address it redirects to.`, res.status || 302);
     }
     if (Number(res.headers.get('content-length')) > l.maxBytes) throw tooBig();
     const chunks: Uint8Array[] = [], reader = res.body?.getReader();

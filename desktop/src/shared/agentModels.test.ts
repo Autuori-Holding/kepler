@@ -75,7 +75,7 @@ describe('Kepler Agent model picker list', () => {
     expect(agentPickerId('house', 'anthropic/claude-sonnet-5.5')).toBe('anthropic/claude-sonnet-5.5');
   });
 
-  // The guard: Settings › Chats and a new chat's picker list yoji's own models, and the composer lists Capy's catalog.
+  // The guard: Settings › Chats and a new chat's picker list Kepler's own models, and the composer lists Capy's catalog.
   // Every model both list must read as the same row, with the catalog's id (so the same company, mark and group) and
   // name, whichever spelling the provider uses; a model the catalog lacks keeps its provider's name.
   const catalog: CapyModelList = {

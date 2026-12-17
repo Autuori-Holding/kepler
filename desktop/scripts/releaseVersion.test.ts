@@ -60,7 +60,7 @@ describe('release versions', () => {
   });
 
   it('refuses a package.json without exactly one top-level version, and a version that is not plain', () => {
-    expect(() => withVersion('{\n  "name": "yoji"\n}\n', '0.1.0')).toThrow(/no single top-level "version"/);
+    expect(() => withVersion('{\n  "name": "kepler"\n}\n', '0.1.0')).toThrow(/no single top-level "version"/);
     expect(() => withVersion('{\n  "version": "0.1.0",\n  "version": "0.1.0"\n}\n', '0.2.0')).toThrow(/no single top-level "version"/);
     expect(withVersion('{\n  "a": {\n    "version": "1.0.0"\n  },\n  "version": "0.1.0"\n}\n', '0.2.0')).toContain('    "version": "1.0.0"');
     expect(() => withVersion('{\n  "version": "0.1.0"\n}\n', 'v0.2.0')).toThrow(/isn't major.minor.patch/);

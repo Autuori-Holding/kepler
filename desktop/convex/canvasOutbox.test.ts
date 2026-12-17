@@ -272,7 +272,7 @@ describe('canvas outbox, however long the chat sat idle', () => {
     });
   }
 
-  it(`draws a reply ${CANVAS_NAME} queued once, when a turn yoji hasn’t read yet is running in a chat idle 9 h`, async () => {
+  it(`draws a reply ${CANVAS_NAME} queued once, when a turn Kepler hasn’t read yet is running in a chat idle 9 h`, async () => {
     const { t, id, turn, mine, step } = await chat(9 * HOUR);
     answers = ['queued'];
     await t.mutation(api.inbox.sendCanvas, { id: turn._id, text: 'Bigger logo', requestId: 'req-1' });

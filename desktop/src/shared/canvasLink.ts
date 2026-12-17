@@ -1,5 +1,5 @@
 // Links to one agent chat. The agent's tools hand out an https chat_url (<its web home>?board=<canvas>&chat=<chat>)
-// that opens it on the web; yoji opens the same link in Agents instead, and answers vdo://<agent id>?board=…&chat=… from
+// that opens it on the web; Kepler opens the same link in Agents instead, and answers vdo://<agent id>?board=…&chat=… from
 // outside the app. The Mac and phone apps share this file.
 import { agentHome, type ChatRef } from './agents';
 import { CANVAS } from './canvasAgent';
@@ -43,5 +43,5 @@ export function chatRefOf(key: string): ChatRef | null {
   return m ? { canvasId: m[1], chatId: m[2] } : null;
 }
 
-/** Where a chat opens on the web, for when yoji doesn't have it. */
+/** Where a chat opens on the web, for when Kepler doesn't have it. */
 export const canvasChatUrl = (ref: ChatRef): string => `${agentHome()}?board=${encodeURIComponent(ref.canvasId)}&chat=${encodeURIComponent(ref.chatId)}`;

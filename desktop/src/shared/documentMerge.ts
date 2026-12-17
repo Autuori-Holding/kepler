@@ -71,7 +71,7 @@ function mergeBlocks(base: string[], local: string[], remote: string[]): { block
 
 /**
  * Merges this device's draft with a newer saved version from another device. `base` is the saved version this
- * draft started from; without it (a draft kept from before yoji stored one), the blocks both sides share stand in.
+ * draft started from; without it (a draft kept from before Kepler stored one), the blocks both sides share stand in.
  * Null when either side can't be read or the result would be over the size limit.
  */
 export function mergeDocuments(base: DocumentDraft | null, local: DocumentDraft, remote: DocumentDraft): MergedDocument | null {

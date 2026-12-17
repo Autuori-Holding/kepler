@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askAnchor, askNow, captainLine, captainNeed, captainWord, crewHolds, relayedBy, waiting, answerPairs, answersInYoji, capyForm, captainsBadge, cleanCaptainText, liveForm, clearedBack, clipTitle, crewInFlight, crewWaitsOnYou, FACE_COLORS, faceColor, faceInitial, foldAgentRuns, needsYouLines, newerView, restingLine, restWords, runLabel, runSenders, senderFace, sortCaptains, type Captain, type CaptainMessage, type CrewThread } from './captains';
+import { askAnchor, askNow, captainLine, captainNeed, captainWord, crewHolds, relayedBy, waiting, answerPairs, answersInKepler, capyForm, captainsBadge, cleanCaptainText, liveForm, clearedBack, clipTitle, crewInFlight, crewWaitsOnYou, FACE_COLORS, faceColor, faceInitial, foldAgentRuns, needsYouLines, newerView, restingLine, restWords, runLabel, runSenders, senderFace, sortCaptains, type Captain, type CaptainMessage, type CrewThread } from './captains';
 import { CANVAS_NAME } from './canvasAgent';
 
 const cap = (id: string, extra: Partial<Captain> = {}): Captain => ({ id, name: id, color: '#000', avatar: { emoji: '⭐' }, status: 'idle', needsYou: false, crewNeedsYou: 0, crewCount: 0, unread: false, lastActivityAt: 0, ...extra });
@@ -50,8 +50,8 @@ describe('captains', () => {
 
   it('clips a thread title to about 28 characters', () => {
     expect(clipTitle('Mac: tray')).toBe('Mac: tray');
-    expect(clipTitle('Build message style C Document in yoji chats')).toBe('Build message style C Docum…');
-    expect(clipTitle('Build message style C Document in yoji chats').length).toBe(28);
+    expect(clipTitle('Build message style C Document in Kepler chats')).toBe('Build message style C Docum…');
+    expect(clipTitle('Build message style C Document in Kepler chats').length).toBe(28);
   });
 
   it('waits on a crew thread while it works or waits, not once it is idle or archived', () => {
@@ -154,19 +154,19 @@ describe('newerView', () => {
 });
 
 describe('capyForm', () => {
-  it('reads a clarify card or a needs-you ask as a form yoji answers with a message', () => {
+  it('reads a clarify card or a needs-you ask as a form Kepler answers with a message', () => {
     expect(capyForm({ kind: 'conversation', text: 'Answer 2 questions' })).toEqual({ kind: 'questions', text: 'Answer 2 questions' });
     expect(capyForm({ kind: 'conversation', text: 'Answer a question' })).toEqual({ kind: 'questions', text: 'Answer a question' });
     expect(capyForm({ kind: 'conversation', text: '' }, 'clarify_questions')?.kind).toBe('questions');
     expect(capyForm({ kind: 'conversation', text: ' Merge site#250 ' })).toEqual({ kind: 'reply', text: 'Merge site#250' });
-    expect(answersInYoji({ kind: 'reply' }) && answersInYoji({ kind: 'questions' })).toBe(true);
+    expect(answersInKepler({ kind: 'reply' }) && answersInKepler({ kind: 'questions' })).toBe(true);
   });
 
   it('sends environment, desktop and terminal requests to Capy', () => {
-    for (const kind of ['environment', 'desktop', 'terminal'] as const) expect(answersInYoji(capyForm({ kind, text: 'Do it' })!)).toBe(false);
+    for (const kind of ['environment', 'desktop', 'terminal'] as const) expect(answersInKepler(capyForm({ kind, text: 'Do it' })!)).toBe(false);
   });
 
-  it('shows no form for an empty or whitespace ask, a missing one, or a kind yoji draws no card for', () => {
+  it('shows no form for an empty or whitespace ask, a missing one, or a kind Kepler draws no card for', () => {
     expect(capyForm({ kind: 'conversation', text: '' })).toBeNull();
     expect(capyForm({ kind: 'conversation', text: '  \n ' })).toBeNull();
     expect(capyForm({ kind: 'conversation', text: null })).toBeNull();
@@ -185,7 +185,7 @@ describe('capyForm', () => {
   });
 });
 
-describe('asks yoji counts answered', () => {
+describe('asks Kepler counts answered', () => {
   const ask = { id: 'A1', source: 'assistant' }, relay = { id: 'P1', source: 'user', sender: { id: 'jam_major' } }, step = { id: 'toolu_1', source: 'tool', tool: 'execute' };
 
   it('tells needs-you asks apart by the message that raised them, and a form by its own key', () => {
@@ -217,7 +217,7 @@ describe('asks yoji counts answered', () => {
 });
 
 describe('where an ask stands (askNow)', () => {
-  const ship = '<!-- yoji:ship {"repo":"lumen/studio","number":435,"title":"Tabs","sha":"677b9f9"} -->';
+  const ship = '<!-- kepler:ship {"repo":"lumen/studio","number":435,"title":"Tabs","sha":"677b9f9"} -->';
   const ask = { key: 'conversation', kind: 'conversation', text: 'Ship or hold #435' };
   const A1 = { id: 'A1', source: 'assistant', text: `Ship or hold?\n${ship}`, createdAt: '2026-11-18T18:29:23Z' };
   const fyi = { id: 'U1', source: 'user', text: 'FYI', sender: { id: 'cap' }, createdAt: '2026-11-18T18:29:18Z' };

@@ -23,7 +23,7 @@ export const currentModel = (): Model | null => model;
 /** The process's Convex client, for the local agents' subscription; null while no deployment is set. */
 export const dataClient = (): ConvexClient | null => client;
 
-/** `fetchToken` signs the connection in to this Mac's yoji account (session.ts). */
+/** `fetchToken` signs the connection in to this Mac's Kepler account (session.ts). */
 export function connectData(url: string, fetchToken: AuthTokenFetcher | null, onChange: (m: Model | null) => void, onInbox: (items: InboxItem[] | null) => void, onCounts: (counts: Counts | null) => void, onPlain: (chats: PlainPanelChat[] | null) => void): void {
   unsubscribe?.();
   unsubscribeInbox?.();
@@ -43,7 +43,7 @@ export function connectData(url: string, fetchToken: AuthTokenFetcher | null, on
   try {
     client = new ConvexClient(url);
   } catch (e) {
-    console.error('[yoji] Convex client failed:', e);
+    console.error('[kepler] Convex client failed:', e);
     return;
   }
   if (fetchToken) client.setAuth(fetchToken);
@@ -57,7 +57,7 @@ export function connectData(url: string, fetchToken: AuthTokenFetcher | null, on
       model = new Model(snap as Snapshot);
       onChange(model);
     },
-    (err) => console.error('[yoji] snapshot query failed:', err instanceof Error ? err.message : err),
+    (err) => console.error('[kepler] snapshot query failed:', err instanceof Error ? err.message : err),
   );
   // The inbox is watched with the same link window as the renderer (@shared/fileLinks), so both share one server
   // result; it moves on with the clock. A backend from before link windows is watched without one.
@@ -69,7 +69,7 @@ export function connectData(url: string, fetchToken: AuthTokenFetcher | null, on
       linkWindow === null ? {} : { window: linkWindow },
       (items) => onInbox(items as InboxItem[]),
       (err) => {
-        if (linkWindow === null || !refusesWindow(err)) return console.error('[yoji] inbox query failed:', err.message);
+        if (linkWindow === null || !refusesWindow(err)) return console.error('[kepler] inbox query failed:', err.message);
         linkWindow = null;
         watchInbox();
       },
@@ -85,12 +85,12 @@ export function connectData(url: string, fetchToken: AuthTokenFetcher | null, on
     api.attention.counts,
     {},
     (counts) => onCounts(counts),
-    (err) => console.error('[yoji] attention query failed:', err.message),
+    (err) => console.error('[kepler] attention query failed:', err.message),
   );
   unsubscribePlain = client.onUpdate(
     api.plainChats.list,
     {},
     (chats) => onPlain(chats),
-    (err) => console.error('[yoji] plain chats query failed:', err.message),
+    (err) => console.error('[kepler] plain chats query failed:', err.message),
   );
 }

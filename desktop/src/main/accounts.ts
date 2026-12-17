@@ -1,12 +1,12 @@
-// The yoji accounts on this Mac (src/shared/accounts.ts has the rules both apps follow).
+// The Kepler accounts on this Mac (src/shared/accounts.ts has the rules both apps follow).
 //
 // The active account lives where a single-account Mac always kept it: the Convex URL in settings.json (config.ts) and
-// the sign-in in session.json (session.ts), so everything that reads them keeps working and an older yoji opened on
+// the sign-in in session.json (session.ts), so everything that reads them keeps working and an older Kepler opened on
 // this Mac still finds the account it was last on. Every other account is parked in userData/accounts.json, its refresh
 // token sealed with safeStorage when this computer seals secrets (config.ts sealing: the login Keychain on a Developer
 // ID Mac build, DPAPI on Windows, a keyring on Linux), or in userData/accounts/<id>.secret, readable only by your user
 // account, elsewhere. A computer that seals moves any secret files it finds into accounts.json on launch. Switching
-// parks the active account and unparks the next one. A parked account from before yoji accounts may still hold the
+// parks the active account and unparks the next one. A parked account from before Kepler accounts may still hold the
 // shared access key; loading the list deletes it.
 //
 // Each account's windows use their own Electron session (`partition`), so localStorage and IndexedDB (tabs, drafts,

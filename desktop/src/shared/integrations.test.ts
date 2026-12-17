@@ -164,7 +164,7 @@ describe('findPeople', () => {
 describe('within', () => {
   it('passes a send through, and fails one that never answers with an error you can read', async () => {
     await expect(within(Promise.resolve('sent'), 50)).resolves.toBe('sent');
-    await expect(within(new Promise(() => undefined), 10)).rejects.toThrow('Couldn’t reach yoji’s server');
+    await expect(within(new Promise(() => undefined), 10)).rejects.toThrow('Couldn’t reach Kepler’s server');
   });
 });
 

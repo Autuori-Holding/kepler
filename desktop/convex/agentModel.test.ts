@@ -26,7 +26,7 @@ beforeEach(() => {
   calls = [];
   overlay.calls = [];
   overlay.efforts = [];
-  vi.stubEnv('YOJI_ENCRYPTION_KEY', ENC);
+  vi.stubEnv('KEPLER_ENCRYPTION_KEY', ENC);
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const c = { url: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined };
     calls.push(c);
@@ -64,8 +64,8 @@ async function ask(t: ReturnType<typeof convexTest>, text: string, more: { chatI
 
 const sentTo = () => calls.filter((c) => !c.url.includes('/models')).map((c) => [c.url, c.body?.model]);
 
-describe('yoji Agent model', () => {
-  it('follows the model in use until one is picked, then runs yoji Agent and drafts on the pick until a background model is picked', async () => {
+describe('Kepler Agent model', () => {
+  it('follows the model in use until one is picked, then runs Kepler Agent and drafts on the pick until a background model is picked', async () => {
     const { t, openai } = await setup();
     expect(await t.query(api.models.agentModel, {})).toEqual({ pick: null, missing: false });
     expect(await ask(t, 'hello')).toMatchObject({ status: 'done', text: 'Hi from Claude.' });
@@ -133,7 +133,7 @@ describe('yoji Agent model', () => {
   });
 
   it('lists every connected key’s models, the one in use first; a provider that fails still offers its model', async () => {
-    vi.stubEnv('YOJI_ALLOW_PRIVATE_URLS', '1');
+    vi.stubEnv('KEPLER_ALLOW_PRIVATE_URLS', '1');
     const { t, openai, claude } = await setup();
     const ollama = await t.run((ctx) => ctx.db.insert('modelProviders', { kind: 'openaiCompatible', baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'llama3.3', active: false, createdAt: 3 }));
     expect(await t.action(api.models.agentOptions, {})).toEqual([
@@ -153,7 +153,7 @@ describe('Plain chats', () => {
     return { sent, reply: (await t.query(api.agent.messages, { chatId: sent.chatId })).find((m) => m._id === sent.messageId)! };
   }
 
-  it('asks the model the new chat picked, with no tools and nothing from yoji, and keeps out of yoji Agent’s chats', async () => {
+  it('asks the model the new chat picked, with no tools and nothing from Kepler, and keeps out of Kepler Agent’s chats', async () => {
     const { t, openai } = await setup();
     const { sent, reply } = await plainAsk(t, 'What rhymes with orange?', { model: { provider: openai, model: 'gpt-5.2' } });
     expect(reply).toMatchObject({ status: 'done' });
@@ -241,7 +241,7 @@ describe('Plain chat effort', () => {
     const plain = await plainAsk(t, 'hi again');
     expect(plain.asked[0].body.output_config).toBeUndefined();
     expect(plain.asked[0].body.max_tokens).toBe(4096);
-    // yoji Agent's chats keep running without an effort, whatever Settings › Chats' default says.
+    // Kepler Agent's chats keep running without an effort, whatever Settings › Chats' default says.
     await t.mutation(api.models.setAgentModel, { provider: openai, model: 'gpt-4.1', reasoning: 'high' });
     calls = [];
     await ask(t, 'What is on today?');

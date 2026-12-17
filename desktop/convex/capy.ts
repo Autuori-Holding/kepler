@@ -1,5 +1,5 @@
 // Your Capy Captains for Agents, through the Capy adapter (adapters/capy.ts) on the Capy connection. Capy has no
-// push, so yoji keeps the latest list in the captains table: each app's refresh, a cron, and your reads write it, and
+// push, so Kepler keeps the latest list in the captains table: each app's refresh, a cron, and your reads write it, and
 // both apps read it through a live query, so a Captain you clear or read on one device clears on the other at once.
 import { ConvexError, v, type ObjectType, type PropertyValidators } from 'convex/values';
 import { answerPairs, askAnswered, askNow, askOff, capyForm, cleanCaptainText, FORM_TOOLS, liveForm, type CapyAsk, clearedBack, faceColor, type AgentFace, crewAsking, crewHolds, crewInFlight, crewWaitsOnYou, needsYouLines, sortCaptains, type Captain, type CaptainMessage, type CaptainEarlier, type CaptainView, type CaptainUploadTarget, type CrewThread, type PendingCaptainSend } from '../src/shared/captains';
@@ -55,18 +55,18 @@ const captain = (c: Raw, web: string): Captain => ({
 const crewOf = async (conn: CapyConn, id: string) => (await capy<{ items: CrewThread[] }>(conn, `/captains/${id}/crew`)).items;
 
 type AskState = Infer<typeof askStateFields>;
-/** What yoji's word on a Captain's own ask makes of it: answered (and how), or seen since you opened the chat. */
+/** What Kepler's word on a Captain's own ask makes of it: answered (and how), or seen since you opened the chat. */
 const answeredOf = (r: AskState | undefined): Pick<Captain, 'answered' | 'answeredVia' | 'seen'> =>
   r?.state === 'you' || r?.state === 'relayed' || r?.state === 'closed' ? { answered: r.state, ...(r.via ? { answeredVia: r.via } : {}) } : r?.acked ? { seen: true } : {};
 
 /** How far back a check for which ask a thread waits on reads: enough to reach the message that asked past a turn's tool calls. */
 const ASK_PAGE = 100;
 
-/** A thread whose ask yoji may count answered: a Captain, or a crew thread with its Captain's id. */
+/** A thread whose ask Kepler may count answered: a Captain, or a crew thread with its Captain's id. */
 type Asking = { id: string; captainId?: string; status: string; ask?: CapyAsk | null; lastActivityAt?: string | null };
 
 /**
- * Brings yoji's word on each waiting thread's ask up to date (askNow). A thread at rest that has moved since it was last
+ * Brings Kepler's word on each waiting thread's ask up to date (askNow). A thread at rest that has moved since it was last
  * checked gets its newest transcript page read (one Capy call) to tell whether it still waits on the same ask; a working
  * one is left until its turn ends, unless `busy` (you just opened its chat). A Captain's or crew thread's needs-you counts
  * as relayed once an agent's message reached it after the ask and it did something since, and a crew thread's once it
@@ -90,7 +90,7 @@ async function checkAsks(conn: CapyConn, threads: Asking[], rows: Map<string, As
 type Listed = { list: Captain[]; asks: AskState[]; crews: { captainId: string; ids: string[] }[] };
 
 /**
- * Applies yoji's word on asks to Capy's list: checks each waiting thread's ask (checkAsks), and counts a crew only by
+ * Applies Kepler's word on asks to Capy's list: checks each waiting thread's ask (checkAsks), and counts a crew only by
  * the threads waiting on you whose ask is still open and unseen. A Captain's ask that came up from its crew (no row of
  * its own raised it, and a crew thread held an ask while it was open) closes once no crew thread holds one any more
  * (crewHolds): archived, moved on, relayed or answered.
@@ -152,13 +152,13 @@ export async function readCrews(conn: CapyConn): Promise<{ captains: Raw[]; mine
   return { captains: items, mine, crews };
 }
 
-/** yoji's word on every thread's ask (askStates); a handful of rows. */
+/** Kepler's word on every thread's ask (askStates); a handful of rows. */
 export const askRows = internalQuery({
   args: {},
   handler: async (ctx): Promise<AskState[]> => (await ctx.db.query('askStates').collect()).map(({ _id, _creationTime, ...r }) => r),
 });
 
-/** Your Captains as yoji shows them: the stored list with yoji's cleared, pinned and answered flags, those that need you first. */
+/** Your Captains as Kepler shows them: the stored list with Kepler's cleared, pinned and answered flags, those that need you first. */
 export async function captainRows(ctx: QueryCtx): Promise<Captain[]> {
   const [rows, cleared, pins, asks] = await Promise.all([ctx.db.query('captains').collect(), ctx.db.query('clearedCaptains').collect(), ctx.db.query('pinnedCaptains').collect(), ctx.db.query('askStates').collect()]);
   const ids = new Set(cleared.map((r) => r.captainId)), pinnedAt = new Map(pins.map((r) => [r.captainId, r.at]));
@@ -730,7 +730,7 @@ const same = (a: object, b: object) => JSON.stringify(Object.entries(a).sort()) 
 
 /**
  * Stores Capy's list (writing only what changed, so live queries stay quiet), brings back cleared Captains with
- * something new, lowers what the others are measured against once their waits end, and keeps yoji's word on asks
+ * something new, lowers what the others are measured against once their waits end, and keeps Kepler's word on asks
  * (saveAsks).
  */
 export const store = internalMutation({
@@ -792,8 +792,8 @@ async function saveAsks(ctx: MutationCtx, list: Captain[], asks: AskState[], cre
 }
 
 /**
- * Marks a Captain's or crew thread's needs-you answered in yoji, or (`answered` false) says it still needs you. Capy's
- * API can't close an ask, so this is yoji's word only: it holds for the ask Capy shows now (read here, two Capy calls),
+ * Marks a Captain's or crew thread's needs-you answered in Kepler, or (`answered` false) says it still needs you. Capy's
+ * API can't close an ask, so this is Kepler's word only: it holds for the ask Capy shows now (read here, two Capy calls),
  * and a new ask from that thread shows as Needs you again.
  */
 export const answer = capyAction({
@@ -822,7 +822,7 @@ export const markAsk = internalMutation({
   },
 });
 
-/** Clears a Captain from Agents (yoji only; Capy is untouched), or brings it back; `needs` and `crew` are what it was waiting on then. */
+/** Clears a Captain from Agents (Kepler only; Capy is untouched), or brings it back; `needs` and `crew` are what it was waiting on then. */
 export const clear = userMutation({
   args: { id: v.string(), cleared: v.boolean(), needs: v.optional(v.boolean()), crew: v.optional(v.number()) },
   handler: async (ctx, { id, cleared, needs, crew }) => {
@@ -842,7 +842,7 @@ const unpinCaptain = async (ctx: MutationCtx, id: string) => {
   for (const r of await ctx.db.query('pinnedCaptains').withIndex('by_captain', (q) => q.eq('captainId', id)).collect()) await ctx.db.delete(r._id);
 };
 
-/** Pins a Captain on top of Agents on every device (yoji only; Capy is untouched), or unpins it. */
+/** Pins a Captain on top of Agents on every device (Kepler only; Capy is untouched), or unpins it. */
 export const pin = userMutation({
   args: { id: v.string(), pinned: v.boolean() },
   handler: async (ctx, { id, pinned }) => {
@@ -1141,10 +1141,10 @@ export const view = capyAction({
     const form = messages.some((m) => m.form) || newest?.ships?.length || newest?.asks?.length ? null : capyForm(ask);
     const asked = form && [...items].reverse().find((m) => m.source === 'assistant');
     const broken = asked ? brokenMarkers(asked.text ?? '') : [];
-    for (const why of broken) console.warn(`yoji: ${raw.name || id} needs you, but its message ${asked!.id} has a marker yoji can't read, so the reply box shows instead of a card. ${why}`);
+    for (const why of broken) console.warn(`Kepler: ${raw.name || id} needs you, but its message ${asked!.id} has a marker Kepler can't read, so the reply box shows instead of a card. ${why}`);
     if (asked && !broken.length) {
       const open = messages.reduce((n, m) => n + (m.ships ?? []).filter((s) => s.state === 'open').length + (m.asks ?? []).filter((a) => a.state === 'open').length, 0);
-      console.info(`yoji: ${raw.name || id} (${id}) needs you, and its newest message ${asked.id} carries no card, so the reply box shows under it; ${open} open ${open === 1 ? 'card' : 'cards'} above.`);
+      console.info(`Kepler: ${raw.name || id} (${id}) needs you, and its newest message ${asked.id} carries no card, so the reply box shows under it; ${open} open ${open === 1 ? 'card' : 'cards'} above.`);
     }
     return {
       captain: { ...captain(raw, capyWebOf(conn)), crewNeedsYou: crew.filter((t) => !asks.get(t.id)?.acked).length, ...answered },

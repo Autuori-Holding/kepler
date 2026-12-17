@@ -1,4 +1,4 @@
-// How a yoji Agent reply is drawn, shared by the Mac panel and the phone sheet.
+// How a Kepler Agent reply is drawn, shared by the Mac panel and the phone sheet.
 // A task the agent talks about is a chip in the sentence: its YJ-n alone, tappable, opens the task, with the title on
 // hover (Mac) or long-press (phone). Each task gets one chip, on its first mention; a later mention, or one in a list
 // line that already names the task in words, is a quiet link (see tidyReply). The words carry the reply, not the chips.

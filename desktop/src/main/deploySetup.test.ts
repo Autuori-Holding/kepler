@@ -57,7 +57,7 @@ describe('setting a deployment up from a deploy key', () => {
     expect(forks[0].env.CONVEX_DEPLOY_KEY).toBe(KEY);
     expect(calls.every((c) => c.url.startsWith(`${URL_}/api/`) && c.auth === `Convex ${KEY}`)).toBe(true);
     const set = calls.flatMap((c) => c.body.changes ?? []).map((c) => c.name);
-    expect(set).toEqual(['YOJI_ENCRYPTION_KEY', 'FILE_PROXY_SECRET', 'JWT_PRIVATE_KEY', 'JWKS']);
+    expect(set).toEqual(['KEPLER_ENCRYPTION_KEY', 'FILE_PROXY_SECRET', 'JWT_PRIVATE_KEY', 'JWKS']);
     const mint = calls.find((c) => c.body.path === 'claim:mint')!.body.args![0] as { hash: string; confirm: boolean };
     const { url, code } = signIn.mock.calls[0][0];
     expect(url).toBe(URL_);
@@ -66,9 +66,9 @@ describe('setting a deployment up from a deploy key', () => {
   });
 
   it('keeps every secret and signing key the deployment already has, and drops a plain claim code', async () => {
-    envNames = ['YOJI_ENCRYPTION_KEY', 'FILE_PROXY_SECRET', 'JWT_PRIVATE_KEY', 'JWKS', 'YOJI_CLAIM_CODE'];
+    envNames = ['KEPLER_ENCRYPTION_KEY', 'FILE_PROXY_SECRET', 'JWT_PRIVATE_KEY', 'JWKS', 'KEPLER_CLAIM_CODE'];
     expect(await setUpDeployment({ url: URL_, key: KEY }, () => undefined)).toBeNull();
-    expect(calls.flatMap((c) => c.body.changes ?? [])).toEqual([{ name: 'YOJI_CLAIM_CODE', value: null }]);
+    expect(calls.flatMap((c) => c.body.changes ?? [])).toEqual([{ name: 'KEPLER_CLAIM_CODE', value: null }]);
   });
 
   it('checks the key against the URL before anything runs', async () => {

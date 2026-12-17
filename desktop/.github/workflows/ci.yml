@@ -1,8 +1,8 @@
 # Checks every pull request on autcir/kepler: typecheck, tests, a production build, a secret scan of its commits and a
 # dependency audit, with typecheck and tests on Windows as well.
 #
-# This file is the open-source repository's CI: the export publishes yoji/ as the repository root, so it runs there as
-# .github/workflows/ci.yml. Nothing runs it in the private repository, where .github/workflows/yoji.yml does the same
+# This file is the open-source repository's CI: the export publishes kepler/ as the repository root, so it runs there as
+# .github/workflows/ci.yml. Nothing runs it in the private repository, where .github/workflows/kepler.yml does the same
 # checks.
 #
 # It runs on pull_request only, never pull_request_target, so a fork's code runs with a read-only token and no secrets.

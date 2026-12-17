@@ -58,7 +58,7 @@ describe('going to Agents never lands on the Captain an agent just messaged', ()
 
   it('remembers the last chat across a relaunch', async () => {
     setUI({ agentLast: 'capy:juniper' });
-    expect(saved.get('yoji.agentLast')).toBe('capy:juniper');
+    expect(saved.get('kepler.agentLast')).toBe('capy:juniper');
     vi.resetModules();
     const store = await import('./store');
     expect(store.getUI().agentLast).toBe('capy:juniper');

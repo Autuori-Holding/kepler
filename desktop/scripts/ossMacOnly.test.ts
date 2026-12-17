@@ -19,12 +19,12 @@ describe('the open-source release is the desktop app and Convex only', () => {
   });
 
   it('says in the README, the self-hosting guide and CONTRIBUTING that Windows and Linux are in preview and the phone app is left out', () => {
-    expect(MAC_ONLY).toBe("yoji runs on macOS today. Windows and Linux builds are in preview. The phone app isn't part of the open-source release.");
+    expect(MAC_ONLY).toBe("kepler runs on macOS today. Windows and Linux builds are in preview. The phone app isn't part of the open-source release.");
     expect(MAC_ONLY_DOCS).toEqual(['README.md', 'docs/self-hosting.md', 'CONTRIBUTING.md']);
     for (const path of MAC_ONLY_DOCS) expect(excluded(path)).toBe(false);
     expect(macOnlyProblems(MAC_ONLY_DOCS, read)).toEqual([]);
-    expect(macOnlyProblems(MAC_ONLY_DOCS, () => 'yoji runs on your Mac and your phone.')).toHaveLength(MAC_ONLY_DOCS.length);
-    expect(macOnlyProblems(MAC_ONLY_DOCS, () => "yoji is a Mac app with a Convex backend. The phone app isn't part of the open-source release.")).toHaveLength(MAC_ONLY_DOCS.length);
+    expect(macOnlyProblems(MAC_ONLY_DOCS, () => 'kepler runs on your Mac and your phone.')).toHaveLength(MAC_ONLY_DOCS.length);
+    expect(macOnlyProblems(MAC_ONLY_DOCS, () => "kepler is a Mac app with a Convex backend. The phone app isn't part of the open-source release.")).toHaveLength(MAC_ONLY_DOCS.length);
   });
 
   it('has no mobile/ in an exported tree', () => {

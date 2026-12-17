@@ -1,8 +1,8 @@
-// yoji's Content-Security-Policy. A packaged build sends it as a header on every app://yoji response (appProtocol.ts),
+// Kepler's Content-Security-Policy. A packaged build sends it as a header on every app://kepler response (appProtocol.ts),
 // built from the Convex deployment this computer is on, so the page can talk to that deployment and nothing else: the
 // model providers, integrations, voice, uploads to other hosts and a Captain PDF's preview all go through the deployment
 // or the main process. blob: and data: let the page read files it already holds. Images and
-// media may come from any https host, because documents, yoji Agent replies, Slack bot icons and Capy's file links
+// media may come from any https host, because documents, Kepler Agent replies, Slack bot icons and Capy's file links
 // name hosts no list can know. The development server writes the looser development policy into index.html instead
 // (scripts/rendererCsp.ts), so it can reach Vite's HMR websocket and a local backend.
 

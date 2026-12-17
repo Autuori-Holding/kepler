@@ -1,5 +1,5 @@
 // An opt-in Capy server, for a Capy environment other than production (Settings → Agents → Capy → Advanced). Empty, as
-// it ships, yoji talks to Capy's own: pages and links on CAPY_WEB, and the API at CAPY_API_URL, else CAPY_API. Set, both
+// it ships, Kepler talks to Capy's own: pages and links on CAPY_WEB, and the API at CAPY_API_URL, else CAPY_API. Set, both
 // come from it. Capy documents only production's pair (capy.ai, and api.capy.ai/api/v1 since the API moved off the web
 // origin), so an API address can't be worked out from a web address, and the setting takes both. The Mac sets it with
 // the key, and the phone follows what the Mac saved (agents:connections). Only https addresses are taken.
@@ -30,7 +30,7 @@ function httpsUrl(text: string): URL | null {
 /**
  * The Capy server two typed addresses name: null with both empty, or with production's own pair, so nothing is stored
  * for Capy's own servers; a problem otherwise. The web address keeps only its origin and the API address loses any
- * trailing slash, so yoji appends paths the same way it does to CAPY_API.
+ * trailing slash, so Kepler appends paths the same way it does to CAPY_API.
  */
 export function capyServerOf(webText: string, apiText: string): { server: CapyServer | null } | { problem: CapyServerProblem } {
   const webIn = webText.trim(), apiIn = apiText.trim();

@@ -7,7 +7,7 @@ import type { FlightThread } from './inFlight';
 import { QUEUED } from './inFlight';
 import { t } from './i18n';
 
-/** A Capy chat as convex/capyChats.ts lists it: a thread you started from yoji that isn't an agent's. */
+/** A Capy chat as convex/capyChats.ts lists it: a thread you started from Kepler that isn't an agent's. */
 export interface CapyChat {
   id: string;
   title: string;
@@ -19,12 +19,12 @@ export interface CapyChat {
   /** Its newest message in one line, once read. */
   line?: string;
   pinnedAt?: number;
-  /** You archived it in yoji and it hasn't moved on since: the panel shows it under Archived. */
+  /** You archived it in Kepler and it hasn't moved on since: the panel shows it under Archived. */
   archived?: boolean;
 }
 
 /**
- * Whether a chat you archived in yoji is still archived: until it moves on (a new message either way brings it back),
+ * Whether a chat you archived in Kepler is still archived: until it moves on (a new message either way brings it back),
  * the way an archived agent chat comes back with a new turn.
  */
 export const stillArchived = (c: { archivedAt?: number; lastActivityAt: number }): boolean => !!c.archivedAt && c.archivedAt >= c.lastActivityAt;
@@ -86,7 +86,7 @@ export interface PlainPanelChat { _id: string; title: string; updatedAt: number;
  * A plain chat's row state in the agent chats' own terms (Chat's state, need and unread), so the Mac and the phone
  * draw it with the agent chats' ChatBadge: working while its reply runs, stale once that reply stalled, failed (needs)
  * when it ended in an error you haven't opened, and unread when it finished after you last opened the chat. A chat
- * with no readAt (one from before yoji kept it) reads as read.
+ * with no readAt (one from before Kepler kept it) reads as read.
  */
 export function plainChatState(c: Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt'>): Pick<Chat, 'state' | 'need' | 'unread'> {
   if (c.stalled) return { state: 'stale', unread: false };
@@ -146,7 +146,7 @@ export function agentBrief(a: { name: string; instructions: string; from: 'crew'
   if (name.length > NAME_MAX) return { error: t('agents.panel.brief.longName', { max: NAME_MAX }) };
   if (!instructions) return { error: t('agents.panel.brief.noInstructions') };
   if (instructions.length > INSTRUCTIONS_MAX) return { error: t('agents.panel.brief.longInstructions', { count: instructions.length - INSTRUCTIONS_MAX }) };
-  const from = a.from === 'crew' ? 'You were made from a chat in yoji. It is now in your crew, so read it for what we already said.' : a.from ? `You were made from the chat “${a.from.title}” (${a.from.url}). Read it for what we already said.` : null;
+  const from = a.from === 'crew' ? 'You were made from a chat in Kepler. It is now in your crew, so read it for what we already said.' : a.from ? `You were made from the chat “${a.from.title}” (${a.from.url}). Read it for what we already said.` : null;
   return { text: from ? `${instructions}\n\n${from}` : instructions };
 }
 

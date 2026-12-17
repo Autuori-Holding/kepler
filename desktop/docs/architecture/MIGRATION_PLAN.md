@@ -7,7 +7,7 @@ This plan governs the incremental, reversible transition from upstream `firecraw
 ## Migration Principles
 1. **Zero Destructive Deletions**: Legacy `convex/` files and existing Electron security modules remain intact while new AutCir capabilities are introduced cleanly in `src/server/` and `src/renderer/src/command-center/`.
 2. **Schema Versioning**: Local BFF persistence (`data/autcir-state.json`) includes an explicit `schemaVersion: 1` header and atomic temp-file-then-rename writes so future schema upgrades are deterministic and reversible.
-3. **Rollback Path**: Reverting `src/renderer/src/App.tsx` entry route and `package.json` `"dev"` script restores legacy Yoji behavior without touching any upstream Convex tables.
+3. **Rollback Path**: Reverting `src/renderer/src/App.tsx` entry route and `package.json` `"dev"` script restores legacy Kepler behavior without touching any upstream Convex tables.
 
 ---
 

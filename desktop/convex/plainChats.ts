@@ -1,8 +1,8 @@
 // Agents › Chats: a plain conversation with a model, like ChatGPT or Claude, for quick questions. It has nothing from
-// yoji in it, so it can't read or change tasks, the calendar or the Inbox, but it can search the web and read pages
+// Kepler in it, so it can't read or change tasks, the calendar or the Inbox, but it can search the web and read pages
 // (convex/webSearch.ts) while a Firecrawl key is set and web search is on, on every model: its calls show as the reply's
 // steps and the pages its answer cites as its sources. A plain chat is an agentChats row
-// marked `plain` (yoji Agent's own chats leave it out) with its messages in agentMessages, and it runs on the model its
+// marked `plain` (Kepler Agent's own chats leave it out) with its messages in agentMessages, and it runs on the model its
 // new chat picked (agentChats.model), or Settings › Chats' default when that one's key is gone, at the reasoning effort its
 // composer shows (agentChats.reasoning), which the provider gets in its own field (providers/models.ts generate). Your
 // messages can carry images and PDFs (src/shared/chatFiles.ts) when that model reads them: they upload to Convex storage
@@ -28,7 +28,7 @@ const HISTORY = 40;
 
 /** The system prompt: the date, the chat's limits, and what it can do on the web (src/shared/webSearch.ts). */
 export const system = (today: string, timezone: string, web: string) =>
-  `You are a helpful assistant. Today is ${today} (${timezone}). Answer in clear, short Markdown. This is a plain chat: you can't see or change anything in the person's apps, so if they ask about their own tasks, calendar or inbox, say that yoji Agent (⌘J) can help with those. ${web}`;
+  `You are a helpful assistant. Today is ${today} (${timezone}). Answer in clear, short Markdown. This is a plain chat: you can't see or change anything in the person's apps, so if they ask about their own tasks, calendar or inbox, say that Kepler Agent (⌘J) can help with those. ${web}`;
 
 /** The newest reply's first line, as the Agents rows and a notification show it. */
 const firstLine = (text: string) => (text.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 160);

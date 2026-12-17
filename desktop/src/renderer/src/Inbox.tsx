@@ -568,7 +568,7 @@ export function Inbox({ onOpenSettings }: { onOpenSettings?: () => void }): Reac
   );
 }
 
-/** How often an open Slack thread is refetched while yoji is focused. */
+/** How often an open Slack thread is refetched while Kepler is focused. */
 const THREAD_REFRESH_MS = 30_000;
 
 /** What the lightbox steps through; `video` plays in place of the image, `link` opens it in its app. */
