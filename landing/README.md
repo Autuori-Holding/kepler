@@ -17,6 +17,20 @@ location ^~ /landing/    { expires 1h; try_files $uri =404; }
 location = /             { expires -1; try_files /index.html =404; }
 ```
 
+Only the landing is indexable. The app and the API send `X-Robots-Tag: noindex, nofollow`, chosen per path
+with a `map` (an `add_header` inside a `location` would drop the server-level security headers):
+
+```nginx
+map $request_uri $kepler_robots {
+    default "noindex, nofollow";
+    "~^/(\?.*)?$" "";
+    "~^/landing/" "";
+    "/robots.txt" "";
+    "/sitemap.xml" "";
+}
+# in the server block: add_header X-Robots-Tag $kepler_robots always;
+```
+
 The content security policy of the web client (`script-src 'self'; style-src 'self'`) is enough: the
 page has no inline script or style. The client routes with the URL hash, so `/#/projects` links from
 before the move are redirected to `/app/#/projects`.
