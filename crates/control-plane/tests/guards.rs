@@ -15234,3 +15234,121 @@ async fn explicit_evidence_stages_travel_on_existing_task_apis() {
     assert_eq!(board["codeReportedDone"], true, "{board}");
     assert_eq!(board["planNotRun"], false, "{board}");
 }
+
+#[tokio::test]
+async fn runs_command_center_compat_keeps_swarm_contract() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let work = server.work(&owner).await;
+    let theirs = server.work(&other).await;
+
+    // The Command Center's refresh calls GET /runs without project_id and expects { runs }.
+    let (status, listed) = server
+        .call(Method::GET, "/api/v1/runs", Some(&owner.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let runs = listed["runs"].as_array().expect("runs envelope");
+    let visible = runs
+        .iter()
+        .find(|run| text(&run["id"]) == work.run)
+        .unwrap_or_else(|| panic!("own run missing from {listed}"));
+    assert_eq!(text(&visible["projectId"]), work.project);
+    assert_eq!(text(&visible["summary"]), "guards");
+    assert!(visible["agentId"].is_string(), "{visible}");
+    assert!(visible["startedAt"].is_string(), "{visible}");
+    assert!(visible["costUsd"].is_number(), "{visible}");
+    assert!(visible["events"].is_array(), "{visible}");
+    assert!(visible["logs"].is_array(), "{visible}");
+    assert!(visible["evidence"].is_array(), "{visible}");
+    assert!(
+        !runs.iter().any(|run| text(&run["id"]) == theirs.run),
+        "another organization's run leaked into {listed}"
+    );
+
+    // With project_id the existing swarm contract still answers a bare Vec<Run>.
+    let (status, project_runs) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/runs?project_id={}", work.project),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{project_runs}");
+    let array = project_runs.as_array().expect("bare run array");
+    assert!(array
+        .iter()
+        .any(|run| text(&run["id"]) == work.run && text(&run["project_id"]) == work.project));
+
+    // The Rust create payload still returns the bare Run shape.
+    let rust_run = server
+        .created(
+            "/api/v1/runs",
+            &owner,
+            json!({ "project_id": work.project, "goal": "swarm shape" }),
+        )
+        .await;
+    assert!(rust_run["id"].is_string(), "{rust_run}");
+    assert_eq!(text(&rust_run["project_id"]), work.project);
+    assert!(rust_run.get("run").is_none(), "{rust_run}");
+
+    // The Command Center dispatch payload returns 201 { run: AgentRun }.
+    let (status, agents) = server
+        .call(
+            Method::GET,
+            "/api/v1/agents",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{agents}");
+    let agent_id = agents["agents"]
+        .as_array()
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|agent| agent["type"] == "orchestrator")
+                .and_then(|agent| agent["id"].as_str())
+        })
+        .map(str::to_string)
+        .expect("orchestrator agent id");
+
+    let (status, created) = server
+        .post(
+            "/api/v1/runs",
+            &owner,
+            json!({
+                "projectId": work.project,
+                "agentId": agent_id,
+                "summary": "UI dispatch",
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let ui_run_id = text(&created["run"]["id"]);
+    assert_eq!(text(&created["run"]["projectId"]), work.project);
+    assert_eq!(text(&created["run"]["agentId"]), agent_id);
+    assert_eq!(text(&created["run"]["summary"]), "UI dispatch");
+    assert_eq!(text(&created["run"]["status"]), "queued");
+    assert!(created["run"]["events"].is_array(), "{created}");
+    assert!(created["run"]["triggeredBy"].is_string(), "{created}");
+
+    // Stop returns the AgentRun fields and keeps the swarm Run fields for project boards.
+    let (status, stopped) = server
+        .post(&format!("/api/v1/runs/{ui_run_id}/stop"), &owner, json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stopped}");
+    assert_eq!(text(&stopped["run"]["id"]), ui_run_id);
+    assert_eq!(text(&stopped["run"]["status"]), "stopped");
+    assert_eq!(text(&stopped["run"]["projectId"]), work.project);
+    assert_eq!(text(&stopped["run"]["summary"]), "UI dispatch");
+    assert_eq!(text(&stopped["run"]["project_id"]), work.project);
+    assert_eq!(text(&stopped["run"]["goal"]), "UI dispatch");
+    let stopped_events = stopped["run"]["events"].as_array().expect("stopped events");
+    assert!(stopped_events
+        .iter()
+        .any(|event| event["step"] == "run_stopped"));
+}
