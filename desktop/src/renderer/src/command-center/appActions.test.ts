@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { describeAction, readAction, splitActions } from './appActions';
+import { describeAction, needsConfirmation, readAction, splitActions } from './appActions';
 
 test('action lines leave the answer and fenced or unknown ones stay text', () => {
   const answer = [
@@ -31,4 +31,15 @@ test('a drawing keeps the shapes it knows and says what will be drawn', () => {
     expect(action).toMatchObject({ do: 'draw', project: 'shop', shapes: [{ kind: 'box', text: 'API', x: 0 }, { kind: 'arrow', from: 'a', to: 'b' }] });
     expect(describeAction(action!)).toBe('Draw on the whiteboard of shop, 2 shapes: API');
     expect(readAction(JSON.stringify({ do: 'draw', project: 'shop', shapes: [] }))).toBeNull();
+});
+test('only a human-first automation asks the owner for a click', () => {
+  const normal = readAction('{"do":"add_automation","project":"shop","name":"Sweep","prompt":"look"}');
+  expect(normal).toMatchObject({ do: 'add_automation', project: 'shop', name: 'Sweep', prompt: 'look' });
+  expect(needsConfirmation(normal!)).toBe(false);
+  const human = readAction('{"do":"add_automation","project":"shop","name":"Sweep","prompt":"look","human_first":true}');
+  expect(human).toMatchObject({ do: 'add_automation', human_first: true });
+  expect(needsConfirmation(human!)).toBe(true);
+  expect(needsConfirmation(readAction('{"do":"draw","project":"shop","shapes":[{"kind":"box","text":"A"}]}')!)).toBe(false);
+  expect(describeAction(normal!)).toContain('runs through the Orchestrator');
+  expect(describeAction(human!)).toContain('human-first');
 });

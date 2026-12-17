@@ -14,8 +14,9 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::cost::{parse_usage, PriceTable, Usage};
+use crate::output::{output_preview, OutputKind, OutputRecord, OutputSink, StoredOutput};
 use crate::plan::{path_is_owned, PlanError, PlannedTask, SwarmPlan};
-use crate::runner::{spawn_agent, tail, wait_for, AgentLaunch, Execution, StopReason};
+use crate::runner::{spawn_agent, wait_for, AgentLaunch, Execution, StopReason};
 use crate::worktree::{Worktree, WorktreeError, WorktreeManager};
 
 #[derive(Debug, Error)]
@@ -28,6 +29,8 @@ pub enum SwarmError {
     Runtime(#[from] RuntimeError),
     #[error("board error: {0}")]
     Board(#[from] BoardError),
+    #[error("output store error: {0}")]
+    OutputStore(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -299,8 +302,17 @@ pub struct TaskReport {
     pub output_tokens: Option<u64>,
     /// Cost in US dollars: the runtime's own number when it gave one, otherwise the price table.
     pub cost_usd: Option<f64>,
+    /// Bounded preview with the stored handle line; never the full output.
     pub worker_output: String,
+    /// Stable handle of the stored full worker output, when a sink persisted it.
+    pub worker_output_id: Option<String>,
+    pub worker_output_bytes: u64,
+    pub worker_output_truncated: bool,
+    /// Bounded preview with the stored handle line; never the full output.
     pub verify_output: Option<String>,
+    pub verify_output_id: Option<String>,
+    pub verify_output_bytes: u64,
+    pub verify_output_truncated: bool,
 }
 
 impl TaskReport {
@@ -320,7 +332,13 @@ impl TaskReport {
             output_tokens: None,
             cost_usd: None,
             worker_output: String::new(),
+            worker_output_id: None,
+            worker_output_bytes: 0,
+            worker_output_truncated: false,
             verify_output: None,
+            verify_output_id: None,
+            verify_output_bytes: 0,
+            verify_output_truncated: false,
         }
     }
 
@@ -385,6 +403,8 @@ pub struct SwarmEngine {
     sessions: Arc<Mutex<Vec<Uuid>>>,
     events: broadcast::Sender<SwarmEvent>,
     board: Arc<Mutex<Option<BoardState>>>,
+    output_sink: Option<Arc<dyn OutputSink>>,
+    output_kind: OutputKind,
 }
 
 impl SwarmEngine {
@@ -415,7 +435,21 @@ impl SwarmEngine {
             sessions: Arc::new(Mutex::new(Vec::new())),
             events,
             board: Arc::new(Mutex::new(None)),
+            output_sink: None,
+            output_kind: OutputKind::Worker,
         }
+    }
+
+    /// Persists full worker and verify outputs before any preview or retry feedback is built.
+    pub fn with_output_sink(mut self, sink: Arc<dyn OutputSink>) -> Self {
+        self.output_sink = Some(sink);
+        self
+    }
+
+    /// The kind recorded for the worker side of a task. The review engine uses `Review`.
+    pub fn with_output_kind(mut self, kind: OutputKind) -> Self {
+        self.output_kind = kind;
+        self
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<SwarmEvent> {
@@ -823,6 +857,32 @@ impl SwarmEngine {
         Ok(())
     }
 
+    async fn persist_output(
+        &self,
+        kind: OutputKind,
+        task_id: &str,
+        label: String,
+        execution: &Execution,
+    ) -> Result<StoredOutput, SwarmError> {
+        let record = OutputRecord {
+            kind,
+            task_id: task_id.to_string(),
+            label,
+            content: execution.output.clone(),
+            total_bytes: execution.total_bytes.max(execution.output.len() as u64),
+            truncated: execution.truncated,
+        };
+        match &self.output_sink {
+            Some(sink) => sink.store(record).await.map_err(SwarmError::OutputStore),
+            None => Ok(StoredOutput {
+                id: format!("local-{}", Uuid::new_v4().simple()),
+                bytes: record.content.len() as u64,
+                total_bytes: record.total_bytes,
+                truncated: record.truncated,
+            }),
+        }
+    }
+
     /// One worker run plus its checks. The inner `Err` is a rejected attempt, not an engine error.
     async fn attempt(
         &self,
@@ -859,7 +919,19 @@ impl SwarmEngine {
                 usage,
             );
         }
-        report.worker_output = tail(&execution.output, self.config.output_limit);
+        let worker_stored = self
+            .persist_output(
+                self.output_kind,
+                &task.id,
+                format!("{}: attempt {}", self.output_kind.as_str(), report.attempts),
+                &execution,
+            )
+            .await?;
+        report.worker_output =
+            output_preview(&execution.output, self.config.output_limit, &worker_stored);
+        report.worker_output_id = Some(worker_stored.id.clone());
+        report.worker_output_bytes = worker_stored.total_bytes;
+        report.worker_output_truncated = worker_stored.truncated;
         report.exit_code = execution.exit_code;
         match execution.stop {
             StopReason::Silence => return Ok(Err(AttemptFailure::Silenced)),
@@ -868,8 +940,10 @@ impl SwarmEngine {
         }
         if !execution.succeeded() {
             return Ok(Err(AttemptFailure::Rejected(format!(
-                "worker ended with status {:?} and exit code {:?}",
-                execution.status, execution.exit_code
+                "worker ended with status {:?} and exit code {:?}:\n{}",
+                execution.status,
+                execution.exit_code,
+                output_preview(&execution.output, 2000, &worker_stored)
             ))));
         }
 
@@ -917,13 +991,28 @@ impl SwarmEngine {
             let verification = self
                 .run_agent(&launch, command, &worktree.path, None)
                 .await?;
-            report.verify_output = Some(tail(&verification.output, self.config.output_limit));
+            let verify_stored = self
+                .persist_output(
+                    OutputKind::Verify,
+                    &task.id,
+                    format!("verify: attempt {}", report.attempts),
+                    &verification,
+                )
+                .await?;
+            report.verify_output = Some(output_preview(
+                &verification.output,
+                self.config.output_limit,
+                &verify_stored,
+            ));
+            report.verify_output_id = Some(verify_stored.id.clone());
+            report.verify_output_bytes = verify_stored.total_bytes;
+            report.verify_output_truncated = verify_stored.truncated;
             report.verify_exit_code = verification.exit_code;
             if !verification.succeeded() {
                 return Ok(Err(AttemptFailure::Rejected(format!(
                     "verification failed ({:?}):\n{}",
                     verification.status,
-                    tail(&verification.output, 2000)
+                    output_preview(&verification.output, 2000, &verify_stored)
                 ))));
             }
         }

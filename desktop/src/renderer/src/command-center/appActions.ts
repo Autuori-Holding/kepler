@@ -1,5 +1,7 @@
-// Changes to the app that the Orchestrator proposes with `ACTION: {…}` lines. They run only when the
-// owner confirms, through the same calls as the buttons.
+// Changes to the app that the Orchestrator proposes with `ACTION: {…}` lines. When the owner asked for
+// them in chat they run directly, through the same calls as the buttons; only human-first automations wait
+// for the owner's confirmation. Automations that are not human-first launch through the Orchestrator so the
+// CEO can judge and check every run.
 import type { EngineeringVertical, Project, TeamAssignableAgent } from '../../../shared/commandCenter';
 import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
@@ -9,7 +11,7 @@ export type AppAction =
   | { do: 'create_project'; name: string; folder?: string; agents: string[]; reviewer?: string }
   | { do: 'set_team'; project: string; agents: string[]; reviewer?: string }
   | { do: 'add_note'; project: string; for: string; title: string; text: string }
-  | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number }
+  | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
   | { do: 'draw'; project: string; shapes: BoardShape[] };
 
 const MAX_ACTIONS = 8;
@@ -59,8 +61,9 @@ export function readAction(json: string): AppAction | null {
       const prompt = text(raw.prompt);
       const daily = /^([01]?\d|2[0-3]):[0-5]\d$/.test(text(raw.daily)) ? text(raw.daily) : undefined;
       const every = Number(raw.every_minutes);
+      const human_first = raw.human_first === true || raw.humanFirst === true ? true : undefined;
       return project && name && prompt
-        ? { do: 'add_automation', project, name, prompt, daily, every_minutes: Number.isInteger(every) && every >= 15 && every <= 10080 ? every : undefined }
+        ? { do: 'add_automation', project, name, prompt, daily, every_minutes: Number.isInteger(every) && every >= 15 && every <= 10080 ? every : undefined, ...(human_first ? { human_first } : {}) }
         : null;
     }
     case 'draw': {
@@ -103,12 +106,17 @@ export function describeAction(action: AppAction): string {
       return `Add a draft note to the Brain of ${action.project} (${action.for}): “${action.title}”. ${action.text}`;
     case 'add_automation': {
       const when = action.daily ? `every day at ${action.daily}` : action.every_minutes ? `every ${action.every_minutes} minutes` : 'when you press Run';
-      return `Add the automation ${action.name} to ${action.project}, ${when}: ${action.prompt}`;
+      return `Add the automation ${action.name} to ${action.project}, ${when}${action.human_first ? ' (human-first, waits for your confirmation)' : ' (runs through the Orchestrator)'}: ${action.prompt}`;
     }
   }
 }
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Only a human-first automation waits for the owner's confirmation click; everything else runs directly. */
+export function needsConfirmation(action: AppAction): boolean {
+  return action.do === 'add_automation' && action.human_first === true;
+}
 
 async function saveTeam(projectId: string, agents: string[], reviewer: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
   await api.getProjectTeam(projectId); // Creates the project on the control plane the first time.
@@ -122,7 +130,7 @@ async function saveTeam(projectId: string, agents: string[], reviewer: string | 
   await api.updateProjectTeam(projectId, { members: teamMembers(choice, all, verticals), note: 'Asked to the Orchestrator' });
 }
 
-/** Runs one confirmed action. Returns the project it touched. */
+/** Runs one owner-authorized action. Returns the project it touched. */
 export async function runAction(action: AppAction, projects: Project[], verticals: EngineeringVertical[]): Promise<string> {
   const find = (name: string): Project | undefined => projects.find((project) => same(project.name, name));
   if (action.do === 'create_project') {
@@ -159,7 +167,7 @@ export async function runAction(action: AppAction, projects: Project[], vertical
       : action.every_minutes
         ? { kind: 'every', minutes: action.every_minutes }
         : { kind: 'manual' };
-    await api.createRoutine({ projectId: project.id, name: action.name, prompt: action.prompt, trigger, autoLaunch: false, maxLaunchesPerDay: 3 });
+    await api.createRoutine({ projectId: project.id, name: action.name, prompt: action.prompt, trigger, autoLaunch: !action.human_first, maxLaunchesPerDay: 3 });
   }
   return project.id;
 }

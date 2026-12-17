@@ -1000,6 +1000,15 @@ pub async fn github_webhook(
         }
     }
 
+    crate::github_connector::handle_github_webhook(
+        &state,
+        &event_name,
+        &delivery_id,
+        &parsed,
+        &mut affected,
+    )
+    .await;
+
     let orgs = audit_organizations(&state, &affected).await;
     let details = if repo_full_name.is_empty() {
         format!("Verified GitHub webhook event \"{event_name}\" (delivery={delivery_id})")
