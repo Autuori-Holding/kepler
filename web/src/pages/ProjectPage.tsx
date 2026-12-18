@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
-import type { Project, ProjectBoardTask, ProjectMessage, Run } from '../api/types';
+import type { ProductionView, Project, ProjectBoardTask, ProjectMessage, Run } from '../api/types';
 import { navigate, runPath } from '../router';
 import { ArrowRightIcon, ChevronLeftIcon, PlusIcon } from '../components/Icons';
 import {
@@ -18,6 +18,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [runs, setRuns] = useState<Run[]>([]);
   const [cards, setCards] = useState<ProjectBoardTask[]>([]);
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
+  const [production, setProduction] = useState<ProductionView | null>(null);
   const [unread, setUnread] = useState(0);
   const [handoffTo, setHandoffTo] = useState('');
   const [handoffTask, setHandoffTask] = useState('');
@@ -33,17 +34,19 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     setLoading(true);
     setError(null);
     try {
-      const [projectList, runList, cardList, messageList] = await Promise.all([
+      const [projectList, runList, cardList, messageList, productionView] = await Promise.all([
         api.listProjects(),
         api.listRuns(projectId),
         api.listProjectCards(),
         api.listProjectMessages(projectId),
+        api.getProjectProduction(projectId),
       ]);
       setProject(projectList.items.find((item) => item.id === projectId) ?? null);
       setRuns(runList);
       setCards(cardList.filter((card) => card.projectId === projectId));
       setMessages(messageList.messages);
       setUnread(messageList.unreadCount);
+      setProduction(productionView);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load the project');
     } finally {
@@ -221,6 +224,53 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             </button>
           ))}
         </div>
+      )}
+
+      {production && (
+        <>
+          <div className="k-section-head">
+            <h2 className="k-section-title">Production</h2>
+            <StatusPill status={production.overallStatus} />
+          </div>
+          <Panel>
+            <p className="k-description">
+              {production.services.length === 0
+                ? 'No service checks recorded yet: status is unknown, not green.'
+                : `${production.services.length} service check(s) · ${production.openIncidents.length} open incident(s) · ${production.failedRuns.length} failed run(s) · ${production.activeAgents.length} active agent(s)`}
+            </p>
+            {production.lastRelease && (
+              <p className="k-description">
+                Last release {production.lastRelease.version}
+                {production.lastRelease.commitSha ? ` (${production.lastRelease.commitSha.slice(0, 8)})` : ''} · {formatRelative(production.lastRelease.deployedAt)}
+              </p>
+            )}
+            {production.services.map((service) => (
+              <div key={service.id} className="k-list__row">
+                <span>{service.serviceName}</span>
+                <span className="k-badge">{service.state}</span>
+                <span className="k-description">{formatRelative(service.checkedAt)}</span>
+              </div>
+            ))}
+            {production.openIncidents.map((incident) => (
+              <div key={incident.id} className="k-list__row">
+                <span>{incident.title}</span>
+                <span className="k-badge">{incident.severity} · {incident.status}</span>
+              </div>
+            ))}
+            {production.failedRuns.map((run) => (
+              <div key={run.id} className="k-list__row">
+                <span>Failed run: {run.goal}</span>
+                <span className="k-badge">{run.status}</span>
+              </div>
+            ))}
+            {production.activeAgents.map((agent) => (
+              <div key={agent.id} className="k-list__row">
+                <span>{agent.name} · {agent.cliId}</span>
+                <span className="k-badge">{agent.state}</span>
+              </div>
+            ))}
+          </Panel>
+        </>
       )}
 
       <div className="k-section-head">

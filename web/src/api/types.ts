@@ -185,6 +185,17 @@ export interface ProjectMessage {
   readAt?: string;
 }
 
+export interface ProductionView {
+  projectId: string;
+  overallStatus: 'up' | 'down' | 'unknown';
+  services: Array<{ id: string; serviceName: string; state: string; source: string; checkedAt: string }>;
+  lastRelease?: { version: string; commitSha?: string; deployedAt: string; source: string };
+  openIncidents: Array<{ id: string; title: string; severity: string; status: string; summary: string; createdAt: string; updatedAt: string }>;
+  failedRuns: Array<{ id: string; goal: string; status: string; updatedAt: string }>;
+  activeAgents: Array<{ id: string; paneId: string; name: string; cliId: string; state: string; lastHeartbeatAt?: string; workingDirectory: string }>;
+  generatedAt: string;
+}
+
 export interface ProjectMessagesResponse {
   messages: ProjectMessage[];
   unreadCount: number;
