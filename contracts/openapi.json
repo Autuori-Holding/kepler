@@ -14216,6 +14216,254 @@
         }
       }
     },
+    "/api/v1/push/config": {
+      "get": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "push_config",
+        "responses": {
+          "200": {
+            "description": "Web Push public configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/push/preferences": {
+      "get": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "get_preferences",
+        "responses": {
+          "200": {
+            "description": "Web Push event preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferencesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "patch_preferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchPushPreferencesPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Web Push event preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferencesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/push/subscriptions": {
+      "get": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "list_subscriptions",
+        "responses": {
+          "200": {
+            "description": "Current user's push devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "subscribe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscribePushPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Push device subscribed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/push/subscriptions/{subscription_id}": {
+      "delete": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "unsubscribe",
+        "parameters": [
+          {
+            "name": "subscription_id",
+            "in": "path",
+            "description": "Push subscription identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Push device removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subscription not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/push/test": {
+      "post": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "send_test_push",
+        "responses": {
+          "200": {
+            "description": "Test push sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/questions": {
       "get": {
         "tags": [
@@ -33854,6 +34102,35 @@
           }
         }
       },
+      "PatchPushPreferencesPayload": {
+        "type": "object",
+        "properties": {
+          "needsDecision": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "routineLimit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "runFailed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "runFinished": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "PatchStreamSessionPayload": {
         "type": "object",
         "properties": {
@@ -34850,6 +35127,143 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "PushConfigResponse": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "publicKey"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "publicKey": {
+            "type": "string"
+          }
+        }
+      },
+      "PushKeysPayload": {
+        "type": "object",
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "properties": {
+          "auth": {
+            "type": "string"
+          },
+          "p256dh": {
+            "type": "string"
+          }
+        }
+      },
+      "PushPreferences": {
+        "type": "object",
+        "required": [
+          "runFinished",
+          "runFailed",
+          "needsDecision",
+          "routineLimit"
+        ],
+        "properties": {
+          "needsDecision": {
+            "type": "boolean"
+          },
+          "routineLimit": {
+            "type": "boolean"
+          },
+          "runFailed": {
+            "type": "boolean"
+          },
+          "runFinished": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PushPreferencesResponse": {
+        "type": "object",
+        "required": [
+          "preferences"
+        ],
+        "properties": {
+          "preferences": {
+            "$ref": "#/components/schemas/PushPreferences"
+          }
+        }
+      },
+      "PushSubscriptionListResponse": {
+        "type": "object",
+        "required": [
+          "subscriptions"
+        ],
+        "properties": {
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PushSubscriptionRecord"
+            }
+          }
+        }
+      },
+      "PushSubscriptionRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "endpoint",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userAgent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PushTestResponse": {
+        "type": "object",
+        "required": [
+          "notificationId",
+          "sent",
+          "gone",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gone": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notificationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sent": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -37621,6 +38035,27 @@
             "items": {
               "$ref": "#/components/schemas/RichBrainTurnRecord"
             }
+          }
+        }
+      },
+      "SubscribePushPayload": {
+        "type": "object",
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushKeysPayload"
+          },
+          "userAgent": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

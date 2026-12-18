@@ -229,6 +229,13 @@ pub(crate) async fn add_notification(
             "entityId": record.entity_id,
         })),
     );
+    crate::push::enqueue_for_notification(
+        state,
+        organization_id,
+        &record.kind,
+        record.entity_type.as_deref(),
+        record.id,
+    );
     Ok(record)
 }
 

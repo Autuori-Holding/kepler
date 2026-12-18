@@ -78,7 +78,8 @@ fn is_open_to_viewers(method: &Method, path: &str) -> bool {
             | "/api/v1/webhooks/eros"
             | "/api/v1/knowledge/impact"
             | "/api/v1/knowledge/cross-repo-impact"
-    ) || (path.starts_with("/api/v1/agents/") && path.ends_with("/preview"))
+    ) || path.starts_with("/api/v1/push/")
+        || (path.starts_with("/api/v1/agents/") && path.ends_with("/preview"))
         || (path.starts_with("/api/v1/runs/") && path.ends_with("/orders/validate"))
         // Node's capture poll is a read (`read` permission) posted for the body.
         || (path.starts_with("/api/v1/autonomous/herdr/sessions/") && path.ends_with("/capture"))
@@ -159,6 +160,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::workspace::router())
         .merge(crate::worktree_jobs::router())
         .merge(crate::inbox::router())
+        .merge(crate::push::router())
         .merge(crate::questions::router())
         .merge(crate::github_connector::router())
         .merge(crate::documents::router())
