@@ -828,6 +828,7 @@ impl BrainStore {
 
         Ok(OrganizationBrainSearchResult {
             entries,
+            scoped_entries: Vec::new(),
             decisions,
             lessons,
         })

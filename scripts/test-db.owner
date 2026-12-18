@@ -1,0 +1,6 @@
+# Owner of the disposable test databases created by scripts/test-db.sh.
+# Containers: kepler-test-pg-<owner>-<session>
+# Labels: kepler.test-db=true, kepler.owner=<owner>, kepler.session=<session>
+# Runtime owner file: ~/.cache/kepler/test-db/kepler-test-pg-<owner>-<session>.owner
+# cleanup: scripts/test-db.sh stop <session>, or scripts/test-db.sh cleanup for the current owner only.
+owner=@autcir

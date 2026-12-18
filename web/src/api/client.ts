@@ -137,7 +137,8 @@ export const api = {
 
   listAgents(projectId: string): Promise<ControlPlaneAgent[]> {
     const query = new URLSearchParams({ project_id: projectId });
-    return request<ControlPlaneAgent[]>(`/api/v1/agents?${query.toString()}`);
+    return request<{ agents: ControlPlaneAgent[] }>(`/api/v1/agents?${query.toString()}`)
+      .then((result) => result.agents);
   },
 
   getProjectTeam(projectId: string): Promise<ProjectTeamView> {

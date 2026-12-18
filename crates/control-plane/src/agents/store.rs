@@ -180,6 +180,17 @@ impl AgentStore {
         row.map(map_agent).transpose()
     }
 
+    /// Seeding belongs to organizations someone can sign in to. A fresh database carries the
+    /// legacy "Default Organization" row from migration 0003 with no memberships; giving it agents
+    /// copied the whole roster into an unreachable tenant.
+    pub async fn organization_has_users(&self, organization_id: Uuid) -> anyhow::Result<bool> {
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM memberships WHERE organization_id = $1)")
+            .bind(organization_id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(Into::into)
+    }
+
     /// Creates the Orchestrator row for one organization if it is missing, and returns it.
     ///
     /// Idempotent: the partial unique index on `(organization_id, slug)` makes a concurrent second
@@ -190,10 +201,14 @@ impl AgentStore {
         &self,
         organization_id: Uuid,
     ) -> anyhow::Result<AgentRegistration> {
+        if !self.organization_has_users(organization_id).await? {
+            anyhow::bail!("cannot seed agents for an organization without users");
+        }
         let now = Utc::now();
         sqlx::query(
             "INSERT INTO agent_registrations (id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at)
              SELECT $1, $2, NULL, $3, $4, $5, $6, '', '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL, true, $7, $7
+             WHERE EXISTS (SELECT 1 FROM memberships WHERE organization_id = $2)
              ON CONFLICT DO NOTHING",
         )
         .bind(Uuid::new_v4())
@@ -252,7 +267,10 @@ impl AgentStore {
     pub async fn ensure_orchestrators(&self) -> anyhow::Result<u64> {
         let organizations = sqlx::query_scalar::<_, Uuid>(
             "SELECT o.id FROM organizations o
-             WHERE NOT EXISTS (
+             WHERE EXISTS (
+                 SELECT 1 FROM memberships m WHERE m.organization_id = o.id
+             )
+             AND NOT EXISTS (
                  SELECT 1 FROM agent_registrations a
                  WHERE a.organization_id = o.id AND a.slug = $1
              )",
@@ -286,11 +304,15 @@ impl AgentStore {
         &self,
         organization_id: Uuid,
     ) -> anyhow::Result<Vec<AgentRegistration>> {
+        if !self.organization_has_users(organization_id).await? {
+            return Ok(Vec::new());
+        }
         let now = Utc::now();
         for (slug, name, _role) in VERTICAL_AGENTS {
             sqlx::query(
                 "INSERT INTO agent_registrations (id, organization_id, project_id, name, slug, system_prompt, runtime, command, args, env, allowed_tools, disallowed_tools, model, enabled, created_at, updated_at)
                  SELECT $1, $2, NULL, $3, $4, $7, $5, $5, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, NULL, true, $6, $6
+                 WHERE EXISTS (SELECT 1 FROM memberships WHERE organization_id = $2)
                  ON CONFLICT DO NOTHING",
             )
             .bind(Uuid::new_v4())
@@ -331,13 +353,18 @@ impl AgentStore {
         let (first_slug, _, _) = VERTICAL_AGENTS[0];
         let organizations = sqlx::query_scalar::<_, Uuid>(
             "SELECT o.id FROM organizations o
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM agent_registrations a
-                 WHERE a.organization_id = o.id AND a.slug = $1
+             WHERE EXISTS (
+                 SELECT 1 FROM memberships m WHERE m.organization_id = o.id
              )
-             OR EXISTS (
-                 SELECT 1 FROM agent_registrations a
-                 WHERE a.organization_id = o.id AND a.slug LIKE 'v__-%' AND a.system_prompt = ''
+             AND (
+                 NOT EXISTS (
+                     SELECT 1 FROM agent_registrations a
+                     WHERE a.organization_id = o.id AND a.slug = $1
+                 )
+                 OR EXISTS (
+                     SELECT 1 FROM agent_registrations a
+                     WHERE a.organization_id = o.id AND a.slug LIKE 'v__-%' AND a.system_prompt = ''
+                 )
              )",
         )
         .bind(first_slug)
@@ -769,6 +796,26 @@ mod tests {
         );
     }
 
+    async fn give_organization_a_user(pool: &PgPool, organization_id: Uuid) {
+        let user_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO users (id, email, password_hash, name, status)              VALUES ($1, $2, 'test-hash', 'Test User', 'active')",
+        )
+        .bind(user_id)
+        .bind(format!("seed-{user_id}@example.test"))
+        .execute(pool)
+        .await
+        .expect("test user");
+        sqlx::query(
+            "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'owner')",
+        )
+        .bind(organization_id)
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .expect("membership");
+    }
+
     /// The one case that needs PostgreSQL: an organization gets exactly one Orchestrator, a second
     /// call returns the same row, and the backfill touches only the organization that lacks it.
     ///
@@ -800,6 +847,7 @@ mod tests {
                 .execute(&pool)
                 .await
                 .expect("organization");
+            give_organization_a_user(&pool, id).await;
         }
 
         let first = store
@@ -845,6 +893,7 @@ mod tests {
             .execute(&pool)
             .await
             .expect("organization");
+        give_organization_a_user(&pool, adopted_organization).await;
         sqlx::query(
             "INSERT INTO agent_registrations (id, organization_id, name, runtime, command)
              VALUES ($1, $2, $3, $4, '')",
@@ -868,6 +917,175 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn seeding_skips_organizations_without_users() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the seeding scope case");
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+        let store = AgentStore::new(pool.clone());
+
+        let userless = Uuid::new_v4();
+        let with_user = Uuid::new_v4();
+        for (id, name) in [
+            (userless, "agents-seed-userless"),
+            (with_user, "agents-seed-membered"),
+        ] {
+            sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+                .bind(id)
+                .bind(name)
+                .execute(&pool)
+                .await
+                .expect("organization");
+        }
+        give_organization_a_user(&pool, with_user).await;
+
+        let default_org = Uuid::parse_str("00000000-0000-0000-0000-000000000000").expect("uuid");
+        let default_agents: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1",
+        )
+        .bind(default_org)
+        .fetch_one(&pool)
+        .await
+        .expect("default organization count");
+        assert_eq!(
+            default_agents, 0,
+            "the migration's userless Default Organization must not get seeded agents"
+        );
+
+        assert!(!store.organization_has_users(userless).await.expect("check"));
+        assert!(store
+            .ensure_vertical_agents(userless)
+            .await
+            .expect("vertical seed")
+            .is_empty());
+        assert!(store.ensure_orchestrator(userless).await.is_err());
+
+        store
+            .ensure_orchestrators()
+            .await
+            .expect("orchestrator backfill");
+        store
+            .ensure_vertical_agents_everywhere()
+            .await
+            .expect("vertical backfill");
+
+        let counts: Vec<(Uuid, i64)> = sqlx::query_as(
+            "SELECT organization_id, COUNT(*)::bigint FROM agent_registrations \
+             WHERE organization_id IN ($1, $2) GROUP BY organization_id ORDER BY organization_id",
+        )
+        .bind(userless)
+        .bind(with_user)
+        .fetch_all(&pool)
+        .await
+        .expect("agent counts per organization");
+        let userless_count = counts
+            .iter()
+            .find(|(id, _)| *id == userless)
+            .map(|(_, count)| *count)
+            .unwrap_or(0);
+        let membered_count = counts
+            .iter()
+            .find(|(id, _)| *id == with_user)
+            .map(|(_, count)| *count)
+            .unwrap_or(0);
+        assert_eq!(
+            userless_count, 0,
+            "no agents for an organization without users"
+        );
+        assert_eq!(
+            membered_count, 13,
+            "an organization with a user gets the orchestrator and 12 verticals"
+        );
+        assert!(store
+            .organization_has_users(with_user)
+            .await
+            .expect("check"));
+    }
+
+    #[tokio::test]
+    async fn migration_removes_agents_from_organizations_without_users() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the migration cleanup case");
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+
+        let userless = Uuid::new_v4();
+        let membered = Uuid::new_v4();
+        for (id, name) in [
+            (userless, "migration-userless"),
+            (membered, "migration-membered"),
+        ] {
+            sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
+                .bind(id)
+                .bind(name)
+                .execute(&pool)
+                .await
+                .expect("organization");
+        }
+        give_organization_a_user(&pool, membered).await;
+
+        for (org, name) in [(userless, "Orphan Agent"), (membered, "Kept Agent")] {
+            sqlx::query(
+                "INSERT INTO agent_registrations (id, organization_id, name, runtime, command) \
+                 VALUES ($1, $2, $3, 'opencode', 'opencode')",
+            )
+            .bind(Uuid::new_v4())
+            .bind(org)
+            .bind(name)
+            .execute(&pool)
+            .await
+            .expect("agent");
+        }
+
+        sqlx::raw_sql(include_str!(
+            "../../../../migrations/0067_remove_agents_without_users.sql"
+        ))
+        .execute(&pool)
+        .await
+        .expect("migration cleanup");
+
+        let orphan: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1",
+        )
+        .bind(userless)
+        .fetch_one(&pool)
+        .await
+        .expect("orphan count");
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1",
+        )
+        .bind(membered)
+        .fetch_one(&pool)
+        .await
+        .expect("kept count");
+        assert_eq!(
+            orphan, 0,
+            "the migration removes agents of userless organizations"
+        );
+        assert_eq!(
+            kept, 1,
+            "the migration keeps agents of organizations with users"
+        );
+
+        sqlx::query("DELETE FROM organizations WHERE id IN ($1, $2)")
+            .bind(userless)
+            .bind(membered)
+            .execute(&pool)
+            .await
+            .expect("cleanup");
+    }
+
+    #[tokio::test]
     async fn agent_profile_fields_round_trip() {
         let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
             eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the agent profile case");
@@ -886,6 +1104,7 @@ mod tests {
             .execute(&pool)
             .await
             .expect("organization");
+        give_organization_a_user(&pool, organization_id).await;
 
         let created = store
             .create(

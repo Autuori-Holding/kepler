@@ -106,6 +106,11 @@ impl AgentProfilePatch {
     }
 }
 
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AgentListResponse {
+    pub agents: Vec<AgentRegistration>,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateAgentPayload {
     pub project_id: Option<Uuid>,
@@ -129,10 +134,37 @@ pub struct CreateAgentPayload {
     pub model: Option<String>,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
+    #[serde(default)]
+    pub assigned_vertical_ids: Vec<String>,
+    #[serde(default)]
+    pub assigned_skill_slugs: Vec<String>,
+    #[serde(default)]
+    pub assigned_mcp_server_ids: Vec<String>,
+    #[serde(default)]
+    pub assigned_plugin_ids: Vec<String>,
+    #[serde(default)]
+    pub preferred_cli_id: Option<String>,
+    #[serde(default)]
+    pub max_concurrent_runs: Option<i32>,
+    #[serde(default)]
+    pub max_cost_per_run_usd: Option<f64>,
+    #[serde(default)]
+    pub project_permissions: Vec<String>,
+}
+
+fn double_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateAgentPayload {
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub project_id: Option<Option<Uuid>>,
     pub system_prompt: Option<String>,
     pub command: Option<String>,
     pub args: Option<Vec<String>>,
@@ -141,6 +173,15 @@ pub struct UpdateAgentPayload {
     pub disallowed_tools: Option<Vec<String>>,
     pub model: Option<String>,
     pub enabled: Option<bool>,
+    pub assigned_vertical_ids: Option<Vec<String>>,
+    pub assigned_skill_slugs: Option<Vec<String>>,
+    pub assigned_mcp_server_ids: Option<Vec<String>>,
+    pub assigned_plugin_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub preferred_cli_id: Option<Option<String>>,
+    pub max_concurrent_runs: Option<i32>,
+    pub max_cost_per_run_usd: Option<f64>,
+    pub project_permissions: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

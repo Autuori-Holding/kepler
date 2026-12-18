@@ -268,6 +268,22 @@ async fn brain_context_lists_the_titles_it_injects_not_only_a_count() {
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
 
+    let (status, draft) = server
+        .call(
+            Method::POST,
+            "/api/v1/brain/entries",
+            Some(&owner.token),
+            json!({
+                "scope": "project",
+                "scope_id": project_id,
+                "kind": "context",
+                "title": format!("draft-{marker}"),
+                "content": "not injected",
+            }),
+        )
+        .await;
+    assert!(status.is_success(), "{draft}");
+
     let (status, value) = server
         .call(
             Method::GET,
@@ -285,4 +301,103 @@ async fn brain_context_lists_the_titles_it_injects_not_only_a_count() {
         .collect();
     assert!(listed.contains(&format!("title-{marker}")), "{listed:?}");
     assert_eq!(value["context"]["scopedMemoryCount"], listed.len());
+    assert!(
+        listed
+            .iter()
+            .all(|title| title != &format!("draft-{marker}")),
+        "draft notes are not injected: {listed:?}"
+    );
+}
+
+#[tokio::test]
+async fn organization_brain_search_finds_active_scoped_entries_by_title_and_body() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let marker = Uuid::new_v4().simple().to_string();
+    let mut active_ids = Vec::new();
+    let mut organization_id = String::new();
+
+    for (title, content) in [
+        (format!("title-{marker}"), "body".to_string()),
+        ("other title".to_string(), format!("body with {marker}")),
+        (format!("draft-{marker}"), "draft body".to_string()),
+    ] {
+        let (status, entry) = server
+            .call(
+                Method::POST,
+                "/api/v1/brain/entries",
+                Some(&owner.token),
+                json!({
+                    "scope": "organization",
+                    "kind": "context",
+                    "title": title,
+                    "content": content,
+                }),
+            )
+            .await;
+        assert!(status.is_success(), "{entry}");
+        let id = text(&entry["id"]);
+        if organization_id.is_empty() {
+            organization_id = text(&entry["organization_id"]);
+        }
+        if !title.starts_with("draft-") {
+            let (status, value) = server
+                .call(
+                    Method::PATCH,
+                    &format!("/api/v1/brain/entries/{id}"),
+                    Some(&owner.token),
+                    json!({ "status": "active" }),
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{value}");
+            active_ids.push(id);
+        }
+    }
+
+    // Private owner notes stay out of the organization-wide search.
+    let (status, owner_entry) = server
+        .call(
+            Method::POST,
+            "/api/v1/brain/entries",
+            Some(&owner.token),
+            json!({
+                "scope": "owner",
+                "kind": "context",
+                "title": format!("owner-{marker}"),
+                "content": "private note",
+            }),
+        )
+        .await;
+    assert!(status.is_success(), "{owner_entry}");
+    let (status, value) = server
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/brain/entries/{}", text(&owner_entry["id"])),
+            Some(&owner.token),
+            json!({ "status": "active" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    let (status, value) = server
+        .call(
+            Method::GET,
+            &format!("/api/v1/organizations/{organization_id}/brain/search?q={marker}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let found: Vec<String> = value["scoped_entries"]
+        .as_array()
+        .expect("scoped_entries array")
+        .iter()
+        .map(|entry| text(&entry["id"]))
+        .collect();
+    assert_eq!(
+        found, active_ids,
+        "active title and body matches are returned, drafts are not: {value}"
+    );
 }

@@ -472,6 +472,45 @@ impl ScopedBrainStore {
         rows.into_iter().map(map_entry).collect()
     }
 
+    /// Organization-wide search over the scoped Brain store. Private owner notes stay out of
+    /// this view; they are searched only from the owner scope.
+    pub async fn search_organization(
+        &self,
+        organization_id: Uuid,
+        query: Option<String>,
+        kind: Option<String>,
+        status: Option<String>,
+        project_id: Option<Uuid>,
+    ) -> anyhow::Result<Vec<ScopedBrainEntry>> {
+        let query = query.unwrap_or_default();
+        let pattern = format!("%{query}%");
+        let status = status.unwrap_or_else(|| "active".into());
+        let sql = format!(
+            "SELECT {ENTRY_COLUMNS} FROM scoped_brain_entries
+             WHERE organization_id = $1
+               AND scope <> 'owner'
+               AND ($2::text IS NULL OR kind = $2)
+               AND status = $3
+               AND ($4::uuid IS NULL OR project_id = $4 OR project_id IS NULL)
+               AND ($5 = '%%'
+                 OR search_vector @@ websearch_to_tsquery('simple', $6)
+                 OR title ILIKE $5 OR content ILIKE $5 OR tags::text ILIKE $5)
+             ORDER BY CASE WHEN $5 = '%%' THEN 0::real
+                           ELSE ts_rank_cd(search_vector, websearch_to_tsquery('simple', $6)) END DESC,
+                      updated_at DESC, id DESC"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(organization_id)
+            .bind(kind)
+            .bind(&status)
+            .bind(project_id)
+            .bind(&pattern)
+            .bind(&query)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.into_iter().map(map_entry).collect()
+    }
+
     pub async fn list_versions(
         &self,
         organization_id: Uuid,

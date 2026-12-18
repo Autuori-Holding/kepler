@@ -160,6 +160,9 @@ pub struct UpdateOrganizationBrainPayload {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OrganizationBrainSearchResult {
     pub entries: Vec<OrganizationBrainEntry>,
+    /// Active (or requested status) scoped notes in this organization whose title, body or tags
+    /// match the query, excluding private owner notes.
+    pub scoped_entries: Vec<super::scoped::ScopedBrainEntry>,
     pub decisions: Vec<Decision>,
     pub lessons: Vec<Lesson>,
 }

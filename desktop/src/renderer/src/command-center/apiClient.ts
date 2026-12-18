@@ -23,6 +23,7 @@ import type {
 } from '../../../shared/storeCatalog';
 import type {
   Agent,
+  AgentRegistration,
   AgentRun,
   AgentSkill,
   Approval,
@@ -167,6 +168,177 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return parsed as T;
 }
 
+function textField(body: Record<string, unknown>, key: string): string | undefined {
+  const value = body[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+function stringListField(body: Record<string, unknown>, key: string): string[] | undefined {
+  const value = body[key];
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+function numberField(body: Record<string, unknown>, key: string): number | undefined {
+  const value = body[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function providerRuntime(provider: string): { runtime: string; command: string } {
+  switch (provider) {
+    case 'claude_code':
+      return { runtime: 'claude_code', command: 'claude' };
+    case 'codex':
+      return { runtime: 'codex', command: 'codex' };
+    case 'herdr':
+      return { runtime: 'opencode', command: 'opencode' };
+    default:
+      return { runtime: 'generic_cli', command: provider || 'openhands' };
+  }
+}
+
+function canonicalCreateBody(body: Record<string, unknown>): Record<string, unknown> {
+  const provider = textField(body, 'provider') ?? 'openhands';
+  const { runtime, command } = providerRuntime(provider);
+  const assignedProjectId = textField(body, 'assignedProjectId') || null;
+  const supportedTools = stringListField(body, 'supportedTools');
+  const capabilities = stringListField(body, 'capabilities');
+  const tools = supportedTools && supportedTools.length > 0 ? supportedTools : capabilities ?? [];
+  const projectPermissions = stringListField(body, 'projectPermissions')
+    ?? (assignedProjectId ? [assignedProjectId] : []);
+  const payload: Record<string, unknown> = {
+    name: textField(body, 'name') ?? '',
+    runtime,
+    command,
+    system_prompt: textField(body, 'systemPrompt') ?? '',
+    model: textField(body, 'model') || null,
+    enabled: typeof body.enabled === 'boolean' ? body.enabled : true,
+    allowed_tools: tools,
+    project_id: assignedProjectId,
+    assigned_vertical_ids: stringListField(body, 'assignedVerticalIds') ?? [],
+    assigned_skill_slugs: stringListField(body, 'assignedSkillSlugs') ?? [],
+    assigned_mcp_server_ids: stringListField(body, 'assignedMcpServerIds') ?? [],
+    assigned_plugin_ids: stringListField(body, 'assignedPluginIds') ?? [],
+    preferred_cli_id: textField(body, 'preferredCliId') || null,
+    project_permissions: projectPermissions,
+  };
+  const slug = textField(body, 'slug');
+  if (slug) payload.slug = slug;
+  const maxRuns = numberField(body, 'maxConcurrentRuns');
+  if (maxRuns !== undefined) payload.max_concurrent_runs = maxRuns;
+  const maxCost = numberField(body, 'maxCostPerRunUsd');
+  if (maxCost !== undefined) payload.max_cost_per_run_usd = maxCost;
+  return payload;
+}
+
+function canonicalUpdateBody(body: Record<string, unknown>): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  const name = textField(body, 'name');
+  if (name !== undefined) payload.name = name;
+  const model = textField(body, 'model');
+  if (model !== undefined) payload.model = model;
+  const prompt = textField(body, 'systemPrompt');
+  if (prompt !== undefined) payload.system_prompt = prompt;
+  if ('supportedTools' in body) {
+    payload.allowed_tools = stringListField(body, 'supportedTools') ?? [];
+  } else if ('capabilities' in body) {
+    payload.allowed_tools = stringListField(body, 'capabilities') ?? [];
+  }
+  for (const [camel, snake] of [
+    ['assignedVerticalIds', 'assigned_vertical_ids'],
+    ['assignedSkillSlugs', 'assigned_skill_slugs'],
+    ['assignedMcpServerIds', 'assigned_mcp_server_ids'],
+    ['assignedPluginIds', 'assigned_plugin_ids'],
+  ] as const) {
+    if (camel in body) payload[snake] = stringListField(body, camel) ?? [];
+  }
+  if ('preferredCliId' in body) {
+    payload.preferred_cli_id = textField(body, 'preferredCliId') || null;
+  }
+  const maxRuns = numberField(body, 'maxConcurrentRuns');
+  if (maxRuns !== undefined) payload.max_concurrent_runs = maxRuns;
+  const maxCost = numberField(body, 'maxCostPerRunUsd');
+  if (maxCost !== undefined) payload.max_cost_per_run_usd = maxCost;
+  if ('projectPermissions' in body) {
+    const permissions = stringListField(body, 'projectPermissions') ?? [];
+    payload.project_permissions = permissions;
+    if (!('assignedProjectId' in body)) payload.project_id = permissions[0] ?? null;
+  }
+  if ('assignedProjectId' in body) {
+    payload.project_id = textField(body, 'assignedProjectId') || null;
+  }
+  if (typeof body.enabled === 'boolean') payload.enabled = body.enabled;
+  return payload;
+}
+
+function runtimeProvider(runtime: string): Agent['provider'] {
+  switch (runtime) {
+    case 'claude_code':
+      return 'claude_code';
+    case 'codex':
+      return 'codex';
+    case 'opencode':
+      return 'herdr';
+    default:
+      return 'openhands';
+  }
+}
+
+function registrationToAgent(record: AgentRegistration): Agent {
+  const provider = runtimeProvider(record.runtime);
+  const type: Agent['type'] = record.slug === 'orchestrator'
+    ? 'orchestrator'
+    : record.runtime.toLowerCase().includes('mcp')
+      ? 'mcp'
+      : 'coding';
+  const adapterStatus: Agent['adapterStatus'] = provider === 'claude_code' || provider === 'codex'
+    ? 'not_implemented'
+    : 'unconfigured';
+  const availability: Agent['availability'] = provider === 'claude_code' || provider === 'codex'
+    ? 'not_implemented'
+    : record.slug === 'orchestrator'
+      ? 'available'
+      : 'offline';
+  const assignedVerticalIds = record.assigned_vertical_ids.length > 0
+    ? record.assigned_vertical_ids
+    : record.slug && /^v\d{2}-/.test(record.slug)
+      ? [record.slug]
+      : [];
+  const projectPermissions = record.project_permissions.length > 0
+    ? record.project_permissions
+    : record.project_id
+      ? [record.project_id]
+      : [];
+  return {
+    id: record.id,
+    name: record.name,
+    type,
+    provider,
+    adapterStatus,
+    model: record.model ?? 'unspecified',
+    capabilities: record.allowed_tools,
+    supportedTools: record.allowed_tools,
+    assignedVerticalIds,
+    assignedSkillSlugs: record.assigned_skill_slugs,
+    assignedMcpServerIds: record.assigned_mcp_server_ids,
+    assignedPluginIds: record.assigned_plugin_ids,
+    ...(record.preferred_cli_id ? { preferredCliId: record.preferred_cli_id } : {}),
+    maxConcurrentRuns: record.max_concurrent_runs,
+    maxCostPerRunUsd: record.max_cost_per_run_usd,
+    ...(record.system_prompt ? { systemPrompt: record.system_prompt } : {}),
+    projectPermissions,
+    repositoryPermissions: [],
+    availability,
+    status: availability === 'available' ? 'idle' : 'offline',
+    ...(record.project_id ? { assignedProjectId: record.project_id } : {}),
+    totalCostUsd: 0,
+    totalRuns: 0,
+    usage: { totalTokens: 0, totalInputTokens: 0, totalOutputTokens: 0 },
+    createdAt: record.created_at,
+    updatedAt: record.updated_at,
+  };
+}
+
 export const api = {
   listSwarmBoards: () => request<{ root: string; boards: SwarmBoardSummary[] }>('/swarm/boards'),
   swarmBoard: (id: string) => request<{ board: SwarmBoardView }>(`/swarm/boards/${encodeURIComponent(id)}`),
@@ -288,10 +460,19 @@ export const api = {
   chatOptions: () => request<ChatOptions>('/orchestrator/options'),
   boardPresence: (projectId: string, peer: { id: string; page: string; x: number | null; y: number | null }) =>
     request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
-  getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/team-agents'),
+  getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/agents'),
   installAgent: (body: { name: string; slug: string; instructions: string }) =>
-    request<{ id: string }>('/team-agents', { method: 'POST', body: JSON.stringify(body) }),
-  removeAgent: (agentId: string) => request<{ ok: boolean }>(`/team-agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' }),
+    request<AgentRegistration>('/agents', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: body.name,
+        slug: body.slug,
+        system_prompt: body.instructions,
+        runtime: 'opencode',
+        command: 'opencode',
+      }),
+    }).then((agent) => ({ id: agent.id })),
+  removeAgent: (agentId: string) => request<{ ok: boolean }>(`/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' }),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),
   updateProjectTeam: (projectId: string, body: { members: TeamView['members']; note: string }) =>
@@ -342,13 +523,18 @@ export const api = {
   launchRoutineRun: (id: string, runId: string) =>
     request<unknown>(`/routines/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/launch`, { method: 'POST' }),
 
-  getAgents: () => request<{ agents: Agent[] }>('/agents'),
+  getAgents: () => request<{ agents: AgentRegistration[] }>('/agents')
+    .then((result) => ({ agents: result.agents.map(registrationToAgent) })),
   getAgentCatalog: () => request<{ agents: CatalogEntry[] }>('/agent-catalog'),
   getCatalogAgent: (agentId: string) => request<{ agent: CatalogAgent }>(`/agent-catalog/${encodeURIComponent(agentId)}`),
   registerAgent: (body: Record<string, unknown>) =>
-    request<{ agent: Agent }>('/agents', { method: 'POST', body: JSON.stringify(body) }),
+    request<AgentRegistration>('/agents', { method: 'POST', body: JSON.stringify(canonicalCreateBody(body)) })
+      .then((agent) => ({ agent: registrationToAgent(agent) })),
   updateAgent: (id: string, body: Record<string, unknown>) =>
-    request<{ agent: Agent }>(`/agents/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    request<AgentRegistration>(`/agents/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(canonicalUpdateBody(body)),
+    }).then((agent) => ({ agent: registrationToAgent(agent) })),
   deleteAgent: (id: string) =>
     request<{ ok: boolean }>(`/agents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
@@ -1141,10 +1327,10 @@ export const api = {
     request<{ filename: string; yaml: string }>(`/agents/${encodeURIComponent(agentId)}/export-yaml`),
 
   importAgentYaml: (yaml: string) =>
-    request<{ agent: Agent }>('/agents/import-yaml', {
+    request<AgentRegistration>('/agents/import-yaml', {
       method: 'POST',
       body: JSON.stringify({ yaml }),
-    }),
+    }).then((agent) => ({ agent: registrationToAgent(agent) })),
 
   createWebPtySession: (body?: { projectId?: string; cols?: number; rows?: number }) =>
     request<{ ok: boolean; session: { id: string; cwdLabel: string; mode: string; createdAt: string } }>(

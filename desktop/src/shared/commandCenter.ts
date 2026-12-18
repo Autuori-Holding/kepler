@@ -353,6 +353,34 @@ export interface Agent {
   updatedAt: string;
 }
 
+/** The single agent DTO returned by /api/v1/agents (Rust AgentRegistration, snake_case). */
+export interface AgentRegistration {
+  id: string;
+  organization_id: string;
+  project_id: string | null;
+  name: string;
+  slug: string | null;
+  system_prompt: string;
+  runtime: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  allowed_tools: string[];
+  disallowed_tools: string[];
+  model: string | null;
+  enabled: boolean;
+  assigned_vertical_ids: string[];
+  assigned_skill_slugs: string[];
+  assigned_mcp_server_ids: string[];
+  assigned_plugin_ids: string[];
+  preferred_cli_id: string | null;
+  max_concurrent_runs: number;
+  max_cost_per_run_usd: number;
+  project_permissions: string[];
+  created_at: string;
+  updated_at: string;
+}
+
 export type RunStatus = 'queued' | 'running' | 'awaiting_approval' | 'succeeded' | 'failed' | 'stopped';
 
 export interface AgentRun {
