@@ -5,6 +5,7 @@ import type {
   ProjectBoardTask,
   ProjectMessage,
   ProjectMessagesResponse,
+  ProductionView,
   BrainEntryKind,
   BrainEntryStatus,
   BrainScope,
@@ -173,6 +174,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }).then((result) => result.message);
+  },
+
+  getProjectProduction(projectId: string): Promise<ProductionView> {
+    return request<ProductionView>(`/api/v1/projects/${encodeURIComponent(projectId)}/production`);
   },
 
   markProjectMessageRead(projectId: string, messageId: string): Promise<ProjectMessage> {

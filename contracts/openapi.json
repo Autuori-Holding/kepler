@@ -14826,6 +14826,68 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/production": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "operationId": "production_view",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only production view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/team": {
       "get": {
         "tags": [
@@ -36041,6 +36103,202 @@
           }
         }
       },
+      "ProductionAgent": {
+        "type": "object",
+        "required": [
+          "id",
+          "paneId",
+          "name",
+          "cliId",
+          "state",
+          "workingDirectory"
+        ],
+        "properties": {
+          "cliId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastActivityAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastHeartbeatAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paneId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "workingDirectory": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductionCheck": {
+        "type": "object",
+        "required": [
+          "id",
+          "serviceName",
+          "state",
+          "source",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductionFailedRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "goal",
+          "status",
+          "updatedAt"
+        ],
+        "properties": {
+          "goal": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProductionIncident": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "severity",
+          "status",
+          "summary",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProductionView": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "overallStatus",
+          "services",
+          "openIncidents",
+          "failedRuns",
+          "activeAgents",
+          "generatedAt"
+        ],
+        "properties": {
+          "activeAgents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionAgent"
+            }
+          },
+          "failedRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionFailedRun"
+            }
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastRelease": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectRelease"
+              }
+            ]
+          },
+          "openIncidents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionIncident"
+            }
+          },
+          "overallStatus": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionCheck"
+            }
+          }
+        }
+      },
       "Project": {
         "type": "object",
         "required": [
@@ -36290,6 +36548,37 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ProjectRelease": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "version",
+          "deployedAt",
+          "source"
+        ],
+        "properties": {
+          "commitSha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deployedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
