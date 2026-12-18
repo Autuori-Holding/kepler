@@ -27,6 +27,8 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0020](0020-automations-are-orders.md) | Accepted | An automation is a scheduled order with a visible outcome |
 | [0021](0021-orchestrator-model-endpoint.md) | Accepted | The Orchestrator speaks one configured OpenAI-compatible endpoint |
 | [0022](0022-rust-only.md) | Accepted | Kepler ends as Rust only: one process, one database, the interface in Rust |
+| [0023](0023-scoped-brain-is-canonical.md) | Accepted | Scoped Brain entries are the canonical store; the four legacy stores are migrated and dropped |
+| [0024](0024-owner-brain-single-vault.md) | Accepted | The owner Brain is one personal vault imported into the owner scope, not a second store |
 
 
 Template:

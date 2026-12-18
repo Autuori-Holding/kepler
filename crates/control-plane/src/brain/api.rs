@@ -546,9 +546,20 @@ pub async fn search_organization_brain(
         guards::ensure_project_access(&state, &headers, project_id).await?;
     }
 
-    let result = state
+    let mut result = state
         .brain
         .search_organization_brain(
+            organization_id,
+            params.q.clone(),
+            params.kind.clone(),
+            params.status.clone(),
+            params.project_id,
+        )
+        .await
+        .map_err(ApiError::internal)?;
+    result.scoped_entries = state
+        .scoped_brain
+        .search_organization(
             organization_id,
             params.q,
             params.kind,

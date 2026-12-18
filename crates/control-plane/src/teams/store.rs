@@ -205,9 +205,12 @@ impl TeamStore {
     /// not stop the others.
     /// If a transaction is provided, all operations use that transaction instead of the pool.
     pub async fn seed_missing_rosters(&self, agents: &AgentStore) -> anyhow::Result<u64> {
-        let projects = match sqlx::query("SELECT id, organization_id FROM projects")
-            .fetch_all(&self.pool)
-            .await
+        let projects = match sqlx::query(
+            "SELECT p.id, p.organization_id FROM projects p \
+             WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.organization_id = p.organization_id)",
+        )
+        .fetch_all(&self.pool)
+        .await
         {
             Ok(rows) => rows,
             Err(error) => {

@@ -69,7 +69,7 @@ KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS to
 
 ## Run it
 
-You need a stable Rust toolchain, Node.js 22 or newer with pnpm, and Docker for PostgreSQL 16.
+You need a stable Rust toolchain, Node.js 22 or newer with pnpm 12.26 (the lockfile is written by pnpm 12), and Docker for PostgreSQL 16.
 
 ```bash
 # 1. Database and control plane (http://127.0.0.1:8080)
@@ -105,6 +105,15 @@ cd desktop && pnpm typecheck && pnpm exec vitest run && pnpm build && node ../sc
 
 `./scripts/verify-m3.sh` and `./scripts/verify-k12-k20.sh` run end to end on a clean PostgreSQL 16.
 CI runs on a self-hosted runner and never executes a pull request coming from a fork.
+
+A session that needs PostgreSQL for tests starts its own named, owned database and removes it when
+the task ends (`scripts/test-db.owner` declares the owner and labels):
+
+```bash
+eval "$(./scripts/test-db.sh start my-session)"   # exports DATABASE_URL and KEPLER_TEST_DATABASE_URL
+./scripts/test-db.sh stop my-session              # removes the container and its owner file
+./scripts/test-db.sh cleanup                      # removes only containers owned by your user
+```
 
 ## Documentation
 

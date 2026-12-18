@@ -4621,7 +4621,7 @@ async fn verticals_seed_crud_and_core_protection() {
 
 guarded_test! {
 #[tokio::test]
-async fn agent_market_catalog_yaml_and_team_agents() {
+async fn agent_market_catalog_yaml_and_agents() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     let source_dir =
         std::env::temp_dir().join(format!("kepler-catalog-{}", Uuid::new_v4().simple()));
@@ -4692,46 +4692,70 @@ async fn agent_market_catalog_yaml_and_team_agents() {
 
     let (status, value) = server
         .post(
-            "/api/v1/team-agents",
+            "/api/v1/agents",
             &owner,
-            json!({ "name": "Reviewer Bot", "slug": "not-a-catalog-slug", "instructions": "x" }),
+            json!({
+                "name": "Reviewer Bot",
+                "slug": "not-a-catalog-slug",
+                "system_prompt": "x",
+                "runtime": "opencode",
+                "command": "opencode"
+            }),
         )
         .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
-    assert_eq!(text(&value["error"]), "name and slug required", "{value}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+    assert!(
+        text(&value["message"]).contains("catalog-"),
+        "slug validation error: {value}"
+    );
 
     let (status, installed) = server
         .post(
-            "/api/v1/team-agents",
+            "/api/v1/agents",
             &owner,
             json!({
                 "name": "Reviewer Bot",
                 "slug": "catalog-testlab-reviewer",
-                "instructions": "You review every diff."
+                "system_prompt": "You review every diff.",
+                "runtime": "opencode",
+                "command": "opencode"
             }),
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{installed}");
+    assert_eq!(status, StatusCode::CREATED, "{installed}");
+    assert_eq!(text(&installed["name"]), "Reviewer Bot", "{installed}");
+    assert_eq!(
+        text(&installed["system_prompt"]),
+        "You review every diff.",
+        "{installed}"
+    );
     let agent_id = text(&installed["id"]);
 
     let (status, again) = server
         .post(
-            "/api/v1/team-agents",
+            "/api/v1/agents",
             &owner,
             json!({
                 "name": "Reviewer Bot",
                 "slug": "catalog-testlab-reviewer",
-                "instructions": "Updated instructions."
+                "system_prompt": "Updated instructions.",
+                "runtime": "opencode",
+                "command": "opencode"
             }),
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(status, StatusCode::CREATED, "{again}");
     assert_eq!(text(&again["id"]), agent_id, "{again}");
+    assert_eq!(
+        text(&again["system_prompt"]),
+        "Updated instructions.",
+        "{again}"
+    );
 
     let (status, team) = server
         .call(
             Method::GET,
-            "/api/v1/team-agents",
+            "/api/v1/agents",
             Some(&owner.token),
             Value::Null,
         )
@@ -4777,6 +4801,7 @@ async fn agent_market_catalog_yaml_and_team_agents() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{imported}");
     assert_eq!(text(&imported["name"]), "Imported Bot", "{imported}");
+    assert!(imported.get("agent").is_none(), "single flat DTO: {imported}");
 
     let (status, value) = server
         .post(
@@ -4795,7 +4820,7 @@ async fn agent_market_catalog_yaml_and_team_agents() {
     let (status, _) = server
         .call(
             Method::DELETE,
-            &format!("/api/v1/team-agents/{agent_id}"),
+            &format!("/api/v1/agents/{agent_id}"),
             Some(&owner.token),
             Value::Null,
         )
@@ -4804,12 +4829,12 @@ async fn agent_market_catalog_yaml_and_team_agents() {
     let (status, value) = server
         .call(
             Method::DELETE,
-            &format!("/api/v1/team-agents/{agent_id}"),
+            &format!("/api/v1/agents/{agent_id}"),
             Some(&owner.token),
             Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
 
     sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = $1")
         .bind(owner.user_id)
@@ -4827,9 +4852,15 @@ async fn agent_market_catalog_yaml_and_team_agents() {
     assert_eq!(status, StatusCode::OK);
     let (status, value) = server
         .post(
-            "/api/v1/team-agents",
+            "/api/v1/agents",
             &owner,
-            json!({ "name": "Viewer Bot", "slug": "catalog-x-y", "instructions": "no" }),
+            json!({
+                "name": "Viewer Bot",
+                "slug": "catalog-x-y",
+                "system_prompt": "no",
+                "runtime": "opencode",
+                "command": "opencode"
+            }),
         )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
@@ -12399,7 +12430,7 @@ async fn repo_study_browser_inspect_and_run_stop() {
 
 guarded_test! {
 #[tokio::test]
-async fn agents_dual_shape_list_create_patch_delete() {
+async fn agents_have_one_canonical_dto_and_team_agents_route_is_gone() {
     let Some(server) = server().await else {
         return;
     };
@@ -12422,80 +12453,82 @@ async fn agents_dual_shape_list_create_patch_delete() {
     let agents = listed["agents"].as_array().expect("agents envelope");
     let orchestrator = agents
         .iter()
-        .find(|agent| agent["type"] == "orchestrator")
+        .find(|agent| agent["slug"] == "orchestrator")
         .expect("orchestrator in list");
-    assert_eq!(orchestrator["availability"], "available", "{listed}");
+    assert_eq!(orchestrator["enabled"], true, "{listed}");
+    assert_eq!(orchestrator["runtime"], "orchestrator", "{listed}");
+    assert!(orchestrator["organization_id"].is_string(), "{listed}");
 
-    // Node-shaped create (Command Center register form).
+    // The removed /team-agents adapter must answer 404: /api/v1/agents is the only route.
+    for (method, path) in [
+        (Method::GET, "/api/v1/team-agents"),
+        (Method::POST, "/api/v1/team-agents"),
+        (Method::DELETE, "/api/v1/team-agents/00000000-0000-0000-0000-000000000001"),
+    ] {
+        let (status, _) = server
+            .call(method, path, Some(&owner.token), json!({}))
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+
     let (status, created) = server
         .post(
             "/api/v1/agents",
             &owner,
             json!({
                 "name": "UI Bot",
-                "provider": "herdr",
-                "type": "coding",
+                "runtime": "opencode",
+                "command": "opencode",
                 "model": "sonnet",
-                "systemPrompt": "Be helpful",
-                "capabilities": ["review"],
-                "supportedTools": ["git", "files"]
+                "system_prompt": "Be helpful",
+                "allowed_tools": ["git", "files"]
             }),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
-    assert_eq!(created["agent"]["provider"], "herdr", "{created}");
-    assert_eq!(created["agent"]["name"], "UI Bot", "{created}");
+    assert_eq!(created["name"], "UI Bot", "{created}");
     assert_eq!(created["runtime"], "opencode", "{created}");
-    assert_eq!(created["id"], created["agent"]["id"], "{created}");
+    assert!(created.get("agent").is_none(), "single flat DTO: {created}");
     let ui_bot_id = text(&created["id"]);
+    let list_fields: Vec<&str> = created
+        .as_object()
+        .expect("object")
+        .keys()
+        .map(String::as_str)
+        .collect();
 
     let (status, value) = server
         .post(
             "/api/v1/agents",
             &owner,
-            json!({ "name": "x", "provider": "herdr", "type": "coding" }),
+            json!({ "name": "x", "runtime": "opencode", "command": "opencode" }),
         )
         .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
-    assert_eq!(
-        text(&value["error"]),
-        "Agent name must be at least 2 characters",
-        "{value}"
-    );
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
 
-    // Rust-native create keeps working and also carries the merged agent.
-    let (status, rust_created) = server
+    let (status, value) = server
         .post(
             "/api/v1/agents",
             &owner,
-            json!({
-                "name": "Rust Bot",
-                "runtime": "opencode",
-                "command": "opencode",
-                "system_prompt": "hi",
-                "allowed_tools": ["git"]
-            }),
+            json!({ "name": "", "runtime": "opencode", "command": "opencode" }),
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{rust_created}");
-    assert_eq!(rust_created["agent"]["name"], "Rust Bot", "{rust_created}");
-    assert_eq!(rust_created["runtime"], "opencode", "{rust_created}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
 
-    // Node-shaped patch.
     let (status, patched) = server
         .call(
             Method::PATCH,
             &format!("/api/v1/agents/{ui_bot_id}"),
             Some(&owner.token),
-            json!({ "name": "UI Bot Two", "systemPrompt": "New prompt", "supportedTools": ["git"] }),
+            json!({ "name": "UI Bot Two", "system_prompt": "New prompt", "allowed_tools": ["git"] }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{patched}");
-    assert_eq!(patched["agent"]["name"], "UI Bot Two", "{patched}");
-    assert_eq!(patched["agent"]["systemPrompt"], "New prompt", "{patched}");
     assert_eq!(patched["name"], "UI Bot Two", "{patched}");
+    assert_eq!(patched["system_prompt"], "New prompt", "{patched}");
+    assert_eq!(patched["allowed_tools"], json!(["git"]), "{patched}");
+    assert!(patched.get("agent").is_none(), "single flat DTO: {patched}");
 
-    // Rust-shaped patch (smoke-api style).
     let (status, patched) = server
         .call(
             Method::PATCH,
@@ -12506,7 +12539,6 @@ async fn agents_dual_shape_list_create_patch_delete() {
         .await;
     assert_eq!(status, StatusCode::OK, "{patched}");
     assert_eq!(patched["model"], "m2", "{patched}");
-    assert_eq!(patched["agent"]["model"], "m2", "{patched}");
 
     let (status, single) = server
         .call(
@@ -12517,7 +12549,18 @@ async fn agents_dual_shape_list_create_patch_delete() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{single}");
-    assert_eq!(single["agent"]["id"], ui_bot_id, "{single}");
+    assert_eq!(single["id"], ui_bot_id, "{single}");
+    assert!(single.get("agent").is_none(), "single flat DTO: {single}");
+    let mut single_fields: Vec<&str> = single
+        .as_object()
+        .expect("object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut create_fields = list_fields.clone();
+    create_fields.sort_unstable();
+    single_fields.sort_unstable();
+    assert_eq!(single_fields, create_fields, "create, get and list share one DTO");
 
     let (status, deleted) = server
         .call(
@@ -12534,7 +12577,7 @@ async fn agents_dual_shape_list_create_patch_delete() {
 
 guarded_test! {
 #[tokio::test]
-async fn agent_node_profile_fields_round_trip_and_caps() {
+async fn agent_profile_fields_round_trip_and_caps() {
     let Some(server) = server().await else {
         return;
     };
@@ -12554,35 +12597,35 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
             &owner,
             json!({
                 "name": "Field Bot",
-                "provider": "herdr",
-                "type": "coding",
+                "runtime": "opencode",
+                "command": "opencode",
                 "model": "auto",
-                "systemPrompt": "Keep every profile field",
-                "capabilities": ["coding", "v02-backend"],
-                "supportedTools": ["git", "shell"],
-                "assignedProjectId": project_id,
-                "assignedVerticalIds": ["v02-backend"],
-                "assignedSkillSlugs": ["skill-a", "skill-b"],
-                "assignedMcpServerIds": ["mcp-a"],
-                "assignedPluginIds": ["plugin-a"],
-                "preferredCliId": "codex",
-                "maxConcurrentRuns": 4,
-                "maxCostPerRunUsd": 12.5
+                "system_prompt": "Keep every profile field",
+                "allowed_tools": ["git", "shell"],
+                "project_id": project_id,
+                "assigned_vertical_ids": ["v02-backend"],
+                "assigned_skill_slugs": ["skill-a", "skill-b"],
+                "assigned_mcp_server_ids": ["mcp-a"],
+                "assigned_plugin_ids": ["plugin-a"],
+                "preferred_cli_id": "codex",
+                "max_concurrent_runs": 4,
+                "max_cost_per_run_usd": 12.5,
+                "project_permissions": [project_id]
             }),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let agent_id = text(&created["id"]);
-    let agent = &created["agent"];
-    assert_eq!(agent["assignedVerticalIds"], json!(["v02-backend"]));
-    assert_eq!(agent["assignedSkillSlugs"], json!(["skill-a", "skill-b"]));
-    assert_eq!(agent["assignedMcpServerIds"], json!(["mcp-a"]));
-    assert_eq!(agent["assignedPluginIds"], json!(["plugin-a"]));
-    assert_eq!(agent["preferredCliId"], "codex");
-    assert_eq!(agent["maxConcurrentRuns"], 4);
-    assert_eq!(agent["maxCostPerRunUsd"].as_f64(), Some(12.5));
-    assert_eq!(agent["projectPermissions"], json!([project_id]));
-    assert_eq!(agent["assignedProjectId"], project_id);
+    let agent = &created;
+    assert_eq!(agent["assigned_vertical_ids"], json!(["v02-backend"]));
+    assert_eq!(agent["assigned_skill_slugs"], json!(["skill-a", "skill-b"]));
+    assert_eq!(agent["assigned_mcp_server_ids"], json!(["mcp-a"]));
+    assert_eq!(agent["assigned_plugin_ids"], json!(["plugin-a"]));
+    assert_eq!(agent["preferred_cli_id"], "codex");
+    assert_eq!(agent["max_concurrent_runs"], 4);
+    assert_eq!(agent["max_cost_per_run_usd"].as_f64(), Some(12.5));
+    assert_eq!(agent["project_permissions"], json!([project_id]));
+    assert_eq!(agent["project_id"], project_id);
 
     // A refresh reads the same profile back instead of dropping it.
     let (status, fetched) = server
@@ -12594,16 +12637,16 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{fetched}");
-    let fetched_agent = &fetched["agent"];
+    let fetched_agent = &fetched;
     assert_eq!(
-        fetched_agent["assignedSkillSlugs"],
+        fetched_agent["assigned_skill_slugs"],
         json!(["skill-a", "skill-b"])
     );
-    assert_eq!(fetched_agent["assignedMcpServerIds"], json!(["mcp-a"]));
-    assert_eq!(fetched_agent["assignedPluginIds"], json!(["plugin-a"]));
-    assert_eq!(fetched_agent["preferredCliId"], "codex");
-    assert_eq!(fetched_agent["maxConcurrentRuns"], 4);
-    assert_eq!(fetched_agent["maxCostPerRunUsd"].as_f64(), Some(12.5));
+    assert_eq!(fetched_agent["assigned_mcp_server_ids"], json!(["mcp-a"]));
+    assert_eq!(fetched_agent["assigned_plugin_ids"], json!(["plugin-a"]));
+    assert_eq!(fetched_agent["preferred_cli_id"], "codex");
+    assert_eq!(fetched_agent["max_concurrent_runs"], 4);
+    assert_eq!(fetched_agent["max_cost_per_run_usd"].as_f64(), Some(12.5));
 
     let (status, patched) = server
         .call(
@@ -12613,31 +12656,31 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
             json!({
                 "name": "Field Bot Two",
                 "model": "sonnet",
-                "systemPrompt": "Updated profile",
-                "supportedTools": ["git", "tests"],
-                "assignedVerticalIds": ["v03-frontend"],
-                "assignedSkillSlugs": ["skill-c", "skill-d"],
-                "assignedMcpServerIds": ["mcp-b"],
-                "assignedPluginIds": ["plugin-b", "plugin-c"],
-                "preferredCliId": "claude-code",
-                "maxConcurrentRuns": 99,
-                "maxCostPerRunUsd": 999,
-                "projectPermissions": [project_id]
+                "system_prompt": "Updated profile",
+                "allowed_tools": ["git", "tests"],
+                "assigned_vertical_ids": ["v03-frontend"],
+                "assigned_skill_slugs": ["skill-c", "skill-d"],
+                "assigned_mcp_server_ids": ["mcp-b"],
+                "assigned_plugin_ids": ["plugin-b", "plugin-c"],
+                "preferred_cli_id": "claude-code",
+                "max_concurrent_runs": 99,
+                "max_cost_per_run_usd": 999,
+                "project_permissions": [project_id]
             }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{patched}");
-    let agent = &patched["agent"];
+    let agent = &patched;
     assert_eq!(agent["name"], "Field Bot Two");
-    assert_eq!(agent["systemPrompt"], "Updated profile");
-    assert_eq!(agent["assignedVerticalIds"], json!(["v03-frontend"]));
-    assert_eq!(agent["assignedSkillSlugs"], json!(["skill-c", "skill-d"]));
-    assert_eq!(agent["assignedMcpServerIds"], json!(["mcp-b"]));
-    assert_eq!(agent["assignedPluginIds"], json!(["plugin-b", "plugin-c"]));
-    assert_eq!(agent["preferredCliId"], "claude-code");
-    assert_eq!(agent["maxConcurrentRuns"], 10);
-    assert_eq!(agent["maxCostPerRunUsd"].as_f64(), Some(500.0));
-    assert_eq!(agent["projectPermissions"], json!([project_id]));
+    assert_eq!(agent["system_prompt"], "Updated profile");
+    assert_eq!(agent["assigned_vertical_ids"], json!(["v03-frontend"]));
+    assert_eq!(agent["assigned_skill_slugs"], json!(["skill-c", "skill-d"]));
+    assert_eq!(agent["assigned_mcp_server_ids"], json!(["mcp-b"]));
+    assert_eq!(agent["assigned_plugin_ids"], json!(["plugin-b", "plugin-c"]));
+    assert_eq!(agent["preferred_cli_id"], "claude-code");
+    assert_eq!(agent["max_concurrent_runs"], 10);
+    assert_eq!(agent["max_cost_per_run_usd"].as_f64(), Some(500.0));
+    assert_eq!(agent["project_permissions"], json!([project_id]));
 
     let (status, fetched) = server
         .call(
@@ -12648,26 +12691,25 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{fetched}");
-    let fetched_agent = &fetched["agent"];
+    let fetched_agent = &fetched;
     assert_eq!(
-        fetched_agent["assignedVerticalIds"],
+        fetched_agent["assigned_vertical_ids"],
         json!(["v03-frontend"])
     );
     assert_eq!(
-        fetched_agent["assignedSkillSlugs"],
+        fetched_agent["assigned_skill_slugs"],
         json!(["skill-c", "skill-d"])
     );
-    assert_eq!(fetched_agent["assignedMcpServerIds"], json!(["mcp-b"]));
+    assert_eq!(fetched_agent["assigned_mcp_server_ids"], json!(["mcp-b"]));
     assert_eq!(
-        fetched_agent["assignedPluginIds"],
+        fetched_agent["assigned_plugin_ids"],
         json!(["plugin-b", "plugin-c"])
     );
-    assert_eq!(fetched_agent["preferredCliId"], "claude-code");
-    assert_eq!(fetched_agent["maxConcurrentRuns"], 10);
-    assert_eq!(fetched_agent["maxCostPerRunUsd"].as_f64(), Some(500.0));
+    assert_eq!(fetched_agent["preferred_cli_id"], "claude-code");
+    assert_eq!(fetched_agent["max_concurrent_runs"], 10);
+    assert_eq!(fetched_agent["max_cost_per_run_usd"].as_f64(), Some(500.0));
 
-    // Rust-native registrations keep working with defaults, and seeded core verticals keep
-    // their slug fallback in the Command Center shape.
+    // Rust-native registrations keep working with defaults, and seeded verticals stay flat.
     let (status, rust_created) = server
         .post(
             "/api/v1/agents",
@@ -12679,7 +12721,7 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
             }),
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{rust_created}");
+    assert_eq!(status, StatusCode::CREATED, "{rust_created}");
     let rust_id = text(&rust_created["id"]);
     let (status, rust_single) = server
         .call(
@@ -12690,12 +12732,12 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{rust_single}");
-    assert_eq!(rust_single["agent"]["assignedSkillSlugs"], json!([]));
-    assert_eq!(rust_single["agent"]["assignedMcpServerIds"], json!([]));
-    assert_eq!(rust_single["agent"]["assignedPluginIds"], json!([]));
-    assert_eq!(rust_single["agent"]["maxConcurrentRuns"], 3);
+    assert_eq!(rust_single["assigned_skill_slugs"], json!([]));
+    assert_eq!(rust_single["assigned_mcp_server_ids"], json!([]));
+    assert_eq!(rust_single["assigned_plugin_ids"], json!([]));
+    assert_eq!(rust_single["max_concurrent_runs"], 3);
     assert_eq!(
-        rust_single["agent"]["maxCostPerRunUsd"].as_f64(),
+        rust_single["max_cost_per_run_usd"].as_f64(),
         Some(10.0)
     );
 
@@ -12714,10 +12756,10 @@ async fn agent_node_profile_fields_round_trip_and_caps() {
         .iter()
         .find(|agent| agent["slug"] == "v02-backend")
         .expect("seeded vertical agent");
-    assert_eq!(vertical["assignedVerticalIds"], json!(["v02-backend"]));
-    assert_eq!(vertical["assignedSkillSlugs"], json!([]));
-    assert_eq!(vertical["maxConcurrentRuns"], 3);
-    assert_eq!(vertical["maxCostPerRunUsd"].as_f64(), Some(10.0));
+    assert_eq!(vertical["assigned_vertical_ids"], json!([]));
+    assert_eq!(vertical["assigned_skill_slugs"], json!([]));
+    assert_eq!(vertical["max_concurrent_runs"], 3);
+    assert_eq!(vertical["max_cost_per_run_usd"].as_f64(), Some(10.0));
 }
 }
 
@@ -16313,7 +16355,7 @@ async fn runs_command_center_compat_keeps_swarm_contract() {
         .and_then(|items| {
             items
                 .iter()
-                .find(|agent| agent["type"] == "orchestrator")
+                .find(|agent| agent["slug"] == "orchestrator")
                 .and_then(|agent| agent["id"].as_str())
         })
         .map(str::to_string)

@@ -136,7 +136,9 @@
             "description": "Agents retrieved",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AgentListResponse"
+                }
               }
             }
           },
@@ -170,34 +172,20 @@
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": {}
+              "schema": {
+                "$ref": "#/components/schemas/CreateAgentPayload"
+              }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "Agent registered (Rust-native shape)",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
           "201": {
-            "description": "Agent registered (Command Center shape)",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
+            "description": "Agent registered",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
+                  "$ref": "#/components/schemas/AgentRegistration"
                 }
               }
             }
@@ -214,6 +202,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
             "content": {
               "application/json": {
                 "schema": {
@@ -865,7 +863,9 @@
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": {}
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentPayload"
+              }
             }
           },
           "required": true
@@ -875,7 +875,9 @@
             "description": "Agent updated",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRegistration"
+                }
               }
             }
           },
@@ -18577,165 +18579,6 @@
         }
       }
     },
-    "/api/v1/team-agents": {
-      "get": {
-        "tags": [
-          "agents"
-        ],
-        "operationId": "list_team_agents",
-        "responses": {
-          "200": {
-            "description": "Organization agents",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamAgentsResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "agents"
-        ],
-        "operationId": "create_team_agent",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateTeamAgentPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Agent installed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamAgentIdResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/team-agents/{agent_id}": {
-      "delete": {
-        "tags": [
-          "agents"
-        ],
-        "operationId": "delete_team_agent",
-        "parameters": [
-          {
-            "name": "agent_id",
-            "in": "path",
-            "description": "Agent identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Agent removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Agent id required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Insufficient permissions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Agent not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/team/members": {
       "get": {
         "tags": [
@@ -23406,6 +23249,20 @@
           }
         }
       },
+      "AgentListResponse": {
+        "type": "object",
+        "required": [
+          "agents"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRegistration"
+            }
+          }
+        }
+      },
       "AgentNode": {
         "type": "object",
         "required": [
@@ -26465,6 +26322,30 @@
               "type": "string"
             }
           },
+          "assigned_mcp_server_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_plugin_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_skill_slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_vertical_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "command": {
             "type": "string"
           },
@@ -26486,6 +26367,20 @@
               "type": "string"
             }
           },
+          "max_concurrent_runs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_cost_per_run_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "model": {
             "type": [
               "string",
@@ -26495,12 +26390,24 @@
           "name": {
             "type": "string"
           },
+          "preferred_cli_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "project_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid"
+          },
+          "project_permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "runtime": {
             "type": "string"
@@ -27527,29 +27434,6 @@
           },
           "title": {
             "type": "string"
-          }
-        }
-      },
-      "CreateTeamAgentPayload": {
-        "type": "object",
-        "properties": {
-          "instructions": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "slug": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -33785,6 +33669,7 @@
         "type": "object",
         "required": [
           "entries",
+          "scoped_entries",
           "decisions",
           "lessons"
         ],
@@ -33806,6 +33691,13 @@
             "items": {
               "$ref": "#/components/schemas/Lesson"
             }
+          },
+          "scoped_entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopedBrainEntry"
+            },
+            "description": "Active (or requested status) scoped notes in this organization whose title, body or tags\nmatch the query, excluding private owner notes."
           }
         }
       },
@@ -38387,18 +38279,6 @@
           }
         }
       },
-      "TeamAgentIdResponse": {
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      },
       "TeamAgentRef": {
         "type": "object",
         "required": [
@@ -38415,20 +38295,6 @@
           },
           "role": {
             "type": "string"
-          }
-        }
-      },
-      "TeamAgentsResponse": {
-        "type": "object",
-        "required": [
-          "agents"
-        ],
-        "properties": {
-          "agents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AgentRegistration"
-            }
           }
         }
       },
@@ -38742,6 +38608,42 @@
               "type": "string"
             }
           },
+          "assigned_mcp_server_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_plugin_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_skill_slugs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigned_vertical_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "command": {
             "type": [
               "string",
@@ -38775,11 +38677,53 @@
               "type": "string"
             }
           },
+          "max_concurrent_runs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_cost_per_run_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "model": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preferred_cli_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "project_permissions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           },
           "system_prompt": {
             "type": [
