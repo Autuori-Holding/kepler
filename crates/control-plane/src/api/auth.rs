@@ -909,7 +909,7 @@ async fn github_identity(
         .name
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
-        .or_else(|| Some(user.login));
+        .or(Some(user.login));
     Ok((email, name))
 }
 
