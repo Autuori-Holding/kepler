@@ -365,8 +365,8 @@ pub struct OidcProviderPublic {
 fn oidc_providers() -> Vec<OidcProviderPublic> {
     let env = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
     let github = (
-        env("OIDC_GITHUB_CLIENT_ID"),
-        env("OIDC_GITHUB_CLIENT_SECRET"),
+        env("KEPLER_GITHUB_CLIENT_ID").or_else(|| env("OIDC_GITHUB_CLIENT_ID")),
+        env("KEPLER_GITHUB_CLIENT_SECRET").or_else(|| env("OIDC_GITHUB_CLIENT_SECRET")),
     );
     let google = (
         env("OIDC_GOOGLE_CLIENT_ID"),
@@ -825,9 +825,11 @@ async fn github_identity(
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     };
-    let client_id = env_value("OIDC_GITHUB_CLIENT_ID")
+    let client_id = env_value("KEPLER_GITHUB_CLIENT_ID")
+        .or_else(|| env_value("OIDC_GITHUB_CLIENT_ID"))
         .ok_or_else(|| "GitHub sign-in is not configured".to_string())?;
-    let client_secret = env_value("OIDC_GITHUB_CLIENT_SECRET")
+    let client_secret = env_value("KEPLER_GITHUB_CLIENT_SECRET")
+        .or_else(|| env_value("OIDC_GITHUB_CLIENT_SECRET"))
         .ok_or_else(|| "GitHub sign-in is not configured".to_string())?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))

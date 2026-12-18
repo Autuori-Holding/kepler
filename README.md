@@ -107,7 +107,7 @@ allowlist empty both routes answer 404 and email/password keeps working. The bro
 Firebase SDK only when the Google button is pressed; the policy in `web/nginx.conf` allows `gstatic`,
 `identitytoolkit`, `securetoken` and the Firebase auth frame.
 
-GitHub sign-in uses an OAuth App: set `OIDC_GITHUB_CLIENT_ID` and `OIDC_GITHUB_CLIENT_SECRET`, with
+GitHub sign-in uses an OAuth App: set `KEPLER_GITHUB_CLIENT_ID` and `KEPLER_GITHUB_CLIENT_SECRET` (or the `OIDC_GITHUB_*` aliases), with
 callback URL `https://<host>/api/v1/auth/oidc/callback/github`. The browser goes through
 `GET /api/v1/auth/oidc/login/github`; the callback reads the verified primary email from GitHub, applies
 the same allowlist/existing-user rule and returns a one-time code that
