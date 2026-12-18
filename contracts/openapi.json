@@ -8539,6 +8539,37 @@
         }
       }
     },
+    "/api/v1/cloud/gcp/instances": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "List the GCP VM instances visible to the calling organization",
+        "operationId": "gcp_instances",
+        "responses": {
+          "200": {
+            "description": "GCP VM instances",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GcpInstancesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/gcp/projects": {
       "get": {
         "tags": [
@@ -31180,6 +31211,65 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "GcpInstance": {
+        "type": "object",
+        "required": [
+          "name",
+          "zone",
+          "status",
+          "machine_type"
+        ],
+        "properties": {
+          "creation_timestamp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "external_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "internal_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machine_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        }
+      },
+      "GcpInstancesResponse": {
+        "type": "object",
+        "required": [
+          "configured",
+          "instances"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GcpInstance"
+            }
           }
         }
       },

@@ -8,8 +8,11 @@
 //! GCP, Deploys and Billing data reads stay on-demand with short cache and
 //! history in the database; no background sync.
 
+use std::collections::HashMap;
 use std::fs;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::{
     extract::{Path, State},
@@ -17,7 +20,14 @@ use axum::{
     routing::{delete, get},
     Json, Router,
 };
+use base64::{
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    Engine as _,
+};
 use chrono::{DateTime, Utc};
+use ring::rand::SystemRandom;
+use ring::rsa::KeyPair;
+use ring::signature::RSA_PKCS1_SHA256;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
@@ -28,6 +38,11 @@ use crate::{
     api::auth::require_auth, api::guards::require_writer, audit::audit_best_effort,
     audit::NewAudit, error::ApiError, state::AppState, store_core::secrets,
 };
+
+const GOOGLE_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
+const COMPUTE_BASE: &str = "https://compute.googleapis.com/compute/v1";
+const CLOUD_PLATFORM_SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
+const GCP_CACHE_TTL: Duration = Duration::from_secs(60);
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -44,17 +59,76 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/cloud/credentials/{id}", delete(delete_credential))
         .route("/api/v1/cloud/gcp/projects", get(gcp_projects))
+        .route("/api/v1/cloud/gcp/instances", get(gcp_instances))
         .route("/api/v1/cloud/deploys/jobs", get(list_deploy_jobs))
+}
+
+#[derive(Clone)]
+struct CachedGcpToken {
+    cache_key: String,
+    token: String,
+    expires_at: i64,
+}
+
+type GcpInstanceCache = Arc<Mutex<HashMap<Uuid, (Instant, Vec<GcpInstance>)>>>;
+
+#[derive(Clone, Default)]
+pub struct CloudCache {
+    gcp_token: Arc<Mutex<Option<CachedGcpToken>>>,
+    gcp_instances: GcpInstanceCache,
 }
 
 #[derive(Clone)]
 pub struct CloudStore {
     pub db: PgPool,
+    cache: CloudCache,
 }
 
 impl CloudStore {
     pub fn new(db: PgPool) -> Self {
-        Self { db }
+        Self {
+            db,
+            cache: CloudCache::default(),
+        }
+    }
+
+    fn cached_instances(&self, organization_id: Uuid) -> Option<Vec<GcpInstance>> {
+        let guard = self
+            .cache
+            .gcp_instances
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        guard
+            .get(&organization_id)
+            .and_then(|(at, rows)| (at.elapsed() < GCP_CACHE_TTL).then(|| rows.clone()))
+    }
+
+    fn cache_instances(&self, organization_id: Uuid, rows: &[GcpInstance]) {
+        let mut guard = self
+            .cache
+            .gcp_instances
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        guard.insert(organization_id, (Instant::now(), rows.to_vec()));
+    }
+
+    /// The newest sealed GCP service account JSON of an organization, unsealed.
+    pub async fn latest_gcp_credential(
+        &self,
+        organization_id: Uuid,
+    ) -> Result<Option<String>, ApiError> {
+        let row: Option<(Uuid, String)> = sqlx::query_as(
+            "SELECT id, sealed_secret FROM cloud_credentials
+             WHERE organization_id = $1 AND provider = 'gcp'
+             ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(organization_id)
+        .fetch_optional(&self.db)
+        .await
+        .map_err(ApiError::internal)?;
+        Ok(row.and_then(|(id, sealed)| {
+            secrets::unseal_secret(&sealed, &format!("cloud_credential:{id}"))
+        }))
     }
 
     pub async fn list_resources(
@@ -267,6 +341,463 @@ pub struct CloudDeployJob {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct GcpInstance {
+    pub name: String,
+    pub zone: String,
+    pub status: String,
+    pub machine_type: String,
+    pub internal_ip: Option<String>,
+    pub external_ip: Option<String>,
+    pub creation_timestamp: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct GcpInstancesResponse {
+    pub configured: bool,
+    pub instances: Vec<GcpInstance>,
+}
+
+/// RFC 4648 base64url without padding.
+fn base64url(data: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(data)
+}
+
+/// Returns the last non-empty segment of a URI path (for example the zone name
+/// in `.../zones/europe-west1-b`).
+fn last_segment(value: &str) -> String {
+    value.rsplit('/').next().unwrap_or(value).to_string()
+}
+
+/// Percent-encodes every byte outside the unreserved set (RFC 3986).
+fn encode_segment(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            byte => out.push_str(&format!("{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Decodes a PEM private key block (PKCS#1, PKCS#8 or OpenSSL "BEGIN EC PRIVATE KEY").
+fn decode_pem_private_key(pem: &str) -> Option<Vec<u8>> {
+    let mut body = String::new();
+    for line in pem.lines() {
+        let line = line.trim();
+        if line.starts_with("-----") || line.is_empty() {
+            continue;
+        }
+        body.push_str(line);
+    }
+    STANDARD.decode(body).ok()
+}
+
+/// Signs `message` with an RSA PKCS#1 v1.5 SHA-256 key.
+fn sign_rs256(private_key_pem: &str, message: &[u8]) -> Result<Vec<u8>, String> {
+    let der = decode_pem_private_key(private_key_pem)
+        .ok_or_else(|| "invalid service account private key PEM".to_string())?;
+    let key_pair =
+        KeyPair::from_pkcs8(&der).map_err(|_| "invalid service account private key".to_string())?;
+    let mut signature = vec![0u8; key_pair.public().modulus_len()];
+    let rng = SystemRandom::new();
+    key_pair
+        .sign(&RSA_PKCS1_SHA256, &rng, message, &mut signature)
+        .map_err(|_| "failed to sign service account JWT".to_string())?;
+    Ok(signature)
+}
+
+/// Returns the base64url(JWT header) and base64url(JWT claims) for a Google
+/// service account JWT grant, deterministic for a given instant.
+fn gcp_jwt_parts(client_email: &str, token_uri: &str, now: i64) -> (String, String) {
+    let header = serde_json::to_string(&json!({ "alg": "RS256", "typ": "JWT" })).unwrap();
+    let claims = serde_json::to_string(&json!({
+        "iss": client_email,
+        "scope": CLOUD_PLATFORM_SCOPE,
+        "aud": token_uri,
+        "iat": now,
+        "exp": now + 3600,
+    }))
+    .unwrap();
+    (base64url(header.as_bytes()), base64url(claims.as_bytes()))
+}
+
+/// Builds the full service account JWT assertion for the Google OAuth 2.0
+/// JWT bearer grant.
+fn service_account_jwt(
+    private_key_pem: &str,
+    client_email: &str,
+    token_uri: &str,
+    now: i64,
+) -> Result<String, String> {
+    let (header, claims) = gcp_jwt_parts(client_email, token_uri, now);
+    let signing_input = format!("{header}.{claims}");
+    let signature = sign_rs256(private_key_pem, signing_input.as_bytes())?;
+    Ok(format!("{signing_input}.{}", base64url(&signature)))
+}
+
+/// Parses a service account document given as JSON, base64(JSON) or an
+/// environment lookup producing either shape. Whitespace is tolerated.
+fn service_account_from_text(text: &str) -> Option<serde_json::Value> {
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(text.trim()) {
+        if value.is_object() {
+            return Some(value);
+        }
+    }
+    let cleaned: String = text
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    let decoded = STANDARD
+        .decode(&cleaned)
+        .or_else(|_| URL_SAFE_NO_PAD.decode(&cleaned))
+        .ok()?;
+    let text = String::from_utf8(decoded).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    value.is_object().then_some(value)
+}
+
+/// The `GOOGLE_APPLICATION_CREDENTIALS_*` deployment environment fallback.
+fn service_account_from_env(lookup: &impl Fn(&str) -> Option<String>) -> Option<serde_json::Value> {
+    if let Some(encoded) = lookup("GOOGLE_APPLICATION_CREDENTIALS_BASE64") {
+        if !encoded.is_empty() {
+            let decoded = STANDARD
+                .decode(&encoded)
+                .or_else(|_| URL_SAFE_NO_PAD.decode(&encoded))
+                .ok()?;
+            let text = String::from_utf8(decoded).ok()?;
+            let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+            if value.is_object() {
+                return Some(value);
+            }
+        }
+    }
+    let path = lookup("GOOGLE_APPLICATION_CREDENTIALS")?;
+    if path.is_empty() {
+        return None;
+    }
+    let text = fs::read_to_string(path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    value.is_object().then_some(value)
+}
+
+fn env_configured_projects(lookup: &impl Fn(&str) -> Option<String>) -> Vec<String> {
+    lookup("GCP_PROJECT_ID")
+        .map(|value| {
+            value
+                .split(',')
+                .map(|part| part.trim().to_string())
+                .filter(|part| !part.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Mints a short-lived Google access token from a service account document.
+async fn gcp_service_token(
+    store: &CloudStore,
+    service_account: &serde_json::Value,
+) -> Result<String, String> {
+    let client_email = service_account
+        .get("client_email")
+        .and_then(|value| value.as_str())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "service account client_email missing".to_string())?;
+    let token_uri = service_account
+        .get("token_uri")
+        .and_then(|value| value.as_str())
+        .filter(|value| !value.is_empty())
+        .unwrap_or(GOOGLE_TOKEN_URI)
+        .to_string();
+    let private_key = service_account
+        .get("private_key")
+        .and_then(|value| value.as_str())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "service account private_key missing".to_string())?
+        .replace("\\n", "\n");
+    let now = unix_now();
+    let cache_key = format!("{client_email}|{token_uri}");
+    {
+        let guard = store
+            .cache
+            .gcp_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(cached) = guard.as_ref() {
+            if cached.cache_key == cache_key && now + 60 < cached.expires_at {
+                return Ok(cached.token.clone());
+            }
+        }
+    }
+    let assertion = service_account_jwt(&private_key, client_email, &token_uri, now)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|error| format!("HTTP client error: {error}"))?;
+    let response = client
+        .post(&token_uri)
+        .form(&[
+            ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"),
+            ("assertion", assertion.as_str()),
+        ])
+        .send()
+        .await
+        .map_err(|error| format!("service account token request failed: {error}"))?;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!(
+            "service account token request failed: HTTP {}",
+            status.as_u16()
+        ));
+    }
+    let parsed: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|_| "service account token response invalid JSON".to_string())?;
+    let token = parsed
+        .get("access_token")
+        .and_then(|value| value.as_str())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "service account token response missing access_token".to_string())?
+        .to_string();
+    let expires_in = parsed
+        .get("expires_in")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(3600)
+        .max(1);
+    let ttl = if expires_in > 120 {
+        expires_in - 60
+    } else {
+        expires_in
+    };
+    let mut guard = store
+        .cache
+        .gcp_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    *guard = Some(CachedGcpToken {
+        cache_key,
+        token: token.clone(),
+        expires_at: now + ttl,
+    });
+    Ok(token)
+}
+
+/// Extracts VM instances from one Compute Engine `aggregatedList` page.
+fn parse_aggregated_instances(value: &serde_json::Value) -> Vec<GcpInstance> {
+    let mut out = Vec::new();
+    let items = value.get("items").and_then(|value| value.as_object());
+    let Some(items) = items else { return out };
+    for (zone_key, item) in items {
+        let zone = last_segment(zone_key);
+        let Some(zone_instances) = item.get("instances").and_then(|value| value.as_array()) else {
+            continue;
+        };
+        for instance in zone_instances {
+            let mut internal_ip = None;
+            let mut external_ip = None;
+            if let Some(networks) = instance
+                .get("networkInterfaces")
+                .and_then(|value| value.as_array())
+            {
+                for network in networks {
+                    if internal_ip.is_none() {
+                        internal_ip = network
+                            .get("networkIP")
+                            .and_then(|value| value.as_str())
+                            .filter(|value| !value.is_empty())
+                            .map(str::to_string);
+                    }
+                    if external_ip.is_none() {
+                        if let Some(configs) = network
+                            .get("accessConfigs")
+                            .and_then(|value| value.as_array())
+                        {
+                            for config in configs {
+                                if let Some(nat) = config
+                                    .get("natIP")
+                                    .and_then(|value| value.as_str())
+                                    .filter(|value| !value.is_empty())
+                                {
+                                    external_ip = Some(nat.to_string());
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            out.push(GcpInstance {
+                name: instance
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                zone: zone.clone(),
+                status: instance
+                    .get("status")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("UNKNOWN")
+                    .to_string(),
+                machine_type: instance
+                    .get("machineType")
+                    .and_then(|value| value.as_str())
+                    .map(last_segment)
+                    .unwrap_or_default(),
+                internal_ip,
+                external_ip,
+                creation_timestamp: instance
+                    .get("creationTimestamp")
+                    .and_then(|value| value.as_str())
+                    .map(str::to_string),
+            });
+        }
+    }
+    out
+}
+
+async fn project_instances(
+    client: &reqwest::Client,
+    token: &str,
+    project: &str,
+) -> Result<Vec<GcpInstance>, String> {
+    let mut out = Vec::new();
+    let mut page_token: Option<String> = None;
+    loop {
+        let mut url = format!(
+            "{COMPUTE_BASE}/projects/{}/aggregated/instances?maxResults=500",
+            encode_segment(project)
+        );
+        if let Some(token) = &page_token {
+            url.push_str("&pageToken=");
+            url.push_str(&encode_segment(token));
+        }
+        let value: serde_json::Value = client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|error| format!("instance list request failed: {error}"))?
+            .error_for_status()
+            .map_err(|error| {
+                format!(
+                    "instance list failed: HTTP {}",
+                    error.status().map(|code| code.as_u16()).unwrap_or(0)
+                )
+            })?
+            .json()
+            .await
+            .map_err(|error| format!("instance list response invalid JSON: {error}"))?;
+        out.extend(parse_aggregated_instances(&value));
+        page_token = value
+            .get("nextPageToken")
+            .and_then(|value| value.as_str())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        if page_token.is_none() {
+            break;
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/cloud/gcp/instances",
+    tag = "cloud",
+    summary = "List the GCP VM instances visible to the calling organization",
+    responses(
+        (status = 200, description = "GCP VM instances", body = GcpInstancesResponse),
+        (status = 401, description = "Missing or invalid session", body = crate::error::ApiError)
+    )
+)]
+pub async fn gcp_instances(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<GcpInstancesResponse>, ApiError> {
+    let context = require_auth(&state, &headers).await?;
+    let store = state.cloud.clone();
+
+    if let Some(instances) = store.cached_instances(context.organization.id) {
+        return Ok(Json(GcpInstancesResponse {
+            configured: true,
+            instances,
+        }));
+    }
+
+    let credential_text = store.latest_gcp_credential(context.organization.id).await?;
+    let service_account = credential_text
+        .as_deref()
+        .and_then(service_account_from_text)
+        .or_else(|| service_account_from_env(&|key| std::env::var(key).ok()));
+    let Some(service_account) = service_account else {
+        return Ok(Json(GcpInstancesResponse {
+            configured: false,
+            instances: Vec::new(),
+        }));
+    };
+
+    let token = match gcp_service_token(&store, &service_account).await {
+        Ok(token) => token,
+        Err(error) => {
+            tracing::warn!(%error, "GCP service account token request failed");
+            return Ok(Json(GcpInstancesResponse {
+                configured: true,
+                instances: Vec::new(),
+            }));
+        }
+    };
+
+    let mut projects = env_configured_projects(&|key| std::env::var(key).ok());
+    if projects.is_empty() {
+        if let Some(project_id) = service_account
+            .get("project_id")
+            .and_then(|value| value.as_str())
+            .filter(|value| !value.is_empty())
+        {
+            projects.push(project_id.to_string());
+        }
+    }
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => {
+            tracing::warn!(%error, "GCP HTTP client error");
+            return Ok(Json(GcpInstancesResponse {
+                configured: true,
+                instances: Vec::new(),
+            }));
+        }
+    };
+
+    let mut instances = Vec::new();
+    for project in &projects {
+        match project_instances(&client, &token, project).await {
+            Ok(mut rows) => instances.append(&mut rows),
+            Err(error) => tracing::warn!(%error, project = %project, "GCP instance list failed"),
+        }
+    }
+
+    store.cache_instances(context.organization.id, &instances);
+    Ok(Json(GcpInstancesResponse {
+        configured: true,
+        instances,
+    }))
+}
+
 // ---------------------------------------------------------------------------
 // Slice 1: read-only OVH host state (kept from the first delivery).
 
@@ -455,15 +986,7 @@ fn ovh_config_from(lookup: &impl Fn(&str) -> Option<String>) -> OvhConfig {
 }
 
 fn gcp_projects_from_env(lookup: &impl Fn(&str) -> Option<String>) -> GcpProjectsResponse {
-    let configured_projects: Vec<String> = lookup("GCP_PROJECT_ID")
-        .map(|value| {
-            value
-                .split(',')
-                .map(|part| part.trim().to_string())
-                .filter(|part| !part.is_empty())
-                .collect()
-        })
-        .unwrap_or_default();
+    let configured_projects = env_configured_projects(lookup);
 
     GcpProjectsResponse {
         configured: !configured_projects.is_empty(),
@@ -898,5 +1421,126 @@ mod tests {
         assert!(!status.hostname.is_empty());
         assert!(!status.kernel.is_empty());
         assert!(matches!(status.arch, true | false));
+    }
+
+    #[test]
+    fn service_account_from_text_accepts_json_and_base64() {
+        let json = r#"{"client_email":"sa@project.iam.gserviceaccount.com","private_key":"fake"}"#;
+        assert!(service_account_from_text(json).is_some());
+        let encoded = base64url(json.as_bytes());
+        assert!(service_account_from_text(&encoded).is_some());
+        assert!(service_account_from_text("not json at all").is_none());
+        assert!(service_account_from_text("[1,2]").is_none());
+    }
+
+    fn base64url_decode(input: &str) -> Vec<u8> {
+        URL_SAFE_NO_PAD.decode(input).expect("base64url decodes")
+    }
+
+    #[test]
+    fn gcp_jwt_parts_are_well_formed() {
+        let now = unix_now();
+        let (header, claims) = gcp_jwt_parts(
+            "sa@project.iam.gserviceaccount.com",
+            "https://oauth2.googleapis.com/token",
+            now,
+        );
+        let header_value: serde_json::Value =
+            serde_json::from_slice(&base64url_decode(&header)).expect("header decodes");
+        assert_eq!(
+            header_value.get("alg").and_then(|value| value.as_str()),
+            Some("RS256")
+        );
+        assert_eq!(
+            header_value.get("typ").and_then(|value| value.as_str()),
+            Some("JWT")
+        );
+        let claims_value: serde_json::Value =
+            serde_json::from_slice(&base64url_decode(&claims)).expect("claims decode");
+        assert_eq!(
+            claims_value.get("iss").and_then(|value| value.as_str()),
+            Some("sa@project.iam.gserviceaccount.com")
+        );
+        assert_eq!(
+            claims_value.get("scope").and_then(|value| value.as_str()),
+            Some(CLOUD_PLATFORM_SCOPE)
+        );
+        assert_eq!(
+            claims_value.get("aud").and_then(|value| value.as_str()),
+            Some("https://oauth2.googleapis.com/token")
+        );
+        assert_eq!(
+            claims_value.get("iat").and_then(|value| value.as_i64()),
+            Some(now)
+        );
+        assert_eq!(
+            claims_value.get("exp").and_then(|value| value.as_i64()),
+            Some(now + 3600)
+        );
+    }
+
+    #[test]
+    fn sign_rs256_rejects_invalid_key() {
+        assert!(sign_rs256("not a key", b"message").is_err());
+        assert!(sign_rs256("-----BEGIN PRIVATE KEY-----\nnot-base64-----\n", b"message").is_err());
+    }
+
+    #[test]
+    fn parse_aggregated_instances_parses_zones() {
+        let page = serde_json::json!({
+            "items": {
+                "zones/europe-west1-b": {
+                    "instances": [
+                        {
+                            "name": "vm-one",
+                            "status": "RUNNING",
+                            "machineType": "projects/p/zones/europe-west1-b/machineTypes/n1-standard-1",
+                            "networkInterfaces": [
+                                {
+                                    "networkIP": "10.0.0.1",
+                                    "accessConfigs": [ { "natIP": "35.0.0.1" } ]
+                                }
+                            ],
+                            "creationTimestamp": "2026-01-01T00:00:00Z"
+                        },
+                        {
+                            "name": "vm-two",
+                            "status": "TERMINATED",
+                            "machineType": "projects/p/zones/europe-west1-b/machineTypes/e2-micro",
+                            "networkInterfaces": [ { "networkIP": "10.0.0.2" } ]
+                        }
+                    ]
+                },
+                "zones/europe-west1-c": { "instances": [] }
+            }
+        });
+        let instances = parse_aggregated_instances(&page);
+        assert_eq!(instances.len(), 2);
+        assert_eq!(instances[0].name, "vm-one");
+        assert_eq!(instances[0].zone, "europe-west1-b");
+        assert_eq!(instances[0].status, "RUNNING");
+        assert_eq!(instances[0].machine_type, "n1-standard-1");
+        assert_eq!(instances[0].internal_ip.as_deref(), Some("10.0.0.1"));
+        assert_eq!(instances[0].external_ip.as_deref(), Some("35.0.0.1"));
+        assert_eq!(
+            instances[0].creation_timestamp.as_deref(),
+            Some("2026-01-01T00:00:00Z")
+        );
+        assert_eq!(instances[1].name, "vm-two");
+        assert_eq!(instances[1].external_ip, None);
+    }
+
+    #[test]
+    fn env_configured_projects_splits_and_trims() {
+        let projects = env_configured_projects(&|key| match key {
+            "GCP_PROJECT_ID" => Some("  kepler-prod , kepler-stage ".to_string()),
+            _ => None,
+        });
+        assert_eq!(projects, vec!["kepler-prod", "kepler-stage"]);
+    }
+
+    #[test]
+    fn env_configured_projects_absent_when_unset() {
+        assert!(env_configured_projects(&|_| None).is_empty());
     }
 }
