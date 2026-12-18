@@ -172,6 +172,7 @@ export function KeplerLeftSidebar({
   onForkConversation,
   onDeleteConversation,
   projects,
+  runs,
   tasks,
   filteredVerticals,
   agentRows,
@@ -216,6 +217,27 @@ export function KeplerLeftSidebar({
     return list.sort((a, b) => Date.parse(b.timestamp || '0') - Date.parse(a.timestamp || '0'));
   }, [workspaceGroups, pinnedSessionIds]);
 
+
+  const projectIdsWithRuns = useMemo(
+    () => new Set(runs.map((run) => run.projectId).filter((id): id is string => Boolean(id))),
+    [runs],
+  );
+  const projectGroups = useMemo(
+    () =>
+      workspaceGroups
+        .filter((group) => group.projectId || group.repositoryId)
+        .sort((x, y) => x.name.localeCompare(y.name)),
+    [workspaceGroups],
+  );
+  const activeProjectGroups = projectGroups.filter(
+    (group) => !group.projectId || projectIdsWithRuns.has(group.projectId) || group.projectId === focusedProjectId,
+  );
+  const archivedProjectGroups = projectGroups.filter(
+    (group) =>
+      Boolean(group.projectId) &&
+      !projectIdsWithRuns.has(group.projectId!) &&
+      group.projectId !== focusedProjectId,
+  );
 
   const isNavActive = (id: string): boolean => {
     if (id === 'brain') return activeView === 'brain';
@@ -512,6 +534,69 @@ export function KeplerLeftSidebar({
     );
   }
 
+  const renderProjectGroup = (group: WorkspaceGroup) => {
+    const groupKey = group.projectId || group.id;
+    const isCollapsed = Boolean(collapsedWorkspaces[groupKey]);
+    const isFocused = Boolean(group.projectId && focusedProjectId === group.projectId);
+    const toggleWs = () => setCollapsedWorkspaces((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+
+    return (
+      <div key={group.id} className="kp-ag-ws-node">
+        <div className={`kp-ag-ws-row ${isFocused ? 'focused' : ''}`}>
+          <button
+            type="button"
+            className="kp-ag-ws-trigger"
+            onClick={() => {
+              if (group.projectId) {
+                onSelectProject(isFocused ? null : group.projectId);
+              }
+            }}
+            onDoubleClick={() => {
+              if (group.projectId) onOpenProjectSpace(group.projectId);
+            }}
+            title={`Focus project ${group.name} (double-click to open settings)`}
+          >
+            {isCollapsed ? (
+              <Folder size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
+            ) : (
+              <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
+            )}
+            <span className="kp-ag-truncate">{group.name}</span>
+            {projectState(agentRows, group.projectId ?? '') && (
+              <AttentionGlyph
+                state={projectState(agentRows, group.projectId ?? '')!}
+                label={attentionLabel(projectState(agentRows, group.projectId ?? '')!)}
+              />
+            )}
+          </button>
+          <div className="kp-ag-ws-actions">
+            <button
+              type="button"
+              className="kp-ag-ws-plus"
+              title={`Open ${group.name} workspace details`}
+              aria-label={`Open ${group.name} workspace details`}
+              onClick={() => {
+                if (group.projectId) onOpenProjectSpace(group.projectId);
+                else toggleWs();
+              }}
+            >
+              <ChevronRight size={12} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="kp-ag-ws-plus"
+              title={`New conversation in ${group.name}`}
+              aria-label={`New conversation in ${group.name}`}
+              onClick={() => onStartNewMission(group.projectId, group.repositoryId)}
+            >
+              <Plus size={13} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <aside
       className="kp-left kp-ag-left open"
@@ -712,7 +797,7 @@ export function KeplerLeftSidebar({
 
           {!collapsedGroups.workspace && (
             <div className="kp-ag-tree">
-              {workspaceGroups.filter((g) => g.projectId || g.repositoryId).length === 0 ? (
+              {activeProjectGroups.length === 0 ? (
                 <button
                   type="button"
                   className="kp-ag-nav-row"
@@ -724,72 +809,13 @@ export function KeplerLeftSidebar({
                   </span>
                 </button>
               ) : (
-                workspaceGroups
-                  .filter((g) => g.projectId || g.repositoryId)
-                  .sort((x, y) => x.name.localeCompare(y.name))
-                  .map((group) => {
-                    const groupKey = group.projectId || group.id;
-                    const isCollapsed = Boolean(collapsedWorkspaces[groupKey]);
-                    const isFocused = Boolean(group.projectId && focusedProjectId === group.projectId);
-                    const toggleWs = () =>
-                      setCollapsedWorkspaces((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
-
-                    return (
-                      <div key={group.id} className="kp-ag-ws-node">
-                        <div className={`kp-ag-ws-row ${isFocused ? 'focused' : ''}`}>
-                          <button
-                            type="button"
-                            className="kp-ag-ws-trigger"
-                            onClick={() => {
-                              if (group.projectId) {
-                                onSelectProject(isFocused ? null : group.projectId);
-                              }
-                            }}
-                            onDoubleClick={() => {
-                              if (group.projectId) onOpenProjectSpace(group.projectId);
-                            }}
-                            title={`Focus project ${group.name} (double-click to open settings)`}
-                          >
-                            {isCollapsed ? (
-                              <Folder size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
-                            ) : (
-                              <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
-                            )}
-                            <span className="kp-ag-truncate">{group.name}</span>
-                            {projectState(agentRows, group.projectId ?? '') && (
-                              <AttentionGlyph
-                                state={projectState(agentRows, group.projectId ?? '')!}
-                                label={attentionLabel(projectState(agentRows, group.projectId ?? '')!)}
-                              />
-                            )}
-                          </button>
-                          <div className="kp-ag-ws-actions">
-                            <button
-                              type="button"
-                              className="kp-ag-ws-plus"
-                              title={`Open ${group.name} workspace details`}
-                              aria-label={`Open ${group.name} workspace details`}
-                              onClick={() => {
-                                if (group.projectId) onOpenProjectSpace(group.projectId);
-                                else toggleWs();
-                              }}
-                            >
-                              <ChevronRight size={12} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="kp-ag-ws-plus"
-                              title={`New conversation in ${group.name}`}
-                              aria-label={`New conversation in ${group.name}`}
-                              onClick={() => onStartNewMission(group.projectId, group.repositoryId)}
-                            >
-                              <Plus size={13} aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
+                activeProjectGroups.map(renderProjectGroup)
+              )}
+              {archivedProjectGroups.length > 0 && (
+                <details className="kp-past-chats kp-ag-archive-projects">
+                  <summary>Archivio / Collegati ({archivedProjectGroups.length})</summary>
+                  <div className="kp-ag-tree">{archivedProjectGroups.map(renderProjectGroup)}</div>
+                </details>
               )}
             </div>
           )}

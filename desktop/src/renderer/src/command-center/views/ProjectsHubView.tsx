@@ -2,6 +2,7 @@ import type { TaskFilter } from '../taskTree';
 import type { ReactElement } from 'react';
 import type {
   Agent,
+  AgentRun,
   EngineeringVertical,
   KnowledgeDocument,
   Project,
@@ -18,6 +19,7 @@ interface ProjectsHubViewProps {
   activeTab: ProjectsHubTab;
   onTabChange: (tab: ProjectsHubTab) => void;
   projects: Project[];
+  runs?: AgentRun[];
   repositories: Repository[];
   tasks: Task[];
   taskFilter?: TaskFilter;
@@ -36,6 +38,7 @@ export function ProjectsHubView({
   activeTab,
   onTabChange,
   projects,
+  runs = [],
   repositories,
   tasks,
   documents,
@@ -93,6 +96,7 @@ export function ProjectsHubView({
           mode="projects"
           hideHeader
           projects={projects}
+          runs={runs}
           focusedProjectId={focusedProjectId}
           onProjectAction={onProjectAction}
           repositories={repositories}
@@ -110,6 +114,7 @@ export function ProjectsHubView({
           mode="repositories"
           hideHeader
           projects={projects}
+          runs={runs}
           focusedProjectId={focusedProjectId}
           onProjectAction={onProjectAction}
           repositories={repositories}

@@ -682,6 +682,7 @@ export function CommandCenterApp(): ReactElement {
           activeTab={projectsTab}
           onTabChange={(tab) => applyNavEntry({ ...navStateRef.current, projectsTab: tab }, true)}
           projects={projects}
+          runs={runs}
           repositories={repositories}
           tasks={tasks}
           documents={documents}
@@ -789,7 +790,7 @@ export function CommandCenterApp(): ReactElement {
       <CommandPalette
         open={paletteOpen}
         navItems={NAV_ITEMS}
-        projects={projects}
+        projects={projects.filter((project) => runs.some((run) => run.projectId === project.id))}
         repositories={repositories}
         conversations={brainSessions}
         activeThemeId={themeId}

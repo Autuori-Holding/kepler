@@ -16,7 +16,7 @@ import {
   UserPlus,
   UserMinus,
 } from 'lucide-react';
-import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
+import type { AgentRun, EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -27,6 +27,7 @@ interface ProjectsReposViewProps {
   projects: Project[];
   focusedProjectId?: string;
   onProjectAction?: (projectId: string, action: 'mission_control' | 'workflows' | 'brain') => void;
+  runs?: AgentRun[];
   repositories: Repository[];
   tasks: Task[];
   documents: KnowledgeDocument[];
@@ -42,6 +43,7 @@ export function ProjectsReposView({
   projects,
   focusedProjectId,
   onProjectAction,
+  runs = [],
   repositories,
   tasks,
   documents,
@@ -90,6 +92,20 @@ export function ProjectsReposView({
       return `${p.key} ${p.name} ${p.description ?? ''} ${p.environment}`.toLowerCase().includes(q);
     });
   }, [projects, projSearch, projStatusFilter]);
+  const projectIdsWithRuns = useMemo(
+    () => new Set(runs.map((run) => run.projectId).filter((id): id is string => Boolean(id))),
+    [runs],
+  );
+  const activeProjects = useMemo(
+    () => projects.filter((p) => projectIdsWithRuns.has(p.id) || p.id === focusedProjectId),
+    [projects, projectIdsWithRuns, focusedProjectId],
+  );
+  const archivedProjects = useMemo(
+    () => projects.filter((p) => !activeProjects.some((active) => active.id === p.id)),
+    [projects, activeProjects],
+  );
+  const hasProjectQuery = Boolean(projSearch.trim()) || projStatusFilter !== 'all';
+  const listedProjects = hasProjectQuery ? filteredProjects : activeProjects;
 
   const filteredRepos = useMemo(() => {
     const q = repoSearch.trim().toLowerCase();
@@ -319,11 +335,12 @@ export function ProjectsReposView({
   }
 
   if (mode === 'projects') {
-    const activeProject = projects.find((p) => p.id === selectedProjectId) ?? filteredProjects[0] ?? projects[0] ?? null;
+    const activeProject =
+      listedProjects.find((p) => p.id === selectedProjectId) ?? listedProjects[0] ?? activeProjects[0] ?? null;
     const projectRepos = activeProject ? repositories.filter((r) => r.projectId === activeProject.id) : [];
     const projectDocs = activeProject ? documents.filter((doc) => doc.projectId === activeProject.id) : [];
     const projectTasks = activeProject ? tasks.filter((t) => t.projectId === activeProject.id) : [];
-    const projSlice = sliceWithShowMore(filteredProjects, projLimit);
+    const projSlice = sliceWithShowMore(listedProjects, projLimit);
 
     return (
       <div className="kp-view-page">
@@ -425,6 +442,30 @@ export function ProjectsReposView({
           </form>
         </SideSheet>
 
+        {activeProjects.length === 0 && !hasProjectQuery && (
+          <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 14 }}>
+            <h2 className="cc-panel-title" style={{ marginBottom: 6 }}>Nuovo progetto</h2>
+            <p className="cc-row-meta" style={{ marginBottom: 12 }}>
+              Projects without runs are not shown as work in progress: they stay collapsed under Archivio / Collegati.
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="cc-btn cc-btn-primary" onClick={() => setShowProjectForm(true)}>
+                <Plus size={14} aria-hidden="true" /> Nuovo progetto
+              </button>
+              <button
+                type="button"
+                className="cc-btn"
+                onClick={() => {
+                  if (projects.length === 0) setShowProjectForm(true);
+                  else setShowRepoForm(true);
+                }}
+              >
+                <FolderGit2 size={14} aria-hidden="true" /> Collega repository
+              </button>
+            </div>
+          </div>
+        )}
+
         {projectSubView === 'intelligence' && activeProject ? (
           <ProjectIntelligencePanel
             project={activeProject}
@@ -458,10 +499,11 @@ export function ProjectsReposView({
             />
           </div>
 
+          {!(activeProjects.length === 0 && !hasProjectQuery) && (
           <div className="cc-grid-main-side">
             <div className="cc-panel">
               <div className="cc-panel-head">
-                <h2 className="cc-panel-title">Projects ({filteredProjects.length})</h2>
+                <h2 className="cc-panel-title">Projects ({listedProjects.length})</h2>
               </div>
               {projSlice.visible.length === 0 ? (
                 <EmptyStateCard
@@ -723,6 +765,22 @@ export function ProjectsReposView({
             )}
           </div>
           </div>
+          )}
+          {archivedProjects.length > 0 && !hasProjectQuery && (
+            <details className="kp-past-chats kp-project-archive">
+              <summary>Archivio / Collegati ({archivedProjects.length})</summary>
+              <div className="cc-row-meta" style={{ padding: '8px 0' }}>
+                Projects without runs are hidden from active work. Nothing was deleted.
+              </div>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {archivedProjects.map((project) => (
+                  <li key={project.id} style={{ padding: '3px 0' }}>
+                    <span className="cc-mono">{project.key}</span> · {project.name}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </>
         )}
       </div>
