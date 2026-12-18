@@ -38,6 +38,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: node scripts/check-repo.mjs
+      - name: External provider manifest
+        run: node scripts/provider-registry.mjs validate
+      - name: External provider registry tests
+        run: node --test scripts/provider-registry.test.mjs
 
   rust:
     name: Rust control plane

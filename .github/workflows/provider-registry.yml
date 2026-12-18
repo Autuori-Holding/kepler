@@ -1,0 +1,23 @@
+# Weekly check of the external provider registry: re-reads every provider's terms page and
+# reports changes, unreadable pages and verifications older than 30 days.
+name: Provider registry
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Provider terms and verification age
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate manifest
+        run: node scripts/provider-registry.mjs validate
+      - name: Re-read terms pages
+        run: node scripts/provider-registry.mjs check --strict --json
