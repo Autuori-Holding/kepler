@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
-import type { CloudOvhConfig, CloudOvhStatus, CloudTab } from '../../../../shared/commandCenter';
+import type {
+  CloudCredentialSummary,
+  CloudDeployJob,
+  CloudOvhConfig,
+  CloudOvhStatus,
+  CloudResource,
+  CloudTab,
+  GcpProjectsResponse,
+} from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 
 const TABS: Array<[CloudTab, string]> = [
@@ -11,8 +19,6 @@ const TABS: Array<[CloudTab, string]> = [
 ];
 
 const SOON: Partial<Record<CloudTab, string>> = {
-  gcp: 'Google Cloud projects, VMs, GPU apps and quotas arrive next.',
-  deploys: 'Forge presets, packages and deploy jobs arrive next.',
   billing: 'Provider costs and budgets arrive next.',
 };
 
@@ -73,6 +79,22 @@ function Rows({ rows }: { rows: Array<[string, string]> }): ReactElement {
   );
 }
 
+function resourceRows(resources: CloudResource[]): Array<[string, string]> {
+  return resources.map((resource) => [
+    `${resource.provider.toUpperCase()} ${resource.resource_type} · ${resource.name}`,
+    [resource.status, resource.region, resource.project_id].filter(Boolean).join(' · ') || '—',
+  ]);
+}
+
+function credentialRows(credentials: CloudCredentialSummary[]): Array<[string, string]> {
+  return credentials.map((credential) => [
+    `${credential.provider.toUpperCase()} · ${credential.name}`,
+    credential.last_checked_at
+      ? `checked ${credential.last_checked_at}`
+      : credential.project_id || 'never checked',
+  ]);
+}
+
 interface CloudViewProps {
   activeTab: CloudTab;
   onTabChange: (tab: CloudTab) => void;
@@ -82,6 +104,10 @@ interface CloudViewProps {
 export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps): ReactElement {
   const [status, setStatus] = useState<CloudOvhStatus | null>(null);
   const [config, setConfig] = useState<CloudOvhConfig | null>(null);
+  const [resources, setResources] = useState<CloudResource[]>([]);
+  const [credentials, setCredentials] = useState<CloudCredentialSummary[]>([]);
+  const [gcp, setGcp] = useState<GcpProjectsResponse | null>(null);
+  const [jobs, setJobs] = useState<CloudDeployJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -89,12 +115,21 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
     setLoading(true);
     setError(null);
     try {
-      const [nextStatus, nextConfig] = await Promise.all([
-        api.getCloudOvhStatus(),
-        api.getCloudOvhConfig(),
-      ]);
+      const [nextStatus, nextConfig, resourceView, credentialView, gcpView, deployView] =
+        await Promise.all([
+          api.getCloudOvhStatus(),
+          api.getCloudOvhConfig(),
+          api.getCloudResources(),
+          api.getCloudCredentials(),
+          api.getCloudGcpProjects(),
+          api.getCloudDeployJobs(),
+        ]);
       setStatus(nextStatus);
       setConfig(nextConfig);
+      setResources(resourceView.resources);
+      setCredentials(credentialView);
+      setGcp(gcpView);
+      setJobs(deployView.jobs);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach the cloud endpoints');
     } finally {
@@ -112,6 +147,7 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
   }, [onRefresh, load]);
 
   const soon = SOON[activeTab];
+  const gcpResources = resources.filter((resource) => resource.provider === 'gcp');
 
   return (
     <section className="kp-ag-section" aria-label="Cloud infrastructure">
@@ -153,7 +189,7 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
                 <span className="kp-ag-section-label">Overview</span>
               </header>
               <p className="cc-content">
-                Read-only OVH status and configuration of this host; GCP, Deploys and Billing arrive next.
+                Read-only host state, organization cloud resources and deploy history.
               </p>
               {status && (
                 <div className="cc-content">
@@ -163,6 +199,10 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
                       ['OS', status.os],
                       ['Uptime', status.uptime],
                       ['Services', serviceList(status, false)],
+                      ['Resources', String(resources.length)],
+                      ['Credentials', String(credentials.length)],
+                      ['GCP projects', gcp?.configured ? String(gcp.projects.length) : 'not configured'],
+                      ['Deploy jobs', String(jobs.length)],
                     ]}
                   />
                 </div>
@@ -201,6 +241,100 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
                 Read from OVH_* environment variables. Secrets never returned.
               </p>
               {config && <Rows rows={configRows(config)} />}
+            </article>
+            <article className="cc-card">
+              <header className="kp-ag-section-head">
+                <span className="kp-ag-section-label">Provider credentials</span>
+                <span className="kp-ag-sidebar-meta cc-num">{credentials.length}</span>
+              </header>
+              <p className="cc-content">
+                Sealed in the organization vault; summaries only, secrets are never returned.
+              </p>
+              {credentials.length > 0 ? (
+                <Rows rows={credentialRows(credentials)} />
+              ) : (
+                <p className="cc-content">No provider credential stored for this organization.</p>
+              )}
+            </article>
+          </>
+        )}
+
+        {activeTab === 'gcp' && (
+          <>
+            <article className="cc-card">
+              <header className="kp-ag-section-head">
+                <span className="kp-ag-section-label">GCP projects</span>
+                <span className="kp-ag-sidebar-meta cc-num">
+                  {gcp?.configured ? gcp.projects.length : 'Not configured'}
+                </span>
+              </header>
+              {gcp?.configured ? (
+                <Rows
+                  rows={gcp.projects.map((project) => [project.project_id, project.source])}
+                />
+              ) : (
+                <p className="cc-content">
+                  No GCP project configured. Set GCP_PROJECT_ID in the deployment environment.
+                </p>
+              )}
+            </article>
+            <article className="cc-card">
+              <header className="kp-ag-section-head">
+                <span className="kp-ag-section-label">GCP resources</span>
+                <span className="kp-ag-sidebar-meta cc-num">{gcpResources.length}</span>
+              </header>
+              {gcpResources.length > 0 ? (
+                <Rows rows={resourceRows(gcpResources)} />
+              ) : (
+                <p className="cc-content">No GCP resource registered for this organization.</p>
+              )}
+            </article>
+            <article className="cc-card">
+              <header className="kp-ag-section-head">
+                <span className="kp-ag-section-label">GCP VMs and quotas</span>
+                <span className="kp-ag-sidebar-meta cc-num">Planned</span>
+              </header>
+              <p className="cc-content">
+                Live VM inventory, GPU apps and quota reads arrive next.
+              </p>
+            </article>
+          </>
+        )}
+
+        {activeTab === 'deploys' && (
+          <>
+            <article className="cc-card">
+              <header className="kp-ag-section-head">
+                <span className="kp-ag-section-label">Deploy jobs</span>
+                <span className="kp-ag-sidebar-meta cc-num">{jobs.length}</span>
+              </header>
+              {jobs.length > 0 ? (
+                <dl className="cc-cloud-grid">
+                  {jobs.map((job) => (
+                    <div key={job.id}>
+                      <dt>
+                        {job.provider.toUpperCase()} · {job.resource_name} · {job.action}
+                      </dt>
+                      <dd>
+                        {job.status}
+                        {job.project_id ? ` · ${job.project_id}` : ''}
+                        {` · ${job.created_at}`}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="cc-content">No deploy job yet for this organization.</p>
+              )}
+            </article>
+            <article className="cc-card">
+              <header className="kp-ag-section-head">
+                <span className="kp-ag-section-label">Forge presets and packages</span>
+                <span className="kp-ag-sidebar-meta cc-num">Planned</span>
+              </header>
+              <p className="cc-content">
+                Deploy presets, packages and new deploy runs arrive next.
+              </p>
             </article>
           </>
         )}
