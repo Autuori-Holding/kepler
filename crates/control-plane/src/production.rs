@@ -111,6 +111,18 @@ pub struct ProductionView {
     pub generated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, sqlx::FromRow)]
+struct ProductionAgentRow {
+    id: String,
+    pane_id: String,
+    title: String,
+    cli_id: String,
+    state: String,
+    last_heartbeat_at: Option<DateTime<Utc>>,
+    last_activity_at: Option<DateTime<Utc>>,
+    working_directory: String,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/production",
@@ -217,43 +229,31 @@ pub async fn production_view(
         Ok(rows) => rows,
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    let agent_rows: Result<Vec<(String, String, String, String, String, Option<DateTime<Utc>>, Option<DateTime<Utc>>, String)>, _> =
-        sqlx::query_as(
-            "SELECT id, pane_id, title, cli_id, state, last_heartbeat_at, last_activity_at, working_directory \
-             FROM herdr_sessions WHERE organization_id = $1 AND project_id = $2 AND stopped_at IS NULL \
-             ORDER BY COALESCE(last_heartbeat_at, created_at) DESC LIMIT 100",
-        )
-        .bind(org)
-        .bind(project_id)
-        .fetch_all(&state.db)
-        .await;
+    let agent_rows = sqlx::query_as::<_, ProductionAgentRow>(
+        "SELECT id, pane_id, title, cli_id, state, last_heartbeat_at, last_activity_at, working_directory \
+         FROM herdr_sessions WHERE organization_id = $1 AND project_id = $2 AND stopped_at IS NULL \
+         ORDER BY COALESCE(last_heartbeat_at, created_at) DESC LIMIT 100",
+    )
+    .bind(org)
+    .bind(project_id)
+    .fetch_all(&state.db)
+    .await;
     let active_agents = match agent_rows {
         Ok(rows) => rows
             .into_iter()
-            .filter_map(
-                |(
-                    id,
-                    pane_id,
-                    name,
-                    cli_id,
-                    db_state,
-                    last_heartbeat_at,
-                    last_activity_at,
-                    working_directory,
-                )| {
-                    let state = effective_agent_state(&db_state, last_heartbeat_at).to_string();
-                    (state != "offline").then_some(ProductionAgent {
-                        id,
-                        pane_id,
-                        name,
-                        cli_id,
-                        state,
-                        last_heartbeat_at,
-                        last_activity_at,
-                        working_directory,
-                    })
-                },
-            )
+            .filter_map(|row| {
+                let state = effective_agent_state(&row.state, row.last_heartbeat_at).to_string();
+                (state != "offline").then_some(ProductionAgent {
+                    id: row.id,
+                    pane_id: row.pane_id,
+                    name: row.title,
+                    cli_id: row.cli_id,
+                    state,
+                    last_heartbeat_at: row.last_heartbeat_at,
+                    last_activity_at: row.last_activity_at,
+                    working_directory: row.working_directory,
+                })
+            })
             .collect(),
         Err(error) => return ApiError::internal(error).into_response(),
     };
