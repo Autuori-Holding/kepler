@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { FolderGit2, Play, Terminal, X } from 'lucide-react';
+import { useModalFocus } from '../modalFocus';
 import type { HerdrCliProfile, HerdrSession, Project, Repository, Task } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { useLiveSessions } from '../useLiveSessions';
@@ -32,6 +33,7 @@ export function TaskWorkspaceDialog({
   onCreated,
   onToast,
 }: DialogProps): ReactElement | null {
+  const dialogRef = useModalFocus<HTMLDivElement>(Boolean(task));
   const [catalog, setCatalog] = useState<HerdrCliProfile[]>([]);
   const [cliId, setCliId] = useState('claude-code');
   const [repositoryId, setRepositoryId] = useState('');
@@ -149,6 +151,7 @@ export function TaskWorkspaceDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="kp-modal-backdrop"
       role="dialog"
       aria-modal="true"

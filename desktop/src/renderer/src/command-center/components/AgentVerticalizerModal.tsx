@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
+import { useModalFocus } from '../modalFocus';
 import { MandatePreview } from './MandatePreview';
 import {
   Bot,
@@ -166,6 +167,16 @@ export function AgentVerticalizerModal({
   const [vertCanBlock, setVertCanBlock] = useState(false);
   const [vertSkills, setVertSkills] = useState<string[]>([]);
   const [vertMcps, setVertMcps] = useState<string[]>([]);
+  const dialogRef = useModalFocus<HTMLDivElement>(open);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -489,6 +500,7 @@ export function AgentVerticalizerModal({
 
   return (
     <div
+      ref={dialogRef}
       className="kp-modal-backdrop"
       role="dialog"
       aria-modal="true"

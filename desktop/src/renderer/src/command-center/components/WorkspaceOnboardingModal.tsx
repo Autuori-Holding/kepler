@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
+import { useModalFocus } from '../modalFocus';
 import { FolderPicker } from './FolderPicker';
 import {
   Bell,
@@ -87,6 +88,16 @@ export function WorkspaceOnboardingModal({
   const [taskTitle, setTaskTitle] = useState(() => defaultFirstTaskTitle(repositories.find((repo) => repo.localPath)?.fullName));
   const [taskRepositoryId, setTaskRepositoryId] = useState('');
   const [formError, setFormError] = useState('');
+  const dialogRef = useModalFocus<HTMLDivElement>(open);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -222,6 +233,7 @@ export function WorkspaceOnboardingModal({
 
   return (
     <div
+      ref={dialogRef}
       className="kp-modal-backdrop"
       role="dialog"
       aria-modal="true"

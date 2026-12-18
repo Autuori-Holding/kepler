@@ -1,5 +1,6 @@
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useModalFocus } from '../modalFocus';
 
 export interface SettingsDialogProps {
   open: boolean;
@@ -14,6 +15,7 @@ export function SettingsDialog({
   hideCloseButton = false,
   children,
 }: SettingsDialogProps): ReactElement | null {
+  const dialogRef = useModalFocus<HTMLDivElement>(open);
   useEffect(() => {
     if (!open) return;
     // Capture: a page behind the dialog (the board, a drawer, the studio) may stop the key from
@@ -32,6 +34,7 @@ export function SettingsDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="kp-settings-backdrop"
       role="dialog"
       aria-modal="true"
