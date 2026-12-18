@@ -222,6 +222,9 @@ jobs:
       - name: Authentication, role and ownership guards over HTTP
         run: cargo test -p kepler-control-plane --test guards
 
+      - name: Google sign-in verification over HTTP
+        run: cargo test -p kepler-control-plane --test google_auth
+
       - name: Smoke test
         env:
           KEPLER_HOST: 127.0.0.1

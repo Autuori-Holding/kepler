@@ -127,6 +127,12 @@ pub enum InviteError {
     EmailExists,
 }
 
+#[derive(Debug)]
+pub enum GoogleSignInOutcome {
+    Authenticated(AuthContext, String),
+    NotAllowed,
+}
+
 #[derive(Debug, Clone)]
 pub struct AuthContext {
     pub user: User,
@@ -288,6 +294,108 @@ impl AuthStore {
 
         let (token, _) = self.create_session(user.id).await?;
         Ok(token)
+    }
+
+    /// Signs in a verified Google address. Existing users keep their organization and role;
+    /// a new address is created only when `allow_new` is true, joining the oldest organization
+    /// with members as `member` (or creating the first organization as `owner`).
+    pub async fn google_sign_in(
+        &self,
+        email: &str,
+        name: Option<&str>,
+        allow_new: bool,
+    ) -> anyhow::Result<GoogleSignInOutcome> {
+        let email = email.trim().to_lowercase();
+        if email.is_empty() || !email.contains('@') {
+            anyhow::bail!("invalid email");
+        }
+        let existing: Option<(Uuid, String)> =
+            sqlx::query_as("SELECT id, status FROM users WHERE email = $1")
+                .bind(&email)
+                .fetch_optional(&self.pool)
+                .await?;
+        if let Some((user_id, status)) = existing {
+            if status != "active" {
+                anyhow::bail!("account is suspended");
+            }
+            sqlx::query("UPDATE users SET last_login_at = now() WHERE id = $1")
+                .bind(user_id)
+                .execute(&self.pool)
+                .await?;
+            let (token, _) = self.create_session(user_id).await?;
+            let context = self
+                .authenticate(&token)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("failed to resolve Google session"))?;
+            return Ok(GoogleSignInOutcome::Authenticated(context, token));
+        }
+        if !allow_new {
+            return Ok(GoogleSignInOutcome::NotAllowed);
+        }
+
+        let password_hash = hash_password(&generate_token())?;
+        let display_name = name
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| value.chars().take(100).collect::<String>())
+            .unwrap_or_else(|| {
+                email
+                    .split('@')
+                    .next()
+                    .map(str::trim)
+                    .filter(|local| !local.is_empty())
+                    .unwrap_or("Member")
+                    .to_string()
+            });
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(77032)")
+            .execute(&mut *transaction)
+            .await?;
+        let existing_org = sqlx::query_as::<_, Organization>(
+            r#"
+            SELECT o.id, o.name, o.created_at FROM organizations o
+            WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.organization_id = o.id)
+            ORDER BY o.created_at
+            LIMIT 1
+            "#,
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let (organization, role) = match existing_org {
+            Some(organization) => (organization, "member"),
+            None => {
+                let organization = sqlx::query_as::<_, Organization>(
+                    "INSERT INTO organizations (name) VALUES ($1) RETURNING id, name, created_at",
+                )
+                .bind(format!("{} organization", email))
+                .fetch_one(&mut *transaction)
+                .await?;
+                crate::governance::seed_policies_tx(&mut transaction, organization.id).await?;
+                (organization, "owner")
+            }
+        };
+        let user = sqlx::query_as::<_, User>(
+            "INSERT INTO users (email, password_hash, name, status, last_login_at) \
+             VALUES ($1, $2, $3, 'active', now()) RETURNING id, email, created_at",
+        )
+        .bind(&email)
+        .bind(&password_hash)
+        .bind(&display_name)
+        .fetch_one(&mut *transaction)
+        .await?;
+        sqlx::query("INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3)")
+            .bind(organization.id)
+            .bind(user.id)
+            .bind(role)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        let (token, _) = self.create_session(user.id).await?;
+        let context = self
+            .authenticate(&token)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("failed to resolve Google session"))?;
+        Ok(GoogleSignInOutcome::Authenticated(context, token))
     }
 
     async fn create_session(&self, user_id: Uuid) -> anyhow::Result<(String, DateTime<Utc>)> {

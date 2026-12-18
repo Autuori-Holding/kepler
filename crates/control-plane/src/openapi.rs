@@ -2,9 +2,10 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
-    github_app, github_connector, governance, herdr, inbox, integrations, knowledge, orchestrator,
-    project_cards, push, questions, realtime, repositories, research, routines, skills, store_core,
-    swarm, swarm_boards, teams, visual_workflows, webhooks, workflow, workspace,
+    github_app, github_connector, google_auth, governance, herdr, inbox, integrations, knowledge,
+    orchestrator, project_cards, push, questions, realtime, repositories, research, routines,
+    skills, store_core, swarm, swarm_boards, teams, visual_workflows, webhooks, workflow,
+    workspace,
 };
 
 #[derive(OpenApi)]
@@ -23,6 +24,8 @@ use crate::{
         api::projects::remove_project_member,
         api::auth::register,
         api::auth::login,
+        api::auth::google_sign_in,
+        api::auth::google_config,
         api::auth::logout,
         api::auth::me,
         api::auth::desktop_session,
@@ -419,6 +422,8 @@ use crate::{
         api::auth::RegisterPayload,
         api::auth::LoginPayload,
         api::auth::AuthResponse,
+        api::auth::GoogleSignInPayload,
+        google_auth::GoogleConfigResponse,
         api::auth::CurrentUserResponse,
         auth::ServiceToken,
         api::auth::CreateServiceTokenPayload,

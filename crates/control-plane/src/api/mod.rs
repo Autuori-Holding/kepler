@@ -66,6 +66,7 @@ fn is_open_to_viewers(method: &Method, path: &str) -> bool {
         path,
         "/api/v1/auth/register"
             | "/api/v1/auth/login"
+            | "/api/v1/auth/google"
             | "/api/v1/auth/logout"
             | "/api/v1/desktop/session"
             | "/api/v1/model-routes/resolve"

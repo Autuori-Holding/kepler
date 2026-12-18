@@ -19,6 +19,7 @@ pub mod error;
 pub mod evidence_stages;
 pub mod github_app;
 pub mod github_connector;
+pub mod google_auth;
 pub mod governance;
 pub mod herdr;
 pub mod inbox;
