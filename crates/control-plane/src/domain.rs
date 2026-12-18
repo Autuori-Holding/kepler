@@ -8,6 +8,7 @@ pub struct Project {
     pub id: Uuid,
     pub organization_id: Uuid,
     pub name: String,
+    pub status: String,
     pub created_at: DateTime<Utc>,
     /// The owning team, present for every project created since migration 0017.
     #[serde(default)]

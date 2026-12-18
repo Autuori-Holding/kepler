@@ -141,6 +141,7 @@ impl AppState {
             id: project_id,
             organization_id,
             name: request.name.clone(),
+            status: "active".to_string(),
             created_at: now,
             team_id: None,
             team_version: None,
@@ -228,6 +229,7 @@ impl AppState {
             id: project.id,
             organization_id,
             name: project.name,
+            status: project.status,
             created_at: now,
             team_id: Some(team.id),
             team_version: Some(team.current_version),
@@ -236,7 +238,7 @@ impl AppState {
 
     pub async fn list_projects(&self, organization_id: Uuid) -> anyhow::Result<Vec<Project>> {
         let projects = sqlx::query_as::<_, Project>(
-            "SELECT p.id, p.organization_id, p.name, p.created_at, t.id AS team_id, t.current_version AS team_version \
+            "SELECT p.id, p.organization_id, p.name, p.status, p.created_at, t.id AS team_id, t.current_version AS team_version \
              FROM projects p LEFT JOIN project_teams t ON t.project_id = p.id \
              WHERE p.organization_id = $1 ORDER BY p.created_at DESC",
         )

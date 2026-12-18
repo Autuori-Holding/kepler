@@ -56,8 +56,14 @@ export function ProjectsPage() {
     return () => window.removeEventListener('kepler:new-project', openCreate);
   }, []);
 
-  const activeProjects = useMemo(() => projects.filter((project) => (runCounts[project.id] ?? 0) > 0), [projects, runCounts]);
-  const archivedProjects = useMemo(() => projects.filter((project) => (runCounts[project.id] ?? 0) === 0), [projects, runCounts]);
+  const activeProjects = useMemo(
+    () => projects.filter((project) => project.status !== 'archived' && (runCounts[project.id] ?? 0) > 0),
+    [projects, runCounts],
+  );
+  const archivedProjects = useMemo(
+    () => projects.filter((project) => project.status === 'archived' || (runCounts[project.id] ?? 0) === 0),
+    [projects, runCounts],
+  );
 
   function announceChange() {
     window.dispatchEvent(new Event('kepler:tree-changed'));
@@ -209,7 +215,7 @@ export function ProjectsPage() {
         <div className="k-panel k-project-onboarding">
           <h2 className="k-section-title">Start from a project</h2>
           <p className="k-description">
-            No active project has a run yet. Create a project or connect a repository; projects without runs stay collapsed in the archive.
+            No active project has a run yet. Create a project or connect a repository; archived projects and projects without runs stay collapsed in the archive.
           </p>
           <div className="k-project-onboarding__actions">
             <button type="button" className="k-button k-button--primary" onClick={openCreate}>
@@ -255,7 +261,7 @@ export function ProjectsPage() {
             {archivedProjects.map((project) => (
               <div key={project.id} className="k-archive-box__item">
                 <span>{project.name}</span>
-                <span>no runs · {formatDate(project.created_at)}</span>
+                <span>{project.status === 'archived' ? 'archived' : 'no runs'} · {formatDate(project.created_at)}</span>
               </div>
             ))}
           </div>

@@ -587,6 +587,18 @@ export function MissionControlView({
   const [composerMode, setComposerMode] = useState<ComposerMode>('planning');
   const [dockProjectId, setDockProjectId] = useState(() => focusedProjectId ?? layoutPrefs.focusedProjectId ?? '');
   const [dockRepoId, setDockRepoId] = useState<string>('');
+  const archivedProjectIds = useMemo(
+    () => new Set(projects.filter((project) => project.status === 'archived').map((project) => project.id)),
+    [projects],
+  );
+  const projectIdsWithRuns = useMemo(
+    () => new Set(runs.map((run) => run.projectId).filter((id): id is string => Boolean(id))),
+    [runs],
+  );
+  const activeProjectIds = useMemo(
+    () => new Set([...projectIdsWithRuns].filter((id) => !archivedProjectIds.has(id))),
+    [projectIdsWithRuns, archivedProjectIds],
+  );
   // Every screen shows the same project: the one chosen last time, or the first project with a run.
   // Legacy projects without runs are never auto-selected as if work were in progress.
   const savedProject = useRef(layoutPrefs.focusedProjectId);
@@ -598,15 +610,14 @@ export function MissionControlView({
       return;
     }
     if (projects.length === 0) return;
-    const activeIds = new Set(runs.map((run) => run.projectId).filter(Boolean));
-    if (activeIds.size === 0) return;
-    const saved = projects.find((item) => item.id === savedProject.current && activeIds.has(item.id));
-    const fallback = projects.find((item) => activeIds.has(item.id));
+    if (activeProjectIds.size === 0) return;
+    const saved = projects.find((item) => item.id === savedProject.current && activeProjectIds.has(item.id));
+    const fallback = projects.find((item) => activeProjectIds.has(item.id));
     const chosen = saved ?? fallback;
     if (!chosen) return;
     projectSeeded.current = true;
     onSelectProject(chosen.id);
-  }, [projects, runs, focusedProjectId, onSelectProject]);
+  }, [projects, activeProjectIds, focusedProjectId, onSelectProject]);
 
   useEffect(() => {
     if (!focusedProjectId) return;
@@ -2439,16 +2450,12 @@ export function MissionControlView({
     ],
   );
 
-  const projectIdsWithRuns = useMemo(
-    () => new Set(runs.map((run) => run.projectId).filter((id): id is string => Boolean(id))),
-    [runs],
-  );
   const activeProjects = useMemo(
-    () => projects.filter((project) => projectIdsWithRuns.has(project.id)),
-    [projects, projectIdsWithRuns],
+    () => projects.filter((project) => activeProjectIds.has(project.id)),
+    [projects, activeProjectIds],
   );
   const persistedFocusedProjectId =
-    layoutPrefs.focusedProjectId && projectIdsWithRuns.has(layoutPrefs.focusedProjectId)
+    layoutPrefs.focusedProjectId && activeProjectIds.has(layoutPrefs.focusedProjectId)
       ? layoutPrefs.focusedProjectId
       : null;
   const effectiveFocusedProjectId = focusedProjectId ?? persistedFocusedProjectId;

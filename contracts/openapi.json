@@ -8313,6 +8313,36 @@
         }
       }
     },
+    "/api/v1/chats": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_legacy_chats",
+        "responses": {
+          "200": {
+            "description": "Chat sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatChatListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/creative/briefs": {
       "get": {
         "tags": [
@@ -17740,6 +17770,36 @@
         }
       }
     },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "list_legacy_sessions",
+        "responses": {
+          "200": {
+            "description": "Live and recent sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/skills": {
       "get": {
         "tags": [
@@ -22855,6 +22915,36 @@
         }
       }
     },
+    "/api/v1/workspace/chats": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "list_workspace_chats",
+        "responses": {
+          "200": {
+            "description": "Workspace chat sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatChatListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspace/clone-github": {
       "post": {
         "tags": [
@@ -23818,6 +23908,36 @@
           },
           "409": {
             "description": "No local checkout attached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspace/sessions": {
+      "get": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "list_workspace_sessions",
+        "responses": {
+          "200": {
+            "description": "Live and recent workspace sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -27545,6 +27665,93 @@
             "items": {}
           },
           "report": {}
+        }
+      },
+      "CompatChatListResponse": {
+        "type": "object",
+        "required": [
+          "chats",
+          "sessions"
+        ],
+        "properties": {
+          "chats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompatChatRecord"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompatChatRecord"
+            }
+          }
+        }
+      },
+      "CompatChatRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "title",
+          "preview",
+          "turnCount",
+          "pinned"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastTurnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "turnCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
         }
       },
       "CompletePlanResponse": {
@@ -36598,6 +36805,7 @@
           "id",
           "organization_id",
           "name",
+          "status",
           "created_at"
         ],
         "properties": {
@@ -36615,6 +36823,9 @@
           "organization_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "status": {
+            "type": "string"
           },
           "team_id": {
             "type": [

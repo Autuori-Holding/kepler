@@ -229,14 +229,20 @@ export function KeplerLeftSidebar({
         .sort((x, y) => x.name.localeCompare(y.name)),
     [workspaceGroups],
   );
+  const archivedProjectIds = useMemo(
+    () => new Set(projects.filter((project) => project.status === 'archived').map((project) => project.id)),
+    [projects],
+  );
   const activeProjectGroups = projectGroups.filter(
-    (group) => !group.projectId || projectIdsWithRuns.has(group.projectId) || group.projectId === focusedProjectId,
+    (group) =>
+      !group.projectId ||
+      (!archivedProjectIds.has(group.projectId) && projectIdsWithRuns.has(group.projectId)) ||
+      group.projectId === focusedProjectId,
   );
   const archivedProjectGroups = projectGroups.filter(
     (group) =>
       Boolean(group.projectId) &&
-      !projectIdsWithRuns.has(group.projectId!) &&
-      group.projectId !== focusedProjectId,
+      !activeProjectGroups.some((active) => active.id === group.id),
   );
 
   const isNavActive = (id: string): boolean => {

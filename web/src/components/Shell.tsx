@@ -332,9 +332,22 @@ export function Shell({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const activeProjects = useMemo(() => projects.filter((project) => (trees[project.id]?.runs.length ?? 0) > 0), [projects, trees]);
-  const archivedProjects = useMemo(() => projects.filter((project) => (trees[project.id]?.runs.length ?? 0) === 0), [projects, trees]);
-  const activeRuns = useMemo(() => Object.values(trees).flatMap((tree) => tree.runs), [trees]);
+  const activeProjects = useMemo(
+    () => projects.filter((project) => project.status !== 'archived' && (trees[project.id]?.runs.length ?? 0) > 0),
+    [projects, trees],
+  );
+  const archivedProjects = useMemo(
+    () => projects.filter((project) => project.status === 'archived' || (trees[project.id]?.runs.length ?? 0) === 0),
+    [projects, trees],
+  );
+  const archivedProjectIds = useMemo(
+    () => new Set(projects.filter((project) => project.status === 'archived').map((project) => project.id)),
+    [projects],
+  );
+  const activeRuns = useMemo(
+    () => Object.values(trees).flatMap((tree) => tree.runs).filter((node) => !archivedProjectIds.has(node.run.project_id)),
+    [trees, archivedProjectIds],
+  );
 
   const runId = route.view === 'run' || route.view === 'orchestrator' ? route.runId : null;
   const projectId = route.view === 'project'

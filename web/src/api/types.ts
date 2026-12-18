@@ -47,6 +47,7 @@ export interface Project {
   id: string;
   organization_id: string;
   name: string;
+  status?: string;
   created_at: string;
 }
 
