@@ -95,6 +95,23 @@ the first two, sending a message answers 501: nothing is invented.
 The second web client runs with `pnpm install && make web`. The Electron app builds with
 `cd desktop && pnpm build:linux`.
 
+### Push notifications
+
+Kepler sends Web Push notifications from the control plane with its own VAPID key; no third-party
+messaging SDK is involved. The private key stays out of the repository and out of the database:
+
+- set `KEPLER_VAPID_PRIVATE_KEY` (base64url PKCS8 P-256) and optionally `KEPLER_VAPID_PUBLIC_KEY`
+  and `KEPLER_VAPID_SUBJECT` (`mailto:` or `https://`), or
+- set `KEPLER_VAPID_KEY_FILE=/path/to/vapid.key`: the control plane creates the file with mode `0600`
+  on first start and loads it afterwards.
+
+Generate the key when installing an instance and store it with the other deployment secrets. The
+public key is served by `GET /api/v1/push/config`. On iPhone and iPad, Web Push requires iOS 16.4 or
+later and the app added to the Home Screen; open the bell in the top bar to subscribe a device, send
+a test push, remove devices and choose which events (run finished, run failed, decision waiting,
+routine daily limit) notify you. A push payload carries only a notification id and a fixed short
+title; details stay in Kepler and no repository content is sent.
+
 ## Checks
 
 ```bash

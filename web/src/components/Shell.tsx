@@ -3,7 +3,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { navigate, useRoute } from '../router';
 import { Brand } from './Brand';
 import { CommandPalette } from './CommandPalette';
-import { BrainIcon, LogOutIcon, MenuIcon, MoonIcon, ProjectsIcon, SearchIcon, SunIcon } from './Icons';
+import { BellIcon, BrainIcon, LogOutIcon, MenuIcon, MoonIcon, ProjectsIcon, SearchIcon, SunIcon } from './Icons';
+import { PushPanel } from './PushPanel';
 
 type Theme = 'kepler-dark' | 'kepler-light';
 
@@ -18,6 +19,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const route = useRoute();
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pushOpen, setPushOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -129,6 +131,15 @@ export function Shell({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="k-icon-button"
+              aria-label="Push notifications"
+              title="Push notifications"
+              onClick={() => setPushOpen(true)}
+            >
+              <BellIcon size={16} />
+            </button>
+            <button
+              type="button"
+              className="k-icon-button"
               aria-label={theme === 'kepler-dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               title={theme === 'kepler-dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               onClick={() => setTheme(theme === 'kepler-dark' ? 'kepler-light' : 'kepler-dark')}
@@ -142,6 +153,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {pushOpen && <PushPanel onClose={() => setPushOpen(false)} />}
     </div>
   );
 }

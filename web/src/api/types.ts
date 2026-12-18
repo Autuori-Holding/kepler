@@ -294,3 +294,30 @@ export interface ProjectTeamView {
     created_at: string;
   }>;
 }
+
+export interface PushConfig {
+  enabled: boolean;
+  publicKey: string;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  endpoint: string;
+  userAgent: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PushPreferences {
+  runFinished: boolean;
+  runFailed: boolean;
+  needsDecision: boolean;
+  routineLimit: boolean;
+}
+
+export interface PushTestResult {
+  notificationId: string;
+  sent: number;
+  gone: number;
+  failed: number;
+}

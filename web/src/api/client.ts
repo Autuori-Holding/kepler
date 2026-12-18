@@ -17,6 +17,10 @@ import type {
   ProjectListResponse,
   ProjectTree,
   ProjectTeamView,
+  PushConfig,
+  PushPreferences,
+  PushSubscriptionRecord,
+  PushTestResult,
   Run,
   Task,
   TaskReview,
@@ -133,6 +137,45 @@ export const api = {
 
   createProject(name: string): Promise<Project> {
     return request<Project>('/api/v1/projects', json({ name }));
+  },
+
+  pushConfig(): Promise<PushConfig> {
+    return request<PushConfig>('/api/v1/push/config');
+  },
+
+  listPushSubscriptions(): Promise<PushSubscriptionRecord[]> {
+    return request<{ subscriptions: PushSubscriptionRecord[] }>('/api/v1/push/subscriptions')
+      .then((result) => result.subscriptions);
+  },
+
+  subscribePush(payload: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    userAgent?: string;
+  }): Promise<PushSubscriptionRecord> {
+    return request<PushSubscriptionRecord>('/api/v1/push/subscriptions', json(payload));
+  },
+
+  unsubscribePush(subscriptionId: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/v1/push/subscriptions/${subscriptionId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  sendTestPush(): Promise<PushTestResult> {
+    return request<PushTestResult>('/api/v1/push/test', { method: 'POST' });
+  },
+
+  getPushPreferences(): Promise<PushPreferences> {
+    return request<{ preferences: PushPreferences }>('/api/v1/push/preferences')
+      .then((result) => result.preferences);
+  },
+
+  updatePushPreferences(patch: Partial<PushPreferences>): Promise<PushPreferences> {
+    return request<{ preferences: PushPreferences }>('/api/v1/push/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }).then((result) => result.preferences);
   },
 
   listAgents(projectId: string): Promise<ControlPlaneAgent[]> {

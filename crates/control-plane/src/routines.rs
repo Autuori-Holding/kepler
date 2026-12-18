@@ -1175,15 +1175,32 @@ async fn compute_run_outcome(
     }
     let launched_today = launches_in_last_day(state, routine.id, Utc::now()).await;
     if launched_today >= i64::from(routine.max_launches_per_day) {
-        return (
-            "skipped",
-            format!(
-                "Daily limit of {} launches reached: the plan waits for you.",
-                routine.max_launches_per_day
-            ),
-            Some(plan.orders),
-            None,
+        let detail = format!(
+            "Daily limit of {} launches reached: the plan waits for you.",
+            routine.max_launches_per_day
         );
+        let _ = crate::inbox::add_notification(
+            state,
+            routine.organization_id,
+            crate::inbox::NewNotification {
+                source: "system",
+                severity: "warning",
+                kind: "info",
+                title: "Routine hit its daily limit".to_string(),
+                body: detail.clone(),
+                project_id: Some(routine.project_id),
+                task_id: None,
+                session_id: None,
+                approval_id: None,
+                workspace_id: None,
+                entity_type: Some("routine".to_string()),
+                entity_id: Some(routine.id.to_string()),
+                assigned_user_id: Some(routine.created_by),
+                mentioned_user_ids: Vec::new(),
+            },
+        )
+        .await;
+        return ("skipped", detail, Some(plan.orders), None);
     }
     match brain.launch(state, routine, &plan.orders).await {
         Ok((_, tasks, cards)) => (

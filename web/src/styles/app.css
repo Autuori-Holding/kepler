@@ -1695,3 +1695,137 @@ ul {
     }
   }
 }
+
+/* Push notifications */
+
+.k-push-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: start center;
+  padding: clamp(12px, 5vh, 64px) 12px;
+  overflow-y: auto;
+  background: rgba(8, 8, 16, 0.55);
+}
+
+.k-push-panel {
+  width: min(480px, 100%);
+  padding: var(--cc-space-6);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-xl);
+  background: var(--cc-surface);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.32);
+}
+
+.k-push-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cc-space-4);
+  margin-bottom: var(--cc-space-4);
+}
+
+.k-push-panel__head h2 {
+  margin: 4px 0 0;
+  font-size: var(--cc-fs-xl);
+}
+
+.k-push-note {
+  margin: 0 0 var(--cc-space-4);
+  color: var(--cc-text-3);
+  font-size: var(--cc-fs-xs);
+  line-height: 1.45;
+}
+
+.k-push-error,
+.k-push-ok {
+  margin: 0 0 var(--cc-space-3);
+  padding: 9px 11px;
+  border-radius: var(--cc-radius-sm);
+  font-size: var(--cc-fs-sm);
+}
+
+.k-push-error {
+  border: 1px solid var(--cc-danger);
+  background: var(--cc-danger-subtle);
+  color: var(--cc-danger);
+}
+
+.k-push-ok {
+  border: 1px solid var(--cc-ok);
+  background: var(--cc-ok-subtle);
+}
+
+.k-push-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: var(--cc-space-5);
+}
+
+.k-push-section h3 {
+  margin: 0;
+  font-size: var(--cc-fs-md);
+}
+
+.k-push-devices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-push-devices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
+  font-size: var(--cc-fs-sm);
+}
+
+.k-push-devices li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-push-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.k-push-prefs label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--cc-fs-sm);
+  cursor: pointer;
+}
+
+.k-push-prefs input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cc-accent);
+}
+
+@media (max-width: 760px) {
+  .k-push-panel {
+    padding: var(--cc-space-4);
+  }
+
+  .k-push-panel__head {
+    align-items: center;
+  }
+}

@@ -976,7 +976,8 @@ mod tests {
 
         let counts: Vec<(Uuid, i64)> = sqlx::query_as(
             "SELECT organization_id, COUNT(*)::bigint FROM agent_registrations \
-             WHERE organization_id IN ($1, $2) GROUP BY organization_id ORDER BY organization_id",
+             WHERE organization_id IN ($1, $2) AND slug IS NOT NULL \
+             GROUP BY organization_id ORDER BY organization_id",
         )
         .bind(userless)
         .bind(with_user)
@@ -1055,14 +1056,14 @@ mod tests {
         .expect("migration cleanup");
 
         let orphan: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1",
+            "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1 AND name = 'Orphan Agent'",
         )
         .bind(userless)
         .fetch_one(&pool)
         .await
         .expect("orphan count");
         let kept: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1",
+            "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1 AND name = 'Kept Agent'",
         )
         .bind(membered)
         .fetch_one(&pool)
