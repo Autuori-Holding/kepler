@@ -104,14 +104,16 @@ pub(crate) async fn runner_token_context(
     Ok(Some(context))
 }
 
-/// `KEPLER_ALLOW_SIGNUP`: registration stays open unless the value says no, so existing
-/// installations keep working; a server that runs agents on its own models should set it to
-/// `false` after creating the owner account.
-pub(crate) fn signup_allowed(value: Option<&str>) -> bool {
-    !matches!(
-        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
-        Some("false" | "0" | "no" | "off")
-    )
+/// `KEPLER_ALLOW_SIGNUP`: registration is open while the workspace has no users, so the first visit
+/// can create the owner. Once a user exists it is closed unless the value says yes; `true`, `1`,
+/// `yes` and `on` keep it open for additional organizations, while `false`, `0`, `no` and `off`
+/// close it even before the first user.
+pub(crate) fn signup_allowed(value: Option<&str>, claimed: bool) -> bool {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("false" | "0" | "no" | "off") => false,
+        Some("true" | "1" | "yes" | "on") => true,
+        _ => !claimed,
+    }
 }
 
 #[utoipa::path(
@@ -121,7 +123,7 @@ pub(crate) fn signup_allowed(value: Option<&str>) -> bool {
     request_body = RegisterPayload,
     responses(
         (status = 201, description = "User registered", body = AuthResponse),
-        (status = 403, description = "Registration is closed (KEPLER_ALLOW_SIGNUP=false)", body = ApiError),
+        (status = 403, description = "Registration is closed (workspace has an owner, or KEPLER_ALLOW_SIGNUP=false)", body = ApiError),
         (status = 422, description = "Validation error", body = ApiError)
     )
 )]
@@ -129,9 +131,13 @@ pub async fn register(
     State(state): State<AppState>,
     Json(payload): Json<RegisterPayload>,
 ) -> Result<(StatusCode, Json<AuthResponse>), ApiError> {
-    if !signup_allowed(std::env::var("KEPLER_ALLOW_SIGNUP").ok().as_deref()) {
+    let claimed = state.auth.user_count().await.map_err(ApiError::internal)? > 0;
+    if !signup_allowed(
+        std::env::var("KEPLER_ALLOW_SIGNUP").ok().as_deref(),
+        claimed,
+    ) {
         return Err(ApiError::forbidden(
-            "Registration is closed on this server (KEPLER_ALLOW_SIGNUP=false)",
+            "Registration is closed on this server: the workspace already has an owner (set KEPLER_ALLOW_SIGNUP=true to allow new organizations)",
         ));
     }
 
@@ -412,7 +418,8 @@ pub struct AuthStatusResponse {
     pub ephemeral_encryption_key: bool,
     #[serde(rename = "oidcProviders")]
     pub oidc_providers: Vec<OidcProviderPublic>,
-    /// False when `KEPLER_ALLOW_SIGNUP` closes registration, so a client can hide the form.
+    /// False when registration is closed (workspace claimed, or KEPLER_ALLOW_SIGNUP=false), so a
+    /// client can hide the form.
     #[serde(rename = "signupOpen")]
     pub signup_open: bool,
 }
@@ -450,7 +457,10 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResp
         eros_configured: false,
         ephemeral_encryption_key: crate::store_core::secrets::is_using_ephemeral_encryption_key(),
         oidc_providers,
-        signup_open: signup_allowed(std::env::var("KEPLER_ALLOW_SIGNUP").ok().as_deref()),
+        signup_open: signup_allowed(
+            std::env::var("KEPLER_ALLOW_SIGNUP").ok().as_deref(),
+            claimed,
+        ),
     }))
 }
 
@@ -1576,12 +1586,17 @@ mod signup_tests {
     use super::signup_allowed;
 
     #[test]
-    fn registration_is_open_unless_the_setting_says_no() {
-        assert!(signup_allowed(None));
-        assert!(signup_allowed(Some("true")));
-        assert!(signup_allowed(Some("")));
+    fn registration_is_open_until_the_first_owner_and_explicit_settings_win() {
+        assert!(signup_allowed(None, false));
+        assert!(signup_allowed(Some(""), false));
+        assert!(signup_allowed(Some("true"), false));
+        assert!(!signup_allowed(None, true));
+        assert!(!signup_allowed(Some(""), true));
+        assert!(signup_allowed(Some("true"), true));
+        assert!(signup_allowed(Some(" 1 "), true));
         for closed in ["false", "FALSE", " 0 ", "no", "Off"] {
-            assert!(!signup_allowed(Some(closed)), "{closed}");
+            assert!(!signup_allowed(Some(closed), false), "{closed}");
+            assert!(!signup_allowed(Some(closed), true), "{closed}");
         }
     }
 }

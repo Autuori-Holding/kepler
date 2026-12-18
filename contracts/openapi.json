@@ -2003,7 +2003,7 @@
             }
           },
           "403": {
-            "description": "Registration is closed (KEPLER_ALLOW_SIGNUP=false)",
+            "description": "Registration is closed (workspace has an owner, or KEPLER_ALLOW_SIGNUP=false)",
             "content": {
               "application/json": {
                 "schema": {

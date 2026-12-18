@@ -148,6 +148,9 @@ jobs:
       # Not 18080: the live kepler-api instance on this self-hosted machine owns
       # that port, and the M3 gate failed to bind with AddrInUse.
       KEPLER_TEST_PORT: '18180'
+      # The database tests create several organizations through /auth/register; the production
+      # default closes registration after the first owner.
+      KEPLER_ALLOW_SIGNUP: 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -228,6 +231,9 @@ jobs:
 
       - name: Google sign-in verification over HTTP
         run: cargo test -p kepler-control-plane --test google_auth
+
+      - name: Registration closes after the first owner
+        run: cargo test -p kepler-control-plane --test signup_default
 
       - name: Smoke test
         env:
