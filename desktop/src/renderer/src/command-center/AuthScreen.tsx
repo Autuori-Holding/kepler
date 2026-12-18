@@ -2,6 +2,7 @@ import { createElement, Fragment, useEffect, useMemo, useState, type ChangeEvent
 import { api, setSessionToken } from './apiClient';
 import { handBackToDesktop, takeAuthError } from './desktopAuth';
 import {
+  googleConfigAdvertised,
   googleSignInAvailable,
   preloadGoogleSignIn,
   requestGoogleIdToken,
@@ -47,8 +48,9 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
   const [busy, setBusy] = useState(false);
   const [googleConfig, setGoogleConfig] = useState<GoogleSignInConfig | null>(null);
 
+  const googleAdvertised = googleConfigAdvertised(authStatus.oidcProviders);
   useEffect(() => {
-    if (window.kepler?.browserSignIn) return;
+    if (window.kepler?.browserSignIn || !googleAdvertised) return;
     let live = true;
     api
       .getGoogleConfig()
@@ -61,7 +63,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
     return () => {
       live = false;
     };
-  }, []);
+  }, [googleAdvertised]);
 
   const providers = useMemo(() => {
     const configured = (authStatus.oidcProviders ?? []).filter((provider) => provider.configured);
