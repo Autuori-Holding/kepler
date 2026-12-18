@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use axum::{
     extract::{Path, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
@@ -1004,6 +1004,92 @@ pub async fn accept_invite(
     }
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct GoogleSignInPayload {
+    #[serde(rename = "idToken", alias = "id_token")]
+    pub id_token: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/google/config",
+    tag = "auth",
+    responses(
+        (status = 200, description = "Public Google sign-in config", body = crate::google_auth::GoogleConfigResponse),
+        (status = 404, description = "Google sign-in is disabled", body = NodeErrorBody)
+    )
+)]
+pub async fn google_config(State(state): State<AppState>) -> Response {
+    if !state.google_auth.enabled() {
+        return node_error(StatusCode::NOT_FOUND, "Google sign-in is not configured");
+    }
+    let mut response = Json(state.google_auth.config()).into_response();
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=300"),
+    );
+    response
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/google",
+    tag = "auth",
+    request_body = GoogleSignInPayload,
+    responses(
+        (status = 200, description = "Google session created", body = AuthResponse),
+        (status = 401, description = "Invalid Google token", body = NodeErrorBody),
+        (status = 403, description = "Email not allowed", body = NodeErrorBody),
+        (status = 404, description = "Google sign-in is disabled", body = NodeErrorBody),
+        (status = 422, description = "Validation error", body = NodeErrorBody)
+    )
+)]
+pub async fn google_sign_in(
+    State(state): State<AppState>,
+    Json(payload): Json<GoogleSignInPayload>,
+) -> Response {
+    if !state.google_auth.enabled() {
+        return node_error(StatusCode::NOT_FOUND, "Google sign-in is not configured");
+    }
+    let identity = match state.google_auth.verify_token(&payload.id_token).await {
+        Ok(identity) => identity,
+        Err(crate::google_auth::GoogleAuthError::Invalid(_)) => {
+            return node_error(StatusCode::UNAUTHORIZED, "Invalid Google token");
+        }
+        Err(crate::google_auth::GoogleAuthError::Upstream(_)) => {
+            return node_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Google public keys are unavailable",
+            );
+        }
+    };
+    let allow_new = state.google_auth.allows_email(&identity.email);
+    match state
+        .auth
+        .google_sign_in(&identity.email, identity.name.as_deref(), allow_new)
+        .await
+    {
+        Ok(crate::auth::GoogleSignInOutcome::Authenticated(context, token)) => {
+            let user = match public_user_or_fallback(&state, &context).await {
+                Ok(user) => user,
+                Err(error) => return error.into_response(),
+            };
+            Json(AuthResponse {
+                user,
+                organization: context.organization,
+                role: context.role.as_str().to_string(),
+                token,
+            })
+            .into_response()
+        }
+        Ok(crate::auth::GoogleSignInOutcome::NotAllowed) => node_error(
+            StatusCode::FORBIDDEN,
+            "This Google account is not allowed for this workspace",
+        ),
+        Err(error) => ApiError::from_store_error(error).into_response(),
+    }
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/auth/register", post(register))
@@ -1012,6 +1098,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/me", get(me))
         .route("/api/v1/auth/status", get(status))
         .route("/api/v1/auth/claim", post(claim))
+        .route("/api/v1/auth/google", post(google_sign_in))
+        .route("/api/v1/auth/google/config", get(google_config))
         .route("/api/v1/auth/oidc/start/{provider}", get(oidc_start))
         .route(
             "/api/v1/auth/invites",

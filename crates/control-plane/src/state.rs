@@ -41,6 +41,7 @@ pub struct AppState {
     pub realtime: crate::realtime::RealtimeBus,
     pub github_app: crate::github_app::GithubApp,
     pub push: crate::push::PushService,
+    pub google_auth: crate::google_auth::GoogleAuth,
 }
 
 impl AppState {
@@ -122,6 +123,7 @@ impl AppState {
             realtime: crate::realtime::RealtimeBus::new(),
             github_app: crate::github_app::GithubApp::from_env()?,
             push: crate::push::PushService::new()?,
+            google_auth: crate::google_auth::GoogleAuth::from_env()?,
         })
     }
 

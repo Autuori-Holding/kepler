@@ -97,6 +97,13 @@ requests only read permissions (`actions`, `checks`, `contents`, `issues`, `meta
 non-secret status at `GET /api/v1/github/app`. Repository sync uses the app token when configured
 and falls back to `KEPLER_GITHUB_TOKEN`; outbound replies still use the configured write credential.
 
+Google sign-in is opt-in: set `KEPLER_ALLOWED_EMAILS` (comma-separated addresses) and a Google OAuth
+client id (`KEPLER_GOOGLE_CLIENT_ID`, or a Firebase project with `KEPLER_GOOGLE_PROJECT_ID` and the
+public `KEPLER_GOOGLE_API_KEY`). `GET /api/v1/auth/google/config` serves the public web configuration;
+`POST /api/v1/auth/google` verifies the ID token (RS256 against Google's cached JWKS, issuer,
+audience, expiry and `email_verified`) and creates a session only for an allowlisted address or an
+existing user. With the allowlist empty both routes answer 404 and email/password keeps working.
+
 The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and
 `KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without
 the first two, sending a message answers 501: nothing is invented.
