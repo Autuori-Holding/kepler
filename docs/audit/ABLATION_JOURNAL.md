@@ -110,3 +110,47 @@ are `ASK_OWNER`; C13 is `DEFER`. Owner questions are in `ABLATION_STATE.md`.
   2. may the Electron/Convex family be removed (L3),
   3. canonical repository (`StudioCentOS/kepler` vs origin `autcir/kepler`),
   4. `desktop/AGENTS.md` publish or exclude in `desktop/scripts/ossPaths.mjs`.
+
+## 2026-12-18/19: owner pull request 240 recorded; R240 read-only review
+
+- Owner pull request 240 on the canonical repository (branch `lavoro/togli-legacy`, head
+  `f81bac853b902b8c5d8c80e6c685e264ef2a77e8`, base `b5c1356`, 2 commits, open, no review) deletes
+  `desktop/convex` and its consumers, rewrites Electron main/preload around the Command Center
+  bridge, deletes `web/`, the export pipeline (`oss*`, `leakcheck*`, `releaseAuto`, `releaseVersion`),
+  duplicate desktop docs and `desktop/.github`. Ledger rows C01, C02, C03, C04 and C16 set `DEFER`:
+  superseded by owner pull request 240, re-evaluate after its merge. C04/C16 KEEP findings remain
+  above as evidence for the review, not as decisions.
+- R240 review worktree `~/.cache/wt/kepler-review-240`, branch `ablate/review-240` at `f81bac8`
+  (read-only, no edits to the PR, no push to its branch).
+- `git diff --stat b5c1356..f81bac8`: 828 files changed, 173 insertions(+), 119,416 deletions(-)
+  (781 deleted, 47 modified; `desktop` +97/-108,875, `web` 0/-9,003, `pnpm-lock.yaml` 0/-1,322).
+- Gates on `f81bac8` (logs in `~/.cache/kepler-review-240/logs/`): check-repo 0 / 0.4 s (812 tracked
+  files); fmt 0; clippy 0 / 150 s; cargo test plain 0 / 295 s; cargo test PostgreSQL 16 0 / 80 s
+  (throwaway DB `review240`, stopped); contract-check 0 / 87 s; desktop typecheck 0 / 1 s; vitest 0 /
+  3 s (67 files, 334 passed); desktop build 0 / 4 s; budgets 0 / 0 s (JS 851.5/1516 KiB, CSS 62.4/76,
+  largest JS 821.1/824).
+- Test accounting: 243 deleted test files, 2 modified (`csp.test.ts`, `guard.test.ts`). 69 test
+  files remain on HEAD (67 under `desktop/` matching the PR report, 2 root script tests). Four deleted
+  tests have a same-name subject source still on HEAD: `desktop/scripts/licenses.test.ts` -> `licenses.mjs`,
+  `desktop/scripts/notices.test.ts` -> `notices.mjs` (also modified), `desktop/src/renderer/src/MarkdownView.test.ts`
+  -> `command-center/MarkdownView.tsx`, `desktop/src/shared/theme.test.ts` -> `renderer/src/affectui/theme.tsx`.
+- Release size `stat -c '%s' target/release/kepler-api` = 36,887,168 bytes = 35.2 MiB (identical to
+  baseline; Rust crates, Cargo.toml/lock, migrations, contracts untouched by the PR).
+- Push endpoints: the Command Center on the PR head calls none of `/api/v1/push/{config,preferences,
+  subscriptions,test}`; on base `b5c1356` `web/src/api/client.ts:216-248` called all of them. Browser
+  push is lost with `web/`.
+- Convex remnants on HEAD: source 14 matches / 6 files (`csp.ts` 2, `csp.test.ts` 5,
+  `appProtocol.test.ts` 3, `guard.test.ts` 2, `settingsHub.test.ts` 1, `crates/control-plane/src/herdr/sessions.rs`
+  1); package.json 0; lockfiles 0; CI 0; docs 8 files / 13 matches; `desktop/.env.example:46`
+  `VITE_CONVEX_URL=`, `desktop/.gitignore:4` `.convex/`, plus legal attribution files
+  (`THIRD_PARTY_NOTICES.md` 5, `TRADEMARKS.md` 3, `licenses/THIRD_PARTY_LICENSES.txt` 4).
+- PR verification "web build" is `pnpm build` in `desktop/` = `vite build --config vite.web.config.ts`,
+  which after `web/` deletion builds only the Command Center (`desktop/src/renderer`) into
+  `desktop/out/web`.
+- Anti-cheating scan: no added eslint-disable / ts-ignore / ts-expect-error / skip / only markers;
+  `bench/budgets.json` unchanged; lint config changes limited to `tsconfig.node.json` /
+  `tsconfig.web.json` include globs and `vitest.config.ts` include removing `convex/` paths;
+  `scripts/check-repo.mjs` footer check updated from `web/src/pages/AuthPage.tsx` to landing only;
+  root CI "web" job keeps landing page only, desktop job keeps install/typecheck/test/build/budget/
+  electron build.
+- `git remote -v` in the clone: `origin https://github.com/autcir/kepler.git` (fetch and push), unchanged.
