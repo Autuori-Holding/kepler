@@ -2,6 +2,7 @@ import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import type { AwayReport, Routine } from '../../../shared/routines';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
+import { completeBrowserAuth } from './desktopAuth';
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
 import type { SwarmBoardSummary, SwarmBoardView } from '../../../shared/swarmBoard';
@@ -51,6 +52,7 @@ import type {
   ExecutionWorkspace,
   GovernanceDecision,
   GovernancePolicy,
+  GoogleSignInConfig,
   HerdrCliProfile,
   HerdrControlKey,
   HerdrDiffSummary,
@@ -188,11 +190,15 @@ export async function loadInitialWorkspaceSession(desktop: boolean): Promise<{
       if (!(err instanceof ApiError) || ![401, 403, 404].includes(err.status)) throw err;
     }
   } else {
-    try {
-      const me = await api.getMe();
-      user = me.user;
-    } catch {
-      // Not authenticated via HttpOnly session cookie yet; login view will render.
+    const exchanged = await completeBrowserAuth();
+    if (exchanged) user = exchanged.user;
+    if (!user) {
+      try {
+        const me = await api.getMe();
+        user = me.user;
+      } catch {
+        // Not authenticated via HttpOnly session cookie yet; login view will render.
+      }
     }
   }
   const authStatus = await api.getAuthStatus();
@@ -440,6 +446,19 @@ export const api = {
   setDockerContainerState: (id: string, action: 'start' | 'stop') =>
     request<void>(`/desktop/tools/docker/${encodeURIComponent(id)}/${action}`, { method: 'POST' }),
   getAuthStatus: () => request<AuthStatus>('/auth/status'),
+  getGoogleConfig: () => request<GoogleSignInConfig>('/auth/google/config'),
+  googleSignIn: (idToken: string) =>
+    request<{ token: string; user: UserPublic }>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    }),
+  exchangeOidcLogin: (code: string) =>
+    request<{ token: string; user: UserPublic }>('/auth/oidc/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+  oidcLoginUrl: (provider: 'github' | 'google' | 'okta') =>
+    `/api/v1/auth/oidc/login/${provider}?return_to=${encodeURIComponent('/app/')}`,
   claimWorkspace: (body: { email: string; name: string; password: string; organizationName?: string }) =>
     request<{ token: string; expiresAt: number; user: UserPublic }>('/auth/claim', {
       method: 'POST',
