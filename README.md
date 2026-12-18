@@ -49,22 +49,19 @@ domain lives in a Rust control plane, while the interface is React served by a N
 | Control plane | `crates/control-plane` | Axum + SQLx on PostgreSQL 16: auth, projects, orchestration, dispatch, review, automations, OpenAPI |
 | Agent runtime | `crates/agent-*`, `crates/runner`, `crates/swarm-*`, `crates/terminal-engine` | CLI discovery, adapters, Herdr panes, worktrees, PTY sessions |
 | Engines | `crates/knowledge-engine`, `crates/skills-engine`, `crates/research-engine` | Code graph, skills with provenance, experiments |
-| Command Center | `desktop/` | The React interface, its Node server, and the Electron shell |
+| Command Center | `desktop/` | The React interface (Vite) and the Electron shell |
 | CLI | `apps/cli` | `kepler agents discover`, `kepler agents run` |
 
 ## Measurements
 
 | Process | Ready | Memory after 2 s |
 |---|---|---|
-| Control plane (`kepler-api`, release build, 18 MiB binary) | 0.02 s | 16 MiB |
-| Interface server (Node, development mode) | 0.64 s | 247 MiB |
+| Control plane (`kepler-api`, release build, 35.2 MiB binary) | 0.97 s | 28.3 MiB |
 
-Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an empty database.
-`node scripts/bench.mjs` reproduces them. The gap between the two rows is why the Node server is going
-away.
+Measured on this head on 2026-12-19 with an empty database: release build ready in 0.97 s and 28.3 MiB RSS after 2 s (debug build: 1.9 s, 48.2 MiB RSS). The Node interface server and the second web client were removed in pull request 240; `node scripts/bench.mjs` still starts `desktop/node_modules/tsx/dist/cli.mjs server.ts`, which no longer exists, so only the control plane row is reproducible today.
 
-The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 1,439
-KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS today.
+The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 851.5
+KiB of JavaScript over all chunks, the PDF worker included, and 62.4 KiB of CSS today.
 
 ## Run it
 
@@ -78,7 +75,7 @@ KEPLER_HOST=127.0.0.1 DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepl
 
 # 2. Command Center (http://127.0.0.1:3000), in a second terminal with the same credential
 cd desktop && pnpm install
-KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1
+KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev:web -- --host 127.0.0.1
 ```
 
 The first visit creates the owner account. Registration closes itself once an owner exists:

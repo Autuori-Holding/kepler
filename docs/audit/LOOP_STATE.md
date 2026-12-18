@@ -55,12 +55,9 @@ ships no pnpm). The runs above used the existing Node 26.14.0 `bin` directory fi
 | Area | Files | Code lines |
 |---|---:|---:|
 | `desktop/src/renderer` | 336 | 83,907 |
-| `desktop/src/server` (Node interface server) | 164 | 41,909 |
 | `desktop/src/main` + `preload` + `shared` | 386 | 39,259 |
 | `crates/control-plane` | 63 | 20,123 |
-| `desktop/convex` | 144 | 15,286 |
 | other `crates/` (12 crates) | 53 | 12,802 |
-| `web/` (second client) | 58 | 5,208 |
 | `migrations/` | 29 | 776 |
 
 Findings from the crate trace: no crate is dead (every crate has a dependent or a binary), and the
