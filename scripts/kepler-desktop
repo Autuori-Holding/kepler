@@ -25,35 +25,52 @@ if [[ -z "${GEMINI_API_KEY:-}" ]] && command -v autcir-secrets >/dev/null 2>&1; 
 fi
 
 # The control plane is required: when it is down or refuses the credential, the launch stops
-# here with the reason instead of opening a shell with no backend.
+# here with the reason instead of opening a shell with no backend. On a client machine the
+# control plane is remote and the app signs in with the user's account; only a loopback
+# control plane uses the runtime credential minted by start-local.sh.
 conf="$HOME/.config/KEPLER/control-plane.env"
 if [[ -f "$conf" ]]; then
   # shellcheck disable=SC1090
   . "$conf"
-  KEPLER_CONTROL_PLANE_URL="${KEPLER_CONTROL_PLANE_URL:-}"
-  KEPLER_DESKTOP_CREDENTIAL="${KEPLER_DESKTOP_CREDENTIAL:-}"
-  # On this machine the control plane mints its credential in the runtime directory at login
-  # (start-local.sh) and never writes it to disk, so the copy in this file can only be a remote one.
-  # Without this, the first login after the file was written leaves every call at 403 and the window
-  # quietly drops to the local store: no models, no agents, no CLIs.
+fi
+KEPLER_CONTROL_PLANE_URL="${KEPLER_CONTROL_PLANE_URL:-}"
+KEPLER_CONTROL_PLANE_URL="${KEPLER_CONTROL_PLANE_URL%/}"
+KEPLER_DESKTOP_CREDENTIAL="${KEPLER_DESKTOP_CREDENTIAL:-}"
+health_ok() {
+  curl -fsS --max-time 5 "$1/api/v1/health" >/dev/null 2>&1 || curl -fsS --max-time 5 "$1/health" >/dev/null 2>&1
+}
+if [[ -n "$KEPLER_CONTROL_PLANE_URL" ]]; then
   case "${KEPLER_CONTROL_PLANE_URL#*://}" in
     127.0.0.1[:/]* | localhost[:/]* | \[::1\][:/]*)
       live="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/kepler/credential"
       [[ -s "$live" ]] && KEPLER_DESKTOP_CREDENTIAL="$(<"$live")"
+      # R8: there is no local fallback anymore. A down or refusing control plane
+      # stops the launch here, loudly, instead of quietly opening an empty shell.
+      if ! health_ok "$KEPLER_CONTROL_PLANE_URL"; then
+        echo "Control plane is down at $KEPLER_CONTROL_PLANE_URL: start it or point ~/.config/KEPLER/control-plane.env at kepler.studiocentos.com." >&2
+        exit 1
+      elif ! printf 'x-kepler-desktop-credential: %s\n' "$KEPLER_DESKTOP_CREDENTIAL" \
+        | curl -fsS --max-time 2 -o /dev/null -X POST -H @- "$KEPLER_CONTROL_PLANE_URL/api/v1/desktop/session" 2>/dev/null; then
+        echo "The control plane refuses the desktop credential: restart it or fix KEPLER_DESKTOP_CREDENTIAL in $conf." >&2
+        exit 1
+      fi
+      ;;
+    *)
+      # A remote control plane is shared by many users and must not accept the local sidecar
+      # credential (the public host answers 404 on /api/v1/desktop/). The login screen signs in.
+      unset KEPLER_DESKTOP_CREDENTIAL || true
+      if ! health_ok "$KEPLER_CONTROL_PLANE_URL"; then
+        echo "Control plane is unreachable at $KEPLER_CONTROL_PLANE_URL (health check failed)." >&2
+        exit 1
+      fi
       ;;
   esac
-  # R8: there is no local fallback anymore. A down or refusing control plane
-  # stops the launch here, loudly, instead of quietly opening an empty shell.
-  if ! curl -fsS --max-time 2 "$KEPLER_CONTROL_PLANE_URL/health" >/dev/null 2>&1; then
-    echo "Control plane is down: Kepler needs it running. Start it with scripts/start-local.sh api (or: systemctl --user restart kepler-api)." >&2
-    exit 1
-  elif ! printf 'x-kepler-desktop-credential: %s\n' "$KEPLER_DESKTOP_CREDENTIAL" \
-    | curl -fsS --max-time 2 -o /dev/null -X POST -H @- "$KEPLER_CONTROL_PLANE_URL/api/v1/desktop/session" 2>/dev/null; then
-    echo "The control plane refuses the desktop credential: restart it (systemctl --user restart kepler-api) or fix KEPLER_DESKTOP_CREDENTIAL in $conf." >&2
-    exit 1
-  else
-    export KEPLER_CONTROL_PLANE_URL KEPLER_DESKTOP_CREDENTIAL
-  fi
+fi
+if [[ -n "$KEPLER_CONTROL_PLANE_URL" ]]; then
+  export KEPLER_CONTROL_PLANE_URL
+fi
+if [[ -n "${KEPLER_DESKTOP_CREDENTIAL:-}" ]]; then
+  export KEPLER_DESKTOP_CREDENTIAL
 fi
 
 exec "$APP" "$@"
