@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Rebuild the Kepler desktop client from the latest main and point it at the central control plane.
+# Run after every Kepler release on a client machine (studioloq is a client; soliso is the server).
+# No secrets are stored here: the desktop signs in with the user's own account.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+url="${KEPLER_CLIENT_URL:-https://kepler.studiocentos.com}"
+verify_only=false
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --url) url="${2:?--url needs a value}"; shift 2 ;;
+    --verify-only) verify_only=true; shift ;;
+    -h|--help)
+      echo "Usage: scripts/aggiorna-client [--url https://kepler.studiocentos.com] [--verify-only]"
+      echo "Fetches latest origin/main, builds the desktop app, configures it for the central control plane and installs it."
+      exit 0
+      ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+url="${url%/}"
+run_pnpm() {
+  if command -v pnpm >/dev/null 2>&1 && pnpm --version >/dev/null 2>&1; then
+    pnpm "$@"
+  elif command -v mise >/dev/null 2>&1 && mise exec node@26.14.0 -- pnpm --version >/dev/null 2>&1; then
+    mise exec node@26.14.0 -- pnpm "$@"
+  else
+    echo "pnpm is not available (set KEPLER_PNPM or activate pnpm 12.26)" >&2
+    exit 1
+  fi
+}
+
+health() {
+  curl -fsS --max-time 5 "$1/api/v1/health" >/dev/null 2>&1 || curl -fsS --max-time 5 "$1/health" >/dev/null 2>&1
+}
+
+write_client_config() {
+  local conf_dir="$HOME/.config/KEPLER"
+  local conf="$conf_dir/control-plane.env"
+  mkdir -p "$conf_dir"
+  local keep=""
+  if [[ -f "$conf" ]]; then
+    keep="$(grep -v '^KEPLER_CONTROL_PLANE_URL=' "$conf" || true)"
+  fi
+  (
+    umask 077
+    {
+      printf 'KEPLER_CONTROL_PLANE_URL=%s\n' "$url"
+      if [[ -n "$keep" ]]; then printf '%s\n' "$keep"; fi
+    } > "$conf"
+  )
+  chmod 600 "$conf"
+}
+
+if [[ "$verify_only" == false ]]; then
+  if [[ "$(git -C "$root" branch --show-current)" != "main" ]]; then
+    echo "aggiorna-client builds main: switch $root to main first" >&2
+    exit 1
+  fi
+  if ! git -C "$root" diff --quiet || ! git -C "$root" diff --cached --quiet; then
+    echo "aggiorna-client: working tree has uncommitted changes in $root" >&2
+    exit 1
+  fi
+  git -C "$root" fetch origin main
+  git -C "$root" merge --ff-only origin/main
+  commit="$(git -C "$root" rev-parse --short HEAD)"
+  echo "== Kepler client: main $commit =="
+
+  cd "$root/desktop"
+  run_pnpm install --frozen-lockfile
+  run_pnpm build:electron
+  run_pnpm exec electron-builder --linux dir
+  cd "$root"
+
+  write_client_config
+  scripts/install-desktop.sh
+  echo "installed $commit pointing to $url"
+fi
+
+if ! health "$url"; then
+  echo "Control plane is not healthy at $url/api/v1/health" >&2
+  exit 1
+fi
+if [[ ! -x "$HOME/.local/bin/kepler-desktop" || ! -x "${KEPLER_HOME:-$HOME/.local/opt/kepler}/kepler" ]]; then
+  echo "Kepler desktop is not installed in ${KEPLER_HOME:-$HOME/.local/opt/kepler}" >&2
+  exit 1
+fi
+echo "OK: kepler-desktop points to $url and the control plane answers"
