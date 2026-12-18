@@ -1,7 +1,9 @@
 import type {
   AgentSessionDetail,
   AgentSessionRecord,
+  CuratedMcpItem,
   HerdrAgentSession,
+  McpConnector,
   ProjectBoardTask,
   ProjectMessage,
   ProjectMessagesResponse,
@@ -327,6 +329,39 @@ export const api = {
 
   listAgentSessions(): Promise<AgentSessionRecord[]> {
     return request<AgentSessionRecord[]>('/api/v1/agents/sessions');
+  },
+
+  listConnectors(): Promise<{ servers: McpConnector[]; curatedCatalog: CuratedMcpItem[] }> {
+    return request<{ servers: McpConnector[]; curatedCatalog: CuratedMcpItem[] }>('/api/v1/store/mcp');
+  },
+
+  installConnector(payload: Record<string, unknown>): Promise<McpConnector> {
+    return request<{ server: McpConnector }>('/api/v1/store/mcp', json(payload)).then((result) => result.server);
+  },
+
+  updateConnector(id: string, patch: { enabled?: boolean }): Promise<McpConnector> {
+    return request<{ server: McpConnector }>(`/api/v1/store/mcp/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }).then((result) => result.server);
+  },
+
+  probeConnector(id: string): Promise<{ ok: boolean; server: McpConnector; latencyMs?: number }> {
+    return request<{ ok: boolean; server: McpConnector; latencyMs?: number }>(
+      `/api/v1/store/mcp/${encodeURIComponent(id)}/probe`,
+      { method: 'POST' },
+    );
+  },
+
+  setConnectorSecret(id: string, secret: string, secretEnvVar?: string): Promise<McpConnector> {
+    return request<{ ok: boolean; server: McpConnector }>(`/api/v1/store/mcp/${encodeURIComponent(id)}/secret`, {
+      method: 'PUT',
+      body: JSON.stringify({ secret, secretEnvVar }),
+    }).then((result) => result.server);
+  },
+
+  deleteConnector(id: string): Promise<void> {
+    return request<void>(`/api/v1/store/mcp/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   listHerdrSessions(): Promise<HerdrAgentSession[]> {

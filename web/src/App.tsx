@@ -3,6 +3,7 @@ import { Brand } from './components/Brand';
 import { Shell } from './components/Shell';
 import { useRoute } from './router';
 import { AgentsPage } from './pages/AgentsPage';
+import { ConnectorsPage } from './pages/ConnectorsPage';
 import { AuthPage } from './pages/AuthPage';
 import { BrainPage } from './pages/BrainPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -25,6 +26,8 @@ function Router() {
       return <OrchestratorPage key={route.runId} runId={route.runId} />;
     case 'agents':
       return <AgentsPage />;
+    case 'connectors':
+      return <ConnectorsPage />;
     case 'brain':
       return <BrainPage />;
     default:

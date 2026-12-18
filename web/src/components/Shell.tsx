@@ -3,7 +3,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { navigate, useRoute } from '../router';
 import { Brand } from './Brand';
 import { CommandPalette } from './CommandPalette';
-import { BellIcon, BrainIcon, LogOutIcon, MenuIcon, MoonIcon, ProjectsIcon, SearchIcon, SunIcon } from './Icons';
+import { BellIcon, BrainIcon, ConnectorsIcon, LogOutIcon, MenuIcon, MoonIcon, ProjectsIcon, SearchIcon, SunIcon } from './Icons';
 import { PushPanel } from './PushPanel';
 
 type Theme = 'kepler-dark' | 'kepler-light';
@@ -65,6 +65,14 @@ export function Shell({ children }: { children: ReactNode }) {
           >
             <ProjectsIcon size={17} />
             <span>Agents</span>
+          </button>
+          <button
+            type="button"
+            className={`k-nav__item${active === 'connectors' ? ' is-active' : ''}`}
+            onClick={() => navigate('/connectors')}
+          >
+            <ConnectorsIcon size={17} />
+            <span>Connectors</span>
           </button>
           <button
             type="button"

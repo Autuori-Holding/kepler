@@ -396,3 +396,38 @@ export interface PushTestResult {
   gone: number;
   failed: number;
 }
+
+export interface McpConnector {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  transport: string;
+  endpointUrl?: string;
+  command?: string;
+  category: string;
+  tools: string[];
+  enabled: boolean;
+  status: string;
+  source: string;
+  secretEnvVar?: string;
+  hasSecret: boolean;
+  mcpAppSpec?: string;
+  lastTestedAt?: string;
+  lastError?: string;
+  installedAt: string;
+  updatedAt: string;
+}
+
+export interface CuratedMcpItem {
+  slug: string;
+  name: string;
+  description: string;
+  transport: string;
+  defaultEndpointUrl?: string;
+  defaultCommand?: string;
+  category: string;
+  tools: string[];
+  secretEnvVar?: string;
+  mcpAppSpec?: string;
+}

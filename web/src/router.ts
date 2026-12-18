@@ -7,6 +7,7 @@ export type Route =
   | { view: 'run'; runId: string }
   | { view: 'orchestrator'; runId: string }
   | { view: 'agents' }
+  | { view: 'connectors' }
   | { view: 'brain' }
   | { view: 'notFound' };
 
@@ -71,6 +72,9 @@ function parse(hash: string): Route {
   }
   if (parts[0] === 'agents') {
     return { view: 'agents' };
+  }
+  if (parts[0] === 'connectors') {
+    return { view: 'connectors' };
   }
   if (parts[0] === 'brain') {
     return { view: 'brain' };
