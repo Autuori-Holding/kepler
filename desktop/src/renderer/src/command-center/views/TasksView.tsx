@@ -1,4 +1,5 @@
 import { TaskTreeBoard } from './TaskTreeBoard';
+import { HandoffsPanel } from './HandoffsPanel';
 import type { TaskFilter } from '../taskTree';
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import { ArrowUpRight, Plus, Search, Trash2 } from 'lucide-react';
@@ -830,6 +831,7 @@ export function TasksView({
           {inspectorPanel}
         </div>
       )}
+      <HandoffsPanel projects={projects} projectFilter={projectFilter} tasks={tasks} onToast={onToast} />
     </div>
   );
 }

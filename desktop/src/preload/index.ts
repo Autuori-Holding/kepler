@@ -38,6 +38,7 @@ const bridge: KeplerBridge = {
     suggest: (path, text, line, character) => ipcRenderer.invoke('workspace-editor:language', path, text, line, character),
   },
   requestCommandCenter: (input) => ipcRenderer.invoke('command-center:request', input),
+  browserSignIn: () => ipcRenderer.invoke('command-center:browser-sign-in') as Promise<{ token: string }>,
   // The listener is in place before the invoke, so no first chunk can arrive before the window is listening.
   streamCommandCenter: async (input, onEvent) => {
     const off = listen<{ id: string; chunk?: string; done?: boolean; error?: string; status?: number; text?: string }>(

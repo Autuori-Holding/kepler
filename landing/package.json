@@ -2,7 +2,14 @@
   "name": "kepler-landing",
   "private": true,
   "type": "module",
-  "scripts": { "build": "bash build.sh" },
-  "dependencies": { "ascii.rest": "0.4.0" },
-  "devDependencies": { "esbuild": "^0.25.0" }
+  "scripts": {
+    "build": "bash build.sh",
+    "check": "node ../scripts/check-landing.mjs"
+  },
+  "dependencies": {
+    "ascii.rest": "0.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
 }

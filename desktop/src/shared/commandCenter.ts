@@ -271,6 +271,21 @@ export interface EvidenceReference {
   createdBy?: string;
 }
 
+export interface HandoffMessage {
+  id: string;
+  projectId: string;
+  taskId?: string;
+  fromSessionId?: string;
+  fromAgentId?: string;
+  toSessionId?: string;
+  toAgentId?: string;
+  toRole?: string;
+  subject: string;
+  body: string;
+  createdAt: string;
+  readAt?: string;
+}
+
 export interface Task {
   id: string;
   key: string;
@@ -2005,6 +2020,10 @@ export interface HerdrSession {
   resumeSessionId?: string;
   lastPrompt?: string;
   lastActivityAt?: string;
+  lastHeartbeatAt?: string;
+  agentState?: 'working' | 'idle' | 'blocked' | 'done' | 'offline';
+  agentRegistrationId?: string;
+  model?: string;
   stoppedAt?: string;
   terminalBuffer: HerdrTerminalLine[];
   terminalLines?: HerdrTerminalLine[];

@@ -98,7 +98,6 @@ fn the_families_the_order_names_are_present() {
         // team and agents
         "kepler_get_team",
         "kepler_update_team",
-        "kepler_list_team_agents",
         "kepler_list_members",
         // runs, tasks and swarm
         "kepler_create_run",

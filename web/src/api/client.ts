@@ -1,6 +1,10 @@
 import type {
   AgentSessionDetail,
   AgentSessionRecord,
+  HerdrAgentSession,
+  ProjectBoardTask,
+  ProjectMessage,
+  ProjectMessagesResponse,
   BrainEntryKind,
   BrainEntryStatus,
   BrainScope,
@@ -10,6 +14,7 @@ import type {
   AuthStatus,
   CreateTaskPayload,
   CurrentUserResponse,
+  GoogleSignInConfig,
   DiscoveryReport,
   DispatchResponse,
   EvidenceRecord,
@@ -123,12 +128,58 @@ export const api = {
     return request<AuthStatus>('/api/v1/auth/status');
   },
 
+  googleConfig(): Promise<GoogleSignInConfig> {
+    return request<GoogleSignInConfig>('/api/v1/auth/google/config');
+  },
+
+  googleSignIn(idToken: string): Promise<AuthResponse> {
+    return request<AuthResponse>('/api/v1/auth/google', json({ idToken }));
+  },
+
+  exchangeOidcLogin(code: string): Promise<AuthResponse> {
+    return request<AuthResponse>('/api/v1/auth/oidc/exchange', json({ code }));
+  },
+
+  oidcLoginUrl(provider: 'github' | 'google' | 'okta'): string {
+    return `${BASE_URL}/api/v1/auth/oidc/login/${provider}?return_to=${encodeURIComponent('/app/')}`;
+  },
+
   logout(): Promise<void> {
     return request<void>('/api/v1/auth/logout', { method: 'POST' });
   },
 
   me(): Promise<CurrentUserResponse> {
     return request<CurrentUserResponse>('/api/v1/auth/me');
+  },
+
+  listProjectCards(): Promise<ProjectBoardTask[]> {
+    return request<{ tasks: ProjectBoardTask[] }>('/api/v1/tasks').then((result) => result.tasks);
+  },
+
+  listProjectMessages(projectId: string, sessionId?: string): Promise<ProjectMessagesResponse> {
+    const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+    return request<ProjectMessagesResponse>(`/api/v1/projects/${encodeURIComponent(projectId)}/messages${query}`);
+  },
+
+  createProjectMessage(projectId: string, payload: {
+    taskId?: string;
+    fromSessionId?: string;
+    toSessionId?: string;
+    toRole?: string;
+    subject: string;
+    body: string;
+  }): Promise<ProjectMessage> {
+    return request<{ message: ProjectMessage }>(`/api/v1/projects/${encodeURIComponent(projectId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }).then((result) => result.message);
+  },
+
+  markProjectMessageRead(projectId: string, messageId: string): Promise<ProjectMessage> {
+    return request<{ message: ProjectMessage }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+      { method: 'POST' },
+    ).then((result) => result.message);
   },
 
   listProjects(): Promise<ProjectListResponse> {
@@ -271,6 +322,10 @@ export const api = {
 
   listAgentSessions(): Promise<AgentSessionRecord[]> {
     return request<AgentSessionRecord[]>('/api/v1/agents/sessions');
+  },
+
+  listHerdrSessions(): Promise<HerdrAgentSession[]> {
+    return request<{ sessions: HerdrAgentSession[] }>('/api/v1/herdr/sessions').then((result) => result.sessions);
   },
 
   getAgentSession(sessionId: string): Promise<AgentSessionDetail> {

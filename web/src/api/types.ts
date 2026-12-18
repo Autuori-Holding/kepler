@@ -17,9 +17,24 @@ export interface AuthResponse {
   token: string;
 }
 
+export interface OidcProviderPublic {
+  id: string;
+  label: string;
+  configured: boolean;
+}
+
 export interface AuthStatus {
   claimed: boolean;
   signupOpen: boolean;
+  oidcProviders?: OidcProviderPublic[];
+}
+
+export interface GoogleSignInConfig {
+  enabled: boolean;
+  clientId?: string;
+  projectId?: string;
+  apiKey?: string;
+  authDomain?: string;
 }
 
 export interface CurrentUserResponse {
@@ -141,6 +156,55 @@ export interface AgentSessionRecord {
   created_at: string;
   ended_at: string | null;
   last_heartbeat_at: string;
+}
+
+export interface ProjectBoardTask {
+  id: string;
+  key: string;
+  projectId: string;
+  title: string;
+  description: string;
+  status: string;
+  priority: string;
+  taskId?: string;
+  linkedRunIds?: string[];
+}
+
+export interface ProjectMessage {
+  id: string;
+  projectId: string;
+  taskId?: string;
+  fromSessionId?: string;
+  fromAgentId?: string;
+  toSessionId?: string;
+  toAgentId?: string;
+  toRole?: string;
+  subject: string;
+  body: string;
+  createdAt: string;
+  readAt?: string;
+}
+
+export interface ProjectMessagesResponse {
+  messages: ProjectMessage[];
+  unreadCount: number;
+}
+
+export interface HerdrAgentSession {
+  id: string;
+  paneId: string;
+  name: string;
+  projectId?: string;
+  cliId: string;
+  model?: string;
+  state: 'working' | 'idle' | 'blocked' | 'done' | 'offline';
+  lastHeartbeatAt?: string;
+  lastActivityAt?: string;
+  agentRegistrationId?: string;
+  workingDirectory: string;
+  createdAt: string;
+  updatedAt: string;
+  endedAt?: string;
 }
 
 export interface AgentSessionEventRecord {

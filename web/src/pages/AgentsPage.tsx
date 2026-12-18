@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { AgentSessionDetail, AgentSessionRecord, DiscoveryReport } from '../api/types';
-import { PageHeader, Panel } from '../components/ui';
+import type { AgentSessionDetail, AgentSessionRecord, DiscoveryReport, HerdrAgentSession } from '../api/types';
+import { PageHeader, Panel, formatRelative } from '../components/ui';
 
 export function AgentsPage() {
   const [discovery, setDiscovery] = useState<DiscoveryReport | null>(null);
   const [sessions, setSessions] = useState<AgentSessionRecord[]>([]);
+  const [herdr, setHerdr] = useState<HerdrAgentSession[]>([]);
   const [selected, setSelected] = useState<AgentSessionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -14,12 +15,14 @@ export function AgentsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [report, sessionList] = await Promise.all([
+      const [report, sessionList, herdrList] = await Promise.all([
         api.discoverAgents(),
         api.listAgentSessions(),
+        api.listHerdrSessions(),
       ]);
       setDiscovery(report);
       setSessions(sessionList);
+      setHerdr(herdrList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load agent runtime');
     } finally {
@@ -99,6 +102,35 @@ export function AgentsPage() {
                     {agent.executable_path} {agent.version ? `· ${agent.version}` : ''}
                   </div>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel>
+        <div className="k-toolbar">
+          <div>
+            <h2>Live Herdr agents</h2>
+            <p className="k-description">Panes recorded by the Herdr session hook, with project and heartbeat.</p>
+          </div>
+          <span className="k-badge">{herdr.length}</span>
+        </div>
+        {herdr.length === 0 ? (
+          <p className="k-description">No Herdr sessions recorded yet.</p>
+        ) : (
+          <div className="k-list">
+            {herdr.map((session) => (
+              <div key={session.id} className="k-list__row">
+                <div>
+                  <strong>{session.name}</strong> <span className="k-badge">{session.state}</span>
+                  <div className="k-description">
+                    {session.projectId ? `Project ${session.projectId}` : 'Unassigned'} · {session.cliId}
+                    {session.model ? ` · ${session.model}` : ''} ·{' '}
+                    {session.lastHeartbeatAt ? `heartbeat ${formatRelative(session.lastHeartbeatAt)}` : 'no heartbeat'}
+                  </div>
+                </div>
+                <span className="k-description">{session.paneId}</span>
               </div>
             ))}
           </div>
