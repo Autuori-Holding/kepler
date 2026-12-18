@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { Check, X } from 'lucide-react';
+import { useModalFocus } from '../modalFocus';
 import type { AgentSkill, EngineeringVertical, Project, TeamAssignableAgent, TeamView } from '../../../../shared/commandCenter';
 import type { InstalledPlugin } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
@@ -20,6 +21,7 @@ const LEAD = 'Orchestrator';
 
 /** Name the project, tick the agents, done. The same screen changes a team later. */
 export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogProps): ReactElement {
+  const dialogRef = useModalFocus<HTMLDivElement>();
   const [agents, setAgents] = useState<TeamAssignableAgent[] | null>(null);
   const [name, setName] = useState('');
   const [folder, setFolder] = useState('');
@@ -133,7 +135,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
   const members = installed.filter((a) => workers.includes(a.id) || a.id === choice.reviewerId);
 
   return (
-    <div className="kp-team-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div ref={dialogRef} className="kp-team-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <form className="kp-team-dialog" role="dialog" aria-modal="true" aria-labelledby="kp-team-title" onSubmit={(event) => void save(event)}>
         <header>
           <h2 id="kp-team-title">{project ? `Team of ${project.name}` : 'New project team'}</h2>
