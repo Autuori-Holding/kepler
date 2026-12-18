@@ -1002,7 +1002,7 @@ export function KeplerRightSidebar({
           <div className="kp-ag-launcher">
             {/* Pill Search / URL Omni-Bar + More Menu */}
             <div className="kp-ag-omni-row" ref={menuRef}>
-              <form className="kp-ag-omni-pill" onSubmit={handleOmniSubmit}>
+              <form className="kp-ag-omni-pill cc-ring-host" onSubmit={handleOmniSubmit}>
                 <Search size={15} className="kp-ag-omni-ico" aria-hidden="true" />
                 <input
                   type="text"
