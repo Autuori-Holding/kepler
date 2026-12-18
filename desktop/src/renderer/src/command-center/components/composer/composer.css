@@ -45,6 +45,12 @@
   box-shadow: none;
 }
 
+.kp-composer .ag-composer-textarea:focus,
+.kp-composer .ag-composer-textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .kp-composer-bar {
   display: flex;
   align-items: center;
