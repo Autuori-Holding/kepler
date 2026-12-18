@@ -587,16 +587,26 @@ export function MissionControlView({
   const [composerMode, setComposerMode] = useState<ComposerMode>('planning');
   const [dockProjectId, setDockProjectId] = useState(() => focusedProjectId ?? layoutPrefs.focusedProjectId ?? '');
   const [dockRepoId, setDockRepoId] = useState<string>('');
-  // Every screen shows the same project: the one chosen last time, or the first.
+  // Every screen shows the same project: the one chosen last time, or the first project with a run.
+  // Legacy projects without runs are never auto-selected as if work were in progress.
   const savedProject = useRef(layoutPrefs.focusedProjectId);
   const projectSeeded = useRef(false);
   useEffect(() => {
-    if (projectSeeded.current || projects.length === 0) return;
+    if (projectSeeded.current) return;
+    if (focusedProjectId) {
+      projectSeeded.current = true;
+      return;
+    }
+    if (projects.length === 0) return;
+    const activeIds = new Set(runs.map((run) => run.projectId).filter(Boolean));
+    if (activeIds.size === 0) return;
+    const saved = projects.find((item) => item.id === savedProject.current && activeIds.has(item.id));
+    const fallback = projects.find((item) => activeIds.has(item.id));
+    const chosen = saved ?? fallback;
+    if (!chosen) return;
     projectSeeded.current = true;
-    if (focusedProjectId) return;
-    const saved = projects.find((item) => item.id === savedProject.current) ?? projects[0]!;
-    onSelectProject(saved.id);
-  }, [projects, focusedProjectId, onSelectProject]);
+    onSelectProject(chosen.id);
+  }, [projects, runs, focusedProjectId, onSelectProject]);
 
   useEffect(() => {
     if (!focusedProjectId) return;
@@ -2429,14 +2439,33 @@ export function MissionControlView({
     ],
   );
 
-  const effectiveFocusedProjectId = focusedProjectId ?? layoutPrefs.focusedProjectId ?? null;
+  const projectIdsWithRuns = useMemo(
+    () => new Set(runs.map((run) => run.projectId).filter((id): id is string => Boolean(id))),
+    [runs],
+  );
+  const activeProjects = useMemo(
+    () => projects.filter((project) => projectIdsWithRuns.has(project.id)),
+    [projects, projectIdsWithRuns],
+  );
+  const persistedFocusedProjectId =
+    layoutPrefs.focusedProjectId && projectIdsWithRuns.has(layoutPrefs.focusedProjectId)
+      ? layoutPrefs.focusedProjectId
+      : null;
+  const effectiveFocusedProjectId = focusedProjectId ?? persistedFocusedProjectId;
+  const contextProjects = useMemo(() => {
+    if (effectiveFocusedProjectId && !activeProjects.some((project) => project.id === effectiveFocusedProjectId)) {
+      const focused = projects.find((project) => project.id === effectiveFocusedProjectId);
+      return focused ? [...activeProjects, focused] : activeProjects;
+    }
+    return activeProjects;
+  }, [activeProjects, projects, effectiveFocusedProjectId]);
   // The node library and properties belong to the workflow canvas only; board and routines take the width.
   const workflowCanvasUp = centerMode === 'workflows' || (centerMode === 'automations' && hubTabs.automations === 'workflows');
   const wideView = centerMode === 'board' || (centerMode === 'automations' && hubTabs.automations === 'routines');
   const adaptiveContext = deriveRightContext({
     focusedProjectId: effectiveFocusedProjectId,
     activeView: centerMode === 'workflows' || centerMode === 'automations' ? 'workflows' : activeView,
-    projects,
+    projects: contextProjects,
     repositories,
     agents: agents.length > 0 ? agents : herdrAgents,
     herdrSessions,
@@ -2718,7 +2747,7 @@ export function MissionControlView({
             // The Agents screen lists every team itself, so the pickers would say the same thing twice.
             centerMode === 'agents' ? undefined : (
               <ContextBar
-                projects={projects}
+                projects={contextProjects}
                 activeProjectId={effectiveFocusedProjectId}
                 onSelectProject={handleSelectProjectContext}
                 onOpenTarget={onOpenContext}
@@ -2885,7 +2914,7 @@ export function MissionControlView({
                   agents={agents}
                   members={members}
                   repositories={repositories}
-                  projectId={effectiveFocusedProjectId ?? projects[0]?.id}
+                  projectId={effectiveFocusedProjectId ?? activeProjects[0]?.id}
                   onToast={onToast}
                   onWorkspaceCreated={async () => {
                     await loadData();

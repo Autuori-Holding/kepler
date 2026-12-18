@@ -390,6 +390,38 @@ export const api = {
     return request<DispatchResponse>(`/api/v1/runs/${runId}/dispatch`, json({ orders }));
   },
 
+  attachLocalRepository(projectId: string, localPath: string, name?: string): Promise<{ repository: { id: string; fullName: string }; alreadyAttached?: boolean }> {
+    return request<{ repository: { id: string; fullName: string }; alreadyAttached?: boolean }>('/api/v1/repositories/attach-local', json({
+      projectId,
+      localPath,
+      ...(name ? { name } : {}),
+    }));
+  },
+
+  indexRepository(repositoryId: string): Promise<unknown> {
+    return request<unknown>(`/api/v1/repositories/${repositoryId}/index`, json({}));
+  },
+
+  listWorkspaceWorktrees(projectId: string): Promise<{
+    attached: boolean;
+    repoFullName?: string;
+    worktrees: Array<{ branch: string; head: string; path: string; isKeplerManaged?: boolean; isMain?: boolean }>;
+  }> {
+    return request(`/api/v1/workspace/worktrees?projectId=${encodeURIComponent(projectId)}`);
+  },
+
+  getWorkspaceWorktreeDiff(path: string, projectId: string): Promise<{
+    path: string;
+    branch: string;
+    mainBranch: string;
+    status: string;
+    diff: string;
+    commitCount: number;
+  }> {
+    const query = new URLSearchParams({ path, projectId });
+    return request(`/api/v1/workspace/worktrees/diff?${query.toString()}`);
+  },
+
   listReviews(taskId: string): Promise<TaskReview[]> {
     return request<TaskReview[]>(`/api/v1/tasks/${taskId}/reviews`);
   },

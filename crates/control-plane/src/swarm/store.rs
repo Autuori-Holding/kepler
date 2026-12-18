@@ -655,7 +655,7 @@ impl SwarmStore {
 
     pub async fn list_reviews(&self, task_id: Uuid) -> anyhow::Result<Vec<TaskReview>> {
         let rows = sqlx::query(
-            "SELECT id, task_id, run_id, reviewer, reviewer_member_id, verdict, score, reviewer_model, notes, files, created_at FROM task_reviews WHERE task_id = $1 ORDER BY created_at DESC",
+            "SELECT id, task_id, run_id, reviewer, reviewer_member_id, verdict, score::bigint, reviewer_model, notes, files, created_at FROM task_reviews WHERE task_id = $1 ORDER BY created_at DESC",
         )
         .bind(task_id)
         .fetch_all(&self.pool)
