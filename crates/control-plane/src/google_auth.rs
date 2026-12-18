@@ -113,8 +113,13 @@ impl GoogleAuth {
                 .as_ref()
                 .map(|project| format!("{project}.firebaseapp.com"))
         });
+        let default_jwks = if project_id.is_some() {
+            "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+        } else {
+            DEFAULT_JWKS_URL
+        };
         let jwks_url =
-            env_nonempty("KEPLER_GOOGLE_JWKS_URL").unwrap_or_else(|| DEFAULT_JWKS_URL.to_string());
+            env_nonempty("KEPLER_GOOGLE_JWKS_URL").unwrap_or_else(|| default_jwks.to_string());
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
             .build()?;
