@@ -76,6 +76,17 @@ export function googleSignInAvailable(config: GoogleSignInConfig | null | undefi
   return Boolean(config?.enabled && config.apiKey && config.authDomain && config.projectId);
 }
 
+/**
+ * The control plane marks the Google provider as configured exactly when it serves the Google
+ * config (`/auth/google/config` answers 404 otherwise). Asking anyway prints a failed request in the
+ * console of every sign-in page and fails Lighthouse's errors-in-console audit.
+ */
+export function googleConfigAdvertised(
+  providers: ReadonlyArray<{ id: string; configured: boolean }> | undefined,
+): boolean {
+  return (providers ?? []).some((provider) => provider.id === 'google' && provider.configured);
+}
+
 /** Start loading the SDK on the pointer down, before the click opens the popup. */
 export function preloadGoogleSignIn(): void {
   if (typeof window === 'undefined') return;
