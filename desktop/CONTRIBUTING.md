@@ -5,7 +5,7 @@ Kepler ships a desktop beta for Arch and Omarchy. Windows and other Linux builds
 Use Node.js 24 or newer and the pnpm version pinned in `package.json`.
 
 ```sh
-git clone https://github.com/autcir/kepler.git
+git clone https://github.com/StudioCentOS/kepler.git
 cd kepler
 pnpm install --frozen-lockfile
 pnpm dev:electron

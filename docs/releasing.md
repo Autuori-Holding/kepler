@@ -9,7 +9,7 @@ One repository, one number, one Linux build on the self-hosted runner. Mac and W
 | Kepler's release | `.github/workflows/release.yml` at the root | this repository, on `soliso-autcir-kepler` |
 | The open-source export of `desktop/` as `firecrawl/yoji` | `desktop/.github/workflows/` | the exported repository, on GitHub-hosted runners |
 
-GitHub only reads the root `.github` in `autcir/kepler`, so the files under `desktop/.github` never run here. They are not dead: the export publishes `desktop/` as the root of the public repository, where they are that repository's CI and release pipeline. Their tests (`desktop/scripts/release.test.ts`, `desktop/src/main/acknowledgements.test.ts`) guard them here, so they stay.
+GitHub only reads the root `.github` in `StudioCentOS/kepler`, so the files under `desktop/.github` never run here. They are not dead: the export publishes `desktop/` as the root of the public repository, where they are that repository's CI and release pipeline. Their tests (`desktop/scripts/release.test.ts`, `desktop/src/main/acknowledgements.test.ts`) guard them here, so they stay.
 
 Everything below is Kepler's pipeline.
 

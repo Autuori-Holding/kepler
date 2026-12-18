@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/autcir/kepler/releases/latest"><b>Releases</b></a>
+  <a href="https://github.com/StudioCentOS/kepler/releases/latest"><b>Releases</b></a>
   &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp;
@@ -147,7 +147,7 @@ cd desktop && pnpm typecheck && pnpm exec vitest run && pnpm build && node ../sc
 ```
 
 `./scripts/verify-m3.sh` and `./scripts/verify-k12-k20.sh` run end to end on a clean PostgreSQL 16.
-CI runs on a self-hosted runner and never executes a pull request coming from a fork.
+CI runs on GitHub-hosted runners and never executes a pull request coming from a fork.
 
 A session that needs PostgreSQL for tests starts its own named, owned database and removes it when
 the task ends (`scripts/test-db.owner` declares the owner and labels):

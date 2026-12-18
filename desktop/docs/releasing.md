@@ -160,17 +160,17 @@ The release fails unless every preview has the release fuses: no RunAsNode, no `
 
 ## Kepler Linux release verification
 
-Enable immutable releases on `autcir/kepler` before publishing. Restrict creation of release tags and access to the release environment to the maintainers. The release workflow attaches a signed GitHub build attestation to the published asset digest.
+Enable immutable releases on `StudioCentOS/kepler` before publishing. Restrict creation of release tags and access to the release environment to the maintainers. The release workflow attaches a signed GitHub build attestation to the published asset digest.
 
 From a machine with an authenticated GitHub CLI, verify both the immutable release asset and its build provenance. Substitute the actual tag and filename.
 
 ```sh
 tag=v0.1.5-beta.5
 asset=Kepler-0.1.5-beta.5-linux-x86_64.AppImage
-gh release verify "$tag" --repo autcir/kepler
-gh release verify-asset "$tag" "$asset" --repo autcir/kepler
-gh attestation verify "$asset" --repo autcir/kepler \
-  --signer-workflow autcir/kepler/.github/workflows/release.yml \
+gh release verify "$tag" --repo StudioCentOS/kepler
+gh release verify-asset "$tag" "$asset" --repo StudioCentOS/kepler
+gh attestation verify "$asset" --repo StudioCentOS/kepler \
+  --signer-workflow StudioCentOS/kepler/.github/workflows/release.yml \
   --source-ref "refs/tags/$tag" --deny-self-hosted-runners
 ```
 
