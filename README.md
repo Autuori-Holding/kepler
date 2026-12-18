@@ -82,11 +82,10 @@ cd desktop && pnpm install
 KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1
 ```
 
-The first visit creates the owner account.
-
-On a server other people can reach, close registration once the owner exists: set
-`KEPLER_ALLOW_SIGNUP=false` and restart. `POST /api/v1/auth/register` then answers 403. It is open by
-default, because the first visit needs it.
+The first visit creates the owner account. Registration closes itself once an owner exists:
+`POST /api/v1/auth/register` then answers 403, and the clients hide their sign-up form. Set
+`KEPLER_ALLOW_SIGNUP=true` on a server that should let people create additional organizations, or
+`KEPLER_ALLOW_SIGNUP=false` to keep registration closed even before the first owner is claimed.
 
 For GitHub reads, Kepler can use a read-only GitHub App instead of a personal token. Set
 `KEPLER_GITHUB_APP_ID`, `KEPLER_GITHUB_APP_INSTALLATION_ID` and either

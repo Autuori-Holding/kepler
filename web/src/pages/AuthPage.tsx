@@ -13,7 +13,7 @@ export function AuthPage() {
   const [google, setGoogle] = useState<GoogleSignInConfig | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  // Closed registration (KEPLER_ALLOW_SIGNUP=false) hides the second tab. Until the server answers, or if
+  // Closed registration (claimed workspace, or KEPLER_ALLOW_SIGNUP=false) hides the second tab. Until the server answers, or if
   // it cannot be asked, the tab stays: a failed lookup must not lock a first owner out of creating the account.
   const [signupOpen, setSignupOpen] = useState(true);
 

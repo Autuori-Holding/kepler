@@ -106,6 +106,7 @@ url=${url}
 EOF
   echo "export DATABASE_URL=${url}"
   echo "export KEPLER_TEST_DATABASE_URL=${url}"
+  echo "export KEPLER_ALLOW_SIGNUP=true"
 }
 
 stop_db() {
