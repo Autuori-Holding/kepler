@@ -71,6 +71,8 @@ Binaries:
 
 - `kepler-api` serves the API and runs stale-workflow recovery every 30 seconds.
 - `export-openapi` prints the contract; `make contract` writes `contracts/openapi.json`.
+- `kepler-mcp` (crate `crates/mcp-server`) is a stdio MCP server with one tool per contract
+  operation, signed with the caller's session; see [its README](crates/mcp-server/README.md).
 
 ## Request flow
 
