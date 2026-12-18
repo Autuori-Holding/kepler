@@ -27,3 +27,4 @@ The words Kepler uses, in code, in the interface and in reports.
 | **Governor** | The loop that carries a standing mandate, checks results and asks for authorization on protected operations. |
 | **Skill** | A `SKILL.md` file an agent loads for a kind of work. |
 | **Herdr** | The terminal multiplexer the runner drives to start and watch coding CLIs. |
+| **Billing** | An organization's subscription to Kepler: one plan priced in Stripe, one subscription per organization, and invoices ingested from Stripe's signed webhooks. Money never flows through this code. |

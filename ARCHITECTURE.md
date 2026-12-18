@@ -63,6 +63,7 @@ setup; direct API access is still possible with an allowlisted origin.
 | `research` | Experiments and research reports |
 | `skills` | Skills registry: import, review and selection |
 | `teams` | Project team roster and its versions |
+| `billing` | Stripe subscription plans, invoices and signed webhook ingestion |
 | `state` | Pool, stores and migration bootstrap |
 | `error` | One JSON error shape for the whole API |
 | `openapi` | The generated OpenAPI document |

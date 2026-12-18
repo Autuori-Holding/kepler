@@ -30,6 +30,9 @@ axum.workspace = true
 base64 = "0.22"
 chrono.workspace = true
 futures.workspace = true
+# Stripe webhook signatures. Already resolved in Cargo.lock via sqlx-postgres
+# and hkdf, so this adds no new crate to the build tree.
+hmac = "0.12"
 kepler-agent-adapters = { path = "../agent-adapters" }
 kepler-agent-discovery = { path = "../agent-discovery" }
 kepler-agent-runtime = { path = "../agent-runtime" }
