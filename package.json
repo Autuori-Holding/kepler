@@ -13,6 +13,7 @@
     "version:check": "node scripts/version.mjs",
     "version:set": "node scripts/version.mjs --set",
     "providers:validate": "node scripts/provider-registry.mjs validate",
-    "providers:check": "node scripts/provider-registry.mjs check --strict"
+    "providers:check": "node scripts/provider-registry.mjs check --strict",
+    "osv:scan": "node scripts/osv-scan.mjs"
   }
 }

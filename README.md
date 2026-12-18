@@ -142,6 +142,7 @@ eval "$(./scripts/test-db.sh start my-session)"   # exports DATABASE_URL and KEP
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repository |
 | [docs/decisions](docs/decisions/README.md) | Settled questions |
 | [docs/provider-registry.md](docs/provider-registry.md) | External API provider manifest, commercial-use guard and periodic terms check |
+| [docs/osv-scanning.md](docs/osv-scanning.md) | Optional OSV vulnerability report for Cargo.lock and pnpm-lock.yaml |
 | [ROADMAP.md](ROADMAP.md) | Milestones |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Open-source attributions |
