@@ -2,7 +2,7 @@ use utoipa::OpenApi;
 
 use crate::{
     agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
-    github_connector, governance, herdr, inbox, integrations, knowledge, orchestrator,
+    github_app, github_connector, governance, herdr, inbox, integrations, knowledge, orchestrator,
     project_cards, push, questions, realtime, repositories, research, routines, skills, store_core,
     swarm, swarm_boards, teams, visual_workflows, webhooks, workflow, workspace,
 };
@@ -263,6 +263,7 @@ use crate::{
         integrations::test_integration,
         integrations::disconnect_integration,
         integrations::export_backup,
+        github_app::get_github_app,
         github_connector::get_connector,
         github_connector::update_connector,
         github_connector::list_requests,
@@ -616,6 +617,7 @@ use crate::{
         integrations::IntegrationResponse,
         integrations::IntegrationTestResponse,
         integrations::BackupResponse,
+        github_app::GithubAppStatus,
         github_connector::GithubConnectorRecord,
         github_connector::GithubConnectorResponse,
         github_connector::UpdateGithubConnectorPayload,

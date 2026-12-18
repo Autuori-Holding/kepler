@@ -8498,6 +8498,46 @@
         }
       }
     },
+    "/api/v1/github/app": {
+      "get": {
+        "tags": [
+          "github"
+        ],
+        "operationId": "get_github_app",
+        "responses": {
+          "200": {
+            "description": "Read-only GitHub App status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubAppStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/github/connector": {
       "get": {
         "tags": [
@@ -29049,6 +29089,48 @@
           },
           "path": {
             "type": "string"
+          }
+        }
+      },
+      "GithubAppStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "readOnly",
+          "permissions",
+          "webhookSecretConfigured",
+          "keyConfigured"
+        ],
+        "properties": {
+          "appId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "installationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keyConfigured": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "webhookSecretConfigured": {
+            "type": "boolean"
           }
         }
       },

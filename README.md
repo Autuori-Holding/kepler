@@ -88,6 +88,15 @@ On a server other people can reach, close registration once the owner exists: se
 `KEPLER_ALLOW_SIGNUP=false` and restart. `POST /api/v1/auth/register` then answers 403. It is open by
 default, because the first visit needs it.
 
+For GitHub reads, Kepler can use a read-only GitHub App instead of a personal token. Set
+`KEPLER_GITHUB_APP_ID`, `KEPLER_GITHUB_APP_INSTALLATION_ID` and either
+`KEPLER_GITHUB_APP_PRIVATE_KEY` (base64url PKCS8 RSA) or `KEPLER_GITHUB_APP_PRIVATE_KEY_FILE`;
+set `KEPLER_GITHUB_APP_WEBHOOK_SECRET` (or `GITHUB_WEBHOOK_SECRET`) for signed webhooks. The app
+requests only read permissions (`actions`, `checks`, `contents`, `issues`, `metadata`,
+`pull_requests`), caches the installation token until shortly before expiry, and exposes its
+non-secret status at `GET /api/v1/github/app`. Repository sync uses the app token when configured
+and falls back to `KEPLER_GITHUB_TOKEN`; outbound replies still use the configured write credential.
+
 The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and
 `KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without
 the first two, sending a message answers 501: nothing is invented.

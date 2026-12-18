@@ -358,7 +358,8 @@ pub async fn create_repository(
         );
     }
 
-    let outcome = sync_github_repository(&owner, &name, github_token()).await;
+    let app_token = state.github_app.read_token().await;
+    let outcome = sync_github_repository(&owner, &name, app_token.or_else(github_token)).await;
     let now = Utc::now();
     let inserted = sqlx::query_as::<_, RepositoryRow>(
         r#"
@@ -817,7 +818,13 @@ pub async fn sync_repository(
             Err(error) => ApiError::internal(error).into_response(),
         };
     }
-    let outcome = sync_github_repository(&existing.owner, &existing.name, github_token()).await;
+    let app_token = state.github_app.read_token().await;
+    let outcome = sync_github_repository(
+        &existing.owner,
+        &existing.name,
+        app_token.or_else(github_token),
+    )
+    .await;
     let now = Utc::now();
     let updated = sqlx::query_as::<_, RepositoryRow>(&format!(
         "UPDATE repositories r SET sync_status = $3, updated_at = $4, \
