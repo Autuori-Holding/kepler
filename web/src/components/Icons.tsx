@@ -147,3 +147,11 @@ export function BellIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function ConnectorsIcon(props: IconProps) {
+  return (
+    <svg width={props.size ?? 18} height={props.size ?? 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0V7ZM12 17v4" />
+    </svg>
+  );
+}
