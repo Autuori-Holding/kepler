@@ -17,9 +17,24 @@ export interface AuthResponse {
   token: string;
 }
 
+export interface OidcProviderPublic {
+  id: string;
+  label: string;
+  configured: boolean;
+}
+
 export interface AuthStatus {
   claimed: boolean;
   signupOpen: boolean;
+  oidcProviders?: OidcProviderPublic[];
+}
+
+export interface GoogleSignInConfig {
+  enabled: boolean;
+  clientId?: string;
+  projectId?: string;
+  apiKey?: string;
+  authDomain?: string;
 }
 
 export interface CurrentUserResponse {

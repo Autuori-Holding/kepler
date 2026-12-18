@@ -14,6 +14,7 @@ import type {
   AuthStatus,
   CreateTaskPayload,
   CurrentUserResponse,
+  GoogleSignInConfig,
   DiscoveryReport,
   DispatchResponse,
   EvidenceRecord,
@@ -125,6 +126,22 @@ export const api = {
 
   authStatus(): Promise<AuthStatus> {
     return request<AuthStatus>('/api/v1/auth/status');
+  },
+
+  googleConfig(): Promise<GoogleSignInConfig> {
+    return request<GoogleSignInConfig>('/api/v1/auth/google/config');
+  },
+
+  googleSignIn(idToken: string): Promise<AuthResponse> {
+    return request<AuthResponse>('/api/v1/auth/google', json({ idToken }));
+  },
+
+  exchangeOidcLogin(code: string): Promise<AuthResponse> {
+    return request<AuthResponse>('/api/v1/auth/oidc/exchange', json({ code }));
+  },
+
+  oidcLoginUrl(provider: 'github' | 'google' | 'okta'): string {
+    return `${BASE_URL}/api/v1/auth/oidc/login/${provider}?return_to=${encodeURIComponent('/app/')}`;
   },
 
   logout(): Promise<void> {

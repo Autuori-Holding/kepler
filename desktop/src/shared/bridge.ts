@@ -110,6 +110,8 @@ export interface KeplerBridge {
     authorization: string | null;
     body?: string;
   }): Promise<{ status: number; text: string }>;
+  /** Opens the central web login in the system browser and resolves with the session token it hands back. */
+  browserSignIn?(): Promise<{ token: string }>;
   /**
    * The streaming half of requestCommandCenter, for /brain/stream: the events arrive on `onEvent` while
    * this promise is still pending, and it settles when the server closes the stream.

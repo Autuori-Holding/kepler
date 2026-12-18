@@ -26,7 +26,8 @@ describe('AuthScreen enterprise SSO', () => {
     expect(html).toContain('aria-label="Sign in with GitHub Enterprise"');
     expect(html).toContain('aria-label="Sign in with Google Workspace"');
     expect(html).toContain('aria-label="Sign in with Okta"');
-    expect(html).toContain('Or continue with enterprise single sign-on');
+    expect(html).toContain('Or continue with');
+    expect(html).toContain('Continue with Google');
   });
 
   it('does not offer enterprise SSO when no provider is configured', () => {
@@ -34,8 +35,7 @@ describe('AuthScreen enterprise SSO', () => {
       oidcProviders: [{ id: 'okta', label: 'Okta', configured: false }],
     });
     expect(html).not.toContain('aria-label="Sign in with Okta"');
-    expect(html).not.toContain('Enterprise SSO');
-    expect(html).not.toContain('enterprise single sign-on');
-    expect(html).toContain('No enterprise SSO providers are configured');
+    expect(html).not.toContain('Or continue with');
+    expect(html).toContain('No external sign-in providers are configured');
   });
 });

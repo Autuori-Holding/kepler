@@ -12,6 +12,7 @@ import { ipcHandle, ipcOn } from './guard';
 import { controlPlaneAuthOrigin, isDesktopToolsPath } from './controlPlaneCredential';
 import { timingSafeStringEqual } from './securityHelpers';
 import { workspaceToolsRouter } from './workspaceTools';
+import { startBrowserLogin } from './browserLogin';
 import express from 'express';
 
 const supportedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -72,6 +73,13 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
   }
   /** The streams still running, so a window that goes away stops the model instead of leaving it writing. */
   const streams = new Map<string, AbortController>();
+
+  ipcHandle('command-center:browser-sign-in', async ({ sender }) => {
+    if (!isMain(BrowserWindow.fromWebContents(sender))) throw new Error('The Command Center is available in the main window.');
+    const origin = controlPlaneAuthOrigin(process.env);
+    if (!origin) throw new Error('The Command Center needs a configured control plane.');
+    return startBrowserLogin(origin);
+  });
 
   ipcHandle('command-center:request', async ({ sender }, input: unknown) => {
     if (!isMain(BrowserWindow.fromWebContents(sender))) throw new Error('The Command Center is available in the main window.');

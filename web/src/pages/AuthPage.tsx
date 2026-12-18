@@ -1,12 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
+import type { AuthStatus, GoogleSignInConfig } from '../api/types';
 import { useAuth, type AuthMode } from '../auth/AuthProvider';
+import { googleSignInAvailable, preloadGoogleSignIn } from '../auth/firebaseGoogle';
 import { Brand } from '../components/Brand';
 import { AlertIcon } from '../components/Icons';
 
 export function AuthPage() {
-  const { signIn, pending, error, clearError } = useAuth();
+  const { signIn, signInWithGoogle, pending, error, clearError } = useAuth();
   const [mode, setMode] = useState<AuthMode>('login');
+  const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [google, setGoogle] = useState<GoogleSignInConfig | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   // Closed registration (KEPLER_ALLOW_SIGNUP=false) hides the second tab. Until the server answers, or if
@@ -17,10 +21,17 @@ export function AuthPage() {
     let live = true;
     api
       .authStatus()
-      .then((status) => {
+      .then((next) => {
         if (!live) return;
-        setSignupOpen(status.signupOpen);
-        if (!status.signupOpen) setMode('login');
+        setStatus(next);
+        setSignupOpen(next.signupOpen);
+        if (!next.signupOpen) setMode('login');
+      })
+      .catch(() => {});
+    api
+      .googleConfig()
+      .then((config) => {
+        if (live && googleSignInAvailable(config)) setGoogle(config);
       })
       .catch(() => {});
     return () => {
@@ -41,6 +52,23 @@ export function AuthPage() {
       // The provider exposes the error message above the form.
     }
   }
+
+  async function onGoogle(): Promise<void> {
+    if (!google) return;
+    try {
+      await signInWithGoogle(google);
+    } catch {
+      // The provider exposes the error message above the form.
+    }
+  }
+
+  function onGitHub(): void {
+    clearError();
+    window.location.assign(api.oidcLoginUrl('github'));
+  }
+
+  const githubConfigured = Boolean(status?.oidcProviders?.some((provider) => provider.id === 'github' && provider.configured));
+  const hasExternalProviders = Boolean(google) || githubConfigured;
 
   return (
     <div className="k-auth">
@@ -72,6 +100,28 @@ export function AuthPage() {
               : 'One account creates an organization and its first project space.'}
           </p>
         </div>
+
+        {hasExternalProviders && (
+          <div className="k-auth__providers">
+            {google && (
+              <button
+                type="button"
+                className="k-social-btn"
+                onClick={() => void onGoogle()}
+                onPointerDown={preloadGoogleSignIn}
+                disabled={pending}
+              >
+                Continue with Google
+              </button>
+            )}
+            {githubConfigured && (
+              <button type="button" className="k-social-btn" onClick={onGitHub} disabled={pending}>
+                Continue with GitHub
+              </button>
+            )}
+            <div className="k-auth__divider"><span>or continue with email</span></div>
+          </div>
+        )}
 
         {signupOpen && (
           <div className="k-tabs" role="tablist" aria-label="Authentication">
