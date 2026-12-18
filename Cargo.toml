@@ -15,6 +15,7 @@ members = [
     "crates/swarm-board",
     "crates/runner",
     "crates/mcp-server",
+    "crates/desktop",
 ]
 
 [workspace.package]
@@ -31,6 +32,8 @@ axum = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 futures = "0.3"
 rand = "0.8"
+rune = { git = "https://github.com/anomalyco/rune", rev = "7bd7367cc8ca07f46ae8c80793c07e23f1ff0783", default-features = false }
+rune-http = { git = "https://github.com/anomalyco/rune", rev = "7bd7367cc8ca07f46ae8c80793c07e23f1ff0783" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

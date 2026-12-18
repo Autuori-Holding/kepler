@@ -1,0 +1,17 @@
+[package]
+name = "kepler-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Kepler's native interface, rendered entirely in Rust with Rune."
+
+[[bin]]
+name = "kepler"
+path = "src/main.rs"
+
+[dependencies]
+rune = { workspace = true, default-features = false, features = ["accessibility", "animated", "embedded-fonts", "full-runtime", "headless", "json", "layer-effects", "partial-damage", "png", "retained-paint", "text-edit", "text-selection", "tooling", "virtual-list", "woff2", "x11"] }
+rune-http = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
