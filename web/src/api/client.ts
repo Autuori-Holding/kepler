@@ -159,6 +159,21 @@ export const api = {
     return request<{ tasks: ProjectBoardTask[] }>('/api/v1/tasks').then((result) => result.tasks);
   },
 
+  createProjectCard(payload: { projectId: string; title: string; description?: string; status?: string; priority?: string }): Promise<ProjectBoardTask> {
+    return request<{ task: ProjectBoardTask }>('/api/v1/tasks', json(payload)).then((result) => result.task);
+  },
+
+  updateProjectCard(id: string, patch: Partial<Pick<ProjectBoardTask, 'title' | 'description' | 'status' | 'priority'>>): Promise<ProjectBoardTask> {
+    return request<{ task: ProjectBoardTask }>(`/api/v1/tasks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }).then((result) => result.task);
+  },
+
+  deleteProjectCard(id: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/v1/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
   listProjectMessages(projectId: string, sessionId?: string): Promise<ProjectMessagesResponse> {
     const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
     return request<ProjectMessagesResponse>(`/api/v1/projects/${encodeURIComponent(projectId)}/messages${query}`);

@@ -215,7 +215,7 @@ export function ProjectsPage() {
         <div className="k-panel k-project-onboarding">
           <h2 className="k-section-title">Start from a project</h2>
           <p className="k-description">
-            No active project has a run yet. Create a project or connect a repository; archived projects and projects without runs stay collapsed in the archive.
+            Create a project or connect a repository to get started.
           </p>
           <div className="k-project-onboarding__actions">
             <button type="button" className="k-button k-button--primary" onClick={openCreate}>

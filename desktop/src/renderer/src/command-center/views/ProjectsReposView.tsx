@@ -449,7 +449,7 @@ export function ProjectsReposView({
           <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 14 }}>
             <h2 className="cc-panel-title" style={{ marginBottom: 6 }}>Nuovo progetto</h2>
             <p className="cc-row-meta" style={{ marginBottom: 12 }}>
-              Archived projects and projects without runs stay collapsed under Archivio / Collegati.
+              Create a project or connect a repository to get started.
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="cc-btn cc-btn-primary" onClick={() => setShowProjectForm(true)}>
@@ -773,7 +773,7 @@ export function ProjectsReposView({
             <details className="kp-past-chats kp-project-archive">
               <summary>Archivio / Collegati ({archivedProjects.length})</summary>
               <div className="cc-row-meta" style={{ padding: '8px 0' }}>
-                Archived projects and projects without runs are hidden from active work. Nothing was deleted.
+                These projects are outside active work.
               </div>
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {archivedProjects.map((project) => (

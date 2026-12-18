@@ -29,6 +29,10 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const [goal, setGoal] = useState('');
   const [creating, setCreating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskBusy, setTaskBusy] = useState<string | null>(null);
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [editingCardTitle, setEditingCardTitle] = useState('');
 
   async function load() {
     setLoading(true);
@@ -108,6 +112,49 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not post the handoff');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function onCreateCard(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = taskTitle.trim();
+    if (!title) return;
+    setTaskBusy('new');
+    setError(null);
+    try {
+      await api.createProjectCard({ projectId, title, status: 'todo', priority: 'medium' });
+      setTaskTitle('');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create the task');
+    } finally {
+      setTaskBusy(null);
+    }
+  }
+
+  async function onUpdateCard(id: string, patch: Partial<Pick<ProjectBoardTask, 'title' | 'status' | 'priority'>>) {
+    setTaskBusy(id);
+    setError(null);
+    try {
+      await api.updateProjectCard(id, patch);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update the task');
+    } finally {
+      setTaskBusy(null);
+    }
+  }
+
+  async function onDeleteCard(id: string) {
+    setTaskBusy(id);
+    setError(null);
+    try {
+      await api.deleteProjectCard(id);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not delete the task');
+    } finally {
+      setTaskBusy(null);
     }
   }
 
@@ -277,16 +324,93 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         <h2 className="k-section-title">Board tasks</h2>
         <span className="k-count">{cards.length}</span>
       </div>
+      <Panel>
+        <form className="k-inline-form" onSubmit={onCreateCard}>
+          <label className="k-field k-field--grow">
+            <span className="k-field__label">New task title</span>
+            <input
+              className="k-input"
+              required
+              value={taskTitle}
+              onChange={(event) => setTaskTitle(event.target.value)}
+              placeholder="Add a task to this project"
+            />
+          </label>
+          <button type="submit" className="k-button k-button--primary" disabled={taskBusy !== null || !taskTitle.trim()}>
+            <PlusIcon size={16} />
+            {taskBusy === 'new' ? 'Adding…' : 'Add task'}
+          </button>
+        </form>
+      </Panel>
       {cards.length === 0 ? (
-        <EmptyState title="No board tasks yet" description="Create engineering cards from the Command Center or API." />
+        <EmptyState title="No board tasks yet" description="Add the first task above; status, title and priority can be changed here." />
       ) : (
         <div className="k-list">
           {cards.map((card) => (
-            <div key={card.id} className="k-list__row">
-              <div>
-                <strong>{card.key} · {card.title}</strong>{' '}
-                <span className="k-badge">{card.status}</span>{' '}
-                <span className="k-badge">{card.priority}</span>
+            <div key={card.id} className="k-list__row k-task-card-row">
+              <div className="k-task-card-row__main">
+                {editingCardId === card.id ? (
+                  <form
+                    className="k-inline-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const title = editingCardTitle.trim();
+                      if (title) {
+                        void onUpdateCard(card.id, { title });
+                        setEditingCardId(null);
+                      }
+                    }}
+                  >
+                    <input className="k-input" autoFocus value={editingCardTitle} onChange={(event) => setEditingCardTitle(event.target.value)} aria-label="Task title" />
+                    <button type="submit" className="k-button k-button--primary">Save</button>
+                    <button type="button" className="k-button k-button--ghost" onClick={() => setEditingCardId(null)}>Cancel</button>
+                  </form>
+                ) : (
+                  <strong>{card.key} · {card.title}</strong>
+                )}
+                <div className="k-task-card-row__actions">
+                  <select
+                    className="k-input k-task-card-row__select"
+                    aria-label={`Status for ${card.title}`}
+                    value={card.status}
+                    disabled={taskBusy !== null}
+                    onChange={(event) => void onUpdateCard(card.id, { status: event.target.value })}
+                  >
+                    {['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done'].map((status) => (
+                      <option key={status} value={status}>{status.replace('_', ' ')}</option>
+                    ))}
+                  </select>
+                  <select
+                    className="k-input k-task-card-row__select"
+                    aria-label={`Priority for ${card.title}`}
+                    value={card.priority}
+                    disabled={taskBusy !== null}
+                    onChange={(event) => void onUpdateCard(card.id, { priority: event.target.value })}
+                  >
+                    {['critical', 'high', 'medium', 'low'].map((priority) => (
+                      <option key={priority} value={priority}>{priority}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="k-button k-button--ghost"
+                    disabled={taskBusy !== null}
+                    onClick={() => {
+                      setEditingCardId(card.id);
+                      setEditingCardTitle(card.title);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="k-button k-button--ghost"
+                    disabled={taskBusy !== null}
+                    onClick={() => void onDeleteCard(card.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
                 {card.description && <div className="k-description">{card.description}</div>}
               </div>
             </div>
