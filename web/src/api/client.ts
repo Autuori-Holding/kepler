@@ -2,6 +2,9 @@ import type {
   AgentSessionDetail,
   AgentSessionRecord,
   HerdrAgentSession,
+  ProjectBoardTask,
+  ProjectMessage,
+  ProjectMessagesResponse,
   BrainEntryKind,
   BrainEntryStatus,
   BrainScope,
@@ -130,6 +133,36 @@ export const api = {
 
   me(): Promise<CurrentUserResponse> {
     return request<CurrentUserResponse>('/api/v1/auth/me');
+  },
+
+  listProjectCards(): Promise<ProjectBoardTask[]> {
+    return request<{ tasks: ProjectBoardTask[] }>('/api/v1/tasks').then((result) => result.tasks);
+  },
+
+  listProjectMessages(projectId: string, sessionId?: string): Promise<ProjectMessagesResponse> {
+    const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+    return request<ProjectMessagesResponse>(`/api/v1/projects/${encodeURIComponent(projectId)}/messages${query}`);
+  },
+
+  createProjectMessage(projectId: string, payload: {
+    taskId?: string;
+    fromSessionId?: string;
+    toSessionId?: string;
+    toRole?: string;
+    subject: string;
+    body: string;
+  }): Promise<ProjectMessage> {
+    return request<{ message: ProjectMessage }>(`/api/v1/projects/${encodeURIComponent(projectId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }).then((result) => result.message);
+  },
+
+  markProjectMessageRead(projectId: string, messageId: string): Promise<ProjectMessage> {
+    return request<{ message: ProjectMessage }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+      { method: 'POST' },
+    ).then((result) => result.message);
   },
 
   listProjects(): Promise<ProjectListResponse> {

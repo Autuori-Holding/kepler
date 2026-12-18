@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
-import type { Project, Run } from '../api/types';
+import type { Project, ProjectBoardTask, ProjectMessage, Run } from '../api/types';
 import { navigate, runPath } from '../router';
 import { ArrowRightIcon, ChevronLeftIcon, PlusIcon } from '../components/Icons';
 import {
@@ -16,6 +16,13 @@ import {
 export function ProjectPage({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
+  const [cards, setCards] = useState<ProjectBoardTask[]>([]);
+  const [messages, setMessages] = useState<ProjectMessage[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [handoffTo, setHandoffTo] = useState('');
+  const [handoffTask, setHandoffTask] = useState('');
+  const [handoffSubject, setHandoffSubject] = useState('');
+  const [handoffBody, setHandoffBody] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [goal, setGoal] = useState('');
@@ -26,9 +33,17 @@ export function ProjectPage({ projectId }: { projectId: string }) {
     setLoading(true);
     setError(null);
     try {
-      const [projectList, runList] = await Promise.all([api.listProjects(), api.listRuns(projectId)]);
+      const [projectList, runList, cardList, messageList] = await Promise.all([
+        api.listProjects(),
+        api.listRuns(projectId),
+        api.listProjectCards(),
+        api.listProjectMessages(projectId),
+      ]);
       setProject(projectList.items.find((item) => item.id === projectId) ?? null);
       setRuns(runList);
+      setCards(cardList.filter((card) => card.projectId === projectId));
+      setMessages(messageList.messages);
+      setUnread(messageList.unreadCount);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load the project');
     } finally {
@@ -55,6 +70,39 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       navigate(runPath(run.id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create the run');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function onMarkRead(messageId: string): Promise<void> {
+    try {
+      await api.markProjectMessageRead(projectId, messageId);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not mark the handoff read');
+    }
+  }
+
+  async function onCreateHandoff(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!handoffTo.trim() || !handoffSubject.trim() || !handoffBody.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.createProjectMessage(projectId, {
+        taskId: handoffTask || undefined,
+        toSessionId: handoffTo.trim(),
+        subject: handoffSubject.trim(),
+        body: handoffBody.trim(),
+      });
+      setHandoffTo('');
+      setHandoffTask('');
+      setHandoffSubject('');
+      setHandoffBody('');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not post the handoff');
     } finally {
       setSubmitting(false);
     }
@@ -172,6 +220,88 @@ export function ProjectPage({ projectId }: { projectId: string }) {
               </span>
             </button>
           ))}
+        </div>
+      )}
+
+      <div className="k-section-head">
+        <h2 className="k-section-title">Board tasks</h2>
+        <span className="k-count">{cards.length}</span>
+      </div>
+      {cards.length === 0 ? (
+        <EmptyState title="No board tasks yet" description="Create engineering cards from the Command Center or API." />
+      ) : (
+        <div className="k-list">
+          {cards.map((card) => (
+            <div key={card.id} className="k-list__row">
+              <div>
+                <strong>{card.key} · {card.title}</strong>{' '}
+                <span className="k-badge">{card.status}</span>{' '}
+                <span className="k-badge">{card.priority}</span>
+                {card.description && <div className="k-description">{card.description}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="k-section-head">
+        <h2 className="k-section-title">Handoffs</h2>
+        <span className="k-count">{unread} unread</span>
+      </div>
+      <Panel>
+        <form className="k-form" onSubmit={onCreateHandoff}>
+          <label className="k-field">
+            <span className="k-field__label">To session or pane id</span>
+            <input className="k-input" value={handoffTo} onChange={(event) => setHandoffTo(event.target.value)} placeholder="hs-… or w1:p1" />
+          </label>
+          <label className="k-field">
+            <span className="k-field__label">Board task (optional)</span>
+            <select className="k-input" value={handoffTask} onChange={(event) => setHandoffTask(event.target.value)}>
+              <option value="">No task</option>
+              {cards.map((card) => (
+                <option key={card.id} value={card.id}>{card.key} · {card.title}</option>
+              ))}
+            </select>
+          </label>
+          <label className="k-field">
+            <span className="k-field__label">Subject</span>
+            <input className="k-input" value={handoffSubject} onChange={(event) => setHandoffSubject(event.target.value)} />
+          </label>
+          <label className="k-field">
+            <span className="k-field__label">Message</span>
+            <textarea className="k-textarea" rows={2} value={handoffBody} onChange={(event) => setHandoffBody(event.target.value)} />
+          </label>
+          <button type="submit" className="k-button k-button--primary" disabled={submitting || !handoffTo.trim() || !handoffSubject.trim() || !handoffBody.trim()}>
+            {submitting ? 'Posting…' : 'Post handoff'}
+          </button>
+        </form>
+      </Panel>
+      {messages.length === 0 ? (
+        <p className="k-description">No handoffs in this project yet.</p>
+      ) : (
+        <div className="k-list">
+          {messages.map((message) => {
+            const task = cards.find((card) => card.id === message.taskId);
+            return (
+              <div key={message.id} className="k-list__row">
+                <div>
+                  <strong>{message.subject}</strong>{' '}
+                  <span className="k-badge">{message.readAt ? `read ${formatRelative(message.readAt)}` : 'unread'}</span>
+                  <div className="k-description">
+                    To {message.toSessionId ?? message.toAgentId ?? message.toRole}
+                    {message.fromSessionId ? ` · from ${message.fromSessionId}` : ''}
+                    {task ? ` · ${task.key}` : ''}
+                  </div>
+                  <div className="k-description">{message.body}</div>
+                </div>
+                {!message.readAt && (
+                  <button type="button" className="k-button" onClick={() => void onMarkRead(message.id)}>
+                    Mark read
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

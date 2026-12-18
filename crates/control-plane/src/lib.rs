@@ -28,6 +28,7 @@ pub mod knowledge;
 pub mod openapi;
 pub mod orchestrator;
 pub mod project_cards;
+pub mod project_messages;
 pub mod push;
 pub mod questions;
 pub mod realtime;

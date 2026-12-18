@@ -22,6 +22,7 @@ import type {
   SwarmSubagentProgress,
 } from '../../../shared/storeCatalog';
 import type {
+  HandoffMessage,
   Agent,
   AgentRegistration,
   AgentRun,
@@ -541,6 +542,18 @@ export const api = {
     request<{ task: Task }>(`/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteTask: (id: string) =>
     request<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getProjectMessages: (projectId: string) =>
+    request<{ messages: HandoffMessage[]; unreadCount: number }>(`/projects/${encodeURIComponent(projectId)}/messages`),
+  createProjectMessage: (projectId: string, body: Record<string, unknown>) =>
+    request<{ message: HandoffMessage }>(`/projects/${encodeURIComponent(projectId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  markProjectMessageRead: (projectId: string, messageId: string) =>
+    request<{ message: HandoffMessage }>(
+      `/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+      { method: 'POST' },
+    ),
 
   getRoutines: () => request<{ routines: Routine[] }>('/routines'),
   getAway: (since: string) => request<AwayReport>(`/routines/away?since=${encodeURIComponent(since)}`),
