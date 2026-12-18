@@ -8,6 +8,6 @@ Start at the mission's recorded commit. Read README.md and the relevant code, te
 - QA and review: record the base SHA, changed files, commands and exit codes. A terminal claim that tests passed is a lead to verify. For UI changes exercise the real app and record the observed behavior.
 - Packaging and releases: read .github/workflows and docs/releasing.md. Leave pushes, PR publication, merge and deployment to the person reviewing the mission.
 
-Typical local checks are `bun run typecheck`, `bun run test` and `bun run build:electron`. Start with a focused Vitest run, and compare any suite failures with the mission baseline.
+Typical local checks are `pnpm typecheck`, `pnpm test` and `pnpm build:electron`. Start with a focused Vitest run, and compare any suite failures with the mission baseline.
 
 Use a workspace-write agent confined to the mission checkout for edits. Choose repository and issue lookups in read-only mode when enabling GitHub MCP. Keep credentials and temporary browser access configuration out of the repo, terminal evidence and patches. See docs/vdo-team.md for the pilot and the team's evidence requirements.

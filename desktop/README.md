@@ -23,7 +23,7 @@ pnpm dev:electron
 
 Kepler desktop opens the local workspace using your operating-system session. The desktop backend stores its state in the app data directory. The web server requires a workspace account. Herdr and curl must be available on the same machine to hand browser work to a local agent.
 
-The [team pilot guide](docs/vdo-team.md) covers repository onboarding, Herdr execution, browser checks and review. For desktop development use `pnpm dev:electron` or `bun run dev:electron`. The `dev` script starts the web server.
+The [team pilot guide](docs/vdo-team.md) covers repository onboarding, Herdr execution, browser checks and review. For desktop development use `pnpm dev:electron`. The `dev` script starts the web server.
 
 ## Start an agent mission
 
