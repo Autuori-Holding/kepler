@@ -38,7 +38,7 @@ function Router() {
 function Splash() {
   return (
     <div className="k-splash">
-      <Brand />
+      <Brand width={168} />
       <span className="k-loading__dot" />
     </div>
   );

@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode } from 'react';
 import type { Project } from '../../../../shared/commandCenter';
 import { FirstRunCard } from './FirstRunCard';
+import { KeplerMark } from '../KeplerBrand';
 
 export interface ActiveWorkspaceCanvasProps {
   currentProject: Project | null;
@@ -17,6 +18,7 @@ export function ActiveWorkspaceCanvas({ currentProject, userName, composerElemen
   return (
     <div className="kp-chat-empty">
       <div className="kp-chat-hero">
+        <KeplerMark size={42} className="kp-chat-hero-mark" />
         <h1>{name ? `Hey ${name}, ` : ''}what should we build today?</h1>
         {projectsRow}
       </div>

@@ -578,7 +578,7 @@ export function CommandCenterApp(): ReactElement {
     return (
       <div className="cc-auth-page" data-cc-theme={themeId} data-cc-mode={activeTheme.mode}>
         <div className="cc-auth-card" role="status">
-          <KeplerMark size={42} />
+          <KeplerMark size={48} />
           <h1 className="cc-auth-title">Kepler</h1>
           <p className="cc-auth-sub">Connecting to your workspace…</p>
         </div>

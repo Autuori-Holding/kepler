@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AlertIcon } from './Icons';
+import { KeplerMark } from './BrandMark';
 
 export function PageHeader({
   eyebrow,
@@ -40,9 +41,7 @@ export function EmptyState({
   return (
     <div className="k-empty">
       <div className="k-empty__mark" aria-hidden>
-        <span />
-        <span />
-        <span />
+        <KeplerMark size={34} />
       </div>
       <h2 className="k-empty__title">{title}</h2>
       <p className="k-empty__text">{description}</p>

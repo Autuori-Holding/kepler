@@ -613,7 +613,7 @@ export function KeplerLeftSidebar({
             title={`Kepler · ${organizationName} · Central Brain`}
             aria-label="Kepler Central Brain"
           >
-            <KeplerMarkSmall size={18} />
+            <KeplerMarkSmall size={21} />
           </button>
 
           <button

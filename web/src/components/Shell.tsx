@@ -372,7 +372,7 @@ export function Shell({ children }: { children: ReactNode }) {
       {leftOpen && (
         <aside className="k-leftbar" style={{ width: leftWidth }} aria-label="Primary sidebar">
           <div className="k-leftbar__head">
-            <Brand />
+            <Brand width={136} />
             <button type="button" className="k-icon-button" aria-label="Collapse left sidebar" title="Collapse left sidebar" onClick={() => setLeftOpen(false)}>
               <PanelLeftIcon />
             </button>

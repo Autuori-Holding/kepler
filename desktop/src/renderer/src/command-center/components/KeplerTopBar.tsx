@@ -88,7 +88,7 @@ export function KeplerTopBar({
       <div className="kp-topbar-left">
         {!leftOpen && (
           <div className="kp-ag-topbar-nav">
-            <KeplerMarkSmall size={17} className="kp-ag-topbar-brand" />
+            <KeplerMarkSmall size={19} className="kp-ag-topbar-brand" />
             <button
               type="button"
               className="ag-icon-btn kp-topbar-btn"

@@ -74,7 +74,7 @@ export function AuthPage() {
     <div className="k-auth">
       <div className="k-auth__glow" aria-hidden />
       <section className="k-auth__intro">
-        <Brand />
+        <Brand width={148} />
         <h1 className="k-auth__headline">A workspace for engineering with coding agents.</h1>
         <p className="k-auth__lede">
           You describe a change. An orchestrator writes the orders, workers carry them out in isolated
