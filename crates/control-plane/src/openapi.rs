@@ -1,11 +1,11 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, audit, auth, automations, autonomous, billing, brain, creative, documents, domain,
-    error, github_app, github_connector, google_auth, governance, herdr, inbox, integrations,
-    knowledge, orchestrator, production, project_cards, project_messages, push, questions,
-    realtime, repositories, research, routines, skills, store_core, swarm, swarm_boards, teams,
-    visual_workflows, webhooks, workflow, workspace,
+    agents, api, audit, auth, automations, autonomous, billing, brain, cloud, creative, documents,
+    domain, error, github_app, github_connector, google_auth, governance, herdr, inbox,
+    integrations, knowledge, orchestrator, production, project_cards, project_messages, push,
+    questions, realtime, repositories, research, routines, skills, store_core, swarm, swarm_boards,
+    teams, visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -16,6 +16,8 @@ use crate::{
     ),
     paths(
         api::health::health,
+        cloud::ovh_status,
+        cloud::ovh_config,
         api::projects::list_projects,
         api::projects::create_project,
         api::projects::update_project,
@@ -863,10 +865,14 @@ use crate::{
         questions::AnswerQuestionPayload,
         questions::TaskQuestionResponse,
         questions::TaskQuestionListResponse,
+        cloud::OvhStatus,
+        cloud::OvhServices,
+        cloud::OvhConfig,
         error::ApiError
     )),
     tags(
         (name = "system", description = "Service health and metadata"),
+        (name = "cloud", description = "Read-only cloud infrastructure"),
         (name = "projects", description = "Project management"),
         (name = "auth", description = "Authentication and authorization"),
         (name = "agents", description = "Agent runtime registry"),

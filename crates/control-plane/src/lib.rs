@@ -13,6 +13,7 @@ pub mod autonomous;
 pub mod billing;
 pub mod boards;
 pub mod brain;
+pub mod cloud;
 pub mod creative;
 pub mod documents;
 pub mod domain;

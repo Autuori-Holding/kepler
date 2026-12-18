@@ -2117,3 +2117,41 @@ export interface ChatOptions {
   /** The used fraction of each window of the Claude subscription, once a Claude turn has run. */
   usage: Array<{ window: string; used: number; resets_at: number }>;
 }
+
+/** Read-only view of cloud infrastructure (GET /api/v1/cloud/ovh/*). */
+export type CloudTab = 'overview' | 'ovh' | 'gcp' | 'deploys' | 'billing';
+
+export interface CloudOvhServices {
+  docker: boolean;
+  ssh: boolean;
+  ufw: boolean;
+  fail2ban: boolean;
+}
+
+export interface CloudOvhStatus {
+  status: string;
+  os: string;
+  hostname: string;
+  kernel: string;
+  uptime: string;
+  ip: string;
+  ram: string;
+  disk: string;
+  cpu: string;
+  arch: boolean;
+  services: CloudOvhServices;
+  username: string;
+}
+
+export interface CloudOvhConfig {
+  hostname: string;
+  timezone: string;
+  locale: string;
+  username: string;
+  ssh_key_path: string;
+  git_username: string;
+  git_email: string;
+  default_branch: string;
+  git_editor: string;
+  mirror_country: string;
+}

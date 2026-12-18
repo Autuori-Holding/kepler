@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import {
   Bot,
   Brain,
+  Cloud,
   Code2,
   FolderKanban,
   MessageSquare,
@@ -19,6 +20,7 @@ import type {
   AuthStatus,
   BrainSession,
   BudgetLimit,
+  CloudTab,
   EngineeringVertical,
   GovernancePolicy,
   Incident,
@@ -52,6 +54,7 @@ import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
 import { ProjectsHubView, type ProjectsHubTab } from './views/ProjectsHubView';
 import type { SettingsHubTab } from './views/SettingsHubView';
+import { CloudView } from './views/CloudView';
 import {
   THEME_STORAGE_KEY,
   getThemeById,
@@ -71,6 +74,7 @@ export type NavView =
   | 'projects'
   | 'workflows'
   | 'settings'
+  | 'cloud'
   | 'editor';
 
 interface NavHistoryEntry {
@@ -80,6 +84,7 @@ interface NavHistoryEntry {
   agentsTab: AgentsHubTab;
   projectsTab: ProjectsHubTab;
   settingsTab: SettingsHubTab;
+  cloudTab: CloudTab;
 }
 
 const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof Workflow }> = [
@@ -88,6 +93,7 @@ const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof
   { id: 'agents', label: 'Agents', group: 'Workspace', icon: Bot },
   { id: 'mission_control', label: 'Conversations', group: 'Threads', icon: MessageSquare },
   { id: 'projects', label: 'Projects', group: 'Engineering', icon: FolderKanban },
+  { id: 'cloud', label: 'Cloud', group: 'System', icon: Cloud },
   { id: 'automations', label: 'Automations', group: 'System', icon: Workflow },
   { id: 'plugins', label: 'Plugins', group: 'System', icon: Puzzle },
   { id: 'editor', label: 'Editor', group: 'System', icon: Code2 },
@@ -139,6 +145,7 @@ export function CommandCenterApp(): ReactElement {
   const [projectsTab, setProjectsTab] = useState<ProjectsHubTab>('projects');
   const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
+  const [cloudTab, setCloudTab] = useState<CloudTab>('overview');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
   const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
   const [brainFocus, setBrainFocus] = useState<BrainFocus>();
@@ -153,6 +160,7 @@ export function CommandCenterApp(): ReactElement {
     agentsTab: 'team',
     projectsTab: 'projects',
     settingsTab: 'appearance',
+    cloudTab: 'overview',
   };
   const [historyState, setHistoryState] = useState<{ stack: NavHistoryEntry[]; index: number }>({
     stack: [initialEntry],
@@ -167,6 +175,7 @@ export function CommandCenterApp(): ReactElement {
     agentsTab,
     projectsTab,
     settingsTab,
+    cloudTab,
   };
 
   const applyNavEntry = useCallback((entry: NavHistoryEntry, pushHistory = true) => {
@@ -181,6 +190,7 @@ export function CommandCenterApp(): ReactElement {
     setAgentsTab(entry.agentsTab);
     setProjectsTab(entry.projectsTab);
     setSettingsTab(entry.settingsTab);
+    setCloudTab(entry.cloudTab);
     setNavigationRevision((revision) => revision + 1);
 
     if (pushHistory) {
@@ -193,7 +203,8 @@ export function CommandCenterApp(): ReactElement {
           current.customSubView === entry.customSubView &&
           current.agentsTab === entry.agentsTab &&
           current.projectsTab === entry.projectsTab &&
-          current.settingsTab === entry.settingsTab
+          current.settingsTab === entry.settingsTab &&
+          current.cloudTab === entry.cloudTab
         ) {
           return prev;
         }
@@ -368,6 +379,31 @@ export function CommandCenterApp(): ReactElement {
         case 'swarm':
           applyNavEntry({ ...cur, view: 'swarm' }, true);
           return;
+        case 'cloud':
+        case 'cloud_overview':
+        case 'cloud_ovh':
+        case 'cloud_gcp':
+        case 'cloud_deploys':
+        case 'cloud_billing': {
+          const nextCloudTab: CloudTab =
+            explicitTab === 'overview' ||
+            explicitTab === 'ovh' ||
+            explicitTab === 'gcp' ||
+            explicitTab === 'deploys' ||
+            explicitTab === 'billing'
+              ? explicitTab
+              : target === 'cloud_ovh'
+                ? 'ovh'
+                : target === 'cloud_gcp'
+                  ? 'gcp'
+                  : target === 'cloud_deploys'
+                    ? 'deploys'
+                    : target === 'cloud_billing'
+                      ? 'billing'
+                      : cur.cloudTab;
+          applyNavEntry({ ...cur, view: 'cloud', cloudTab: nextCloudTab }, true);
+          return;
+        }
         case 'editor':
           applyNavEntry({ ...cur, view: 'editor' }, true);
           return;
@@ -676,6 +712,13 @@ export function CommandCenterApp(): ReactElement {
         />
           )}
         </div>
+      )}
+      {activeView === 'cloud' && (
+        <CloudView
+          activeTab={cloudTab}
+          onTabChange={(tab) => applyNavEntry({ ...navStateRef.current, cloudTab: tab }, true)}
+          onRefresh={refreshAll}
+        />
       )}
       {activeView === 'projects' && (
         <ProjectsHubView

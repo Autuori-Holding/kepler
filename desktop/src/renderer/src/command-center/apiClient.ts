@@ -40,6 +40,8 @@ import type {
   CapabilityActivationSnapshot,
   CapabilityRegistryEntry,
   ClosedLoopWorkflow,
+  CloudOvhConfig,
+  CloudOvhStatus,
   CollaborationArtifact,
   CollaborationArtifactKind,
   ContinuousEngineeringReport,
@@ -446,6 +448,8 @@ export const api = {
   setDockerContainerState: (id: string, action: 'start' | 'stop') =>
     request<void>(`/desktop/tools/docker/${encodeURIComponent(id)}/${action}`, { method: 'POST' }),
   getAuthStatus: () => request<AuthStatus>('/auth/status'),
+  getCloudOvhStatus: () => request<CloudOvhStatus>('/cloud/ovh/status'),
+  getCloudOvhConfig: () => request<CloudOvhConfig>('/cloud/ovh/config'),
   getGoogleConfig: () => request<GoogleSignInConfig>('/auth/google/config'),
   googleSignIn: (idToken: string) =>
     request<{ token: string; user: UserPublic }>('/auth/google', {
