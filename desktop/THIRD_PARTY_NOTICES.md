@@ -305,39 +305,12 @@ These packages ship in the Mac app. The first table is every production dependen
 | wrappy | 1.0.2 | ISC | <https://github.com/npm/wrappy> |
 | zustand | 5.1.0 | MIT | <https://github.com/pmndrs/zustand> |
 
-### Bundled from devDependencies (4)
+### Bundled from devDependencies (3)
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |
-| convex | 1.46.0 | Apache-2.0 | <https://github.com/get-convex/convex-backend> |
 | react | 19.3.0 | MIT | <https://github.com/react/react> |
 | react-dom | 19.3.0 | MIT | <https://github.com/react/react> |
 | scheduler | 0.28.0 | MIT | <https://github.com/react/react> |
-
-### Shipped in resources/backend (21)
-
-| Package | Version | License | Source |
-| --- | --- | --- | --- |
-| @auth/core | 0.41.3 | ISC | <https://github.com/nextauthjs/next-auth> |
-| @convex-dev/auth | 0.0.98 | Apache-2.0 | <https://github.com/convex/convex-auth> |
-| @oslojs/asn1 | 1.0.0 | MIT | <https://github.com/oslo-project/asn1> |
-| @oslojs/binary | 1.0.0 | MIT | <https://github.com/oslo-project/binary> |
-| @oslojs/crypto | 1.0.1 | MIT | <https://github.com/oslo-project/crypto> |
-| @oslojs/encoding | 1.1.0 | MIT | <https://github.com/oslo-project/encoding> |
-| @panva/hkdf | 1.2.1 | MIT | <https://github.com/panva/hkdf> |
-| convex | 1.46.0 | Apache-2.0 | <https://github.com/get-convex/convex-backend> |
-| cookie | 1.1.1 | MIT | <https://github.com/jshttp/cookie> |
-| esbuild | 0.27.0 | MIT | <https://github.com/evanw/esbuild> |
-| is-network-error | 1.3.2 | MIT | <https://github.com/sindresorhus/is-network-error> |
-| jose | 5.10.0 | MIT | <https://github.com/panva/jose> |
-| jwt-decode | 4.0.0 | MIT | <https://github.com/auth0/jwt-decode> |
-| lucia | 3.2.2 | MIT | <https://github.com/pilcrowOnPaper/lucia> |
-| oauth4webapi | 3.8.8 | MIT | <https://github.com/panva/oauth4webapi> |
-| path-to-regexp | 6.3.0 | MIT | <https://github.com/pillarjs/path-to-regexp> |
-| preact | 10.24.3 | MIT | <https://github.com/preactjs/preact> |
-| preact-render-to-string | 6.5.11 | MIT | <https://github.com/preactjs/preact-render-to-string> |
-| prettier | 3.9.9 | MIT | <https://github.com/prettier/prettier> |
-| server-only | 0.0.1 | MIT | <https://reactjs.org/> |
-| ws | 8.21.0 | MIT | <https://github.com/websockets/ws> |
 
 <!-- notices:end -->
