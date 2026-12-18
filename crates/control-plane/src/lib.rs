@@ -10,6 +10,7 @@ pub mod audit;
 pub mod auth;
 pub mod automations;
 pub mod autonomous;
+pub mod billing;
 pub mod boards;
 pub mod brain;
 pub mod creative;
