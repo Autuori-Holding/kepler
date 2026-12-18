@@ -164,7 +164,7 @@ export function registerWorkspaceBrowser(isMain: (window: BrowserWindow | null) 
         view.setVisible(!!origin && visible);
       },
       async navigate(input: unknown) {
-        const url = previewUrl(input);
+        const url = typeof input === 'string' ? previewUrl(input) : null;
         if (!url || url.origin === new URL(appHome()).origin) {
           throw new Error('Enter an HTTPS URL or an HTTP localhost URL outside the Kepler app.');
         }

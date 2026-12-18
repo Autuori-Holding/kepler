@@ -8,7 +8,7 @@ You own:
 
 You must never edit:
 
-- `web/**`
+- `desktop/**`
 - `contracts/openapi.json`
 - `docs/**` unless the mission says so
 

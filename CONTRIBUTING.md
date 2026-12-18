@@ -19,7 +19,7 @@ make api     # terminal 1
 make web     # terminal 2
 ```
 
-The web client is on <http://localhost:3000>, the API on <http://127.0.0.1:8080>.
+The Command Center is on <http://localhost:3000>, the API on <http://127.0.0.1:8080>.
 
 ## Definition of done
 
@@ -42,7 +42,7 @@ For an API change, run `./scripts/smoke-api.sh` against a live server.
 
 1. Change the Rust handler and its `#[utoipa::path]` annotation.
 2. Run `make contract`.
-3. Update the typed web client in `web/src/api/` to match. No invented fields.
+3. Update the typed client in `desktop/src/renderer/src/command-center/apiClient.ts` to match. No invented fields.
 4. Add or update the smoke coverage when the endpoint is part of a core flow.
 5. Commit the handler, the contract and the client together.
 
@@ -62,7 +62,7 @@ edited by hand.
 **TypeScript and CSS**
 
 - Strict TypeScript, no `any`, no non-null assertions on server data.
-- Fetch through `web/src/api/client.ts`; do not call `fetch` from components.
+- Fetch through `desktop/src/renderer/src/command-center/apiClient.ts`; do not call `fetch` from components.
 - Use the `--cc-*` tokens instead of literal colours or spacing.
 - Every interactive control has an accessible name and a visible focus state.
 
@@ -71,7 +71,7 @@ edited by hand.
 Use a short conventional message:
 
 ```text
-feat(web): add the run board
+feat(ui): add the run board
 fix(api): scope project lookup by organization
 docs: record the session cookie decision
 ```

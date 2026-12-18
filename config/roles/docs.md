@@ -8,7 +8,7 @@ You own:
 You must never edit:
 
 - `crates/**`
-- `web/**`
+- `desktop/**`
 - `migrations/**`
 - `contracts/openapi.json`
 

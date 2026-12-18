@@ -5,13 +5,11 @@
 // written by hand. scripts/notices.test.ts fails when either file differs from a fresh run.
 //
 // The list has every production dependency (pnpm licenses list --prod) except the ones in LEFT_OUT, plus the packages
-// in BUNDLED: they are devDependencies because the build bundles them, but their code ships inside the app. A third part
-// lists the packages in resources/backend (scripts/backendKit.mjs), which the app ships to set up a Convex deployment.
+// in BUNDLED: they are devDependencies because the build bundles them, but their code ships inside the app.
 // pnpm licenses reads node_modules, so run it after pnpm install: a stale install gives a stale list.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { closure, ROOTS } from './backendKit.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,24 +20,10 @@ export const START = '<!-- notices:start -->';
 export const END = '<!-- notices:end -->';
 
 /** devDependencies whose code the renderer bundle carries into the app. */
-export const BUNDLED = ['convex', 'react', 'react-dom', 'scheduler'];
+export const BUNDLED = ['react', 'react-dom', 'scheduler'];
 
 /** Name prefixes electron-builder.cjs leaves out of the app: pdfjs-dist's optional Node canvas and its per-platform builds. */
 export const LEFT_OUT = ['@napi-rs/canvas'];
-
-/**
- * The entries of a `pnpm licenses list --json` output that resources/backend ships, each narrowed to the one version the
- * kit copies (`kit` maps names to installed directories, as backendKit.mjs closure() returns). The kit carries esbuild's binary for the platform it was built on
- * (@esbuild/darwin-arm64, @esbuild/win32-x64 and so on), so those names are left out here to keep the list the same on
- * every computer; THIRD_PARTY_NOTICES.md covers them by hand under esbuild's licence.
- */
-export function backendLicenses(licenses, kit = closure(ROOTS)) {
-  const narrow = (p) => {
-    const i = p.paths.findIndex((path) => existsSync(path) && realpathSync(path) === kit.get(p.name));
-    return i < 0 ? null : { ...p, versions: [p.versions[i] ?? p.versions[0]], paths: [p.paths[i]] };
-  };
-  return Object.fromEntries(Object.entries(licenses).map(([license, pkgs]) => [license, pkgs.filter((p) => kit.has(p.name) && !p.name.startsWith('@esbuild/')).map(narrow).filter(Boolean)]));
-}
 
 /** A package.json `repository` field as a browsable https URL, or null. */
 export function repoUrl(repository) {
@@ -155,18 +139,16 @@ export function generate() {
   const all = licenses(false), prodLicenses = licenses(true);
   const prod = rows(prodLicenses, readPackage);
   const bundled = rows(all, readPackage, BUNDLED);
-  const kit = backendLicenses(all);
-  const backend = rows(kit, readPackage);
   const bundledLicenses = Object.fromEntries(Object.entries(all).map(([license, pkgs]) => [license, pkgs.filter((p) => BUNDLED.includes(p.name))]));
-  const texts = licenseTexts([prodLicenses, bundledLicenses, kit], readLicenses);
-  return { notices: splice(readFileSync(FILE, 'utf8'), section(prod, bundled, backend)), texts, prod, bundled, backend };
+  const texts = licenseTexts([prodLicenses, bundledLicenses], readLicenses);
+  return { notices: splice(readFileSync(FILE, 'utf8'), section(prod, bundled)), texts, prod, bundled };
 }
 
 function main() {
-  const { notices, texts, prod, bundled, backend } = generate();
+  const { notices, texts, prod, bundled } = generate();
   writeFileSync(FILE, notices);
   writeFileSync(TEXTS, texts);
-  console.log(`notices: ${prod.length} production, ${bundled.length} bundled and ${backend.length} backend packages written to THIRD_PARTY_NOTICES.md and licenses/THIRD_PARTY_LICENSES.txt.`);
+  console.log(`notices: ${prod.length} production and ${bundled.length} bundled packages written to THIRD_PARTY_NOTICES.md and licenses/THIRD_PARTY_LICENSES.txt.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

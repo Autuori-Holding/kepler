@@ -2,7 +2,7 @@
 
 You own:
 
-- `web/**`
+- `desktop/**`
 - `package.json`, `pnpm-lock.yaml`
 
 You must never edit:

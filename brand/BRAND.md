@@ -32,7 +32,7 @@ PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs CHROMIUM=/usr/bin/chromium no
 
 ## Rules
 
-- The interface (`web/src/components/BrandMark.tsx`) draws the reduced mark inline with ids made per instance. It never shows the detailed mark.
+- The interface (`desktop/src/renderer/src/command-center/KeplerBrand.tsx`) draws the reduced mark inline with ids made per instance. It never shows the detailed mark.
 - App tiles are rounded squares on `#0f131f`; Apple touch icons and maskable icons are full-bleed squares, because the platform rounds or masks them.
 - The menu bar glyph is black on transparent so macOS can use it as a template image.
 - Give the mark clear space of one quarter of its height. Do not stretch it, recolour it, or place it on a busy photograph.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// One number for the whole product. The root package.json owns it, the web client, the desktop app and
-// the Rust workspace follow. A release tag has to equal v<version>, so these files can never disagree:
+// One number for the whole product. The root package.json owns it, the desktop app and the Rust
+// workspace follow. A release tag has to equal v<version>, so these files can never disagree:
 // a mismatch here would ship an AppImage named after a version that no tag points at.
 //
 //   node scripts/version.mjs            check, exit 1 when the files disagree
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = 'package.json';
-const FOLLOWERS = ['web/package.json', 'desktop/package.json', 'Cargo.toml'];
+const FOLLOWERS = ['desktop/package.json', 'Cargo.toml'];
 
 const read = (file) => readFileSync(resolve(root, file), 'utf8');
 const write = (file, text) => writeFileSync(resolve(root, file), text);

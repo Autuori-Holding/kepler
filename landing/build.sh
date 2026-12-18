@@ -9,7 +9,7 @@ cp dist/landing.js "site/landing/landing.$J.js"; cp src/landing.css "site/landin
 cp src/favicon.svg src/favicon.ico src/apple-touch-icon.png src/robots.txt src/sitemap.xml site/
 cp src/logo.svg src/og.png src/favicon.svg site/landing/
 cp ../docs/assets/board.webp ../docs/assets/tour.gif site/landing/
-cp ../web/src/assets/fonts/PlusJakartaSans.woff2 ../web/src/assets/fonts/JetBrainsMono.woff2 site/landing/fonts/
-cp ../web/src/assets/fonts/PlusJakartaSans-OFL.txt ../web/src/assets/fonts/JetBrainsMono-OFL.txt site/landing/fonts/
+cp ../desktop/src/renderer/src/assets/fonts/PlusJakartaSans.woff2 ../desktop/src/renderer/src/assets/fonts/JetBrainsMono.woff2 site/landing/fonts/
+cp ../desktop/src/renderer/src/assets/fonts/PlusJakartaSans-OFL.txt ../desktop/src/renderer/src/assets/fonts/JetBrainsMono-OFL.txt site/landing/fonts/
 sed -e "s#/landing/landing.js#/landing/landing.$J.js#" -e "s#/landing/landing.css#/landing/landing.$C.css#" src/index.html > site/index.html
 echo "js $J css $C"

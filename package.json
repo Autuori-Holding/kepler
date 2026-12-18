@@ -7,9 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter @kepler/web dev",
-    "build": "pnpm --filter @kepler/web build",
-    "typecheck": "pnpm --filter @kepler/web typecheck",
+    "dev": "pnpm --dir desktop dev:web",
+    "build": "pnpm --dir desktop build",
+    "typecheck": "pnpm --dir desktop typecheck",
     "version:check": "node scripts/version.mjs",
     "version:set": "node scripts/version.mjs --set",
     "providers:validate": "node scripts/provider-registry.mjs validate",

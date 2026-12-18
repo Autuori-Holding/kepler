@@ -16,22 +16,9 @@
   },
   "include": [
     "src/preload/index.d.ts",
-    "src/shared/i18n/private.d.ts",
-    "src/shared/i18n/locales/**/*.ts",
-    "src/shared/i18n/**/*.ts",
-    "src/renderer/src/webMain.tsx",
-    "src/renderer/src/App.tsx",
-    "src/renderer/src/affectui/**/*.ts",
-    "src/renderer/src/affectui/**/*.tsx",
-    "src/renderer/src/command-center/**/*.ts",
-    "src/renderer/src/command-center/**/*.tsx",
-    "src/shared/commandCenter.ts",
-    "src/shared/storeCatalog.ts",
-    "src/shared/visibility.ts",
-    "src/shared/workflows.ts",
-    "src/shared/workspaceBrowser.ts",
-    "src/shared/workspaceEditor.ts",
-    "src/shared/workspaceTools.ts"
+    "src/renderer/src/**/*.ts",
+    "src/renderer/src/**/*.tsx",
+    "src/shared/**/*.ts"
   ],
   "exclude": ["**/*.test.ts", "node_modules", "out", "dist"]
 }

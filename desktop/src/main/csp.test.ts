@@ -6,7 +6,7 @@ import { deploymentSources, rendererCsp } from './csp';
 const parse = (policy: string) => new Map(policy.split(';').map((d) => d.trim().split(/\s+/)).map(([name, ...sources]) => [name!, sources]));
 const shipped = (url: string) => parse(rendererCsp(url));
 
-const DEPLOYMENTS = ['', 'https://bright-otter-214.convex.cloud', 'https://calm-heron-877.eu-west-1.convex.cloud', 'https://convex.example.com', 'https://convex.example.com:8443/', 'http://127.0.0.1:3210', 'http://localhost:3210', 'http://[::1]:3210'];
+const DEPLOYMENTS = ['', 'https://kepler.example.com', 'https://kepler.studiocentos.com', 'https://convex.example.com:8443/', 'http://127.0.0.1:8080', 'http://localhost:8080', 'http://[::1]:8080'];
 
 /** What each directive may hold besides the deployment's own origins: a source not listed here fails. */
 const ALLOWED: Record<string, string[]> = {
@@ -27,8 +27,8 @@ const ALLOWED: Record<string, string[]> = {
 
 describe('the packaged renderer’s Content-Security-Policy', () => {
   it('reaches the Convex deployment it is on, over https and wss, and no other host', () => {
-    const policy = shipped('https://bright-otter-214.convex.cloud');
-    expect(policy.get('connect-src')).toEqual(["'self'", 'blob:', 'data:', 'https://bright-otter-214.convex.cloud', 'wss://bright-otter-214.convex.cloud']);
+    const policy = shipped('https://kepler.studiocentos.com');
+    expect(policy.get('connect-src')).toEqual(["'self'", 'blob:', 'data:', 'https://kepler.studiocentos.com', 'wss://kepler.studiocentos.com']);
     expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:', 'https:']);
     expect(policy.get('media-src')).toEqual(["'self'", 'blob:', 'https:']);
   });
@@ -60,13 +60,13 @@ describe('the packaged renderer’s Content-Security-Policy', () => {
   });
 
   it('turns off frames, plugins, <base> and form posts, and can’t be framed', () => {
-    const policy = shipped('https://bright-otter-214.convex.cloud');
+    const policy = shipped('https://kepler.studiocentos.com');
     for (const name of ['frame-src', 'object-src', 'base-uri', 'form-action', 'frame-ancestors']) expect(policy.get(name), name).toEqual(["'none'"]);
     expect(policy.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"]);
   });
 
   it('names nothing for a URL that isn’t a web origin, so nothing can be written into the policy', () => {
-    for (const url of ['not a url', 'javascript:alert(1)', 'file:///etc/passwd', 'wss://bright-otter-214.convex.cloud', "https://x.example.com; script-src 'unsafe-eval'", 'https://x.example.com%3B%20script-src%20*', 'https://*.convex.cloud'])
+    for (const url of ['not a url', 'javascript:alert(1)', 'file:///etc/passwd', 'wss://kepler.studiocentos.com', "https://x.example.com; script-src 'unsafe-eval'", 'https://x.example.com%3B%20script-src%20*', 'https://*.kepler.example.com'])
       expect(deploymentSources(url), url).toEqual([]);
     expect(rendererCsp("https://x.example.com; script-src 'unsafe-eval'")).toBe(rendererCsp(''));
   });
@@ -95,13 +95,7 @@ function pageSources(): string[] {
  * deployment too). A new one fails here: point it at the deployment, or move it to the main process, before adding it.
  */
 const REQUESTS: Record<string, string> = {
-  'src/renderer/src/data.ts': 'fetch: a document image to the deployment’s storage upload URL',
-  'src/renderer/src/Inbox.tsx': 'fetch: a reply attachment to the deployment’s storage upload URL',
-  'src/renderer/src/uploads.tsx': 'XMLHttpRequest: a plain chat attachment to the deployment’s storage upload URL (plainChats:uploadUrl)',
-  'src/renderer/src/attachFiles.tsx': 'fetch: a blob: URL this page made',
-  'src/renderer/src/download.tsx': 'fetch: a blob: or data: URL this page holds; https links download in main',
   'src/renderer/src/command-center/apiClient.ts': 'fetch: the web edition’s same-origin /api/v1; desktop uses the main-process bridge',
-  'src/renderer/src/platform.ts': 'fetch and XMLHttpRequest: the browser preview’s bridge only; the desktop app’s goes through main (preload)',
 };
 
 describe('what the page connects to', () => {
@@ -110,7 +104,4 @@ describe('what the page connects to', () => {
     expect(found.map((f) => relative(ROOT, f).split(sep).join('/')).sort()).toEqual(Object.keys(REQUESTS).sort());
   });
 
-  it('never hands pdf.js a link, which would fetch it from the page', () => {
-    expect(readFileSync(join(ROOT, 'src/renderer/src/attachFiles.tsx'), 'utf8')).toMatch(/getDocument\(\{ data: /);
-  });
 });

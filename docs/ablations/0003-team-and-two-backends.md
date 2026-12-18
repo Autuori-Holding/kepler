@@ -241,7 +241,7 @@ node leaves the target. The schema changes are `0017` and `0018` (teams, attempt
 - The desktop app was not opened in this pass; every UI verdict is from the code.
 - The two dispatchers were not run side by side.
 - Antigravity's internals come from the local dossier, not from a new read of the package today.
-- The web client routes come from `docs/architecture/WEB.md`, not from a run.
+- The web client routes come from `the former web/ client documentation (removed with the client)`, not from a run.
 - The target document's claims were reviewed against the code, not executed.
 - The five diagrams of the target were not generated with `archify` yet; the original Mermaid blocks
   are source, not delivered diagrams.

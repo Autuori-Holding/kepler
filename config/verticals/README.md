@@ -33,8 +33,8 @@ work is done.
 | File | Vertical | Writes |
 |---|---|---|
 | `rust-backend.yaml` | Rust backend | `crates/`, `Cargo.toml`, `Cargo.lock`, `migrations/` |
-| `typescript-web.yaml` | TypeScript web | `web/` |
-| `qa-e2e.yaml` | QA end to end | `web/e2e/` and test fixtures only |
+| `typescript-web.yaml` | TypeScript web | `desktop/` |
+| `qa-e2e.yaml` | QA end to end | `desktop/src/**/*.test.ts*` and test fixtures only |
 | `contract-owner.yaml` | API contract | `contracts/` |
 | `security-review.yaml` | Security review | nothing (read-only) |
 | `docs.yaml` | Documentation | `docs/`, top-level README and legal files |

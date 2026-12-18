@@ -78,38 +78,26 @@ def outputs() -> dict[str, bytes]:
     small_uniq = SMALL
 
     # Plain marks: SVG that other pages load as an image.
-    for path in ("landing/src/favicon.svg", "landing/src/logo.svg", "docs/assets/logo.svg", "web/public/favicon.svg",
+    for path in ("landing/src/favicon.svg", "landing/src/logo.svg", "docs/assets/logo.svg",
                  "desktop/src/renderer/src/assets/kepler/symbol-small.svg"):
         t(path, small_uniq)
-    for path in ("web/public/kepler-icon-transparent.svg", "desktop/src/renderer/src/assets/kepler/symbol.svg"):
+    for path in ("desktop/src/renderer/src/assets/kepler/symbol.svg",):
         t(path, FULL)
     t("desktop/src/renderer/src/assets/kepler/application-icon.svg", tile_svg(FULL, 1.0))
     t("desktop/packaging/arch/kepler.svg", tile_svg(SMALL, 0.76))
     t("brand/kepler-app-icon.svg", tile_svg(FULL, 1.0))
     t("brand/kepler-tray.svg", MONO)
-    t("desktop/docs/trayGlyph.svg", MONO)
 
     # Favicons: the reduced mark on a transparent ground.
     fav = {s: raster(SMALL, s) for s in (16, 32, 48, 96)}
-    for s, png in fav.items():
-        t(f"web/public/favicon-{s}x{s}.png", png)
-    t("web/public/favicon.ico", ico([(s, fav[s]) for s in (16, 32, 48)]))
     t("landing/src/favicon.ico", ico([(s, fav[s]) for s in (16, 32, 48)]))
     t("desktop/src/renderer/public/favicon-32x32.png", fav[32])
     t("desktop/src/renderer/public/favicon.ico", ico([(s, fav[s]) for s in (16, 32, 48)]))
 
     # Installed-app icons: a tile with the mark. Apple and Windows round or mask them themselves.
     flat = lambda size: tile_for(size, radius=0, share_full=0.9, share_small=0.66)
-    for s in (152, 167, 180):
-        name = "apple-touch-icon.png" if s == 180 else f"apple-touch-icon-{s}x{s}.png"
-        t(f"web/public/{name}", raster(flat(s), s))
-    t("web/public/mstile-150x150.png", raster(flat(150), 150))
     t("landing/src/apple-touch-icon.png", raster(flat(180), 180))
     t("desktop/src/renderer/public/apple-touch-icon.png", raster(flat(180), 180))
-    for s in (72, 96, 128, 144, 152, 192, 384, 512):
-        t(f"web/public/icons/icon-{s}x{s}.png", raster(tile_for(s), s))
-    for s in (192, 512):  # maskable: the whole square is the tile, the mark stays inside the safe circle
-        t(f"web/public/icons/icon-maskable-{s}x{s}.png", raster(tile_svg(FULL, 0.86, 0), s))
 
     # Desktop app icons.
     for s in (16, 24, 32, 48, 64, 128, 256, 512):

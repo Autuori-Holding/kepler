@@ -2,13 +2,13 @@
 
 You own:
 
-- `web/e2e/**`
+- `desktop/src/**/*.test.ts*`
 - `e2e/**`
 
 You must never edit:
 
 - `crates/**`
-- `web/src/**` (application source)
+- `desktop/src/renderer/src/**` (application source)
 - `contracts/openapi.json`
 
 Rules:
