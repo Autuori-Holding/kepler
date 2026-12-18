@@ -42,6 +42,7 @@ pub struct AppState {
     pub github_app: crate::github_app::GithubApp,
     pub push: crate::push::PushService,
     pub google_auth: crate::google_auth::GoogleAuth,
+    pub billing: crate::billing::BillingConfig,
 }
 
 impl AppState {
@@ -124,6 +125,7 @@ impl AppState {
             github_app: crate::github_app::GithubApp::from_env()?,
             push: crate::push::PushService::new()?,
             google_auth: crate::google_auth::GoogleAuth::from_env()?,
+            billing: crate::billing::BillingConfig::from_env(),
         })
     }
 

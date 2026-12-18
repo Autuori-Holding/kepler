@@ -77,6 +77,7 @@ fn is_open_to_viewers(method: &Method, path: &str) -> bool {
             // stray viewer bearer must not turn a signed delivery into a 403.
             | "/api/v1/webhooks/github"
             | "/api/v1/webhooks/eros"
+            | "/api/v1/billing/webhook"
             | "/api/v1/knowledge/impact"
             | "/api/v1/knowledge/cross-repo-impact"
     ) || path.starts_with("/api/v1/push/")
@@ -141,6 +142,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         // Pre-auth webhook receivers sit with the health routes, ahead of
         // every authenticated merge; their HMAC check is their auth.
         .merge(crate::webhooks::router())
+        .route(
+            "/api/v1/billing/webhook",
+            axum::routing::post(crate::billing::stripe_webhook),
+        )
         .merge(swarm::api::router())
         .merge(workflow::api::router())
         .merge(brain::api::router())
@@ -180,6 +185,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::visual_workflows::router())
         .merge(crate::realtime::router())
         .merge(auth::router())
+        .route("/api/v1/billing", get(crate::billing::get_billing))
+        .route(
+            "/api/v1/billing/checkout",
+            axum::routing::post(crate::billing::create_checkout),
+        )
         .route(
             "/api/v1/projects",
             get(projects::list_projects).post(projects::create_project),

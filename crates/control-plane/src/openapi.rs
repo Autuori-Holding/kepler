@@ -1,10 +1,10 @@
 use utoipa::OpenApi;
 
 use crate::{
-    agents, api, audit, auth, automations, autonomous, brain, creative, documents, domain, error,
-    github_app, github_connector, google_auth, governance, herdr, inbox, integrations, knowledge,
-    orchestrator, production, project_cards, project_messages, push, questions, realtime,
-    repositories, research, routines, skills, store_core, swarm, swarm_boards, teams,
+    agents, api, audit, auth, automations, autonomous, billing, brain, creative, documents, domain,
+    error, github_app, github_connector, google_auth, governance, herdr, inbox, integrations,
+    knowledge, orchestrator, production, project_cards, project_messages, push, questions,
+    realtime, repositories, research, routines, skills, store_core, swarm, swarm_boards, teams,
     visual_workflows, webhooks, workflow, workspace,
 };
 
@@ -414,8 +414,18 @@ use crate::{
         autonomous::daemon_recover,
         webhooks::github_webhook,
         webhooks::eros_webhook,
+        billing::get_billing,
+        billing::create_checkout,
+        billing::stripe_webhook,
     ),
     components(schemas(
+        billing::BillingView,
+        billing::BillingSubscription,
+        billing::BillingInvoice,
+        billing::BillingPlan,
+        billing::CheckoutRequest,
+        billing::CheckoutResponse,
+        billing::WebhookResponse,
         project_cards::CardRecord,
         project_cards::CardEventRecord,
         project_cards::CardListResponse,

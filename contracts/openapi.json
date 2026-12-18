@@ -4578,6 +4578,134 @@
         }
       }
     },
+    "/api/v1/billing": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "GET `/api/v1/billing`: the organization's plan, subscription and invoices.",
+        "operationId": "get_billing",
+        "responses": {
+          "200": {
+            "description": "Billing state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/billing/checkout": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "POST `/api/v1/billing/checkout`: creates a Stripe Checkout session for the\norganization and returns the URL the browser must open. Only owners and\nadmins may start it.",
+        "operationId": "create_checkout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Billing not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/billing/webhook": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "POST `/api/v1/billing/webhook`: Stripe's signed callback. Verifies the\nsignature, ignores duplicates, and applies the effect of the event.",
+        "operationId": "stripe_webhook",
+        "requestBody": {
+          "description": "Raw Stripe event",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Event accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bad signature"
+          },
+          "503": {
+            "description": "Webhook not configured"
+          }
+        }
+      }
+    },
     "/api/v1/brain/bench": {
       "get": {
         "tags": [
@@ -25625,6 +25753,141 @@
           "benchmarkRun": {}
         }
       },
+      "BillingInvoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "currency",
+          "createdAt"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Amount paid or due in the invoice currency."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "hostedUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "BillingPlan": {
+        "type": "object",
+        "required": [
+          "name",
+          "amount",
+          "currency",
+          "interval"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Price in the smallest unit of the currency."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "interval": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "BillingSubscription": {
+        "type": "object",
+        "required": [
+          "organizationId",
+          "status",
+          "cancelAtPeriodEnd",
+          "updatedAt"
+        ],
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "currentPeriodEnd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "\"inactive\", \"trialing\", \"active\", \"past_due\", \"unpaid\", \"canceled\"."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BillingView": {
+        "type": "object",
+        "required": [
+          "plan",
+          "invoices"
+        ],
+        "properties": {
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingInvoice"
+            }
+          },
+          "plan": {
+            "$ref": "#/components/schemas/BillingPlan"
+          },
+          "subscription": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BillingSubscription"
+              }
+            ]
+          }
+        }
+      },
       "Board": {
         "type": "object",
         "required": [
@@ -26870,6 +27133,36 @@
             "items": {
               "$ref": "#/components/schemas/UsageWindow"
             }
+          }
+        }
+      },
+      "CheckoutRequest": {
+        "type": "object",
+        "required": [
+          "organizationId"
+        ],
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Organization to bill. The caller must be an owner or admin of it."
+          }
+        }
+      },
+      "CheckoutResponse": {
+        "type": "object",
+        "required": [
+          "checkoutUrl",
+          "sessionId"
+        ],
+        "properties": {
+          "checkoutUrl": {
+            "type": "string",
+            "description": "Redirect the browser to Stripe's hosted Checkout page."
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "The session id, kept so support can match it with Stripe's dashboard."
           }
         }
       },
@@ -41403,6 +41696,21 @@
           },
           "stage": {
             "type": "string"
+          }
+        }
+      },
+      "WebhookResponse": {
+        "type": "object",
+        "required": [
+          "received",
+          "duplicate"
+        ],
+        "properties": {
+          "duplicate": {
+            "type": "boolean"
+          },
+          "received": {
+            "type": "boolean"
           }
         }
       },
