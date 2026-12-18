@@ -25,6 +25,17 @@ fi
 KEPLER_DESKTOP_CREDENTIAL="$(<"$credential")"
 export KEPLER_DESKTOP_CREDENTIAL
 
+# Secrets sealed in the database (provider keys, cloud credentials) need the same key after every restart.
+# Without KEPLER_ENCRYPTION_KEY the control plane makes a throwaway one and the sealed values are lost.
+# The key lives in the vault, never in a file of this repository.
+if [[ -z "${KEPLER_ENCRYPTION_KEY:-}" ]] && command -v autcir-secrets >/dev/null 2>&1; then
+  KEPLER_ENCRYPTION_KEY="$(autcir-secrets get KEPLER_ENCRYPTION_KEY 2>/dev/null || true)"
+  export KEPLER_ENCRYPTION_KEY
+fi
+if [[ -z "${KEPLER_ENCRYPTION_KEY:-}" ]]; then
+  echo "start-local: KEPLER_ENCRYPTION_KEY is not set; sealed secrets will not survive a restart" >&2
+fi
+
 db_variable() {
   docker inspect "$container" --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n "s/^$1=//p"
 }
