@@ -15,7 +15,7 @@ import type {
 
 export type RightSidebarTab = 'herdr' | 'brain' | 'market' | 'inspector' | 'plugins';
 
-export type LeftNavGroupKey = 'conversations' | 'specialists' | 'workspace' | 'backoffice';
+export type LeftNavGroupKey = 'conversations' | 'specialists' | 'workspace' | 'cloud' | 'backoffice';
 
 export interface WorkspaceLayoutPrefs {
   leftOpen: boolean;
@@ -49,6 +49,7 @@ export const DEFAULT_COLLAPSED_GROUPS: Record<LeftNavGroupKey, boolean> = {
   conversations: false,
   specialists: true,
   workspace: false,
+  cloud: false,
   backoffice: true,
 };
 

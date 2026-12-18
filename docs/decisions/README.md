@@ -29,6 +29,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0022](0022-rust-only.md) | Accepted | Kepler ends as Rust only: one process, one database, the interface in Rust |
 | [0023](0023-scoped-brain-is-canonical.md) | Accepted | Scoped Brain entries are the canonical store; the four legacy stores are migrated and dropped |
 | [0024](0024-owner-brain-single-vault.md) | Accepted | The owner Brain is one personal vault imported into the owner scope, not a second store |
+| [0025](0025-cloud-section.md) | Accepted | Cloud sidebar section; first slice read-only OVH status and configuration |
 
 
 Template:

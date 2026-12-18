@@ -930,6 +930,23 @@
   gap: 16px;
 }
 
+.cc-cloud-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px var(--cc-space-5);
+  font-size: var(--cc-fs-sm);
+}
+
+.cc-cloud-grid dt {
+  color: var(--cc-text-3);
+  margin: 0;
+}
+
+.cc-cloud-grid dd {
+  color: var(--cc-text);
+  margin: 0 0 var(--cc-space-2) 0;
+}
+
 @media (max-width: 1023px) {
   .cc-grid-2,
   .cc-grid-main-side {

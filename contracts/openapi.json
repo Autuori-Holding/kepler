@@ -8343,6 +8343,68 @@
         }
       }
     },
+    "/api/v1/cloud/ovh/config": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Read-only OVH configuration of this control plane",
+        "operationId": "ovh_config",
+        "responses": {
+          "200": {
+            "description": "OVH configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvhConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/ovh/status": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Read-only status of the OVH host running this control plane",
+        "operationId": "ovh_status",
+        "responses": {
+          "200": {
+            "description": "OVH host status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvhStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/creative/briefs": {
       "get": {
         "tags": [
@@ -35782,6 +35844,131 @@
           }
         }
       },
+      "OvhConfig": {
+        "type": "object",
+        "required": [
+          "hostname",
+          "timezone",
+          "locale",
+          "username",
+          "ssh_key_path",
+          "git_username",
+          "git_email",
+          "default_branch",
+          "git_editor",
+          "mirror_country"
+        ],
+        "properties": {
+          "default_branch": {
+            "type": "string"
+          },
+          "git_editor": {
+            "type": "string"
+          },
+          "git_email": {
+            "type": "string"
+          },
+          "git_username": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "mirror_country": {
+            "type": "string"
+          },
+          "ssh_key_path": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "OvhServices": {
+        "type": "object",
+        "required": [
+          "docker",
+          "ssh",
+          "ufw",
+          "fail2ban"
+        ],
+        "properties": {
+          "docker": {
+            "type": "boolean"
+          },
+          "fail2ban": {
+            "type": "boolean"
+          },
+          "ssh": {
+            "type": "boolean"
+          },
+          "ufw": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OvhStatus": {
+        "type": "object",
+        "required": [
+          "status",
+          "os",
+          "hostname",
+          "kernel",
+          "uptime",
+          "ip",
+          "ram",
+          "disk",
+          "cpu",
+          "arch",
+          "services",
+          "username"
+        ],
+        "properties": {
+          "arch": {
+            "type": "boolean"
+          },
+          "cpu": {
+            "type": "string"
+          },
+          "disk": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "kernel": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "ram": {
+            "type": "string"
+          },
+          "services": {
+            "$ref": "#/components/schemas/OvhServices"
+          },
+          "status": {
+            "type": "string"
+          },
+          "uptime": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "PatchDocumentPayload": {
         "type": "object",
         "properties": {
@@ -42357,6 +42544,10 @@
     {
       "name": "system",
       "description": "Service health and metadata"
+    },
+    {
+      "name": "cloud",
+      "description": "Read-only cloud infrastructure"
     },
     {
       "name": "projects",

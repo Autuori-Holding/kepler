@@ -30,6 +30,7 @@ import {
   Trash2,
   X,
   Columns3,
+  Cloud,
 } from 'lucide-react';
 import type {
   Agent,
@@ -971,6 +972,51 @@ export function KeplerLeftSidebar({
                   <div className="kp-ag-tree">{archivedProjectGroups.map(renderProjectGroup)}</div>
                 </details>
               )}
+            </div>
+          )}
+        </section>
+
+        {/* Cloud infrastructure: read-only first slice (OVH status and configuration). */}
+        <section className="kp-ag-section" aria-label="Cloud">
+          <div className="kp-ag-section-head">
+            <button
+              type="button"
+              className="kp-ag-section-toggle"
+              aria-expanded={!collapsedGroups.cloud}
+              onClick={() => onToggleGroup('cloud')}
+            >
+              <span>Cloud</span>
+              {collapsedGroups.cloud ? (
+                <ChevronRight size={12} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={12} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          {!collapsedGroups.cloud && (
+            <div className="kp-ag-tree">
+              {(
+                [
+                  ['overview', 'Overview'],
+                  ['ovh', 'OVH'],
+                  ['gcp', 'GCP'],
+                  ['deploys', 'Deploys'],
+                  ['billing', 'Billing'],
+                ] as const
+              ).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  className="kp-ag-nav-row"
+                  onClick={() => onNavigateView('cloud', tab)}
+                  title={`Cloud ${label}`}
+                >
+                  <span className="kp-ag-nav-row-left">
+                    {tab === 'overview' && <Cloud size={15} aria-hidden="true" />}
+                    <span className="kp-ag-nav-row-label">{label}</span>
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </section>
