@@ -444,6 +444,36 @@
         }
       }
     },
+    "/api/v1/agents/sessions/herdr": {
+      "get": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "list_sessions_agents_alias",
+        "responses": {
+          "200": {
+            "description": "Live and recent Herdr session agents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agents/sessions/kill-switch": {
       "post": {
         "tags": [
@@ -10074,6 +10104,277 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/herdr/sessions": {
+      "get": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "list_sessions",
+        "responses": {
+          "200": {
+            "description": "Live and recent Herdr session agents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "start_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HerdrAgentStartPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session agent recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/herdr/sessions/{pane_id}": {
+      "get": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "get_session",
+        "parameters": [
+          {
+            "name": "pane_id",
+            "in": "path",
+            "description": "Herdr pane id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/herdr/sessions/{pane_id}/end": {
+      "post": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "end_session",
+        "parameters": [
+          {
+            "name": "pane_id",
+            "in": "path",
+            "description": "Herdr pane id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HerdrAgentEndPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/herdr/sessions/{pane_id}/heartbeat": {
+      "post": {
+        "tags": [
+          "herdr"
+        ],
+        "operationId": "heartbeat_session",
+        "parameters": [
+          {
+            "name": "pane_id",
+            "in": "path",
+            "description": "Herdr pane id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HerdrAgentHeartbeatPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Heartbeat recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HerdrAgentSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -29628,6 +29929,46 @@
           }
         }
       },
+      "HerdrAgentEndPayload": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "HerdrAgentHeartbeatPayload": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "HerdrAgentRecord": {
         "type": "object",
         "required": [
@@ -29737,6 +30078,178 @@
           },
           "usage": {
             "$ref": "#/components/schemas/HerdrAgentUsage"
+          }
+        }
+      },
+      "HerdrAgentSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "paneId",
+          "name",
+          "cliId",
+          "state",
+          "workingDirectory",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "agentRegistrationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "cliId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastActivityAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastHeartbeatAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "paneId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workingDirectory": {
+            "type": "string"
+          }
+        }
+      },
+      "HerdrAgentSessionListResponse": {
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HerdrAgentSession"
+            }
+          }
+        }
+      },
+      "HerdrAgentSessionResponse": {
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/HerdrAgentSession"
+          }
+        }
+      },
+      "HerdrAgentStartPayload": {
+        "type": "object",
+        "properties": {
+          "agentRegistrationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cliId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paneId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verticalId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workingDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -30529,6 +31042,7 @@
           "workingDirectory",
           "state",
           "executionMode",
+          "agentState",
           "terminalBuffer",
           "activeSkillSlugs",
           "activeMcpServerIds",
@@ -30561,6 +31075,15 @@
               "string",
               "null"
             ]
+          },
+          "agentRegistrationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agentState": {
+            "type": "string"
           },
           "baseBranch": {
             "type": [
@@ -30646,6 +31169,13 @@
             ],
             "format": "date-time"
           },
+          "lastHeartbeatAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "lastPrompt": {
             "type": [
               "string",
@@ -30672,6 +31202,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "modelMismatch": {
             "type": [

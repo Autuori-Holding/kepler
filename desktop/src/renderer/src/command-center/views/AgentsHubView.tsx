@@ -1236,10 +1236,12 @@ export function AgentsHubView({
                     <div className="ag-agent-tile-head">
                       <div style={{ minWidth: 0 }}>
                         <div className="ag-mission-title">
-                          {v ? `${v.code} · ${v.name}` : sess.verticalId || 'Vertical Agent'}
+                          {sess.title || (v ? `${v.code} · ${v.name}` : sess.verticalId || 'Vertical Agent')}
                         </div>
                         <div className="ag-mission-sub cc-mono">
-                          {sess.cliName} · {sess.paneId}
+                          {sess.cliName} · {sess.paneId} ·{' '}
+                          {sess.projectId ? `project ${sess.projectId.slice(0, 8)}` : 'unassigned'}
+                          {sess.lastHeartbeatAt ? ` · beat ${new Date(sess.lastHeartbeatAt).toLocaleTimeString()}` : ''}
                         </div>
                       </div>
                       <span className={`ag-status ${toneForStatus(sess.state)}`}>

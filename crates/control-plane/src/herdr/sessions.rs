@@ -323,6 +323,17 @@ pub struct HerdrSessionRecord {
     pub last_prompt: Option<String>,
     #[serde(rename = "lastActivityAt", skip_serializing_if = "Option::is_none")]
     pub last_activity_at: Option<DateTime<Utc>>,
+    #[serde(rename = "lastHeartbeatAt", skip_serializing_if = "Option::is_none")]
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
+    #[serde(rename = "agentState")]
+    pub agent_state: String,
+    #[serde(
+        rename = "agentRegistrationId",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub agent_registration_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     #[serde(rename = "stoppedAt", skip_serializing_if = "Option::is_none")]
     pub stopped_at: Option<DateTime<Utc>>,
     #[serde(rename = "terminalBuffer")]
@@ -507,6 +518,9 @@ pub(crate) struct SessionRow {
     pub resume_session_id: Option<String>,
     pub last_prompt: Option<String>,
     pub last_activity_at: Option<DateTime<Utc>>,
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
+    pub agent_registration_id: Option<Uuid>,
+    pub model: Option<String>,
     pub stopped_at: Option<DateTime<Utc>>,
     pub terminal_buffer: Value,
     pub active_skill_slugs: Vec<String>,
@@ -536,11 +550,11 @@ const SESSION_COLUMNS: &str = "organization_id, id, pane_id, native_pane_id, cli
     vertical_id, agent_id, brain_session_id, stream_session_id, plan_id, step_id, workflow_id, \
     machine_id, machine_label, working_directory, worktree_path, base_commit_sha, base_branch, \
     branch_name, brief_path, worktree_closed_at, state, execution_mode, resume_session_id, \
-    last_prompt, last_activity_at, stopped_at, terminal_buffer, active_skill_slugs, \
-    active_mcp_server_ids, active_plugin_ids, mission_mcp_tools, split_pane_ids, budget_limit_usd, \
-    idle_timeout_minutes, cost_usd, structured_evidence, usage, pr_number, pr_url, pr_merged, \
-    expected_launch, model_verified_at, model_mismatch, remote_proof_label, created_by, \
-    created_at, updated_at";
+    last_prompt, last_activity_at, last_heartbeat_at, agent_registration_id, model, stopped_at, \
+    terminal_buffer, active_skill_slugs, active_mcp_server_ids, active_plugin_ids, \
+    mission_mcp_tools, split_pane_ids, budget_limit_usd, idle_timeout_minutes, cost_usd, \
+    structured_evidence, usage, pr_number, pr_url, pr_merged, expected_launch, model_verified_at, \
+    model_mismatch, remote_proof_label, created_by, created_at, updated_at";
 
 fn buffer_lines(row: &SessionRow) -> Vec<HerdrTerminalLine> {
     serde_json::from_value(row.terminal_buffer.clone()).unwrap_or_default()
@@ -564,6 +578,44 @@ fn append_lines(row: &mut SessionRow, lines: Vec<(String, String)>, ts: DateTime
         buffer = buffer.split_off(buffer.len() - 200);
     }
     row.terminal_buffer = serde_json::to_value(&buffer).unwrap_or_else(|_| json!([]));
+}
+
+/// The five states the hub contract exposes, mapped from the Herdr lifecycle and heartbeat age.
+/// A session that has not sent a heartbeat for 60 seconds (two 30 s beats) is offline while its
+/// last heartbeat and history stay in the row.
+pub(crate) fn effective_agent_state(
+    state: &str,
+    last_heartbeat_at: Option<DateTime<Utc>>,
+) -> &'static str {
+    let stale = last_heartbeat_at
+        .is_some_and(|heartbeat| Utc::now().signed_duration_since(heartbeat).num_seconds() > 60);
+    match state {
+        "running" => {
+            if stale {
+                "offline"
+            } else {
+                "working"
+            }
+        }
+        "idle" => {
+            if stale {
+                "offline"
+            } else {
+                "idle"
+            }
+        }
+        "awaiting_input" => {
+            if stale {
+                "offline"
+            } else {
+                "blocked"
+            }
+        }
+        "completed" => "done",
+        "stopped" | "disconnected" => "offline",
+        "failed" | "runtime_unavailable" => "offline",
+        _ => "offline",
+    }
 }
 
 impl From<&SessionRow> for HerdrSessionRecord {
@@ -601,6 +653,10 @@ impl From<&SessionRow> for HerdrSessionRecord {
             resume_session_id: row.resume_session_id.clone(),
             last_prompt: row.last_prompt.clone(),
             last_activity_at: row.last_activity_at,
+            last_heartbeat_at: row.last_heartbeat_at,
+            agent_state: effective_agent_state(&row.state, row.last_heartbeat_at).to_string(),
+            agent_registration_id: row.agent_registration_id.map(|id| id.to_string()),
+            model: row.model.clone(),
             stopped_at: row.stopped_at,
             terminal_buffer: buffer_lines(row),
             active_skill_slugs: row.active_skill_slugs.clone(),
@@ -697,12 +753,13 @@ async fn insert_session(state: &AppState, row: &SessionRow) -> anyhow::Result<()
          plan_id, step_id, workflow_id, machine_id, machine_label, working_directory, \
          worktree_path, base_commit_sha, base_branch, branch_name, brief_path, \
          worktree_closed_at, state, execution_mode, resume_session_id, last_prompt, \
-         last_activity_at, stopped_at, terminal_buffer, active_skill_slugs, \
-         active_mcp_server_ids, active_plugin_ids, mission_mcp_tools, split_pane_ids, \
-         budget_limit_usd, idle_timeout_minutes, cost_usd, structured_evidence, usage, \
-         pr_number, pr_url, pr_merged, expected_launch, model_verified_at, model_mismatch, \
-         remote_proof_label, created_by, created_at, updated_at) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55)",
+         last_activity_at, last_heartbeat_at, agent_registration_id, model, stopped_at, \
+         terminal_buffer, active_skill_slugs, active_mcp_server_ids, active_plugin_ids, \
+         mission_mcp_tools, split_pane_ids, budget_limit_usd, idle_timeout_minutes, cost_usd, \
+         structured_evidence, usage, pr_number, pr_url, pr_merged, expected_launch, \
+         model_verified_at, model_mismatch, remote_proof_label, created_by, created_at, \
+         updated_at) \
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58)",
     )
     .bind(row.organization_id)
     .bind(&row.id)
@@ -737,6 +794,9 @@ async fn insert_session(state: &AppState, row: &SessionRow) -> anyhow::Result<()
     .bind(&row.resume_session_id)
     .bind(&row.last_prompt)
     .bind(row.last_activity_at)
+    .bind(row.last_heartbeat_at)
+    .bind(row.agent_registration_id)
+    .bind(&row.model)
     .bind(row.stopped_at)
     .bind(&row.terminal_buffer)
     .bind(&row.active_skill_slugs)
@@ -773,13 +833,14 @@ async fn persist_session(state: &AppState, row: &SessionRow) -> anyhow::Result<(
          workflow_id = $19, machine_id = $20, machine_label = $21, working_directory = $22, \
          worktree_path = $23, base_commit_sha = $24, base_branch = $25, branch_name = $26, \
          brief_path = $27, worktree_closed_at = $28, state = $29, execution_mode = $30, \
-         resume_session_id = $31, last_prompt = $32, last_activity_at = $33, stopped_at = $34, \
-         terminal_buffer = $35, active_skill_slugs = $36, active_mcp_server_ids = $37, \
-         active_plugin_ids = $38, mission_mcp_tools = $39, split_pane_ids = $40, \
-         budget_limit_usd = $41, idle_timeout_minutes = $42, cost_usd = $43, \
-         structured_evidence = $44, usage = $45, pr_number = $46, pr_url = $47, pr_merged = $48, \
-         expected_launch = $49, model_verified_at = $50, model_mismatch = $51, \
-         remote_proof_label = $52, updated_at = now() \
+         resume_session_id = $31, last_prompt = $32, last_activity_at = $33, \
+         last_heartbeat_at = $34, agent_registration_id = $35, model = $36, stopped_at = $37, \
+         terminal_buffer = $38, active_skill_slugs = $39, active_mcp_server_ids = $40, \
+         active_plugin_ids = $41, mission_mcp_tools = $42, split_pane_ids = $43, \
+         budget_limit_usd = $44, idle_timeout_minutes = $45, cost_usd = $46, \
+         structured_evidence = $47, usage = $48, pr_number = $49, pr_url = $50, pr_merged = $51, \
+         expected_launch = $52, model_verified_at = $53, model_mismatch = $54, \
+         remote_proof_label = $55, updated_at = now() \
          WHERE organization_id = $1 AND id = $2",
     )
     .bind(row.organization_id)
@@ -815,6 +876,9 @@ async fn persist_session(state: &AppState, row: &SessionRow) -> anyhow::Result<(
     .bind(&row.resume_session_id)
     .bind(&row.last_prompt)
     .bind(row.last_activity_at)
+    .bind(row.last_heartbeat_at)
+    .bind(row.agent_registration_id)
+    .bind(&row.model)
     .bind(row.stopped_at)
     .bind(&row.terminal_buffer)
     .bind(&row.active_skill_slugs)
@@ -2761,6 +2825,9 @@ pub async fn spawn_session(
         resume_session_id: None,
         last_prompt: initial_prompt_text.as_deref().map(sanitize_output),
         last_activity_at: Some(ts),
+        last_heartbeat_at: Some(ts),
+        agent_registration_id: None,
+        model: None,
         stopped_at: None,
         terminal_buffer: json!([]),
         active_skill_slugs: Vec::new(),

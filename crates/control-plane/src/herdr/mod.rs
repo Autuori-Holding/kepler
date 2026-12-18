@@ -39,6 +39,7 @@
 //! `governance:write` maps to `can_manage_members`, with Node's permission
 //! strings in the refusal bodies.
 
+pub mod agent_sessions;
 pub mod catalog;
 pub mod sessions;
 
@@ -88,6 +89,7 @@ pub fn router() -> Router<AppState> {
             post(route_herdr_plan),
         )
         .merge(sessions::router())
+        .merge(agent_sessions::router())
 }
 
 /// Node's seeded `verticalCliBindings` (store.ts), in seed order.
