@@ -1,0 +1,22 @@
+[package]
+name = "kepler-mcp"
+description = "Stdio MCP server that drives Kepler through its own API, one tool per contract operation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "kepler_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kepler-mcp"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+reqwest = { version = "0.12", features = ["json"] }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-std", "net"] }
