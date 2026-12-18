@@ -10,9 +10,9 @@ const email = /[^@\s<(]+@[^@\s>)]+\.[a-z]+/i;
 
 describe('security and conduct contacts', () => {
   it('sends vulnerability reports to GitHub private vulnerability reporting', () => {
-    expect(security).toContain('https://github.com/autcir/kepler/security/advisories/new');
+    expect(security).toContain('https://github.com/StudioCentOS/kepler/security/advisories/new');
     expect(security).toContain('**Report a vulnerability**');
-    expect(issueConfig).toContain('url: https://github.com/autcir/kepler/security/advisories/new');
+    expect(issueConfig).toContain('url: https://github.com/StudioCentOS/kepler/security/advisories/new');
   });
 
   it('is provided as is, with no response times', () => {

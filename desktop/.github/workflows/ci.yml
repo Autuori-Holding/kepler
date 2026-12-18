@@ -1,4 +1,4 @@
-# Checks every pull request on autcir/kepler: typecheck, tests, a production build, a secret scan of its commits and a
+# Checks every pull request on StudioCentOS/kepler: typecheck, tests, a production build, a secret scan of its commits and a
 # dependency audit, with typecheck and tests on Windows as well.
 #
 # This file is the open-source repository's CI: the export publishes kepler/ as the repository root, so it runs there as

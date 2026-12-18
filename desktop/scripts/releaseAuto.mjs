@@ -11,7 +11,7 @@
 //                                        it, and that its tag is a merged sync pull request on main, then publishes it
 //                                        as the latest release.
 //
-// Both read GitHub with gh as whoever it's signed in as, for KEPLER_RELEASE_REPO (default autcir/kepler). A sync pull
+// Both read GitHub with gh as whoever it's signed in as, for KEPLER_RELEASE_REPO (default StudioCentOS/kepler). A sync pull
 // request is one the sync App opened, KEPLER_SYNC_BOT (default kepler-sync[bot]). The Mac files have to be uploaded by
 // KEPLER_RELEASE_MAINTAINER, or by gh's own account when that's unset. Every check is a pure function below, so the tests
 // cover them without GitHub.
@@ -156,7 +156,7 @@ export function publishProblem({ tag, release, pulls, sha, repo, expected }) {
   return null;
 }
 
-const REPO = process.env.KEPLER_RELEASE_REPO ?? 'autcir/kepler';
+const REPO = process.env.KEPLER_RELEASE_REPO ?? 'StudioCentOS/kepler';
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

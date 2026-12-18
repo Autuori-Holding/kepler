@@ -1,4 +1,4 @@
-# Weekly, grouped update pull requests for autcir/kepler: one for npm packages and one for GitHub Actions.
+# Weekly, grouped update pull requests for StudioCentOS/kepler: one for npm packages and one for GitHub Actions.
 #
 # This file is the open-source repository's Dependabot config: the export publishes kepler/ as the repository root, so it
 # applies there as .github/dependabot.yml. A Dependabot pull request lands like any other contribution (CONTRIBUTING.md,

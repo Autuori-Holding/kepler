@@ -21,7 +21,7 @@ members = [
 version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/autcir/kepler"
+repository = "https://github.com/StudioCentOS/kepler"
 rust-version = "1.83"
 
 [workspace.dependencies]

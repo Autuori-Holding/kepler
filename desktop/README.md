@@ -4,7 +4,7 @@
 
 Kepler is an open-source desktop workspace for working with engineering agents. Open a repository, launch a Herdr mission in its own worktree, and review the plan, diff, and browser evidence in the same project. Connect n8n to draft, test, and run workflows from that workspace.
 
-[Quickstart](#run-kepler-desktop-from-source) · [Roadmap](docs/kepler-release-plan.md) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/autcir/kepler/issues/new/choose)
+[Quickstart](#run-kepler-desktop-from-source) · [Roadmap](docs/kepler-release-plan.md) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/StudioCentOS/kepler/issues/new/choose)
 
 ![Kepler workflow editor showing the graph, node settings, and execution log](docs/kepler-workflows.png)
 
@@ -15,7 +15,7 @@ Open the [release plan](docs/kepler-release-plan.md) for milestones and acceptan
 ## Run Kepler desktop from source
 
 ```sh
-git clone https://github.com/autcir/kepler.git
+git clone https://github.com/StudioCentOS/kepler.git
 cd kepler
 pnpm install --frozen-lockfile
 pnpm dev:electron
@@ -53,7 +53,7 @@ In **Brain → Review**, enter the connected GitHub repository, pushed branch an
 
 Kepler ships a desktop beta for Arch and Omarchy. Windows and other Linux builds are previews. The phone app isn't part of the open-source release.
 
-Get the x86_64 AppImage or Arch package from [GitHub Releases](https://github.com/autcir/kepler/releases). For the AppImage, make the file executable and run it. The Arch package also adds Kepler to the application launcher.
+Get the x86_64 AppImage or Arch package from [GitHub Releases](https://github.com/StudioCentOS/kepler/releases). For the AppImage, make the file executable and run it. The Arch package also adds Kepler to the application launcher.
 
 From an x86_64 checkout with dependencies installed, run `scripts/build-vdo-arch.sh`. It builds the AppImage and an Arch package under `dist/arch/`, including the Kepler launcher and icon. The Arch package can be installed with `sudo pacman -U dist/arch/kepler-*.pkg.tar.zst`. On Omarchy, open **Kepler** from **Super + Space**.
 

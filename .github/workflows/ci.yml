@@ -1,4 +1,4 @@
-# Checks every push to main and every pull request on autcir/kepler.
+# Checks every push to main and every pull request on StudioCentOS/kepler.
 #
 # The jobs run on GitHub-hosted runners of the Autuori-Holding organization (the repository moved
 # here from the personal account, whose hosted runners sat behind a billing lock). Hosted runners

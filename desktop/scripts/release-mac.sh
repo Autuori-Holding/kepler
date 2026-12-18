@@ -25,7 +25,7 @@ set -euo pipefail
 set +ax
 
 tag=${1:-}
-repo=${KEPLER_RELEASE_REPO:-autcir/kepler}
+repo=${KEPLER_RELEASE_REPO:-StudioCentOS/kepler}
 # --build hands the caller's own build settings to the packager. Nothing else here uses them.
 [ "$tag" != --build ] || build_env=(KEPLER_SIGN_IDENTITY="${KEPLER_SIGN_IDENTITY:-}" APPLE_API_KEY="${APPLE_API_KEY:-}"
   APPLE_API_KEY_ID="${APPLE_API_KEY_ID:-}" APPLE_API_ISSUER="${APPLE_API_ISSUER:-}")
