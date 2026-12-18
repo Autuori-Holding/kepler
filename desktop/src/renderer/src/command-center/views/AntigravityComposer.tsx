@@ -688,7 +688,7 @@ export function AntigravityComposer({
   return (
     <form
       ref={cardRef}
-      className={`ag-composer-card kp-composer${dragging ? ' dragging' : ''}`}
+      className={`ag-composer-card kp-composer cc-ring-host${dragging ? ' dragging' : ''}`}
       onSubmit={handleFormSubmit}
       onDragOver={(e) => {
         e.preventDefault();

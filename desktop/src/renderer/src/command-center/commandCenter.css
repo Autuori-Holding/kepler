@@ -6386,6 +6386,20 @@
   outline-offset: 2px;
 }
 
+/* A field inside a container that already draws the focus ring (the composer, the address bar).
+ * The container shows keyboard focus once, with a 2px outline in the accent colour, which is
+ * 4.6:1 or better against the surface in all nine themes (WCAG 2.4.7, 1.4.11). The field does
+ * not repeat it as a second, nested rectangle. An outline, not a shadow, so Forced Colors Mode
+ * keeps it. Mark the container with `cc-ring-host`. */
+.cc-root .cc-ring-host:has(:is(input, textarea):focus-visible) {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 0;
+}
+
+.cc-root .cc-ring-host :is(input, textarea):focus-visible {
+  outline: none;
+}
+
 .cc-root .cc-btn:active:not(:disabled) {
   transform: scale(0.985);
 }
