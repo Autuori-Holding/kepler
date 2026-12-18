@@ -877,7 +877,9 @@ pub async fn github_webhook(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let Some(secret) = webhook_secret("GITHUB_WEBHOOK_SECRET") else {
+    let secret = webhook_secret("GITHUB_WEBHOOK_SECRET")
+        .or_else(|| webhook_secret("KEPLER_GITHUB_APP_WEBHOOK_SECRET"));
+    let Some(secret) = secret else {
         return node_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "GITHUB_WEBHOOK_SECRET is not configured on the server",

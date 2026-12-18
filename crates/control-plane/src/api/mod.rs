@@ -163,6 +163,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::push::router())
         .merge(crate::questions::router())
         .merge(crate::github_connector::router())
+        .merge(crate::github_app::router())
         .merge(crate::documents::router())
         .merge(crate::governance::router())
         .merge(crate::project_cards::router())
