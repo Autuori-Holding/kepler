@@ -848,6 +848,11 @@ async fn finalize_task(
             review.reviewer.clone(),
             reviewer_member_id,
             verdict_text.to_string(),
+            review.verdict.score,
+            review
+                .reviewer
+                .split_once('/')
+                .and_then(|(_, model)| (model != "default").then(|| model.to_string())),
             review.verdict.notes.join("\n"),
             result.changed_files.clone(),
         )
@@ -1111,6 +1116,7 @@ fn failed_review(reviewer: &str, reason: impl Into<String>) -> ReviewOutcome {
     ReviewOutcome {
         verdict: ReviewVerdict {
             ok: false,
+            score: None,
             notes: vec![reason.into()],
         },
         reviewer: reviewer.to_string(),

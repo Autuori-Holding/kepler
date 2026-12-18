@@ -15,6 +15,7 @@ pub const DIFF_LINE_CAP: usize = 800;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewVerdict {
     pub ok: bool,
+    pub score: Option<i64>,
     pub notes: Vec<String>,
 }
 
@@ -22,6 +23,7 @@ pub struct ReviewVerdict {
 /// An answer with neither is unrecognised, and an unrecognised answer must never pass a task.
 pub fn parse_verdict(output: &str) -> Option<ReviewVerdict> {
     let mut saw_ok = false;
+    let mut score: Option<i64> = None;
     let mut notes = Vec::new();
     for line in output.lines() {
         let line = line.trim();
@@ -32,15 +34,43 @@ pub fn parse_verdict(output: &str) -> Option<ReviewVerdict> {
             .or_else(|| line.strip_prefix("FAIL: "))
         {
             notes.push(rest.trim().to_string());
+        } else if let Some(rest) = line
+            .strip_prefix("SCORE:")
+            .or_else(|| line.strip_prefix("Score:"))
+            .or_else(|| line.strip_prefix("score="))
+        {
+            let value = rest
+                .trim()
+                .split(['/', ' '])
+                .next()
+                .and_then(|v| v.parse::<i64>().ok());
+            match value {
+                Some(n) if (1..=10).contains(&n) => score = Some(n),
+                _ => return None,
+            }
+        }
+    }
+    if let Some(value) = score {
+        if value < 9 && notes.is_empty() {
+            notes.push(format!("score {value}/10 is below the required 9"));
         }
     }
     if !notes.is_empty() {
-        return Some(ReviewVerdict { ok: false, notes });
+        return Some(ReviewVerdict {
+            ok: false,
+            score,
+            notes,
+        });
     }
-    saw_ok.then_some(ReviewVerdict {
-        ok: true,
-        notes: Vec::new(),
-    })
+    let ok = match score {
+        Some(value) => value >= 9,
+        None => saw_ok,
+    };
+    if ok || saw_ok || score.is_some() {
+        Some(ReviewVerdict { ok, score, notes })
+    } else {
+        None
+    }
 }
 
 /// The reviewer receives the goal, the perimeter, the files the worker changed and the diff.
@@ -60,8 +90,9 @@ pub fn review_prompt(order: &Order, changed: &[String], diff: &str) -> String {
         cap_lines(diff, DIFF_LINE_CAP)
     ));
     out.push_str(
-        "Answer with one line only: `OK`, or one `FAIL <file>:<line> <why>` line for every \
-         defect you can prove. Judge only what the diff shows.\n",
+        "Answer with `SCORE: <1-10>` and one summary line: `OK` when the change is ready, or one \
+         `FAIL <file>:<line> <why>` line for every defect you can prove. A score below 9 is a \
+         failure; judge only what the diff shows.\n",
     );
     out
 }
@@ -122,6 +153,7 @@ mod tests {
             parse_verdict("...\nOK\n"),
             Some(ReviewVerdict {
                 ok: true,
+                score: None,
                 notes: Vec::new()
             })
         );
@@ -160,6 +192,7 @@ mod tests {
         assert!(prompt.contains("Do not edit, create or delete a single file"));
         assert!(prompt.contains("more lines"), "long diff must be capped");
         assert!(prompt.contains("`OK`"));
+        assert!(prompt.contains("SCORE:"));
     }
 
     #[test]
@@ -175,5 +208,20 @@ mod tests {
         };
         assert_eq!(reviewer_name(&launch), "claude_code/sonnet");
         assert_eq!(reviewer_launch(&launch, None).unwrap(), launch);
+    }
+
+    #[test]
+    fn score_eight_fails_and_score_nine_passes() {
+        let eight = parse_verdict("SCORE: 8\nFAIL src/a.rs:1 missing bound\n").expect("verdict");
+        assert!(!eight.ok);
+        assert_eq!(eight.score, Some(8));
+        let simple = parse_verdict("SCORE: 8\n").expect("verdict");
+        assert!(!simple.ok);
+        assert!(simple.notes.iter().any(|note| note.contains("below")));
+        let nine = parse_verdict("SCORE: 9\nOK\n").expect("verdict");
+        assert!(nine.ok);
+        assert_eq!(nine.score, Some(9));
+        assert!(parse_verdict("SCORE: 9\n").expect("verdict").ok);
+        assert_eq!(parse_verdict("SCORE: 11\nOK\n"), None);
     }
 }
