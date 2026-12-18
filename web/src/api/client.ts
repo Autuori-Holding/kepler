@@ -1,6 +1,7 @@
 import type {
   AgentSessionDetail,
   AgentSessionRecord,
+  HerdrAgentSession,
   BrainEntryKind,
   BrainEntryStatus,
   BrainScope,
@@ -271,6 +272,10 @@ export const api = {
 
   listAgentSessions(): Promise<AgentSessionRecord[]> {
     return request<AgentSessionRecord[]>('/api/v1/agents/sessions');
+  },
+
+  listHerdrSessions(): Promise<HerdrAgentSession[]> {
+    return request<{ sessions: HerdrAgentSession[] }>('/api/v1/herdr/sessions').then((result) => result.sessions);
   },
 
   getAgentSession(sessionId: string): Promise<AgentSessionDetail> {

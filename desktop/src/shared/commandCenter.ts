@@ -2005,6 +2005,10 @@ export interface HerdrSession {
   resumeSessionId?: string;
   lastPrompt?: string;
   lastActivityAt?: string;
+  lastHeartbeatAt?: string;
+  agentState?: 'working' | 'idle' | 'blocked' | 'done' | 'offline';
+  agentRegistrationId?: string;
+  model?: string;
   stoppedAt?: string;
   terminalBuffer: HerdrTerminalLine[];
   terminalLines?: HerdrTerminalLine[];

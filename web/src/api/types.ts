@@ -143,6 +143,23 @@ export interface AgentSessionRecord {
   last_heartbeat_at: string;
 }
 
+export interface HerdrAgentSession {
+  id: string;
+  paneId: string;
+  name: string;
+  projectId?: string;
+  cliId: string;
+  model?: string;
+  state: 'working' | 'idle' | 'blocked' | 'done' | 'offline';
+  lastHeartbeatAt?: string;
+  lastActivityAt?: string;
+  agentRegistrationId?: string;
+  workingDirectory: string;
+  createdAt: string;
+  updatedAt: string;
+  endedAt?: string;
+}
+
 export interface AgentSessionEventRecord {
   id: number;
   session_id: string;
