@@ -368,6 +368,7 @@ mod tests {
     fn generate_rsa_pkcs8() -> Vec<u8> {
         let dir = std::env::temp_dir().join(format!("kepler-ghapp-key-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).expect("dir");
+        let pem = dir.join("key.pem");
         let path = dir.join("key.der");
         let status = Command::new("openssl")
             .args([
@@ -376,15 +377,23 @@ mod tests {
                 "RSA",
                 "-pkeyopt",
                 "rsa_keygen_bits:2048",
-                "-outform",
-                "DER",
                 "-out",
             ])
+            .arg(&pem)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("openssl genpkey");
+        assert!(status.success());
+        let status = Command::new("openssl")
+            .args(["pkcs8", "-topk8", "-nocrypt", "-in"])
+            .arg(&pem)
+            .args(["-outform", "DER", "-out"])
             .arg(&path)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .expect("openssl");
+            .expect("openssl pkcs8");
         assert!(status.success());
         let der = std::fs::read(&path).expect("key");
         let _ = std::fs::remove_dir_all(&dir);
