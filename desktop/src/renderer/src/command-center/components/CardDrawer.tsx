@@ -138,7 +138,13 @@ export function CardDrawer({
   };
 
   return (
-    <aside className="kp-hb-detail" aria-label={`${task.key} details`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <aside className="kp-hb-detail" aria-label={`${task.key} details`} onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        // Closing unmounts the field before the browser blurs it, so what was typed would be lost.
+        // Blurring first runs the same save a click away would.
+        if (e.target instanceof HTMLElement) e.target.blur();
+        onClose();
+      }}>
       <header>
         <span className="kp-hb-key">{task.key}</span>
         <span className="kp-hb-tag">{projectName}</span>

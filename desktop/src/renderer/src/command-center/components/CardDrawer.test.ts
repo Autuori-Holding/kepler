@@ -206,4 +206,17 @@ describe('CardDrawer', () => {
     expect(onDelete).toHaveBeenCalledWith('t1');
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('saves a description that is still being typed when Escape closes the drawer', async () => {
+    const { onUpdate, onClose } = await render(baseTask());
+    const description = control<HTMLTextAreaElement>('Description');
+    act(() => description.focus());
+    act(() => inputValue(description, 'Written, then Escape'));
+    act(() => {
+      description.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await settle();
+    expect(onUpdate).toHaveBeenCalledWith('t1', { description: 'Written, then Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
