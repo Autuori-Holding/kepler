@@ -97,7 +97,10 @@ export function ProjectsReposView({
     [runs],
   );
   const activeProjects = useMemo(
-    () => projects.filter((p) => projectIdsWithRuns.has(p.id) || p.id === focusedProjectId),
+    () =>
+      projects.filter(
+        (p) => p.status !== 'archived' && (projectIdsWithRuns.has(p.id) || p.id === focusedProjectId),
+      ),
     [projects, projectIdsWithRuns, focusedProjectId],
   );
   const archivedProjects = useMemo(
@@ -446,7 +449,7 @@ export function ProjectsReposView({
           <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 14 }}>
             <h2 className="cc-panel-title" style={{ marginBottom: 6 }}>Nuovo progetto</h2>
             <p className="cc-row-meta" style={{ marginBottom: 12 }}>
-              Projects without runs are not shown as work in progress: they stay collapsed under Archivio / Collegati.
+              Archived projects and projects without runs stay collapsed under Archivio / Collegati.
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="cc-btn cc-btn-primary" onClick={() => setShowProjectForm(true)}>
@@ -770,7 +773,7 @@ export function ProjectsReposView({
             <details className="kp-past-chats kp-project-archive">
               <summary>Archivio / Collegati ({archivedProjects.length})</summary>
               <div className="cc-row-meta" style={{ padding: '8px 0' }}>
-                Projects without runs are hidden from active work. Nothing was deleted.
+                Archived projects and projects without runs are hidden from active work. Nothing was deleted.
               </div>
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {archivedProjects.map((project) => (
