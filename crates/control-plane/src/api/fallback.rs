@@ -58,6 +58,34 @@ fn content_type(path: &Path) -> HeaderValue {
     HeaderValue::from_static(value)
 }
 
+/// What the browser may keep of a static file.
+///
+/// Vite names everything under `/assets/` after a hash of its content, so a new build is a new URL
+/// and the old URL can be kept for a year. The shell (`index.html`, which names those files) must
+/// be asked for again every time. Without this the 3.6 MB of the interface were sent again on every
+/// visit.
+fn cache_control(url_path: &str, is_shell: bool) -> &'static str {
+    if is_shell {
+        "no-cache"
+    } else if url_path.starts_with("/assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "public, max-age=3600"
+    }
+}
+
+/// Headers every page and file of the interface carries.
+///
+/// The interface runs agents and a terminal, so another site must not frame it (clickjacking), and
+/// the browser must not guess a type for a file. A full content security policy is a separate
+/// change: it needs the inline styles of the interface audited first.
+const HARDENING_HEADERS: [(&str, &str); 4] = [
+    ("x-content-type-options", "nosniff"),
+    ("x-frame-options", "DENY"),
+    ("content-security-policy", "frame-ancestors 'none'"),
+    ("referrer-policy", "strict-origin-when-cross-origin"),
+];
+
 async fn serve_static(request: Request<Body>) -> Response {
     let method = request.method().clone();
     if !matches!(method, Method::GET | Method::HEAD) {
@@ -77,13 +105,16 @@ async fn serve_static(request: Request<Body>) -> Response {
     };
 
     // An extensionless path is a client-side route: the shell answers it.
-    let file = if candidate.is_file() {
-        candidate
+    let (file, is_shell) = if candidate.is_file() {
+        let is_shell = candidate
+            .file_name()
+            .is_some_and(|name| name == "index.html");
+        (candidate, is_shell)
     } else if Path::new(&url_path)
         .extension()
         .is_none_or(|ext| ext.is_empty())
     {
-        root.join("index.html")
+        (root.join("index.html"), true)
     } else {
         return ApiError::not_found("Not found").into_response();
     };
@@ -92,10 +123,14 @@ async fn serve_static(request: Request<Body>) -> Response {
         Ok(bytes) => bytes,
         Err(_) => return ApiError::not_found("Not found").into_response(),
     };
-    let response = axum::http::Response::builder()
+    let mut response = axum::http::Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type(&file))
-        .header(header::CONTENT_LENGTH, bytes.len());
+        .header(header::CONTENT_LENGTH, bytes.len())
+        .header(header::CACHE_CONTROL, cache_control(&url_path, is_shell));
+    for (name, value) in HARDENING_HEADERS {
+        response = response.header(name, value);
+    }
     if method == Method::HEAD {
         return response
             .body(Body::empty())
@@ -110,6 +145,35 @@ async fn serve_static(request: Request<Body>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hashed_assets_are_kept_and_the_shell_is_always_asked_again() {
+        assert_eq!(
+            cache_control("/assets/main-DjmMgGKr.js", false),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(cache_control("/", true), "no-cache");
+        assert_eq!(cache_control("/projects/abc", true), "no-cache");
+        assert_eq!(cache_control("/index.html", true), "no-cache");
+        assert_eq!(cache_control("/favicon.ico", false), "public, max-age=3600");
+    }
+
+    #[test]
+    fn no_page_can_be_framed_or_sniffed() {
+        let names: Vec<&str> = HARDENING_HEADERS.iter().map(|(name, _)| *name).collect();
+        for expected in [
+            "x-content-type-options",
+            "x-frame-options",
+            "content-security-policy",
+        ] {
+            assert!(names.contains(&expected), "{expected} is missing");
+        }
+        let csp = HARDENING_HEADERS
+            .iter()
+            .find(|(name, _)| *name == "content-security-policy")
+            .map(|(_, value)| *value);
+        assert_eq!(csp, Some("frame-ancestors 'none'"));
+    }
 
     #[test]
     fn static_paths_stay_inside_the_root() {
