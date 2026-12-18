@@ -42,9 +42,6 @@ export function AuthGate({ status, theme, onSelectTheme, onAuthenticated }: Auth
 
         <AuthScreen authStatus={status} inviteToken={inviteToken} onAuthenticated={onAuthenticated} />
 
-        <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--cc-border)', fontSize: 12, color: 'var(--cc-text-3)' }}>
-          Control Plane: {status.erosConfigured ? 'EROS endpoint configured' : 'Standalone workspace mode (EROS unconfigured)'}
-        </div>
       </div>
     </main>
   );

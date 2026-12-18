@@ -3,9 +3,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{delete, get, post},
     Json, Router,
 };
@@ -377,14 +377,14 @@ fn oidc_providers() -> Vec<OidcProviderPublic> {
     vec![
         OidcProviderPublic {
             id: "github".to_string(),
-            label: "GitHub OAuth / OIDC".to_string(),
+            label: "GitHub".to_string(),
             configured: github.0.is_some() && github.1.is_some(),
             issuer_url: Some("https://github.com/login/oauth".to_string()),
             client_id: github.0,
         },
         OidcProviderPublic {
             id: "google".to_string(),
-            label: "Google Workspace OIDC".to_string(),
+            label: "Google".to_string(),
             configured: google.0.is_some() && google.1.is_some(),
             issuer_url: Some("https://accounts.google.com".to_string()),
             client_id: google.0,
@@ -433,6 +433,15 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResp
         .await
         .map_err(ApiError::internal)?
         .unwrap_or_default();
+    let mut oidc_providers = oidc_providers();
+    if state.google_auth.enabled() {
+        if let Some(google) = oidc_providers
+            .iter_mut()
+            .find(|provider| provider.id == "google")
+        {
+            google.configured = true;
+        }
+    }
     Ok(Json(AuthStatusResponse {
         claimed,
         passcode_enabled: std::env::var("AUTCIR_ADMIN_PASSCODE")
@@ -440,7 +449,7 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResp
         organization_name,
         eros_configured: false,
         ephemeral_encryption_key: crate::store_core::secrets::is_using_ephemeral_encryption_key(),
-        oidc_providers: oidc_providers(),
+        oidc_providers,
         signup_open: signup_allowed(std::env::var("KEPLER_ALLOW_SIGNUP").ok().as_deref()),
     }))
 }
@@ -522,10 +531,28 @@ pub async fn claim(State(state): State<AppState>, Json(payload): Json<ClaimPaylo
     }
 }
 
-static OIDC_STATES: OnceLock<Mutex<HashMap<String, (String, Instant)>>> = OnceLock::new();
+#[derive(Clone)]
+struct OidcStateEntry {
+    provider: String,
+    return_to: String,
+    created: Instant,
+}
 
-fn oidc_states() -> &'static Mutex<HashMap<String, (String, Instant)>> {
+#[derive(Clone)]
+struct OidcLoginCode {
+    token: String,
+    expires_at: Instant,
+}
+
+static OIDC_STATES: OnceLock<Mutex<HashMap<String, OidcStateEntry>>> = OnceLock::new();
+static OIDC_LOGIN_CODES: OnceLock<Mutex<HashMap<String, OidcLoginCode>>> = OnceLock::new();
+
+fn oidc_states() -> &'static Mutex<HashMap<String, OidcStateEntry>> {
     OIDC_STATES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn oidc_login_codes() -> &'static Mutex<HashMap<String, OidcLoginCode>> {
+    OIDC_LOGIN_CODES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -550,8 +577,90 @@ fn percent_encode(value: &str) -> String {
     out
 }
 
-/// Starts an OIDC sign-in. The callback half never existed on the Node server either (the
-/// redirect is constructed here and nowhere received), so parity stops at the authorize URL.
+fn public_origin(headers: &HeaderMap) -> String {
+    let secure = headers
+        .get("x-forwarded-proto")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"));
+    let host = headers
+        .get("x-forwarded-host")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.split(',').next().unwrap_or(value).trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            headers
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "localhost:3000".to_string());
+    format!("{}://{host}", if secure { "https" } else { "http" })
+}
+
+fn oidc_redirect_uri(headers: &HeaderMap, provider: &str) -> String {
+    format!(
+        "{}/api/v1/auth/oidc/callback/{provider}",
+        public_origin(headers)
+    )
+}
+
+fn oidc_authorize_url(
+    provider: &str,
+    client_id: &str,
+    headers: &HeaderMap,
+    state: &str,
+) -> Option<String> {
+    let redirect_uri = oidc_redirect_uri(headers, provider);
+    let (base, scope) = match provider {
+        "github" => (
+            "https://github.com/login/oauth/authorize",
+            "read:user user:email",
+        ),
+        "google" => (
+            "https://accounts.google.com/o/oauth2/v2/auth",
+            "openid email profile",
+        ),
+        _ => return None,
+    };
+    Some(format!(
+        "{base}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}",
+        percent_encode(client_id),
+        percent_encode(&redirect_uri),
+        percent_encode(scope),
+        percent_encode(state),
+    ))
+}
+
+fn safe_return_to(value: Option<&str>) -> String {
+    let value = value.unwrap_or("/app/").trim();
+    let value = if value.is_empty() || value == "/app" {
+        "/app/"
+    } else {
+        value
+    };
+    if value.starts_with('/')
+        && !value.starts_with("//")
+        && !value.contains('\\')
+        && !value.chars().any(char::is_control)
+    {
+        value.to_string()
+    } else {
+        "/app/".to_string()
+    }
+}
+
+fn redirect_with_query(return_to: &str, key: &str, value: &str) -> Response {
+    let separator = if return_to.contains('?') { '&' } else { '?' };
+    let location = format!("{return_to}{separator}{key}={}", percent_encode(value));
+    let mut response = Redirect::to(&location).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// Starts an OIDC sign-in and returns the authorize URL as JSON. Kept for clients that open the
+/// provider in a new window; the browser flow uses `/api/v1/auth/oidc/login/{provider}`.
 #[utoipa::path(
     get,
     path = "/api/v1/auth/oidc/start/{provider}",
@@ -586,58 +695,363 @@ pub async fn oidc_start(headers: HeaderMap, Path(provider): Path<String>) -> Res
     {
         let mut states = oidc_states().lock().expect("oidc states lock");
         let cutoff = Instant::now() - Duration::from_secs(600);
-        states.retain(|_, (_, created)| *created >= cutoff);
-        states.insert(state_token.clone(), (provider.clone(), Instant::now()));
+        states.retain(|_, entry| entry.created >= cutoff);
+        states.insert(
+            state_token.clone(),
+            OidcStateEntry {
+                provider: provider.clone(),
+                return_to: "/app/".to_string(),
+                created: Instant::now(),
+            },
+        );
     }
-    let secure = headers
-        .get("x-forwarded-proto")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"));
-    let host = headers
-        .get("x-forwarded-host")
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.split(',').next().unwrap_or(value).trim().to_string())
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            headers
-                .get(header::HOST)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_string)
-        })
-        .unwrap_or_else(|| "localhost:3000".to_string());
-    let redirect_uri = format!(
-        "{}://{host}/api/v1/auth/oidc/callback/{provider}",
-        if secure { "https" } else { "http" }
-    );
-    let authorize_base = match provider.as_str() {
-        "github" => "https://github.com/login/oauth/authorize".to_string(),
-        "google" => "https://accounts.google.com/o/oauth2/v2/auth".to_string(),
-        _ => format!(
-            "{}/v1/authorize",
-            found
-                .issuer_url
-                .clone()
-                .unwrap_or_default()
-                .trim_end_matches('/')
-        ),
+    let Some(authorization_url) = oidc_authorize_url(&provider, &client_id, &headers, &state_token)
+    else {
+        return node_error(StatusCode::NOT_FOUND, "Unsupported OIDC provider");
     };
-    let scope = if provider == "github" {
-        "read:user user:email"
-    } else {
-        "openid email profile"
-    };
-    let authorization_url = format!(
-        "{authorize_base}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}",
-        percent_encode(&client_id),
-        percent_encode(&redirect_uri),
-        percent_encode(scope),
-        percent_encode(&state_token),
-    );
     Json(OidcStartResponse {
         ok: true,
         provider,
         authorization_url,
         state: state_token,
+    })
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OidcLoginQuery {
+    #[serde(default)]
+    pub return_to: Option<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/oidc/login/{provider}",
+    tag = "auth",
+    params(
+        ("provider" = String, Path, description = "github"),
+        ("return_to" = Option<String>, Query, description = "Same-origin path to return to")
+    ),
+    responses(
+        (status = 303, description = "Redirect to the provider"),
+        (status = 404, description = "Unsupported provider", body = NodeErrorBody),
+        (status = 503, description = "Provider not configured", body = NodeErrorBody)
+    )
+)]
+pub async fn oidc_login(
+    headers: HeaderMap,
+    Path(provider): Path<String>,
+    Query(query): Query<OidcLoginQuery>,
+) -> Response {
+    let providers = oidc_providers();
+    let Some(found) = providers.iter().find(|p| p.id == provider) else {
+        return node_error(StatusCode::NOT_FOUND, "Unsupported OIDC provider");
+    };
+    let Some(client_id) = found.client_id.clone().filter(|_| found.configured) else {
+        return node_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("{} sign-in is not configured on this server.", found.label),
+        );
+    };
+    let state_token = Uuid::new_v4().simple().to_string();
+    let return_to = safe_return_to(query.return_to.as_deref());
+    {
+        let mut states = oidc_states().lock().expect("oidc states lock");
+        let cutoff = Instant::now() - Duration::from_secs(600);
+        states.retain(|_, entry| entry.created >= cutoff);
+        states.insert(
+            state_token.clone(),
+            OidcStateEntry {
+                provider: provider.clone(),
+                return_to,
+                created: Instant::now(),
+            },
+        );
+    }
+    let Some(authorization_url) = oidc_authorize_url(&provider, &client_id, &headers, &state_token)
+    else {
+        return node_error(StatusCode::NOT_FOUND, "Unsupported browser login provider");
+    };
+    let mut response = Redirect::to(&authorization_url).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OidcCallbackQuery {
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub state: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubTokenResponse {
+    #[serde(default)]
+    access_token: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubUserResponse {
+    login: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GithubEmailResponse {
+    email: String,
+    #[serde(default)]
+    primary: bool,
+    #[serde(default)]
+    verified: bool,
+}
+
+async fn github_identity(
+    code: &str,
+    redirect_uri: &str,
+) -> Result<(String, Option<String>), String> {
+    let env_value = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    let client_id = env_value("OIDC_GITHUB_CLIENT_ID")
+        .ok_or_else(|| "GitHub sign-in is not configured".to_string())?;
+    let client_secret = env_value("OIDC_GITHUB_CLIENT_SECRET")
+        .ok_or_else(|| "GitHub sign-in is not configured".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent("kepler-control-plane")
+        .build()
+        .map_err(|_| "GitHub sign-in client unavailable".to_string())?;
+
+    let token_response = client
+        .post("https://github.com/login/oauth/access_token")
+        .header(reqwest::header::ACCEPT, "application/json")
+        .form(&[
+            ("client_id", client_id.as_str()),
+            ("client_secret", client_secret.as_str()),
+            ("code", code),
+            ("redirect_uri", redirect_uri),
+        ])
+        .send()
+        .await
+        .map_err(|_| "GitHub did not answer the token request".to_string())?;
+    if !token_response.status().is_success() {
+        return Err("GitHub refused the token request".to_string());
+    }
+    let token_body: GithubTokenResponse = token_response
+        .json()
+        .await
+        .map_err(|_| "GitHub returned an invalid token response".to_string())?;
+    if let Some(error) = token_body.error.filter(|value| !value.is_empty()) {
+        return Err(format!("GitHub sign-in failed: {error}"));
+    }
+    let access_token = token_body
+        .access_token
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "GitHub did not return an access token".to_string())?;
+
+    let user_response = client
+        .get("https://api.github.com/user")
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .bearer_auth(&access_token)
+        .send()
+        .await
+        .map_err(|_| "GitHub did not answer the profile request".to_string())?;
+    if !user_response.status().is_success() {
+        return Err("GitHub refused the profile request".to_string());
+    }
+    let user: GithubUserResponse = user_response
+        .json()
+        .await
+        .map_err(|_| "GitHub returned an invalid profile".to_string())?;
+
+    let mut email = None;
+    if let Ok(response) = client
+        .get("https://api.github.com/user/emails")
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .bearer_auth(&access_token)
+        .send()
+        .await
+    {
+        if response.status().is_success() {
+            if let Ok(emails) = response.json::<Vec<GithubEmailResponse>>().await {
+                email = emails
+                    .iter()
+                    .find(|item| item.primary && item.verified)
+                    .or_else(|| emails.iter().find(|item| item.verified))
+                    .map(|item| item.email.trim().to_string())
+                    .filter(|value| value.contains('@'));
+            }
+        }
+    }
+    if email.is_none() {
+        email = user
+            .email
+            .map(|value| value.trim().to_string())
+            .filter(|value| value.contains('@'));
+    }
+    let Some(email) = email else {
+        return Err("GitHub account has no verified email address".to_string());
+    };
+    let name = user
+        .name
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or(Some(user.login));
+    Ok((email, name))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/oidc/callback/{provider}",
+    tag = "auth",
+    params(
+        ("provider" = String, Path, description = "github"),
+        ("code" = Option<String>, Query, description = "Provider authorization code"),
+        ("state" = Option<String>, Query, description = "OAuth state token"),
+        ("error" = Option<String>, Query, description = "Provider error")
+    ),
+    responses(
+        (status = 303, description = "Redirect back to the application"),
+        (status = 400, description = "Invalid OAuth callback", body = NodeErrorBody),
+        (status = 404, description = "Unsupported provider", body = NodeErrorBody)
+    )
+)]
+pub async fn oidc_callback(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(provider): Path<String>,
+    Query(query): Query<OidcCallbackQuery>,
+) -> Response {
+    let entry = {
+        let mut states = oidc_states().lock().expect("oidc states lock");
+        let cutoff = Instant::now() - Duration::from_secs(600);
+        states.retain(|_, entry| entry.created >= cutoff);
+        query
+            .state
+            .as_deref()
+            .and_then(|token| states.remove(token))
+    };
+    let Some(entry) = entry else {
+        return node_error(
+            StatusCode::BAD_REQUEST,
+            "The sign-in request is missing, expired or already used.",
+        );
+    };
+    if entry.provider != provider {
+        return redirect_with_query(&entry.return_to, "login_error", "state_mismatch");
+    }
+    if query.error.is_some() {
+        return redirect_with_query(&entry.return_to, "login_error", "cancelled");
+    }
+    let Some(code) = query.code.filter(|value| !value.trim().is_empty()) else {
+        return redirect_with_query(&entry.return_to, "login_error", "missing_code");
+    };
+    if provider != "github" {
+        return node_error(
+            StatusCode::NOT_FOUND,
+            "This provider does not use the browser login callback",
+        );
+    }
+    let redirect_uri = oidc_redirect_uri(&headers, &provider);
+    let (email, name) = match github_identity(&code, &redirect_uri).await {
+        Ok(identity) => identity,
+        Err(message) => {
+            tracing::warn!(%message, "GitHub sign-in failed");
+            return redirect_with_query(&entry.return_to, "login_error", "github_failed");
+        }
+    };
+    let allow_new = state.google_auth.allows_email(&email);
+    match state
+        .auth
+        .google_sign_in(&email, name.as_deref(), allow_new)
+        .await
+    {
+        Ok(crate::auth::GoogleSignInOutcome::Authenticated(_, token)) => {
+            let login_code = Uuid::new_v4().simple().to_string();
+            {
+                let mut codes = oidc_login_codes().lock().expect("oidc login codes lock");
+                let now = Instant::now();
+                codes.retain(|_, item| item.expires_at > now);
+                codes.insert(
+                    login_code.clone(),
+                    OidcLoginCode {
+                        token,
+                        expires_at: now + Duration::from_secs(120),
+                    },
+                );
+            }
+            redirect_with_query(&entry.return_to, "login_code", &login_code)
+        }
+        Ok(crate::auth::GoogleSignInOutcome::NotAllowed) => {
+            redirect_with_query(&entry.return_to, "login_error", "not_allowed")
+        }
+        Err(error) => {
+            tracing::warn!(%error, "GitHub sign-in could not create a session");
+            redirect_with_query(&entry.return_to, "login_error", "github_failed")
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct OidcExchangePayload {
+    pub code: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/oidc/exchange",
+    tag = "auth",
+    request_body = OidcExchangePayload,
+    responses(
+        (status = 200, description = "Session created", body = AuthResponse),
+        (status = 401, description = "Invalid or expired login code", body = NodeErrorBody)
+    )
+)]
+pub async fn oidc_exchange(
+    State(state): State<AppState>,
+    Json(payload): Json<OidcExchangePayload>,
+) -> Response {
+    let code = payload.code.trim();
+    let item = {
+        let mut codes = oidc_login_codes().lock().expect("oidc login codes lock");
+        let now = Instant::now();
+        codes.retain(|_, item| item.expires_at > now);
+        if code.is_empty() {
+            None
+        } else {
+            codes.remove(code)
+        }
+    };
+    let Some(item) = item.filter(|item| item.expires_at > Instant::now()) else {
+        return node_error(StatusCode::UNAUTHORIZED, "Invalid or expired login code");
+    };
+    let context = match state.auth.authenticate(&item.token).await {
+        Ok(Some(context)) => context,
+        Ok(None) => return node_error(StatusCode::UNAUTHORIZED, "Invalid or expired session"),
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let user = match public_user_or_fallback(&state, &context).await {
+        Ok(user) => user,
+        Err(error) => return error.into_response(),
+    };
+    Json(AuthResponse {
+        user,
+        organization: context.organization,
+        role: context.role.as_str().to_string(),
+        token: item.token,
     })
     .into_response()
 }
@@ -1101,6 +1515,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/google", post(google_sign_in))
         .route("/api/v1/auth/google/config", get(google_config))
         .route("/api/v1/auth/oidc/start/{provider}", get(oidc_start))
+        .route("/api/v1/auth/oidc/login/{provider}", get(oidc_login))
+        .route("/api/v1/auth/oidc/callback/{provider}", get(oidc_callback))
+        .route("/api/v1/auth/oidc/exchange", post(oidc_exchange))
         .route(
             "/api/v1/auth/invites",
             get(list_invites).post(create_invite),
@@ -1164,5 +1581,36 @@ mod signup_tests {
         for closed in ["false", "FALSE", " 0 ", "no", "Off"] {
             assert!(!signup_allowed(Some(closed)), "{closed}");
         }
+    }
+}
+
+#[cfg(test)]
+mod return_to_tests {
+    use super::{redirect_with_query, safe_return_to};
+    use axum::http::{header, StatusCode};
+
+    #[test]
+    fn return_to_stays_on_the_same_origin_and_app_path() {
+        assert_eq!(safe_return_to(None), "/app/");
+        assert_eq!(safe_return_to(Some("/app/")), "/app/");
+        assert_eq!(safe_return_to(Some("/app")), "/app/");
+        assert_eq!(safe_return_to(Some("/app/doc?x=1")), "/app/doc?x=1");
+        for bad in [
+            "https://evil.example/",
+            "//evil.example/",
+            "/\\evil",
+            "/app\nInjected",
+            "",
+        ] {
+            assert_eq!(safe_return_to(Some(bad)), "/app/", "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn redirect_with_query_keeps_existing_query_and_encodes_values() {
+        let response = redirect_with_query("/app/?tab=login", "login_code", "a/b&c");
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let location = response.headers().get(header::LOCATION).expect("location");
+        assert_eq!(location, "/app/?tab=login&login_code=a%2Fb%26c");
     }
 }

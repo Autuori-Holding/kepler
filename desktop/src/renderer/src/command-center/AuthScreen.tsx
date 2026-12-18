@@ -6,7 +6,7 @@ export type AuthScreenMode = 'owner' | 'invite' | 'login';
 
 const PROVIDER_FALLBACK: Record<OidcProviderPublic['id'], string> = {
   github: 'GitHub',
-  google: 'Google Workspace',
+  google: 'Google',
   okta: 'Okta',
 };
 
@@ -108,6 +108,13 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
     setBusy(true);
     setError(null);
     try {
+      if (window.kepler?.browserSignIn) {
+        const result = await window.kepler.browserSignIn();
+        setSessionToken(result.token);
+        const me = await api.getMe();
+        onAuthenticated(me.user);
+        return;
+      }
       const started = await api.startOidcLogin(provider.id);
       window.location.assign(started.authorizationUrl);
     } catch (err) {
@@ -218,7 +225,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
       ? createElement(
           'div',
           { className: 'cc-auth-sso', key: 'sso' },
-          createElement('span', { className: 'cc-auth-sso-title' }, 'Or continue with enterprise single sign-on'),
+          createElement('span', { className: 'cc-auth-sso-title' }, 'Or continue with'),
           ...providers.map((provider) =>
             createElement(
               'button',
@@ -231,14 +238,14 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
                 disabled: busy,
                 onClick: () => void startSso(provider),
               },
-              providerLabel(provider),
+              `Continue with ${providerLabel(provider)}`,
             ),
           ),
         )
       : notice(
           mode === 'owner'
-            ? 'No enterprise SSO providers are configured, so this workspace starts with the owner password.'
-            : 'No enterprise SSO providers are configured for this workspace.',
+            ? 'No external sign-in providers are configured, so this workspace starts with the owner password.'
+            : 'No external sign-in providers are configured for this workspace.',
         ),
     mode === 'invite'
       ? createElement(
