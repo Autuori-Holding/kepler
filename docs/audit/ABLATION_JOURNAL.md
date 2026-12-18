@@ -45,3 +45,37 @@ Noticed (not fixed in an ablation PR):
   exist in this repository.
 - README measurements (18 MiB binary, 0.02 s, 16 MiB) are stale against today's 35.2 MiB, 0.07 s,
   34 MiB.
+
+### Re-baseline on `b5c1356` (same day, `main` advanced during the session)
+
+PR #239 landed (`main` `e8be252` -> `b5c1356`, Cloud sidebar section, decision `0025`, contract and
+budgets regenerated, 17 files changed). All gates re-run green on `b5c1356`: `check-repo` 1,593
+tracked files, fmt, clippy 87 s, test 16 s plain and 203 s with PostgreSQL 16 (70 guards tests),
+contract identical, desktop typecheck, vitest 310 files / 3,126 passed / 1 skipped, build, budgets
+(JS 1,510.1/1,516 KiB, CSS 72.8/76, largest JS 820.7/824). Release binary 35.2 MiB; benchmark
+control plane 0.07 s ready, 29 MiB after 2 s. Counts unchanged: 192 Rust files, 157,433 lines, 704
+test attributes; `control-plane/src` 130 files, 116,222 lines, 431 tests; OpenAPI 335 paths, 408
+operations. `scripts/bench.mjs` still fails on its deleted `desktop/server.ts` row (pre-existing).
+
+## 2026-12-18: iteration 1, C04 desktop docs -> KEEP (hypothesis disproved)
+
+Question: do `desktop/CODE_OF_CONDUCT.md`, `desktop/CONTRIBUTING.md`, `desktop/SECURITY.md`,
+`desktop/AGENTS.md` duplicate the root docs and can be merged/removed?
+
+Read `desktop/scripts/ossPaths.mjs` and `docs/releasing.md`: `desktop/` is published as the root
+of `firecrawl/yoji`. `PUBLISHED` lists `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`;
+`REQUIRED` and `macOnlyProblems` require `CONTRIBUTING.md` to be present and to state the desktop
+release scope (`KEPLER_RELEASE_SCOPE`). The diffs are substantive, not duplication: desktop
+copies describe the desktop app (`pnpm dev:electron`, Arch/Omarchy scope), root copies describe
+the Rust control plane (`make api`, contract workflow). Both READMEs link their own copies.
+Decision: KEEP. No edit, so no gate run.
+
+Noticed: `desktop/AGENTS.md` is tracked but in neither `PUBLISHED` nor `EXCLUDED`; `published`
+returns false and `unlisted` returns it. The export skips in this checkout without
+`desktop/private/`, so no gate here fails, and the file is the active nested desktop agent
+instruction (touched in `e7f9b76`). Left untouched; owner should choose publish or exclude.
+Also `desktop/scripts/ossPublic.test.ts`'s tracked-files test is `skipIf(!privateCheckout)`, so it
+does not run here.
+
+Blocked: no open actionable candidate remains without an owner decision. C01, C02, C03 and C15
+are `ASK_OWNER`; C13 is `DEFER`. Owner questions are in `ABLATION_STATE.md`.
