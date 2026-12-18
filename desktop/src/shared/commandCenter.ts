@@ -2155,3 +2155,49 @@ export interface CloudOvhConfig {
   git_editor: string;
   mirror_country: string;
 }
+
+export interface CloudResource {
+  id: string;
+  organization_id: string;
+  project_id: string | null;
+  provider: string;
+  resource_type: string;
+  name: string;
+  status: string;
+  region: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CloudCredentialSummary {
+  id: string;
+  organization_id: string;
+  project_id: string | null;
+  provider: string;
+  name: string;
+  last_checked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GcpProject {
+  project_id: string;
+  source: string;
+}
+
+export interface GcpProjectsResponse {
+  configured: boolean;
+  projects: GcpProject[];
+}
+
+export interface CloudDeployJob {
+  id: string;
+  organization_id: string;
+  project_id: string | null;
+  provider: string;
+  resource_name: string;
+  action: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}

@@ -43,6 +43,7 @@ pub struct AppState {
     pub push: crate::push::PushService,
     pub google_auth: crate::google_auth::GoogleAuth,
     pub billing: crate::billing::BillingConfig,
+    pub cloud: crate::cloud::CloudStore,
 }
 
 impl AppState {
@@ -120,6 +121,7 @@ impl AppState {
             brain: BrainStore::new(pool.clone()),
             scoped_brain: ScopedBrainStore::new(pool.clone()),
             teams,
+            cloud: crate::cloud::CloudStore::new(pool.clone()),
             auth: AuthStore::new(pool),
             realtime: crate::realtime::RealtimeBus::new(),
             github_app: crate::github_app::GithubApp::from_env()?,
