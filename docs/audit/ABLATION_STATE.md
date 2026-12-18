@@ -2,8 +2,8 @@
 
 - Date: 2026-12-18. Worked from: `main` at `b5c135686336a096e3bbff26f3fe5920ea0e9433` (merge of PR #239,
   decision `0025` Cloud section). Gates below ran on that revision in `~/.cache/wt/kepler-ablation-state`
-  (state branch head `9b9de8e2f56646e9af891b78f6e4988b582c9888` at gate run; the correction commit on
-  top of it adds documentation only). While this session ran, `main` was fast-forwarded by another session
+  (state branch head `9b9de8e2f56646e9af891b78f6e4988b582c9888` at gate run; the correction commits
+  on top add documentation only). While this session ran, `main` was fast-forwarded by another session
   to `ed32754` (PR #241, cloud store: migrations/0074_cloud_resources.sql, CloudView, decision `0026`);
   that commit is observed, not integrated here.
 - BASELINE_TOOL_BROKEN: `scripts/bench.mjs:64` — `if (child.exitCode !== null) throw new Error(\`${command} exited with ${child.exitCode}\`);` — bench's "Interface server (Node, development mode)" row spawns `desktop/server.ts`, deleted in R8.2, so `bench.mjs` exits 1 after printing the control-plane row. `NOT_RUN`: bench interface-server row only. Do not fix in this loop; listed under Noticed.
@@ -119,6 +119,10 @@ Noticed (not ablation, left untouched; not fixed in this loop):
   `['AGENTS.md']`. The export scripts skip in this checkout without `desktop/private/`, so no gate
   here fails. The file is the active nested desktop agent instruction (touched in `e7f9b76`); decide
   publish-or-exclude with the owner (owner question 4).
+- Flaky PostgreSQL tests (first parallel DB run rc=101 with two FK violations; both pass in isolation;
+  do not retry-until-green, do not fix in this loop):
+  - `orchestrator::chat::store::tests::a_thread_is_persisted_in_order` — `eval "$(scripts/test-db.sh start <name>)" && export KEPLER_TEST_DATABASE_URL && cargo test -p kepler-control-plane --lib orchestrator::chat::store::tests::a_thread_is_persisted_in_order; scripts/test-db.sh stop <name>` → rc=0, 0.93 s.
+  - `teams::store::tests::concurrent_backfill_seeds_only_one_roster_version` — `eval "$(scripts/test-db.sh start <name>)" && export KEPLER_TEST_DATABASE_URL && cargo test -p kepler-control-plane --lib teams::store::tests::concurrent_backfill; scripts/test-db.sh stop <name>` → rc=0, 0.17 s.
 
 ## Ranking (cost / value to the protected vertical)
 
