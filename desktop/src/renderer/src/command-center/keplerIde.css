@@ -4861,17 +4861,18 @@ button.kp-list-row:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   margin-right: 4px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
+  border: 1px solid var(--cc-border);
+  border-radius: 9px;
+  background: linear-gradient(145deg, var(--cc-surface-2), var(--cc-surface));
   cursor: pointer;
-  transition: background var(--cc-dur-fast) ease;
+  transition: background var(--cc-dur-fast) ease, border-color var(--cc-dur-fast) ease;
 }
 
 .kp-ag-logo-btn:hover {
+  border-color: var(--cc-border-strong);
   background: var(--cc-surface-hover);
 }
 

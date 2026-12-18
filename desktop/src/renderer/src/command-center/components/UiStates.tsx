@@ -11,6 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { KeplerMark } from '../KeplerBrand';
 import { describeStepState } from '../uiPrimitives';
 
 export interface ViewSkeletonProps {
@@ -85,11 +86,9 @@ export function EmptyStateCard({
 }: EmptyStateCardProps): ReactElement {
   return (
     <div className="kp-empty-state">
-      {icon && (
-        <div className="kp-empty-state-icon" aria-hidden="true">
-          {icon}
-        </div>
-      )}
+      <div className="kp-empty-state-icon" aria-hidden="true">
+        {icon ?? <KeplerMark size={26} />}
+      </div>
       <h2 className="kp-empty-state-title">{title}</h2>
       <p className="kp-empty-state-desc">{description}</p>
       {actionLabel && onAction && (

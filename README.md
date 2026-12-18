@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="" width="128" height="128">
+  <img src="brand/kepler-app-icon.svg" alt="" width="112" height="112">
 </p>
 
 <h1 align="center">Kepler</h1>
