@@ -143,6 +143,38 @@ export interface AgentSessionRecord {
   last_heartbeat_at: string;
 }
 
+export interface ProjectBoardTask {
+  id: string;
+  key: string;
+  projectId: string;
+  title: string;
+  description: string;
+  status: string;
+  priority: string;
+  taskId?: string;
+  linkedRunIds?: string[];
+}
+
+export interface ProjectMessage {
+  id: string;
+  projectId: string;
+  taskId?: string;
+  fromSessionId?: string;
+  fromAgentId?: string;
+  toSessionId?: string;
+  toAgentId?: string;
+  toRole?: string;
+  subject: string;
+  body: string;
+  createdAt: string;
+  readAt?: string;
+}
+
+export interface ProjectMessagesResponse {
+  messages: ProjectMessage[];
+  unreadCount: number;
+}
+
 export interface HerdrAgentSession {
   id: string;
   paneId: string;
