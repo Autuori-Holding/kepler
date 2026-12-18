@@ -79,3 +79,34 @@ does not run here.
 
 Blocked: no open actionable candidate remains without an owner decision. C01, C02, C03 and C15
 are `ASK_OWNER`; C13 is `DEFER`. Owner questions are in `ABLATION_STATE.md`.
+
+## 2026-12-18: baseline evidence re-established on `b5c1356`; C04 and C16 re-evaluated
+
+- Worked from `main` at `b5c135686336a096e3bbff26f3fe5920ea0e9433` (PR #239). Full gate outputs under
+  `~/.cache/kepler-ablation/report2.*.log`. Every gate green except the bench interface-server row
+  (`BASELINE_TOOL_BROKEN`): `scripts/bench.mjs:64` throws
+  `if (child.exitCode !== null) throw new Error(\`${command} exited with ${child.exitCode}\`)`; row
+  "Interface server (Node, development mode)" (line 94) spawns `node_modules/tsx/dist/cli.mjs server.ts`
+  in `desktop/`, i.e. the deleted `desktop/server.ts`, so Node exits 1 (`base2.bench.log` keeps the full
+  backtrace). Do not fix in this loop; listed under Noticed.
+- Gate results (exit / duration / summary): check-repo 0 / 0.45 s / `repository hygiene: 1595 tracked files,
+  no problem`; fmt 0 / 1.03 s; clippy 0 / 33.09 s / clean; test plain 0 / 286.96 s / 54 groups ok;
+  test PostgreSQL 16 0 / 89.35 s / 54 groups ok, 70 guards tests (initial parallel pass rc=101 with 2
+  transient FK violations under load — both pass in isolation); contract-check 0 / 83.96 s / identical;
+  desktop typecheck 0 / 1.41 s; vitest 0 / 18.81 s / 310 files, 3126 passed, 1 skipped (initial pass
+  rc=1 with 2 timeouts under load — both files pass in isolation); desktop build 0 / 5.98 s; budgets
+  0 / 0.34 s / JS 1510.1/1516 KiB, CSS 72.8/76, largest JS 820.7/824.
+- Baseline numbers: release binary `stat -c '%s' target/release/kepler-api` -> 36,887,168 bytes =
+  35.2 MiB (`scripts/bench.mjs:89` prints `kepler-api binary: 35.2 MiB`); control plane median of 5 runs
+  `| Control plane (kepler-api, release) | 0.07 s | 29 MiB |`.
+- C04 row: kind KEEP, gates NOT_RUN (no change made). Evidence: `desktop/scripts/ossPaths.mjs:13/14/18`
+  PUBLISH the three docs, line 94 REQUIRED, line 101 MAC_ONLY_DOCS, lines 104-111 `macOnlyProblems`;
+  `desktop/README.md:7,83`, root `README.md:166,172`. Copy diffs disprove duplication.
+- C16 row re-confirmed KEEP: `desktop/package.json:36-41`, `desktop/scripts/ossPaths.mjs:9-26`,
+  `docs/releasing.md:5-12`. Gates NOT_RUN.
+- `main` was fast-forwarded by another session to `ed32754` (PR #241); observed, not integrated here.
+- No candidate started; session active, waiting on four owner questions (one word each):
+  1. client stays (`web/` or Command Center, L4),
+  2. may the Electron/Convex family be removed (L3),
+  3. canonical repository (`StudioCentOS/kepler` vs origin `autcir/kepler`),
+  4. `desktop/AGENTS.md` publish or exclude in `desktop/scripts/ossPaths.mjs`.
