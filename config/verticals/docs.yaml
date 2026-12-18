@@ -10,7 +10,7 @@ scope:
   - CHANGELOG.md
 forbidden_paths:
   - crates/**
-  - web/**
+  - desktop/**
   - migrations/**
   - contracts/openapi.json
 acceptance_commands:

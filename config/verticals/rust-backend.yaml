@@ -9,7 +9,7 @@ scope:
   - Cargo.lock
   - migrations/**
 forbidden_paths:
-  - web/**
+  - desktop/**
   - contracts/openapi.json
   - docs/**
 acceptance_commands:

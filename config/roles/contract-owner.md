@@ -8,7 +8,7 @@ You own:
 You must never edit:
 
 - `crates/**` (backend domain, error types, stores)
-- `web/**`
+- `desktop/**`
 - `migrations/**`
 
 Rules:

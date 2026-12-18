@@ -36,7 +36,7 @@ function withDependencies(names, from = __dirname, found = new Set()) {
 // electron-vite bundles the main process, preload and renderer, so the packages they import are already in out/. Main
 // requires the update and Command Center backend dependencies at runtime, because electron-vite leaves dependencies external
 // in main and preload. app.asar keeps it and what it depends on and leaves out every other production dependency.
-const runtime = withDependencies(['electron-updater', 'express', '@babel/parser', 'node-pty', '@google/genai']);
+const runtime = withDependencies(['express', '@babel/parser', 'node-pty']);
 const bundled = [...withDependencies(Object.keys(require('./package.json').dependencies))].filter((name) => !runtime.has(name));
 
 module.exports = {
@@ -48,8 +48,6 @@ module.exports = {
   },
   files: [
     'out/**',
-    // The backend ships beside app.asar as resources/backend (extraResources below), never inside it.
-    '!out/backend{,/**/*}',
     '!out/vdo-tools{,/**/*}',
     // The build's source maps (electron.vite.config.ts) stay in out/ to read stack traces with, outside the app, and the
     // dependencies' maps stay out too.
@@ -79,17 +77,12 @@ module.exports = {
     'src/renderer/src/assets/fonts/JetBrainsMono-OFL.txt',
   ].map((from) => ({ from, to: `licenses/${from.split('/').pop()}` }))
     // This build's id, outside app.asar so a running Kepler can see that another build replaced it (src/main/bundle.ts).
-    .concat({ from: 'out/main/build-id', to: 'build-id' }, { from: 'out/vdo-tools', to: 'vdo-tools' })
-    // The backend first run puts on a Convex deployment from a deploy key (scripts/backendKit.mjs, src/main/deploySetup.ts),
-    // outside app.asar because the Convex CLI in it runs esbuild's own binary. sign.cjs signs that binary on a Mac.
-    // electron-builder always drops a node_modules at the top of a copied folder, so that one is copied on its own.
-    .concat({ from: 'out/backend', to: 'backend' }, { from: 'out/backend/node_modules', to: 'backend/node_modules' }),
+    .concat({ from: 'out/main/build-id', to: 'build-id' }, { from: 'out/vdo-tools', to: 'vdo-tools' }),
   // The Linux window icon and About panel (src/main/windows.ts appIcon). GTK draws About's icon from a real file, which it
   // can't read inside app.asar.
   asarUnpack: ['resources/icon.png', 'resources/vdo.png', 'node_modules/node-pty/**/*'],
   npmRebuild: false,
-  // vdo://<agent>?board=…&chat=… opens an agent chat from outside the app.
-  protocols: [{ name: 'Kepler', schemes: ['kepler'] }],
+
   afterPack: 'scripts/sign.cjs',
   publish: release ? github : null,
   mac: {

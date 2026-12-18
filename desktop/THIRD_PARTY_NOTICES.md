@@ -71,7 +71,7 @@ What the LGPL asks of anyone who ships a yoji build, and how yoji meets it:
 3. **Source of the library.** heic-to's source is at <https://github.com/hoppergee/heic-to> (the exact version is pinned in `package.json` and listed below). libheif's and libde265's sources are at the links above.
 4. **Replacing the library.** You must be able to run yoji with a modified or different heic-to. yoji's complete source is in this repository, so you can:
    1. Point `heic-to` in `package.json` at your version (a version number, a git URL, or a local path such as `file:../heic-to`), or add an `overrides` entry for it in `pnpm-workspace.yaml`.
-   2. Run `pnpm install`, then `pnpm build:mac` (see [Build the Mac app yourself](README.md#build-the-mac-app-yourself)).
+   2. Run `pnpm install`, then `pnpm build:mac` (see [Build the Mac app yourself](../README.md#omarchy-and-arch)).
 
    The new build loads your heic-to in place of the original. Your version needs to keep the `heicTo({ blob, type, quality })` function that `attachFiles.tsx` calls.
 

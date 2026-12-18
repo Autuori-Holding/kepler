@@ -18,31 +18,29 @@ reached from the desktop only when `KEPLER_CONTROL_PLANE_URL` is set (501 otherw
 ## Components
 
 ```text
-┌────────────────────────────────┐   ┌────────────────────────────┐
-│ Command Center (React)         │   │ web/ (React, second client)│
-│ desktop/src/renderer           │   │                            │
-└───────────────┬────────────────┘   └─────────────┬──────────────┘
-                │ /api/v1                           │
-┌───────────────▼────────────────┐                  │
-│ Interface server (Node)        │                  │
-│ desktop/server.ts, own state   │                  │
-└───────────────┬────────────────┘                  │
-                │ /api/v1 (per-launch credential)   │ /api/v1 (bearer token)
-┌───────────────▼───────────────────────────────────▼──────────────┐
-│ crates/control-plane: Axum router, auth, stores, orchestration   │
-└───────────────────────────────┬──────────────────────────────────┘
-                                │ SQLx
-┌───────────────────────────────▼──────────────────────────────────┐
-│ PostgreSQL 16                                                    │
-└──────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│ Command Center (React)                       │
+│ desktop/src/renderer/src/command-center      │
+└───────────────┬──────────────────────────────┘
+                │ window.kepler bridge (Electron) or /api/v1 (browser)
+┌───────────────▼──────────────────────────────┐
+│ Electron main / preload                      │
+│ desktop/src/main, desktop/src/preload        │
+└───────────────┬──────────────────────────────┘
+                │ /api/v1
+┌───────────────▼──────────────────────────────┐
+│ crates/control-plane: Axum router, auth,     │
+│ stores, orchestration                        │
+└───────────────┬──────────────────────────────┘
+                │ SQLx
+┌───────────────▼──────────────────────────────┐
+│ PostgreSQL 16                                │
+└──────────────────────────────────────────────┘
 ```
 
-Two servers and two stores are the current state, not the design: [decision 0022](docs/decisions/0022-rust-only.md)
-moves every route to Rust and removes the Node server.
-
-In production, nginx serves `web/dist` and proxies `/api/` to the API container. In development,
-Vite proxies `/api` and `/health` to `127.0.0.1:8080`. The browser never needs CORS in the Docker
-setup; direct API access is still possible with an allowlisted origin.
+The control plane is the single backend and PostgreSQL is the database
+([decision 0022](docs/decisions/0022-rust-only.md)). In production, the control plane serves the
+built Command Center and `/api/v1`; the browser edition uses the same build at `/app/`.
 
 ## Control plane modules
 
@@ -125,20 +123,8 @@ forward-only; a released migration is never edited.
   route is closed to viewers unless it is listed as read-only.
 - An identifier sent in a request body (project, task, run, idempotency key) is checked against
   the resource the caller was authorized for.
-- The web client keeps the token in `sessionStorage`, so closing the tab ends the session. A future
-  milestone replaces this with HttpOnly cookies and CSRF protection for the browser, while keeping
-  bearer tokens for API clients.
-
-## Web client
-
-- No router dependency: the client uses a small hash router with three views (`projects`, `project`,
-  `run`) and a Brain placeholder.
-- No state library: server state is fetched per view and kept in component state.
-- The API client is a typed `fetch` wrapper with one error type and one unauthorized event.
-- Styles use Kepler tokens (`--cc-*`) for spacing, colour, typography and motion. Dark is the
-  default; light is a full second palette.
-- Accessibility: semantic controls, visible focus, 44 px navigation targets, reduced-motion
-  support and labelled forms.
+- The Command Center keeps the session token in memory; closing the window ends the session. Bearer
+  tokens stay the API contract.
 
 ## Deployment
 
@@ -146,12 +132,10 @@ forward-only; a released migration is never edited.
 
 - `db`: PostgreSQL 16 with a named volume and a health check.
 - `api`: the release binary, migrations applied on startup, health check on `/health`.
-- `web`: nginx with the static build, security headers, SPA fallback and `/api/` proxy.
 
 The control plane is the one origin ([decision 0022](docs/decisions/0022-rust-only.md),
 completed by R8.3): with `KEPLER_WEB_DIR` set it serves the built Command Center, and every
-`/api/v1` route has a Rust handler. The Node fallback proxy that carried the migration is
-gone; unregistered API paths answer 404.
+`/api/v1` route has a Rust handler. Unregistered API paths answer 404.
 
 The database port is published on `127.0.0.1` only and defaults to `5433` to avoid collisions.
 

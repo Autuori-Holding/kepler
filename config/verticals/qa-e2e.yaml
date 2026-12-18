@@ -4,11 +4,11 @@ engine: opencode
 model_family: sonnet
 description: End-to-end verification - browser flows, visual checks, failure reproduction and reports.
 scope:
-  - web/e2e/**
+  - desktop/src/**/*.test.ts*
   - e2e/**
 forbidden_paths:
   - crates/**
-  - web/src/**
+  - desktop/src/renderer/src/**
   - contracts/openapi.json
 # Note: acceptance is not complete until a real browser session passes with zero
 # console errors, per the release gates in ROADMAP.md. There is no e2e runner

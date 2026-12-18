@@ -157,7 +157,7 @@ export async function queryOsv(packages, options = {}) {
 export async function scanLockfiles(options = {}) {
   const loaded = parseLockfiles({
     cargoPath: options.cargoPath === undefined ? 'Cargo.lock' : options.cargoPath,
-    pnpmPath: options.pnpmPath === undefined ? 'pnpm-lock.yaml' : options.pnpmPath,
+    pnpmPath: options.pnpmPath === undefined ? 'desktop/pnpm-lock.yaml' : options.pnpmPath,
   });
   const vulnerabilities = await queryOsv(loaded.packages, options);
   const ecosystems = { crates: 0, npm: 0 };
@@ -199,7 +199,7 @@ function parseArgs(argv) {
 function usage() {
   return [
     'Usage: node scripts/osv-scan.mjs [--cargo FILE] [--pnpm FILE] [--json] [--out FILE] [--osv-url URL] [--fail-on-vulns]',
-    'Default inputs: Cargo.lock and pnpm-lock.yaml (OSV batch API, no key required).',
+    'Default inputs: Cargo.lock and desktop/pnpm-lock.yaml (OSV batch API, no key required).',
   ].join('\n');
 }
 

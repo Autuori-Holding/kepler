@@ -6,7 +6,7 @@ description: Cold, read-only security review of diffs, auth paths and artifact h
 scope: []
 forbidden_paths:
   - crates/**
-  - web/**
+  - desktop/**
   - contracts/**
   - migrations/**
 acceptance_commands:

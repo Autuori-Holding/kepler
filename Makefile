@@ -20,7 +20,7 @@ api:
 	cargo run -p kepler-control-plane --bin kepler-api
 
 web:
-	pnpm --filter @kepler/web dev
+	cd desktop && pnpm dev:web
 
 db:
 	docker compose up -d db
@@ -57,17 +57,17 @@ check:
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
-	pnpm typecheck
-	pnpm build
+	cd desktop && pnpm typecheck
+	cd desktop && pnpm build
 	$(MAKE) contract-check
 
 build:
 	cargo build --release --workspace
-	pnpm build
+	cd desktop && pnpm build
 
 smoke:
 	./scripts/smoke-api.sh
 
 clean:
 	cargo clean
-	rm -rf web/dist web/node_modules node_modules
+	rm -rf desktop/out desktop/dist node_modules

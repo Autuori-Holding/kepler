@@ -1,9 +1,0 @@
-// A translated sentence with React nodes in its {slots}, such as a bold name, so the whole sentence stays one message
-// and each language puts the node where its words need it.
-import { createElement, Fragment, type ReactElement, type ReactNode } from 'react';
-
-/** `text` is a message read without vars, so its {slots} are still there; each becomes its node from `nodes`. */
-export function rich(text: string, nodes: Record<string, ReactNode>): ReactElement {
-  const parts = text.split(/\{(\w+)\}/g).map((part, i) => (i % 2 ? (nodes[part] ?? `{${part}}`) : part));
-  return createElement(Fragment, null, ...parts);
-}

@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
-import { CANVAS, CANVAS_NAME } from '../shared/canvasAgent';
 
 const openExternal = vi.fn();
 const appOn = vi.fn();
@@ -63,13 +62,13 @@ describe('isAppFrame', () => {
 describe('openExternal', () => {
   it('hands only web and mail links to the Mac', () => {
     for (const url of ['https://example.com/a?b=1', 'http://example.com', 'mailto:mara@example.com']) expect(open(url), url).toBe(true);
-    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'x-apple.systempreferences:com.apple.preference.security', 'smb://evil/share', `kepler://${CANVAS}`, 'not a url']) expect(open(url), url).toBe(false);
+    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'x-apple.systempreferences:com.apple.preference.security', 'smb://evil/share', 'kepler://agent/x', 'not a url']) expect(open(url), url).toBe(false);
     expect(openExternal.mock.calls.map((c) => c[0])).toEqual(['https://example.com/a?b=1', 'http://example.com/', 'mailto:mara@example.com']);
   });
 });
 
 describe('uploadAllowed', () => {
-  it(`takes an ${CANVAS_NAME} upload grant’s signed Cloud Storage URL`, () => {
+  it('takes an agent upload grant’s signed Cloud Storage URL', () => {
     expect(uploadAllowed('https://storage.googleapis.com/agent-inbox/u1/file?X-Goog-Signature=abc')).toBe(true);
     expect(uploadAllowed('https://STORAGE.googleapis.com/agent-inbox/u1')).toBe(true);
   });

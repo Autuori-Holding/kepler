@@ -50,7 +50,6 @@ domain lives in a Rust control plane, while the interface is React served by a N
 | Agent runtime | `crates/agent-*`, `crates/runner`, `crates/swarm-*`, `crates/terminal-engine` | CLI discovery, adapters, Herdr panes, worktrees, PTY sessions |
 | Engines | `crates/knowledge-engine`, `crates/skills-engine`, `crates/research-engine` | Code graph, skills with provenance, experiments |
 | Command Center | `desktop/` | The React interface, its Node server, and the Electron shell |
-| Second web client | `web/` | A smaller client on the control plane contract |
 | CLI | `apps/cli` | `kepler agents discover`, `kepler agents run` |
 
 ## Measurements
@@ -103,7 +102,7 @@ web app (`KEPLER_GOOGLE_PROJECT_ID`, public `KEPLER_GOOGLE_API_KEY`, optionally
 verifies the ID token (RS256 against Google's cached JWKS, issuer, audience, expiry and
 `email_verified`) and creates a session only for an allowlisted address or an existing user. With the
 allowlist empty both routes answer 404 and email/password keeps working. The browser loads the
-Firebase SDK only when the Google button is pressed; the policy in `web/nginx.conf` allows `gstatic`,
+Firebase SDK only when the Google button is pressed. The deployment's nginx policy allows `gstatic`,
 `identitytoolkit`, `securetoken` and the Firebase auth frame.
 
 GitHub sign-in uses an OAuth App: set `KEPLER_GITHUB_CLIENT_ID` and `KEPLER_GITHUB_CLIENT_SECRET` (or the `OIDC_GITHUB_*` aliases), with
@@ -117,8 +116,7 @@ The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE
 `KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without
 the first two, sending a message answers 501: nothing is invented.
 
-The second web client runs with `pnpm install && make web`. The Electron app builds with
-`cd desktop && pnpm build:linux`.
+The browser edition runs with `make web`. The Electron app builds with `cd desktop && pnpm build:linux`.
 
 ### Push notifications
 
@@ -141,7 +139,7 @@ title; details stay in Kepler and no repository content is sent.
 
 ```bash
 node scripts/check-repo.mjs     # English only, no real addresses in documents, no broken links
-make check                      # fmt, clippy with warnings denied, tests, web build, API contract
+make check                      # fmt, clippy with warnings denied, tests, Command Center build, API contract
 cd desktop && pnpm typecheck && pnpm exec vitest run && pnpm build && node ../scripts/check-budgets.mjs
 ```
 

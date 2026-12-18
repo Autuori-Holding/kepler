@@ -87,21 +87,6 @@ jobs:
       - name: One version
         run: node scripts/version.mjs
 
-      # The lockfile is written by pnpm 12 (its two YAML documents are pnpm's own layout), and the
-      # pnpm on this runner is 9, which refuses it. Pin the version from package.json.
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-        with:
-          version: 12.26.0
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Build
-        run: pnpm build
-
       - name: Landing page
         working-directory: landing
         run: npm ci --no-audit --no-fund && npm run build && npm run check

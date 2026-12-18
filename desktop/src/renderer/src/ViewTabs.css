@@ -1,5 +1,0 @@
-.view-tabs{display:flex;gap:2px}
-.view-tabs button{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:7px;font-size:12.5px;font-weight:500;color:var(--text-3)}
-.view-tabs button:hover{color:var(--text);background:var(--section)}
-.view-tabs button.on{color:var(--text);background:var(--sec)}
-.view-tab-n{font-size:11px;font-weight:500;color:var(--text-3);font-variant-numeric:tabular-nums}

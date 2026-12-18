@@ -4,7 +4,7 @@ engine: opencode
 model_family: sonnet
 description: Web client - Vite React screens, app state and presentational components.
 scope:
-  - web/**
+  - desktop/**
   - package.json
   - pnpm-lock.yaml
 forbidden_paths:
