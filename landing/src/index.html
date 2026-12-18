@@ -4,113 +4,333 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kepler: a workspace for engineering with coding agents</title>
-<meta name="description" content="Orders, isolated git worktrees and a second model that reviews the diff of each order. Apache-2.0, in beta.">
-<meta name="theme-color" content="#16151f">
+<meta name="description" content="Describe a change. Kepler writes the orders, runs each one in its own git worktree, and has a second model review the diff. Open source, Apache-2.0.">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
 <link rel="canonical" href="https://kepler.studiocentos.com/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Kepler: a workspace for engineering with coding agents">
-<meta property="og:description" content="Orders, isolated git worktrees and a second model that reviews the diff of each order. Apache-2.0, in beta.">
+<meta property="og:description" content="Describe a change. Kepler writes the orders, runs each one in its own git worktree, and has a second model review the diff.">
 <meta property="og:image" content="https://kepler.studiocentos.com/landing/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
 <meta property="og:url" content="https://kepler.studiocentos.com/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Kepler: a workspace for engineering with coding agents">
+<meta name="twitter:description" content="Describe a change. Kepler writes the orders, runs each one in its own git worktree, and has a second model review the diff.">
+<meta name="twitter:image" content="https://kepler.studiocentos.com/landing/og.png">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/landing/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/landing/fonts/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/landing/fonts/JetBrainsMono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/landing/landing.css">
 <script type="module" src="/landing/landing.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="nav">
-  <a class="brand" href="/" aria-label="Kepler home"><img class="mark" src="/landing/logo.svg" alt="" width="32" height="32">Kepler</a>
-  <nav aria-label="Primary">
-    <a href="#how">How it works</a>
-    <a href="#brain">Brain</a>
-    <a href="#numbers">Measurements</a>
-    <a href="#run">Run it</a>
-    <a href="https://github.com/StudioCentOS/kepler" rel="noopener">GitHub</a>
-    <a class="btn small" href="/app/">Open Kepler</a>
-  </nav>
-</header>
+
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M4 10h11M10.5 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 .5a7.5 7.5 0 0 0-2.37 14.62c.37.07.5-.16.5-.36v-1.3c-2.08.45-2.52-.9-2.52-.9-.34-.86-.83-1.1-.83-1.1-.68-.46.05-.45.05-.45.75.05 1.15.77 1.15.77.67 1.14 1.75.81 2.18.62.07-.48.26-.81.47-1-1.66-.19-3.41-.83-3.41-3.7 0-.82.29-1.49.77-2.01-.08-.19-.33-.95.07-1.98 0 0 .63-.2 2.06.77a7.1 7.1 0 0 1 3.75 0c1.43-.97 2.06-.77 2.06-.77.4 1.03.15 1.79.07 1.98.48.52.77 1.19.77 2.01 0 2.88-1.75 3.51-3.42 3.7.27.23.51.68.51 1.37v2.03c0 .2.13.44.51.36A7.5 7.5 0 0 0 8 .5z"/></symbol>
+  <symbol id="i-orders" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 8.5h8M8 12h8M8 15.5h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="7" cy="5.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7" cy="18.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="17" cy="8.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 7.7v8.6M9.2 5.8c4.3.4 7.8 1.1 7.8 2.7v10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.7c0 4.2-2.7 7.5-7 8.8-4.3-1.3-7-4.6-7-8.8V6l7-2.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m8.6 12 2.2 2.2 4.6-4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.5 5.2A3.2 3.2 0 0 0 4.8 7a3.1 3.1 0 0 0 .5 5.6A3.3 3.3 0 0 0 8 18.4c1.1 0 2.1-.5 2.7-1.3V5.9c-.3-.4-.7-.6-1.2-.7Zm5 0A3.2 3.2 0 0 1 19.2 7a3.1 3.1 0 0 1-.5 5.6 3.3 3.3 0 0 1-2.7 5.8c-1.1 0-2.1-.5-2.7-1.3V5.9c.3-.4.7-.6 1.2-.7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-nodes" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="5.5" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18.5" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m10.8 7.4-4 7.5m6.4-7.5 4 7.5M7.7 17h8.6" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12v15H7a2.5 2.5 0 0 0-2.5 2.5v-15Zm0 15A2.5 2.5 0 0 0 7 23h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 7.5h6M8.5 11h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="header-shell">
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Kepler home">
+        <img src="/landing/logo.svg" alt="" width="32" height="32">
+        <span>Kepler</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+          <span>Menu</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#architecture">Architecture</a></li>
+          <li><a href="#run">Run it</a></li>
+          <li><a href="#docs">Docs</a></li>
+          <li><a class="menu-github" href="https://github.com/StudioCentOS/kepler" rel="noopener">
+            <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a></li>
+          <li><a class="btn primary menu-cta" href="/app/">Open Kepler</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+</div>
 
 <main id="main">
-<section class="hero">
-  <div class="hero-copy">
-    <p class="eyebrow">Beta · Apache-2.0</p>
-    <h1 class="sr-only">Kepler</h1>
-    <div id="title" class="ascii title" aria-hidden="true"></div>
-    <p class="lede">A workspace for engineering with coding agents: <strong>orders</strong>, <strong>isolated worktrees</strong>, a <strong>second model that reviews</strong>.</p>
-    <p class="cta">
-      <a class="btn" href="/app/">Open Kepler</a>
-      <a class="btn ghost" href="https://github.com/StudioCentOS/kepler" rel="noopener">View the source</a>
-    </p>
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Open source · Apache-2.0 · Beta</p>
+      <h1 id="hero-title">A workspace for <span class="grad">engineering with coding agents.</span></h1>
+      <p class="lede">Describe a change. Kepler writes the orders, runs each one in its own git worktree, and has a second model review the diff. Nothing merges without you.</p>
+      <div class="actions">
+        <a class="btn primary" href="/app/">Open Kepler<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn ghost" href="https://github.com/StudioCentOS/kepler" rel="noopener">View the source</a>
+      </div>
+      <ul class="proof" aria-label="Key facts">
+        <li><strong>0.02 s</strong><span>control plane ready</span></li>
+        <li><strong>16 MiB</strong><span>idle memory</span></li>
+        <li><strong>24</strong><span>decision records</span></li>
+      </ul>
+    </div>
+    <div class="hero-visual">
+      <div class="app-frame hero-frame">
+        <div class="frame-bar" aria-hidden="true">
+          <span class="frame-dots"><i></i><i></i><i></i></span>
+          <span class="frame-title">Kepler Command Center · Board</span>
+        </div>
+        <img src="/landing/board.webp" width="1600" height="1038" alt="Kepler board with task cards across Backlog, To do, In progress, In review and Done columns." fetchpriority="high" decoding="async">
+      </div>
+    </div>
   </div>
-  <div class="hero-art">
-    <div id="orbit" class="ascii orbit" role="img" aria-label="An animated ASCII solar system"></div>
-    <p class="caption">Four planets on dotted orbits, periods by Kepler's third law.</p>
+  <a class="scroll-cue" href="#how" aria-label="Read how Kepler works">
+    <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
+  </a>
+</section>
+
+<section class="section" id="how" aria-labelledby="how-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">How it works</p>
+      <h2 id="how-title">From request to review</h2>
+      <p class="section-lead">Five steps, each one visible on the board. You keep the merge.</p>
+    </div>
+    <div class="how-grid">
+      <ol class="steps">
+        <li>
+          <span class="step-num" aria-hidden="true">1</span>
+          <div><h3>Describe it</h3><p>You write the change in the chat of a project. The orchestrator asks when the request is ambiguous.</p></div>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">2</span>
+          <div><h3>Write orders</h3><p>One goal, numbered steps, the only files a worker may touch, the checks that prove it. An order that leaves a choice open is refused.</p></div>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">3</span>
+          <div><h3>Run in a worktree</h3><p>Each order runs in a coding CLI inside its own git worktree, so two runs never touch the same files.</p></div>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">4</span>
+          <div><h3>Verify, then review</h3><p>A verify command must pass, then a second model reviews the diff instead of trusting the worker.</p></div>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">5</span>
+          <div><h3>You decide</h3><p>The result stays on a branch. The card follows the run, and nothing is merged for you.</p></div>
+        </li>
+      </ol>
+      <div class="app-frame tour-frame">
+        <div class="frame-bar" aria-hidden="true">
+          <span class="frame-dots"><i></i><i></i><i></i></span>
+          <span class="frame-title">A request becomes an order</span>
+        </div>
+        <img src="/landing/tour.gif" width="1200" height="779" alt="A request typed in the chat becomes an order, a worker takes it, and the Live view shows the run." loading="lazy" decoding="async">
+      </div>
+    </div>
+    <p class="note">Routines start the same path on a clock or when a card changes, with a daily limit.</p>
   </div>
 </section>
 
-<section id="how" class="band">
-  <h2>A change, from request to review</h2>
-  <ol class="steps">
-    <li><b>Describe it.</b> You write the change in the chat of a project. The orchestrator asks when the request is ambiguous.</li>
-    <li><b>Write orders.</b> One goal, numbered steps, the only files a worker may touch, the checks that prove it. An order that leaves a choice open is refused.</li>
-    <li><b>Run in a worktree.</b> Each order runs in a coding CLI inside its own git worktree.</li>
-    <li><b>Verify, then review.</b> A verify command must pass, then a second model reviews the diff.</li>
-    <li><b>You decide.</b> The result stays on a branch. The card on the board follows the run, and nothing is merged for you.</li>
-  </ol>
-  <p class="note">Routines start the same path on a clock or when a card changes, with a daily limit.</p>
-</section>
-
-<section id="brain" class="band split">
-  <div>
-    <h2>A brain for every scope</h2>
-    <p>The notes of one scope of the Brain are shown as files and folders. A slash in a title makes a folder, and <code>[[Name]]</code> links a note.</p>
-    <ul class="scopes">
-      <li><b>Project</b> the notes of one project</li>
-      <li><b>Team</b> the notes of one team</li>
-      <li><b>Agent</b> the notes of one agent</li>
-      <li><b>Owner</b> the notes of the person who runs the workspace</li>
-    </ul>
+<section class="section alt" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">What is inside</p>
+      <h2 id="features-title">One workspace, not a chat box</h2>
+      <p class="section-lead">The orchestrator, the board, the Brain and the automations share one data model.</p>
+    </div>
+    <div class="bento">
+      <article class="card card-wide">
+        <div class="card-head"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg></span><h3>Orders a worker cannot misread</h3></div>
+        <p>An order names the goal, the files a worker may touch and the command that proves the work. Ambiguity is refused before a run starts.</p>
+        <pre class="order-sample" aria-label="Example order structure"><code>goal      Add rate limiting to the checkout endpoint
+steps     1. Count requests per key  2. Return 429 past the limit
+files     crates/control-plane/src/checkout.rs
+verify    cargo test -p control-plane checkout
+review    second model reads the diff</code></pre>
+      </article>
+      <article class="card">
+        <div class="card-head"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg></span><h3>Isolated worktrees</h3></div>
+        <p>Every run gets its own git worktree and branch. Parallel orders cannot collide, and a failed run leaves nothing behind.</p>
+        <div class="mini-graph" aria-hidden="true">
+          <span class="mono-pill main">main</span>
+          <span class="graph-line"></span>
+          <span class="mono-pill branch">order/rate-limit</span>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-head"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg></span><h3>A second model reviews</h3></div>
+        <p>The worker never approves its own diff. A different model reads the change after the verify command passes.</p>
+        <pre class="diff-sample" aria-label="Example reviewed diff"><code><span class="diff-add">+ if hits &gt; limit { return 429; }</span>
+<span class="diff-ok">✓ verify passed</span>
+<span class="diff-ok">✓ reviewed by second model</span></code></pre>
+      </article>
+      <article class="card">
+        <div class="card-head"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg></span><h3>A brain for every scope</h3></div>
+        <p>Notes live as files and folders per scope. A slash in a title makes a folder and <code>[[Name]]</code> links a note.</p>
+        <ul class="scope-chips" aria-label="Brain scopes">
+          <li>Project</li><li>Team</li><li>Agent</li><li>Owner</li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="card-head"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span><h3>Routines on a clock</h3></div>
+        <p>An automation is an order on a schedule or a card change, with a daily limit. A daily run says what it found, or that it found nothing.</p>
+        <p class="card-foot">Real five-field cron · one run per match · disabled by default</p>
+      </article>
+      <article class="card">
+        <div class="card-head"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-nodes"/></svg></span><h3>Agents and knowledge</h3></div>
+        <p>Kepler discovers the coding CLIs on the machine, tracks each session, and maps the code with Tree-sitter for impact analysis.</p>
+        <p class="card-foot">PTY sessions · worktree rollback · cross-repo graph</p>
+      </article>
+    </div>
   </div>
-  <div class="art-wrap"><div id="three" class="ascii" role="img" aria-label="An animated ASCII three-body orbit"></div></div>
 </section>
 
-<section id="numbers" class="band">
-  <h2>Small on purpose</h2>
-  <table>
-    <thead><tr><th>Process</th><th>Ready</th><th>Memory after 2 s</th></tr></thead>
-    <tbody>
-      <tr><td>Control plane (<code>kepler-api</code>, release build, 18 MiB binary)</td><td>0.02 s</td><td>16 MiB</td></tr>
-      <tr><td>Interface server (Node, development mode)</td><td>0.64 s</td><td>247 MiB</td></tr>
-    </tbody>
-  </table>
-  <p class="note">Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an empty database. <code>node scripts/bench.mjs</code> reproduces them. The gap between the two rows is why the Node server is going away.</p>
+<section class="section" id="architecture" aria-labelledby="arch-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Architecture</p>
+      <h2 id="arch-title">One control plane, isolated runs</h2>
+      <p class="section-lead">A Rust control plane owns the domain and the database. Workers, the reviewer and the interface sit around it.</p>
+    </div>
+    <div class="pipeline" role="img" aria-label="Flow: chat to orchestrator to order to worker worktree, then verify and review, then branch, with the Rust control plane and PostgreSQL beneath every step.">
+      <div class="pipe-row">
+        <div class="pipe-node"><span class="pipe-tag">01</span><strong>Chat</strong><span>your request</span></div>
+        <span class="pipe-arrow" aria-hidden="true"></span>
+        <div class="pipe-node"><span class="pipe-tag">02</span><strong>Orchestrator</strong><span>writes the order</span></div>
+        <span class="pipe-arrow" aria-hidden="true"></span>
+        <div class="pipe-node"><span class="pipe-tag">03</span><strong>Worker</strong><span>coding CLI in a worktree</span></div>
+        <span class="pipe-arrow" aria-hidden="true"></span>
+        <div class="pipe-node"><span class="pipe-tag">04</span><strong>Verify + review</strong><span>command, then a second model</span></div>
+        <span class="pipe-arrow" aria-hidden="true"></span>
+        <div class="pipe-node pipe-node-accent"><span class="pipe-tag">05</span><strong>Branch</strong><span>you decide the merge</span></div>
+      </div>
+      <div class="pipe-base">
+        <div class="pipe-base-node"><strong>Rust control plane</strong><span>Axum + SQLx · auth, projects, dispatch, review, automations, OpenAPI</span></div>
+        <div class="pipe-base-node"><strong>PostgreSQL 16</strong><span>one database · forward-only migrations</span></div>
+        <div class="pipe-base-node"><strong>Clients</strong><span>web app · Electron desktop · CLI</span></div>
+      </div>
+    </div>
+    <div class="stats" aria-labelledby="numbers-title">
+      <div class="section-head compact">
+        <p class="kicker">Measurements</p>
+        <h2 id="numbers-title">Small on purpose</h2>
+      </div>
+      <div class="stat-grid">
+        <div class="stat"><strong>0.02 s</strong><span>control plane ready</span></div>
+        <div class="stat"><strong>16 MiB</strong><span>memory after 2 s</span></div>
+        <div class="stat"><strong>247 MiB</strong><span>the Node server going away</span></div>
+        <div class="stat"><strong>1,439 KiB</strong><span>web JS budget in CI</span></div>
+      </div>
+      <p class="note">Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an empty database. <code>node scripts/bench.mjs</code> reproduces them. The web build is held to its gzip budget in <code>bench/budgets.json</code>.</p>
+    </div>
+  </div>
 </section>
 
-<section id="run" class="band">
-  <h2>Run it yourself</h2>
-  <p>You need a stable Rust toolchain, Node.js 22 or newer with pnpm, and Docker for PostgreSQL 16. The first visit creates the owner account. Run the Command Center in a second terminal with the same credential.</p>
-<pre><code># 1. Database and control plane
+<section class="section alt" id="run" aria-labelledby="run-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Run it locally</p>
+      <h2 id="run-title">Three commands to a live workspace</h2>
+      <p class="section-lead">You need a stable Rust toolchain, Node.js 22 or newer with pnpm 12.26, and Docker for PostgreSQL 16.</p>
+    </div>
+    <div class="run-grid">
+      <div class="run-card">
+        <div class="run-head"><span class="run-step">1</span><h3>Database and control plane</h3></div>
+        <div class="code-wrap">
+          <div class="copyable">
+            <button class="copy-button" type="button" command="--copy" commandfor="code-api" aria-label="Copy database and control plane commands">
+              <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+              <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+            <span class="copy-tip" role="status"></span>
+          </div>
+<pre><code id="code-api"><span class="cmd-comment"># 1. Database and control plane</span>
 make db
 export KEPLER_DESKTOP_CREDENTIAL="$(openssl rand -hex 24)"
-KEPLER_HOST=127.0.0.1 DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api
-
-# 2. Command Center, in a second terminal with the same KEPLER_DESKTOP_CREDENTIAL
+KEPLER_HOST=127.0.0.1 DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api</code></pre>
+        </div>
+      </div>
+      <div class="run-card">
+        <div class="run-head"><span class="run-step">2</span><h3>Command Center</h3></div>
+        <div class="code-wrap">
+          <div class="copyable">
+            <button class="copy-button" type="button" command="--copy" commandfor="code-ui" aria-label="Copy Command Center commands">
+              <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+              <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+            <span class="copy-tip" role="status"></span>
+          </div>
+<pre><code id="code-ui"><span class="cmd-comment"># 2. Command Center, same KEPLER_DESKTOP_CREDENTIAL</span>
 cd desktop &amp;&amp; pnpm install
 KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1</code></pre>
-  <p class="note">The orchestrator talks to one OpenAI-compatible endpoint. Without <code>KEPLER_MODEL_BASE_URL</code> and <code>KEPLER_MODEL</code>, sending a message answers 501: nothing is invented.</p>
+        </div>
+      </div>
+    </div>
+    <p class="note">The first visit creates the owner account. The orchestrator talks to one OpenAI-compatible endpoint: set <code>KEPLER_MODEL_BASE_URL</code> and <code>KEPLER_MODEL</code>, plus <code>KEPLER_MODEL_API_KEY</code> when the provider needs one. Without them, sending a message answers 501 instead of inventing a reply.</p>
+    <p class="more-link"><a href="https://github.com/StudioCentOS/kepler#run-it" rel="noopener">Full setup, push notifications and sign-in options<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+  </div>
+</section>
+
+<section class="section" id="docs" aria-labelledby="docs-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Documentation</p>
+      <h2 id="docs-title">The repository is the reference</h2>
+      <p class="section-lead">Architecture, settled decisions and the API contract live beside the code, not in a slide deck.</p>
+    </div>
+    <ul class="docs-grid">
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/ARCHITECTURE.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>Architecture</strong><em>Processes, crates, data flow and invariants</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/GLOSSARY.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></span><span><strong>Glossary</strong><em>The words used in code, reports and commits</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/tree/main/docs/decisions" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></span><span><strong>Decisions</strong><em>24 records of questions already settled</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/contracts/openapi.json" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>API contract</strong><em>OpenAPI generated from the Rust handlers</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/docs/provider-registry.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>Provider registry</strong><em>External APIs, commercial-use guard, terms check</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/docs/osv-scanning.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg></span><span><strong>OSV scanning</strong><em>Lockfile advisories for Cargo and pnpm</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/CONTRIBUTING.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-nodes"/></svg></span><span><strong>Contributing</strong><em>Definition of done, contract workflow, conventions</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/docs/releasing.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg></span><span><strong>Releasing</strong><em>How versions and desktop packages ship</em></span></a></li>
+      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/SECURITY.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg></span><span><strong>Security</strong><em>How to report a vulnerability</em></span></a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="closing" aria-labelledby="closing-title">
+  <div class="wrap closing-inner">
+    <div>
+      <p class="kicker">Open source · Apache-2.0</p>
+      <h2 id="closing-title">Ship the change. Keep the decision.</h2>
+    </div>
+    <div class="actions">
+      <a class="btn primary" href="/app/">Open Kepler<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      <a class="btn ghost" href="https://github.com/StudioCentOS/kepler" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
+    </div>
+  </div>
 </section>
 </main>
 
 <footer>
-  <div id="galaxy" class="ascii strip" role="img" aria-label="An animated ASCII galaxy"></div>
-  <p>Kepler is Apache-2.0 and in beta. <a href="https://github.com/StudioCentOS/kepler" rel="noopener">Source</a> · <a href="https://github.com/StudioCentOS/kepler/blob/main/SECURITY.md" rel="noopener">Security</a></p>
-  <p class="credit">ASCII animations by <a href="https://ascii.rest" rel="noopener">ascii.rest</a> (MIT), bundled with this page.</p>
-  <p class="credit">Built by <a href="https://studiocentos.com" target="_blank" rel="noopener">StudioCentOS</a></p>
+  <div id="galaxy" class="ascii strip" aria-hidden="true"></div>
+  <div class="wrap footer-inner">
+    <p>Kepler is Apache-2.0 and in beta. <a href="https://github.com/StudioCentOS/kepler" rel="noopener">Source</a> · <a href="https://github.com/StudioCentOS/kepler/blob/main/SECURITY.md" rel="noopener">Security</a></p>
+    <p class="credit">ASCII animations by <a href="https://ascii.rest" rel="noopener">ascii.rest</a> (MIT), bundled with this page.</p>
+    <p class="credit">Built by <a href="https://studiocentos.com" target="_blank" rel="noopener">StudioCentOS</a></p>
+  </div>
 </footer>
 </body>
 </html>

@@ -1,14 +1,16 @@
 # Kepler landing page
 
-A static page with animated ASCII art from [ascii.rest](https://ascii.rest) (MIT), bundled into the
-page: it makes no request to a third party at run time. The copy comes from the project README.
+A static product page with the real Command Center screenshots from `docs/assets/` and an animated
+ASCII galaxy strip from [ascii.rest](https://ascii.rest) (MIT) in the footer. The copy follows the
+project README; the page makes no request to a third party at run time.
 
 ```bash
-cd landing && npm install && npm run build   # writes site/
+cd landing && npm ci && npm run build && npm run check   # writes site/, verifies it
 ```
 
-`site/` holds `index.html` and `landing/` with content-hashed assets. Serve it at the root of the host
-and the web client (built with `vite build --base=/app/`) under `/app/`:
+`site/` holds `index.html` and `landing/` with content-hashed CSS and JS, fonts, screenshots and the
+social image. Serve it at the root of the host and the web client (built with `vite build --base=/app/`)
+under `/app/`:
 
 ```nginx
 location ^~ /app/assets/ { expires 1y; try_files $uri =404; }
@@ -32,5 +34,11 @@ map $request_uri $kepler_robots {
 ```
 
 The content security policy of the web client (`script-src 'self'; style-src 'self'`) is enough: the
-page has no inline script or style. The client routes with the URL hash, so `/#/projects` links from
-before the move are redirected to `/app/#/projects`.
+page has no inline script, no inline style and no inline event handler. Menu, copy buttons, sticky
+header state and entrance motion work without third-party code; without JavaScript the menu stays a
+native popover and the copy buttons stay usable. The client routes with the URL hash, so `/#/projects`
+links from before the move are redirected to `/app/#/projects`.
+
+`scripts/check-landing.mjs` runs in CI: it checks metadata, headings, alt text and image dimensions,
+local assets, in-page anchors, CSP rules, repository links, the decision-record count and the size
+budget.
