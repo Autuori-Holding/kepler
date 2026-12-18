@@ -102,6 +102,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Landing page
+        working-directory: landing
+        run: npm ci --no-audit --no-fund && npm run build && npm run check
+
   desktop:
     name: Desktop app
     runs-on: ubuntu-latest
