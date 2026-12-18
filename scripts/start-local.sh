@@ -25,15 +25,24 @@ fi
 KEPLER_DESKTOP_CREDENTIAL="$(<"$credential")"
 export KEPLER_DESKTOP_CREDENTIAL
 
-# Secrets sealed in the database (provider keys, cloud credentials) need the same key after every restart.
-# Without KEPLER_ENCRYPTION_KEY the control plane makes a throwaway one and the sealed values are lost.
-# The key lives in the vault, never in a file of this repository.
-if [[ -z "${KEPLER_ENCRYPTION_KEY:-}" ]] && command -v autcir-secrets >/dev/null 2>&1; then
-  KEPLER_ENCRYPTION_KEY="$(autcir-secrets get KEPLER_ENCRYPTION_KEY 2>/dev/null || true)"
-  export KEPLER_ENCRYPTION_KEY
+# Values that must survive a restart come from the machine's secret vault by name, never from a file of this
+# repository. Without KEPLER_ENCRYPTION_KEY the control plane seals provider keys and cloud credentials with a
+# throwaway key; without the VAPID pair every Web Push subscription stops working. A variable already set wins.
+if command -v autcir-secrets >/dev/null 2>&1; then
+  for name in KEPLER_ENCRYPTION_KEY KEPLER_VAPID_PRIVATE_KEY KEPLER_VAPID_PUBLIC_KEY; do
+    if [[ -z "${!name:-}" ]]; then
+      value="$(autcir-secrets get "$name" 2>/dev/null || true)"
+      if [[ -n "$value" ]]; then
+        export "$name=$value"
+      fi
+    fi
+  done
 fi
 if [[ -z "${KEPLER_ENCRYPTION_KEY:-}" ]]; then
   echo "start-local: KEPLER_ENCRYPTION_KEY is not set; sealed secrets will not survive a restart" >&2
+fi
+if [[ -z "${KEPLER_VAPID_PRIVATE_KEY:-}" ]]; then
+  echo "start-local: KEPLER_VAPID_PRIVATE_KEY is not set; Web Push subscriptions will not survive a restart" >&2
 fi
 
 db_variable() {
