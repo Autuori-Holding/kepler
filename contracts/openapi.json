@@ -40052,9 +40052,22 @@
             "format": "uuid",
             "description": "The team member who reviewed, when the reviewer came from the pinned roster."
           },
+          "reviewer_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "run_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "task_id": {
             "type": "string",

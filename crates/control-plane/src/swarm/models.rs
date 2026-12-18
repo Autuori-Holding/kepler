@@ -101,6 +101,10 @@ pub struct TaskReview {
     pub reviewer_member_id: Option<Uuid>,
     /// `ok` or `fail`.
     pub verdict: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewer_model: Option<String>,
     pub notes: String,
     /// The files the worker changed, as the reviewer saw them. The lesson effect uses this to count
     /// reviews that actually touched a lesson's file.

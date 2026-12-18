@@ -159,6 +159,41 @@ pub fn pick_role<'a>(members: &'a [TeamMember], role: &str) -> Option<&'a TeamMe
     members.iter().find(|member| member.role == role)
 }
 
+/// Refuses a roster whose reviewer uses the same configured model as a worker. Agents with no
+/// configured model keep the existing fallback resolution, so they do not trigger a false clash.
+pub fn validate_reviewer_model_separation(
+    members: &[TeamMemberPayload],
+    agents: &[AgentRegistration],
+) -> Result<(), String> {
+    let model_of = |agent_id: Uuid| -> Option<String> {
+        agents
+            .iter()
+            .find(|agent| agent.id == agent_id)
+            .and_then(|agent| agent.model.as_deref())
+            .map(|model| model.trim().to_ascii_lowercase())
+            .filter(|model| !model.is_empty())
+    };
+    let reviewer = members
+        .iter()
+        .find(|member| member.role.trim() == REVIEWER_ROLE)
+        .and_then(|member| model_of(member.agent_id));
+    let Some(reviewer_model) = reviewer else {
+        return Ok(());
+    };
+    for member in members {
+        let role = member.role.trim();
+        if role != "worker" && role != "coordinator" {
+            continue;
+        }
+        if model_of(member.agent_id).as_deref() == Some(reviewer_model.as_str()) {
+            return Err(format!(
+                "The reviewer cannot use the writer's model \"{reviewer_model}\"; choose a reviewer on a different model or provider."
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The reviewer of a version, if the roster has one. `None` means the caller falls back to
 /// `KEPLER_REVIEW_MODEL`, exactly as before teams existed.
 pub fn reviewer_member(members: &[TeamMember]) -> Option<&TeamMember> {
@@ -401,5 +436,72 @@ mod tests {
         assert_eq!(pick(Some("v03-frontend")), Some(frontend.agent_id));
         assert_eq!(pick(Some("v06-database")), Some(generalist.agent_id));
         assert_eq!(pick(None), Some(generalist.agent_id));
+    }
+
+    #[test]
+    fn reviewer_must_use_a_different_model_from_writers() {
+        let worker = Uuid::new_v4();
+        let reviewer = Uuid::new_v4();
+        let agents = vec![
+            AgentRegistration {
+                id: worker,
+                organization_id: Uuid::new_v4(),
+                project_id: None,
+                name: "worker".into(),
+                slug: None,
+                system_prompt: String::new(),
+                runtime: "opencode".into(),
+                command: "opencode".into(),
+                args: vec![],
+                env: Default::default(),
+                allowed_tools: vec![],
+                disallowed_tools: vec![],
+                model: Some("gpt-5.6-terra".into()),
+                enabled: true,
+                assigned_vertical_ids: vec![],
+                assigned_skill_slugs: vec![],
+                assigned_mcp_server_ids: vec![],
+                assigned_plugin_ids: vec![],
+                preferred_cli_id: None,
+                max_concurrent_runs: 3,
+                max_cost_per_run_usd: 10.0,
+                project_permissions: vec![],
+                created_at: Utc::now(),
+                updated_at: Utc::now(),
+            },
+            AgentRegistration {
+                id: reviewer,
+                organization_id: Uuid::new_v4(),
+                project_id: None,
+                name: "reviewer".into(),
+                slug: None,
+                system_prompt: String::new(),
+                runtime: "codex".into(),
+                command: "codex".into(),
+                args: vec![],
+                env: Default::default(),
+                allowed_tools: vec![],
+                disallowed_tools: vec![],
+                model: Some("gpt-5.6-terra".into()),
+                enabled: true,
+                assigned_vertical_ids: vec![],
+                assigned_skill_slugs: vec![],
+                assigned_mcp_server_ids: vec![],
+                assigned_plugin_ids: vec![],
+                preferred_cli_id: None,
+                max_concurrent_runs: 3,
+                max_cost_per_run_usd: 10.0,
+                project_permissions: vec![],
+                created_at: Utc::now(),
+                updated_at: Utc::now(),
+            },
+        ];
+        let members = vec![
+            payload(worker, "worker", None),
+            payload(reviewer, "reviewer", None),
+        ];
+        assert!(validate_reviewer_model_separation(&members, &agents)
+            .unwrap_err()
+            .contains("different model"));
     }
 }

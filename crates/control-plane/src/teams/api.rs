@@ -6,7 +6,9 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::models::{validate_roster, TeamVersion, TeamView, UpdateTeamPayload};
+use super::models::{
+    validate_reviewer_model_separation, validate_roster, TeamVersion, TeamView, UpdateTeamPayload,
+};
 use crate::{api::guards, error::ApiError, state::AppState};
 
 pub fn router() -> Router<AppState> {
@@ -88,6 +90,7 @@ pub async fn update_team(
     // Every member must be a registered, enabled agent in this organization.
     // Organization-wide agents can join any project team; a project-scoped agent can only
     // join the team for that same project.
+    let mut roster_agents = Vec::with_capacity(payload.members.len());
     for member in &payload.members {
         guards::ensure_agent_access(&state, &headers, member.agent_id).await?;
         let agent = state
@@ -111,7 +114,10 @@ pub async fn update_team(
                 agent.name
             )));
         }
+        roster_agents.push(agent);
     }
+    validate_reviewer_model_separation(&payload.members, &roster_agents)
+        .map_err(ApiError::validation)?;
 
     state
         .teams
