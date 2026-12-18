@@ -159,7 +159,7 @@ const frame = (): BrowserWindowConstructorOptions =>
 
 /** Kepler's icon for Linux window lists and the About dialog; Windows and macOS take it from the app bundle. Packaged, it's unpacked
  * beside app.asar (electron-builder.cjs asarUnpack). */
-export const appIcon = (): string => join(__dirname, process.platform === 'linux' ? '../../resources/vdo.png' : '../../resources/icon.png').replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
+export const appIcon = (): string => join(__dirname, '../../resources/icon.png').replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
 
 let pendingNav: NavEvent[] = [];
 

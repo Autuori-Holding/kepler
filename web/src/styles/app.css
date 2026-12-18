@@ -2397,3 +2397,29 @@ body.is-resizing .k-resizer {
   .k-rightbar { right: 0; }
   .k-resizer { display: none; }
 }
+
+
+.k-task-card-row {
+  align-items: flex-start;
+}
+
+.k-task-card-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.k-task-card-row__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.k-task-card-row__select {
+  width: auto;
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 12px;
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
+  Archive,
   ArrowLeft,
   ArrowRight,
   Bot,
@@ -113,6 +114,10 @@ export interface KeplerLeftSidebarProps {
   onOpenMission: (kind: 'workflow' | 'plan' | 'chat', id: string) => void;
   onFocusSession: (session: HerdrSession) => void;
   onOpenProjectSpace: (projectId: string) => void;
+  onOpenProjectTasks?: (projectId: string) => void;
+  onRenameProject?: (projectId: string, name: string) => Promise<void>;
+  onArchiveProject?: (projectId: string, archived: boolean) => Promise<void>;
+  onDeleteProject?: (projectId: string) => Promise<void>;
   onSelectVertical: (verticalId: string) => void;
   onBindVerticalCli: (verticalId: string, cliId: string) => void;
   onQuickLaunchVertical: (vertical: EngineeringVertical) => void;
@@ -164,6 +169,10 @@ export function KeplerLeftSidebar({
   onOpenMission,
   onFocusSession,
   onOpenProjectSpace,
+  onOpenProjectTasks,
+  onRenameProject,
+  onArchiveProject,
+  onDeleteProject,
   onOpenWorkspaceOnboarding,
   onOpenSettingsDialog,
   pinnedSessionIds,
@@ -181,6 +190,8 @@ export function KeplerLeftSidebar({
   const [showSearch, setShowSearch] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
+  const [projectRenameDraft, setProjectRenameDraft] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
 
@@ -542,40 +553,88 @@ export function KeplerLeftSidebar({
 
   const renderProjectGroup = (group: WorkspaceGroup) => {
     const groupKey = group.projectId || group.id;
+    const menuKey = `project-${groupKey}`;
+    const menuOpen = openMenuId === menuKey;
     const isCollapsed = Boolean(collapsedWorkspaces[groupKey]);
     const isFocused = Boolean(group.projectId && focusedProjectId === group.projectId);
+    const project = group.projectId ? projects.find((item) => item.id === group.projectId) : undefined;
+    const isRenaming = Boolean(group.projectId && renamingProjectId === group.projectId);
+    const isArchived = project?.status === 'archived';
     const toggleWs = () => setCollapsedWorkspaces((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+    const commitRename = () => {
+      const next = projectRenameDraft.trim();
+      setRenamingProjectId(null);
+      if (group.projectId && onRenameProject && next.length >= 2 && next !== group.name) {
+        void onRenameProject(group.projectId, next);
+      }
+    };
 
     return (
-      <div key={group.id} className="kp-ag-ws-node">
+      <div key={group.id} className={`kp-ag-ws-node${menuOpen ? ' menu-open' : ''}`}>
         <div className={`kp-ag-ws-row ${isFocused ? 'focused' : ''}`}>
-          <button
-            type="button"
-            className="kp-ag-ws-trigger"
-            onClick={() => {
-              if (group.projectId) {
-                onSelectProject(isFocused ? null : group.projectId);
-              }
-            }}
-            onDoubleClick={() => {
-              if (group.projectId) onOpenProjectSpace(group.projectId);
-            }}
-            title={`Focus project ${group.name} (double-click to open settings)`}
-          >
-            {isCollapsed ? (
-              <Folder size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
-            ) : (
-              <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
-            )}
-            <span className="kp-ag-truncate">{group.name}</span>
-            {projectState(agentRows, group.projectId ?? '') && (
-              <AttentionGlyph
-                state={projectState(agentRows, group.projectId ?? '')!}
-                label={attentionLabel(projectState(agentRows, group.projectId ?? '')!)}
-              />
-            )}
-          </button>
+          {isRenaming ? (
+            <input
+              className="kp-ag-ws-rename cc-input"
+              autoFocus
+              aria-label={`Rename ${group.name}`}
+              value={projectRenameDraft}
+              onChange={(e) => setProjectRenameDraft(e.target.value)}
+              onBlur={commitRename}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitRename();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setRenamingProjectId(null);
+                }
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              className="kp-ag-ws-trigger"
+              onClick={() => {
+                if (group.projectId) {
+                  onSelectProject(isFocused ? null : group.projectId);
+                }
+              }}
+              onDoubleClick={() => {
+                if (group.projectId) onOpenProjectSpace(group.projectId);
+              }}
+              title={`Focus project ${group.name} (double-click to open settings)`}
+            >
+              {isCollapsed ? (
+                <Folder size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
+              ) : (
+                <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
+              )}
+              <span className="kp-ag-truncate">{group.name}</span>
+              {projectState(agentRows, group.projectId ?? '') && (
+                <AttentionGlyph
+                  state={projectState(agentRows, group.projectId ?? '')!}
+                  label={attentionLabel(projectState(agentRows, group.projectId ?? '')!)}
+                />
+              )}
+            </button>
+          )}
           <div className="kp-ag-ws-actions">
+            {group.projectId && (
+              <button
+                type="button"
+                className="kp-ag-ws-plus kp-conv-menu-btn kp-project-menu-btn"
+                title={`Project actions for ${group.name}`}
+                aria-label={`Project actions for ${group.name}`}
+                aria-expanded={menuOpen}
+                onClick={(e) => {
+                  const next = menuOpen ? null : menuKey;
+                  setOpenMenuId(next);
+                  setMenuAnchor(next ? conversationMenuAnchor(e.currentTarget) : null);
+                }}
+              >
+                <MoreVertical size={14} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               className="kp-ag-ws-plus"
@@ -599,6 +658,95 @@ export function KeplerLeftSidebar({
             </button>
           </div>
         </div>
+        {menuOpen && group.projectId && (
+          <div
+            className="kp-conv-popover kp-project-popover"
+            role="menu"
+            data-placement={menuAnchor?.placement ?? 'below'}
+            style={
+              menuAnchor
+                ? { position: 'fixed', top: menuAnchor.top, left: menuAnchor.left, minWidth: 200 }
+                : undefined
+            }
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpenMenuId(null);
+                onOpenProjectSpace(group.projectId!);
+              }}
+            >
+              <FolderOpen size={13} aria-hidden="true" />
+              <span>Open project</span>
+            </button>
+            {onOpenProjectTasks && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  onOpenProjectTasks(group.projectId!);
+                }}
+              >
+                <ListChecks size={13} aria-hidden="true" />
+                <span>Open task board</span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpenMenuId(null);
+                onStartNewMission(group.projectId!, group.repositoryId);
+              }}
+            >
+              <MessageSquare size={13} aria-hidden="true" />
+              <span>New conversation</span>
+            </button>
+            {onRenameProject && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  setRenamingProjectId(group.projectId!);
+                  setProjectRenameDraft(group.name);
+                }}
+              >
+                <Pencil size={13} aria-hidden="true" />
+                <span>Rename</span>
+              </button>
+            )}
+            {onArchiveProject && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  void onArchiveProject(group.projectId!, !isArchived);
+                }}
+              >
+                <Archive size={13} aria-hidden="true" />
+                <span>{isArchived ? 'Restore' : 'Archive'}</span>
+              </button>
+            )}
+            {onDeleteProject && (
+              <button
+                type="button"
+                role="menuitem"
+                className="danger"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  void onDeleteProject(group.projectId!);
+                }}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+                <span>Delete project</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   };

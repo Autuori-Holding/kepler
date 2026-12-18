@@ -2073,6 +2073,49 @@ export function MissionControlView({
     [loadData, onToast],
   );
 
+  const handleRenameProject = useCallback(
+    async (projectId: string, name: string) => {
+      try {
+        await api.updateProject(projectId, { name });
+        await onRefresh();
+        onToast(`Project renamed to ${name}.`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : 'Failed to rename project');
+      }
+    },
+    [onRefresh, onToast],
+  );
+
+  const handleArchiveProject = useCallback(
+    async (projectId: string, archived: boolean) => {
+      try {
+        await api.updateProject(projectId, { status: archived ? 'archived' : 'active' });
+        if (archived && focusedProjectId === projectId) onSelectProject(null);
+        await onRefresh();
+        onToast(archived ? 'Project archived.' : 'Project restored.');
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : 'Failed to archive project');
+      }
+    },
+    [focusedProjectId, onRefresh, onToast, onSelectProject],
+  );
+
+  const handleDeleteProject = useCallback(
+    async (projectId: string) => {
+      const project = projects.find((item) => item.id === projectId);
+      if (!window.confirm(`Delete project "${project?.name ?? projectId}"? This cannot be undone.`)) return;
+      try {
+        await api.deleteProject(projectId);
+        if (focusedProjectId === projectId) onSelectProject(null);
+        await onRefresh();
+        onToast('Project deleted.');
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : 'Failed to delete project');
+      }
+    },
+    [focusedProjectId, onRefresh, onToast, onSelectProject, projects],
+  );
+
   const handleForkConversation = useCallback(
     async (sessionId: string, title: string) => {
       try {
@@ -2693,6 +2736,14 @@ export function MissionControlView({
           onOpenProjectSpace(projectId);
           if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
         }}
+        onOpenProjectTasks={(projectId) => {
+          handleSelectProjectContext(projectId);
+          onOpenContext({ kind: 'tasks', projectId });
+          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+        }}
+        onRenameProject={handleRenameProject}
+        onArchiveProject={handleArchiveProject}
+        onDeleteProject={handleDeleteProject}
         onSelectVertical={(verticalId) => {
           setSelectedVerticalId(verticalId);
           onNavigate('mission_control');
@@ -3052,9 +3103,9 @@ export function MissionControlView({
                 composerElement={composerElement(false)}
                 mcpOptionsElement={mcpOptionsElement}
                 projectsRow={
-                  projects.length > 0 ? (
+                  activeProjects.length > 0 ? (
                     <div className="kp-recent-projects" role="group" aria-label="Recent projects">
-                      {[...projects]
+                      {[...activeProjects]
                         .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
                         .slice(0, 6)
                         .map((project) => (

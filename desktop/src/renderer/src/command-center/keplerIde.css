@@ -6926,3 +6926,32 @@ button.kp-list-row:hover {
     flex-shrink: 0;
   }
 }
+
+
+/* Project row menu: always visible, Antigravity style. */
+.kp-ag-ws-actions .kp-project-menu-btn {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  opacity: 0.78;
+  pointer-events: auto;
+}
+
+.kp-ag-ws-row:hover .kp-project-menu-btn,
+.kp-ag-ws-row:focus-within .kp-project-menu-btn,
+.kp-ag-ws-node.menu-open .kp-project-menu-btn {
+  opacity: 1;
+}
+
+.kp-ag-ws-rename {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.kp-project-popover {
+  min-width: 200px;
+}
