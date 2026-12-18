@@ -124,6 +124,14 @@ export interface AuthStatus {
   desktopAutoAuth?: boolean;
 }
 
+export interface GoogleSignInConfig {
+  enabled: boolean;
+  clientId?: string;
+  projectId?: string;
+  apiKey?: string;
+  authDomain?: string;
+}
+
 export interface Project {
   id: string;
   organizationId: string;
