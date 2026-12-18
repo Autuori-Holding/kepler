@@ -30,6 +30,7 @@ use ring::rsa::KeyPair;
 use ring::signature::RSA_PKCS1_SHA256;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -76,6 +77,53 @@ type GcpInstanceCache = Arc<Mutex<HashMap<Uuid, (Instant, Vec<GcpInstance>)>>>;
 pub struct CloudCache {
     gcp_token: Arc<Mutex<Option<CachedGcpToken>>>,
     gcp_instances: GcpInstanceCache,
+}
+
+impl CloudCache {
+    /// A cached access token, only when it was minted for exactly this `cache_key` and is still fresh.
+    fn cached_gcp_token(&self, cache_key: &str, now: i64) -> Option<String> {
+        let guard = self
+            .gcp_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        guard
+            .as_ref()
+            .filter(|cached| cached.cache_key == cache_key && now + 60 < cached.expires_at)
+            .map(|cached| cached.token.clone())
+    }
+
+    fn store_gcp_token(&self, cache_key: String, token: String, expires_at: i64) {
+        let mut guard = self
+            .gcp_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *guard = Some(CachedGcpToken {
+            cache_key,
+            token,
+            expires_at,
+        });
+    }
+}
+
+/// Cache key of a minted token. The service account e-mail is not secret, so it cannot be the key by itself: another
+/// organization could store a credential with the same e-mail and be handed this one's token without ever proving
+/// it holds the private key. The key therefore binds the e-mail to a digest of the private key.
+fn gcp_token_cache_key(client_email: &str, private_key: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(client_email.as_bytes());
+    hasher.update([0]);
+    hasher.update(private_key.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// The token endpoint is Google's, whatever the stored credential says: its `token_uri` is tenant input, and the
+/// server posts a signed assertion to it.
+fn gcp_token_endpoint(_service_account: &serde_json::Value) -> &'static str {
+    GOOGLE_TOKEN_URI
 }
 
 #[derive(Clone)]
@@ -513,12 +561,7 @@ async fn gcp_service_token(
         .and_then(|value| value.as_str())
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "service account client_email missing".to_string())?;
-    let token_uri = service_account
-        .get("token_uri")
-        .and_then(|value| value.as_str())
-        .filter(|value| !value.is_empty())
-        .unwrap_or(GOOGLE_TOKEN_URI)
-        .to_string();
+    let token_uri = gcp_token_endpoint(service_account).to_string();
     let private_key = service_account
         .get("private_key")
         .and_then(|value| value.as_str())
@@ -526,18 +569,9 @@ async fn gcp_service_token(
         .ok_or_else(|| "service account private_key missing".to_string())?
         .replace("\\n", "\n");
     let now = unix_now();
-    let cache_key = format!("{client_email}|{token_uri}");
-    {
-        let guard = store
-            .cache
-            .gcp_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some(cached) = guard.as_ref() {
-            if cached.cache_key == cache_key && now + 60 < cached.expires_at {
-                return Ok(cached.token.clone());
-            }
-        }
+    let cache_key = gcp_token_cache_key(client_email, &private_key);
+    if let Some(token) = store.cache.cached_gcp_token(&cache_key, now) {
+        return Ok(token);
     }
     let assertion = service_account_jwt(&private_key, client_email, &token_uri, now)?;
     let client = reqwest::Client::builder()
@@ -579,16 +613,9 @@ async fn gcp_service_token(
     } else {
         expires_in
     };
-    let mut guard = store
+    store
         .cache
-        .gcp_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    *guard = Some(CachedGcpToken {
-        cache_key,
-        token: token.clone(),
-        expires_at: now + ttl,
-    });
+        .store_gcp_token(cache_key, token.clone(), now + ttl);
     Ok(token)
 }
 
@@ -1435,6 +1462,32 @@ mod tests {
 
     fn base64url_decode(input: &str) -> Vec<u8> {
         URL_SAFE_NO_PAD.decode(input).expect("base64url decodes")
+    }
+
+    #[test]
+    fn a_token_is_not_handed_to_a_credential_that_only_shares_the_email() {
+        let cache = CloudCache::default();
+        let email = "sa@project.iam.gserviceaccount.com";
+        let owner = gcp_token_cache_key(email, "private key of the first organization");
+        let other = gcp_token_cache_key(email, "private key of the second organization");
+        assert_ne!(owner, other);
+        let now = unix_now();
+        cache.store_gcp_token(owner.clone(), "token-one".to_string(), now + 3600);
+        assert_eq!(
+            cache.cached_gcp_token(&owner, now).as_deref(),
+            Some("token-one")
+        );
+        assert_eq!(cache.cached_gcp_token(&other, now), None);
+        assert_eq!(cache.cached_gcp_token(&owner, now + 3600), None);
+    }
+
+    #[test]
+    fn the_token_endpoint_ignores_the_credential_token_uri() {
+        let credential = json!({
+            "client_email": "sa@project.iam.gserviceaccount.com",
+            "token_uri": "https://tenant-controlled.example/token",
+        });
+        assert_eq!(gcp_token_endpoint(&credential), GOOGLE_TOKEN_URI);
     }
 
     #[test]
