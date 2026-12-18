@@ -42,6 +42,7 @@ import type {
   ClosedLoopWorkflow,
   CloudCredentialSummary,
   CloudDeployJob,
+  CloudGcpInstancesResponse,
   CloudOvhConfig,
   CloudOvhStatus,
   CloudResource,
@@ -457,6 +458,7 @@ export const api = {
   getCloudResources: () => request<{ resources: CloudResource[] }>('/cloud/resources'),
   getCloudCredentials: () => request<CloudCredentialSummary[]>('/cloud/credentials'),
   getCloudGcpProjects: () => request<GcpProjectsResponse>('/cloud/gcp/projects'),
+  getCloudGcpInstances: () => request<CloudGcpInstancesResponse>('/cloud/gcp/instances'),
   getCloudDeployJobs: () => request<{ jobs: CloudDeployJob[] }>('/cloud/deploys/jobs'),
   getGoogleConfig: () => request<GoogleSignInConfig>('/auth/google/config'),
   googleSignIn: (idToken: string) =>

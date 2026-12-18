@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type {
   CloudCredentialSummary,
   CloudDeployJob,
+  CloudGcpInstance,
+  CloudGcpInstancesResponse,
   CloudOvhConfig,
   CloudOvhStatus,
   CloudResource,
@@ -95,6 +97,20 @@ function credentialRows(credentials: CloudCredentialSummary[]): Array<[string, s
   ]);
 }
 
+function instanceRows(instances: CloudGcpInstance[]): Array<[string, string]> {
+  return instances.map((instance) => [
+    `${instance.name} · ${instance.zone}`,
+    [
+      instance.status,
+      instance.machine_type,
+      instance.internal_ip ? `internal ${instance.internal_ip}` : '',
+      instance.external_ip ? `external ${instance.external_ip}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ') || '—',
+  ]);
+}
+
 interface CloudViewProps {
   activeTab: CloudTab;
   onTabChange: (tab: CloudTab) => void;
@@ -107,6 +123,7 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
   const [resources, setResources] = useState<CloudResource[]>([]);
   const [credentials, setCredentials] = useState<CloudCredentialSummary[]>([]);
   const [gcp, setGcp] = useState<GcpProjectsResponse | null>(null);
+  const [gcpInstances, setGcpInstances] = useState<CloudGcpInstancesResponse | null>(null);
   const [jobs, setJobs] = useState<CloudDeployJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,20 +132,29 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
     setLoading(true);
     setError(null);
     try {
-      const [nextStatus, nextConfig, resourceView, credentialView, gcpView, deployView] =
-        await Promise.all([
-          api.getCloudOvhStatus(),
-          api.getCloudOvhConfig(),
-          api.getCloudResources(),
-          api.getCloudCredentials(),
-          api.getCloudGcpProjects(),
-          api.getCloudDeployJobs(),
-        ]);
+      const [
+        nextStatus,
+        nextConfig,
+        resourceView,
+        credentialView,
+        gcpView,
+        deployView,
+        instanceView,
+      ] = await Promise.all([
+        api.getCloudOvhStatus(),
+        api.getCloudOvhConfig(),
+        api.getCloudResources(),
+        api.getCloudCredentials(),
+        api.getCloudGcpProjects(),
+        api.getCloudDeployJobs(),
+        api.getCloudGcpInstances(),
+      ]);
       setStatus(nextStatus);
       setConfig(nextConfig);
       setResources(resourceView.resources);
       setCredentials(credentialView);
       setGcp(gcpView);
+      setGcpInstances(instanceView);
       setJobs(deployView.jobs);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach the cloud endpoints');
@@ -291,12 +317,25 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
             </article>
             <article className="cc-card">
               <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">GCP VMs and quotas</span>
-                <span className="kp-ag-sidebar-meta cc-num">Planned</span>
+                <span className="kp-ag-section-label">GCP VM instances</span>
+                <span className="kp-ag-sidebar-meta cc-num">
+                  {gcpInstances?.configured ? gcpInstances.instances.length : 'Not configured'}
+                </span>
               </header>
-              <p className="cc-content">
-                Live VM inventory, GPU apps and quota reads arrive next.
-              </p>
+              {gcpInstances?.configured ? (
+                gcpInstances.instances.length > 0 ? (
+                  <Rows rows={instanceRows(gcpInstances.instances)} />
+                ) : (
+                  <p className="cc-content">
+                    No VM instance visible for the configured projects.
+                  </p>
+                )
+              ) : (
+                <p className="cc-content">
+                  No GCP service account stored for this organization. Add a GCP credential or
+                  set GOOGLE_APPLICATION_CREDENTIALS.
+                </p>
+              )}
             </article>
           </>
         )}

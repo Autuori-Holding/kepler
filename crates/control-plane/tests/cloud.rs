@@ -339,7 +339,7 @@ async fn cloud_credentials_are_sealed_never_in_clear_and_rbac_guarded() {
     let sealed: String = sqlx::query_scalar(
         "SELECT sealed_secret FROM cloud_credentials WHERE id = $1",
     )
-    .bind(&cred_id)
+    .bind(Uuid::parse_str(&cred_id).expect("credential id"))
     .fetch_one(&pool)
     .await
     .expect("sealed row");
@@ -466,5 +466,45 @@ async fn cloud_gcp_projects_and_deploy_jobs_are_read_only() {
     assert_eq!(status, StatusCode::OK);
     assert!(value["jobs"].as_array().expect("jobs array").is_empty());
 }
+}
 
+guarded_test! {
+#[tokio::test]
+async fn cloud_gcp_instances_report_not_configured_without_credentials() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let (token, _email) = server.register().await;
+
+    let (status, _) = server.get("/api/v1/cloud/gcp/instances", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, value) = server.get("/api/v1/cloud/gcp/instances", Some(&token)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(value["configured"].is_boolean());
+    assert!(value["instances"].is_array());
+
+    // A stored GCP credential that is not a usable service account never reaches the network.
+    let (status, value) = server
+        .post(
+            "/api/v1/cloud/credentials",
+            Some(&token),
+            json!({
+                "provider": "gcp",
+                "name": "gcp-sa",
+                "secret": "{}"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    let (status, value) = server.get("/api/v1/cloud/gcp/instances", Some(&token)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(value["configured"], true);
+    assert!(
+        value["instances"]
+            .as_array()
+            .expect("instances array")
+            .is_empty()
+    );
+}
 }

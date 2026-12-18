@@ -2190,6 +2190,21 @@ export interface GcpProjectsResponse {
   projects: GcpProject[];
 }
 
+export interface CloudGcpInstance {
+  name: string;
+  zone: string;
+  status: string;
+  machine_type: string;
+  internal_ip: string | null;
+  external_ip: string | null;
+  creation_timestamp: string | null;
+}
+
+export interface CloudGcpInstancesResponse {
+  configured: boolean;
+  instances: CloudGcpInstance[];
+}
+
 export interface CloudDeployJob {
   id: string;
   organization_id: string;

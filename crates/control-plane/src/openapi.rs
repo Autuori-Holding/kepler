@@ -26,6 +26,7 @@ use crate::{
         cloud::delete_credential,
         cloud::gcp_projects,
         cloud::list_deploy_jobs,
+        cloud::gcp_instances,
         api::projects::list_projects,
         api::projects::create_project,
         api::projects::update_project,
@@ -887,6 +888,8 @@ use crate::{
         cloud::CloudDeployJobsResponse,
         cloud::CloudResourcesResponse,
         cloud::CreateCloudResourceResponse,
+        cloud::GcpInstance,
+        cloud::GcpInstancesResponse,
         error::ApiError
     )),
     tags(
