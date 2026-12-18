@@ -168,6 +168,36 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return parsed as T;
 }
 
+/**
+ * Restores the initial workspace auth state. A desktop app on a loopback control plane opens the
+ * sidecar session; against a remote control plane that route is absent (403/404), so the app falls
+ * through to the normal login screen instead of showing a connection error.
+ */
+export async function loadInitialWorkspaceSession(desktop: boolean): Promise<{
+  user: UserPublic | null;
+  authStatus: AuthStatus;
+}> {
+  let user: UserPublic | null = null;
+  if (desktop) {
+    try {
+      const session = await api.openDesktopWorkspace();
+      setSessionToken(session.token);
+      user = session.user;
+    } catch (err) {
+      if (!(err instanceof ApiError) || ![401, 403, 404].includes(err.status)) throw err;
+    }
+  } else {
+    try {
+      const me = await api.getMe();
+      user = me.user;
+    } catch {
+      // Not authenticated via HttpOnly session cookie yet; login view will render.
+    }
+  }
+  const authStatus = await api.getAuthStatus();
+  return { user, authStatus };
+}
+
 function textField(body: Record<string, unknown>, key: string): string | undefined {
   const value = body[key];
   return typeof value === 'string' ? value : undefined;

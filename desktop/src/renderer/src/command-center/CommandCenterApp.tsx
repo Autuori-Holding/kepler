@@ -37,7 +37,7 @@ import type {
 import './commandCenter.css';
 import './keplerIde.css';
 import './calm.css';
-import { ApiError, api, setSessionToken } from './apiClient';
+import { ApiError, api, loadInitialWorkspaceSession, setSessionToken } from './apiClient';
 import { KeplerMark } from './KeplerBrand';
 import { AuthGate } from './AuthGate';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
@@ -462,20 +462,16 @@ export function CommandCenterApp(): ReactElement {
 
   const loadAuthStatus = useCallback(async () => {
     try {
-      if (desktop) {
-        const session = await api.openDesktopWorkspace();
-        setSessionToken(session.token);
-        setUser(session.user);
-      } else {
+      const { user: initialUser, authStatus: status } = await loadInitialWorkspaceSession(desktop);
+      if (initialUser) setUser(initialUser);
+      if (!desktop && initialUser) {
         try {
           const me = await api.getMe();
-          setUser(me.user);
           setOrg(me.organization);
         } catch {
-          // Not authenticated via HttpOnly session cookie yet; login view will render.
+          // The login view is already handled by the unauthenticated status below.
         }
       }
-      const status = await api.getAuthStatus();
       setAuthStatus(status);
       setAuthError(null);
     } catch (err) {
