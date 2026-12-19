@@ -39,3 +39,17 @@ describe('AuthScreen enterprise SSO', () => {
     expect(html).toContain('No external sign-in providers are configured');
   });
 });
+
+describe('AuthScreen account creation on a server that already has an owner', () => {
+  it('offers Create account only when the server says sign-up is open', () => {
+    expect(renderAuth({ signupOpen: true })).toContain('Create account');
+    expect(renderAuth({ signupOpen: false })).not.toContain('Create account');
+    expect(renderAuth({})).not.toContain('Create account');
+  });
+
+  it('keeps the first-run Create workspace tab for an unclaimed server, without a second creation tab', () => {
+    const html = renderAuth({ claimed: false, signupOpen: true });
+    expect(html).toContain('Create workspace');
+    expect(html).not.toContain('Create account');
+  });
+});
