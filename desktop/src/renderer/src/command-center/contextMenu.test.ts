@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { agentMenu, projectMenu, teamMenu, type ContextActions, type ContextTeams } from './contextMenu';
+import { agentMenu, defaultMember, deleteProjectPrompt, projectMenu, teamMenu, type ContextActions, type ContextTeams } from './contextMenu';
 import type { MenuNode } from './cascadeMenu';
 
 const actions = (): ContextActions => ({ selectProject: vi.fn(), selectAgent: vi.fn(), open: vi.fn() });
@@ -40,5 +40,19 @@ describe('context menus', () => {
     expect(byId(nodes, 'p1').checked).toBe(true);
     byId(byId(nodes, 'p2').children!, 'p2:switch').onSelect!();
     expect(acts.selectProject).toHaveBeenCalledWith('p2');
+  });
+
+  it('shows the coordinator until someone picks an agent, whatever the order of the roster', () => {
+    const roster = teams.p1!;
+    expect(defaultMember(roster)?.agentId).toBe('arc');
+    expect(defaultMember(roster, 'dev')?.agentId).toBe('dev');
+    expect(defaultMember(roster, 'gone')?.agentId).toBe('arc');
+    expect(defaultMember([{ agentId: 'w', name: 'W', role: 'worker' }])?.agentId).toBe('w');
+    expect(defaultMember(null)).toBeUndefined();
+    expect(defaultMember(undefined)).toBeUndefined();
+  });
+
+  it('says what a project delete takes with it', () => {
+    expect(deleteProjectPrompt('Atlas')).toBe('Delete project "Atlas" with its Brain notes, team and task cards? This cannot be undone.');
   });
 });

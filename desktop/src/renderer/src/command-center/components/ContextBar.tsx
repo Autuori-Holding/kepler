@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
-import { agentMenu, projectMenu, teamMenu, type ContextActions, type ContextTarget, type ContextTeams } from '../contextMenu';
+import { agentMenu, defaultMember, projectMenu, teamMenu, type ContextActions, type ContextTarget, type ContextTeams } from '../contextMenu';
 import { CascadeMenu } from './CascadeMenu';
 
 export interface ContextBarProps {
@@ -52,7 +52,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
   if (!project || !projectId) return null;
 
   const team = teams[projectId];
-  const agent = team?.find((member) => member.agentId === selectedAgents[projectId]) ?? team?.[0];
+  const agent = defaultMember(team, selectedAgents[projectId]);
   const actions: ContextActions = {
     selectProject: onSelectProject,
     selectAgent: (id, agentId) => {

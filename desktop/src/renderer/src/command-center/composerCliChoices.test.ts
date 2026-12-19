@@ -9,6 +9,7 @@ import {
   encodeChatModel,
   groupCliChoices,
   isOfferedChatModel,
+  unresolvedModelLabel,
   type ChatCliChoice,
 } from './composerCliChoices';
 
@@ -98,5 +99,12 @@ describe('chat model encoding', () => {
     expect(chatModelLabel('opencode:', clis)).toBe('OpenCode default');
     expect(chatCliForModel('claude:opus', clis)?.id).toBe('claude-code');
     expect(chatCliForModel('anthropic/claude-sonnet-4', clis)).toBeUndefined();
+  });
+});
+
+describe('the model button before a model is known', () => {
+  it('never reads "Model: Model"', () => {
+    expect(unresolvedModelLabel(false)).toBe('Loading models…');
+    expect(unresolvedModelLabel(true)).toBe('Choose a model');
   });
 });
