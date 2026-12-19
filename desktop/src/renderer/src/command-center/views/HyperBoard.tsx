@@ -28,6 +28,8 @@ interface HyperBoardProps {
   onOpenSession?: (session: HerdrSession) => void;
   onWorkspaceCreated?: () => void | Promise<void>;
   onToast?: (msg: string) => void;
+  /** Opens the new project dialog: cards live in a project, so an empty workspace starts there. */
+  onNewProject?: () => void;
 }
 
 const LANES: ReadonlyArray<{ id: LaneBy; label: string }> = [
@@ -56,7 +58,7 @@ function useNow(running: boolean): number {
   return now;
 }
 
-export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, onMove, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast }: HyperBoardProps): ReactElement {
+export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, onMove, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
   const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
   const [laneBy, setLaneBy] = useState<LaneBy>(projectId ? 'agent' : 'project');
   const [project, setProject] = useState(projectId ?? '');
@@ -259,7 +261,18 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           ))}
         </div>
       ) : lanes.length === 0 ? (
-        <p className="kp-hb-empty">No cards {query ? 'match this search' : 'yet'}. Add one above, or launch a plan from the Orchestrator.</p>
+        projects.length === 0 ? (
+          <div className="kp-hb-empty" role="status">
+            <p>Cards live in a project. Create your first project, then add, edit and delete cards here.</p>
+            {onNewProject && (
+              <button type="button" className="kp-hb-btn" onClick={onNewProject}>
+                <Plus size={14} aria-hidden="true" /> Create a project
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="kp-hb-empty">No cards {query ? 'match this search' : 'yet'}. Add one above, or launch a plan from the Orchestrator.</p>
+        )
       ) : (
         <div className="kp-hb-scroll">
           <div className="kp-hb-head" aria-hidden="true">

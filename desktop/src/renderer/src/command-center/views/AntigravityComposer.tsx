@@ -212,7 +212,7 @@ export function AntigravityComposer({
   const [dragging, setDragging] = useState(false);
   const [listening, setListening] = useState(false);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
-  const [standbyOn, setStandbyOn] = useState(true);
+  const [standbyOn, setStandbyOn] = useState(false);
   const cardRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -384,9 +384,10 @@ export function AntigravityComposer({
     return true;
   };
 
-  // Standby: the recognizer runs while the composer is mounted so "hey kepler" wakes
-  // dictation locally. One tap on the mic silences it entirely until the next tap.
-  const standbyRef = useRef(true);
+  // Standby: after one tap on the mic the recognizer keeps running so "hey kepler" wakes dictation
+  // locally; a second tap silences it entirely. It never starts on its own: opening the app must
+  // not ask for the microphone, and Firefox answers a recognizer start with a 785 MB model download.
+  const standbyRef = useRef(false);
   const setStandby = (on: boolean) => {
     standbyRef.current = on;
     setStandbyOn(on);
@@ -453,7 +454,6 @@ export function AntigravityComposer({
   };
 
   useEffect(() => {
-    startRecognition();
     return () => {
       setStandby(false);
       stopMedia();
@@ -464,7 +464,7 @@ export function AntigravityComposer({
       }
       recognitionRef.current = null;
     };
-    // Standby starts once on mount; the recognizer lives in the ref.
+    // Only the cleanup runs on unmount; the recognizer starts from the mic button and lives in the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
