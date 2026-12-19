@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 pub mod api;
 mod app;
+mod board;
 pub mod claude;
 pub mod codex;
 pub mod context;
