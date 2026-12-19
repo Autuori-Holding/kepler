@@ -9,6 +9,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { showsWorkflowProperties } from '../rightPanelRules';
 import {
   Activity,
   AlertCircle,
@@ -916,8 +917,7 @@ export function KeplerRightSidebar({
   const activeVertical = verticals.find((v) => v.id === selectedVerticalId) ?? verticals[0];
   const activeCliId = (activeVertical ? verticalCliBindings[activeVertical.id] : undefined) || 'claude-code';
   const activeCliProfile = herdrCatalog.find((c) => c.id === activeCliId);
-  const showWorkflowProperties =
-    (centerMode === 'workflows' || centerMode === 'automations') && panelView === 'review';
+  const showWorkflowProperties = showsWorkflowProperties({ workflowsOpened, centerMode, panelView });
 
   const visibleSubagents = showAllSubagents || queryNorm ? filteredSubagents : filteredSubagents.slice(0, 4);
   const visibleTasks = showAllTasks || queryNorm ? filteredTasks : filteredTasks.slice(0, 4);
@@ -950,7 +950,7 @@ export function KeplerRightSidebar({
               type="button"
               className="kp-ag-right-back"
               onClick={() => setPanelView('home')}
-              aria-label="Back to right panel launcher"
+              aria-label={`${subviewTitle}, back to the panel launcher`}
             >
               <ArrowLeft size={14} aria-hidden="true" />
               <span>{subviewTitle}</span>

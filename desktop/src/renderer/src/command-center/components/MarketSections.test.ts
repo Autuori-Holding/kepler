@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../useAgentStore', () => ({
+  isBuiltInSpecialist: () => false,
   useAgentStore: () => ({
     rows: [{ key: 'a1', name: 'Backend Engineering', description: 'Owns the server', agent: { id: 'a1' } }],
     instructions: async () => '',

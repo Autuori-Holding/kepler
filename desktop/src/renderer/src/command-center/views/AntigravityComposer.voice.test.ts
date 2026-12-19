@@ -99,3 +99,14 @@ describe('composer voice', () => {
     expect(started).toBeGreaterThan(0);
   });
 });
+
+describe('composer pills', () => {
+  it('say their current value in the accessible name, so a screen reader hears what is chosen', () => {
+    mount();
+    const names = [...host.querySelectorAll('.kp-composer-context .kp-pill')].map((b) => b.getAttribute('aria-label'));
+    expect(names).toEqual(['Where it runs: This Computer', 'Project: No project', 'How it works: Orchestrator']);
+    for (const pill of host.querySelectorAll('.kp-pill')) {
+      expect(pill.getAttribute('aria-label')).toContain(pill.textContent?.trim() ?? '');
+    }
+  });
+});

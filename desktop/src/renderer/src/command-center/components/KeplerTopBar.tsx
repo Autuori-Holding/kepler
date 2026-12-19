@@ -246,7 +246,7 @@ export function KeplerTopBar({
             title="Search / Command Palette (Ctrl+K)"
           >
             <Search size={14} aria-hidden="true" />
-            <span className="kp-topbar-label-hide-sm">⌘K</span>
+            <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys="⌘K" aria-hidden="true" />
           </button>
         )}
 

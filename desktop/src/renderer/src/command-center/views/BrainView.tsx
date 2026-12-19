@@ -841,6 +841,7 @@ export function BrainView({
           <form className="cc-brain-composer" onSubmit={handleSendPrompt}>
             <textarea
               className="cc-textarea"
+              aria-label="Message to the Central Brain"
               style={{ minHeight: 74 }}
               placeholder="Ask the Central Brain to analyze architecture, plan parallel multi-agent work, audit security, or deploy..."
               value={promptText}

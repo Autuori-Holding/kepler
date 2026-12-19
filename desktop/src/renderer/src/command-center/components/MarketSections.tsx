@@ -4,7 +4,7 @@ import { Check, ChevronDown, Loader2, MoreVertical, Plug, Plus } from 'lucide-re
 import type { AgentSkill } from '../../../../shared/commandCenter';
 import type { InstalledMcpServer } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
-import { useAgentStore, type AgentListing } from '../useAgentStore';
+import { isBuiltInSpecialist, useAgentStore, type AgentListing } from '../useAgentStore';
 import { AgentFace } from './AgentFace';
 import { MarketSection } from './MarketSection';
 import { SideSheet } from './UiStates';
@@ -107,13 +107,24 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
       key={row.key}
       icon={<AgentFace id={row.agent?.slug ?? row.key} name={row.name} size={30} />}
       name={row.name}
-      description={row.description}
+      description={row.agent && !row.agent.enabled ? `Turned off. ${row.description}` : row.description}
       onClick={() => showAgent(row)}
       action={
         row.agent ? (
           <Menu label={`Actions for ${row.name}`} trigger={<MoreVertical size={15} aria-hidden="true" />} open={menu === row.key} onOpen={(o) => setMenu(o ? row.key : '')}>
             <button type="button" role="menuitem" onClick={() => showAgent(row)}>Instructions</button>
-            <button type="button" role="menuitem" title="It leaves every team it is on" onClick={() => void agents.remove(row.agent!)}>Uninstall</button>
+            {isBuiltInSpecialist(row.agent) ? (
+              <button
+                type="button"
+                role="menuitem"
+                title={row.agent.enabled ? 'Keeps it out of the teams you create' : 'Offers it again when you create a team'}
+                onClick={() => void agents.setEnabled(row.agent!, !row.agent!.enabled)}
+              >
+                {row.agent.enabled ? 'Turn off' : 'Turn on'}
+              </button>
+            ) : (
+              <button type="button" role="menuitem" title="It leaves every team it is on" onClick={() => void agents.remove(row.agent!)}>Uninstall</button>
+            )}
           </Menu>
         ) : (
           <button type="button" className="kp-ag-cust-more" aria-label={`Install ${row.name}`} title="Install" disabled={agents.busy !== ''} onClick={() => void agents.install(row)}>

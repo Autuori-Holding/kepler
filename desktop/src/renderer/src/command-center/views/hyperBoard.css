@@ -95,7 +95,7 @@
 .kp-hb-card.is-critical .kp-hb-key { color: var(--cc-danger); opacity: 1; }
 .kp-hb-card.is-high .kp-hb-key { color: var(--cc-accent); opacity: 1; }
 .kp-hb-tag { padding: 0 6px; border: 1px solid var(--cc-border); border-radius: 999px; font-size: 11px; }
-.kp-hb-age { margin-left: auto; font-size: 11px; opacity: 0.55; }
+.kp-hb-age { margin-left: auto; font-size: 11px; opacity: 0.75; }
 .kp-hb-title { margin: 4px 0; line-height: 1.35; overflow-wrap: anywhere; }
 .kp-hb-note { display: -webkit-box; margin: 0 0 4px; overflow: hidden; font-size: 11.5px; opacity: 0.7; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .kp-hb-note.is-bad { color: var(--cc-danger); opacity: 1; }
@@ -103,7 +103,7 @@
 .kp-hb-card:hover .kp-hb-moves,
 .kp-hb-card:focus-within .kp-hb-moves { opacity: 1; }
 .kp-hb-moves button,
-.kp-hb-detail header button { display: inline-flex; padding: 3px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.kp-hb-detail header button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 3px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
 .kp-hb-moves button:disabled { opacity: 0.25; cursor: default; }
 
 .kp-hb-station { flex: 1; min-height: 0; overflow: auto; }
@@ -147,7 +147,7 @@
 .kp-hb-detail .cc-textarea { margin-top: 8px; }
 .kp-hb-detail ol { margin: 0; padding: 0; list-style: none; }
 .kp-hb-detail li { padding: 6px 0; border-bottom: 1px solid var(--cc-border); overflow-wrap: anywhere; }
-.kp-hb-detail li small { display: block; opacity: 0.55; }
+.kp-hb-detail li small { display: block; opacity: 0.75; }
 .kp-hb-muted { margin: 0; opacity: 0.65; }
 
 @keyframes kp-hb-in { from { opacity: 0; transform: translateY(6px); } }
