@@ -646,7 +646,7 @@
 }
 .kp-ws-new:hover { background: var(--cc-surface-hover); }
 
-.kp-team-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 0.55); }
+.kp-team-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 0.55); }
 .kp-team-dialog {
   display: flex;
   flex-direction: column;
