@@ -482,7 +482,7 @@ export function MissionControlView({
 
   const setRightTab = useCallback((tab: RightSidebarTab) => {
     setLayoutPrefs((prev) => ({ ...prev, rightTab: tab, rightOpen: true }));
-    setRequestedPanelView(tab === 'herdr' ? 'subagents' : tab === 'inspector' ? 'review' : 'home');
+    setRequestedPanelView(tab === 'inspector' ? 'review' : 'home');
     setPanelViewRevision((v) => v + 1);
   }, []);
   const setTerminalOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
@@ -3971,37 +3971,15 @@ export function MissionControlView({
             centerMode={centerMode}
             browserOpen={browserOpen}
             workflowsOpened={workflowsOpened && workflowCanvasUp}
-            busy={busy}
-            canApprove={canApprove}
-            canGovern={canGovern}
-            canManage={canManage}
             fullscreen={rightFullscreen}
             requestedPanelView={requestedPanelView}
             panelViewRevision={panelViewRevision}
             sideQuestionTrigger={sideQuestionTrigger}
             context={adaptiveContext}
-            verticals={verticals}
-            herdrCatalog={herdrCatalog}
-            herdrMachines={herdrMachines}
-            herdrSessions={herdrSessions}
-            workflows={workflows}
-            mandates={mandates}
-            runs={runs}
-            verticalCliBindings={verticalCliBindings}
-            herdrRuntime={herdrRuntime}
-            latestCapabilities={latestCapabilities}
-            integrations={integrations}
-            modelRoutes={modelRoutes}
-            skills={governorSkills}
-            capabilities={governorCapabilities}
-            storePlugins={storePlugins}
-            storeMcpServers={storeMcpServers}
+            projects={projects}
+            agentRows={agentStates}
             selectedVerticalId={selectedVerticalId}
             setWorkflowPropertiesHost={setWorkflowPropertiesHost}
-            onChangeTab={(tab) => {
-              setBrowserOpen(false);
-              setRightTab(tab);
-            }}
             onToggleFullscreen={() => setRightFullscreen((v) => !v)}
             onClose={() => {
               setBrowserOpen(false);
@@ -4009,32 +3987,15 @@ export function MissionControlView({
               setRightOpen(false);
             }}
             onCloseBrowser={() => setBrowserOpen(false)}
-            onFocusSession={(session) => {
-              setSelectedSessionId(session.id);
-              setTerminalOpen(true);
+            onOpenAgents={() => onNavigate('agents', 'team')}
+            onOpenBoard={() => {
+              if (requestedView === 'mission_control') {
+                setCenterMode('board');
+              } else {
+                boardRequestedRef.current = true;
+                onNavigate('mission_control');
+              }
             }}
-            onStopSession={(sessionId) => void handleStopSession(sessionId)}
-            onCaptureSession={(sessionId) => void handleCaptureTerminal(sessionId)}
-            onCollectEvidence={(session) => void handleCollectEvidence(session)}
-            onOpenTerminal={() => setTerminalOpen(true)}
-            onOpenBrowser={(url) => openBrowserPanel(url)}
-            onNavigateView={(view) => onNavigate(view)}
-            onOpenMarket={() => onNavigate('plugins', 'main')}
-            onOpenAgentStudio={openAgentStudio}
-            onOpenParallelGrid={() => onNavigate('plugins', 'custom_agents')}
-            onSpawnSquad={() => void handleSpawnParallelSquad()}
-            onQuickLaunchAgent={(agent) => void handleQuickLaunchAgent(agent)}
-            onOpenEditor={(dirHint) => openEditor(dirHint)}
-            onOpenFile={(filePath, line) => openEditorFile(filePath, line)}
-            onOpenWorkflowOrPlan={(kind, id) => openMissionItem(kind, id)}
-            onOpenBrain={() => onNavigate('mission_control')}
-            onAuthorizeWorkflow={(workflowId, decision) =>
-              void handleAuthorizeWorkflow(workflowId, decision === 'approved' ? 'approve' : 'reject')
-            }
-            onProbeCapabilities={() => void handleProbeCapabilities()}
-            onRefreshAll={onRefresh}
-            onRefreshHerdrAndGovernor={loadData}
-            onToast={onToast}
             browserContent={
               <WorkspaceBrowser
                 key={JSON.stringify([previewSession?.id, editorPreview?.root])}
