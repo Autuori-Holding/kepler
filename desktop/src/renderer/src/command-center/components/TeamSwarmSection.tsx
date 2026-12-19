@@ -17,22 +17,22 @@ function agentDetail(agent: TeamSwarmAgent): string {
 export function TeamSwarmSection({ view }: { view: TeamSwarmView }): ReactElement {
   const { counts, gate } = view;
   return (
-    <section className="kp-swarm-tool" aria-label="TeamSwarm">
-      <header className="kp-swarm-tool-head">
-        <h3 className="kp-swarm-subtitle">TeamSwarm{view.project ? <span> · {view.project}</span> : null}</h3>
+    <section className="kp-sp-tool" aria-label="TeamSwarm">
+      <header className="kp-sp-tool-head">
+        <h3 className="kp-sp-subtitle">TeamSwarm{view.project ? <span> · {view.project}</span> : null}</h3>
         {gate && (
-          <span className={`kp-swarm-gate is-${gate.state}`} title={gate.lastLine || gate.name}>
+          <span className={`kp-sp-gate is-${gate.state}`} title={gate.lastLine || gate.name}>
             Gate {gate.name ? `${gate.name} ` : ''}
             {gate.state}
           </span>
         )}
       </header>
-      <p className="kp-swarm-tool-counts cc-num">
+      <p className="kp-sp-tool-counts cc-num">
         {counts.working} working · {counts.idle} idle · {counts.blocked} blocked · {counts.tasksOpen} open tasks
       </p>
 
       {view.alerts.length > 0 && (
-        <ul className="kp-swarm-alerts" aria-label="Alerts">
+        <ul className="kp-sp-alerts" aria-label="Alerts">
           {view.alerts.map((alert) => (
             <li key={`${alert.level}:${alert.text}`} className={`is-${alert.level}`}>
               {alert.text}
@@ -42,13 +42,13 @@ export function TeamSwarmSection({ view }: { view: TeamSwarmView }): ReactElemen
       )}
 
       {view.agents.map((agent) => (
-        <div key={agent.name} className="kp-swarm-row is-static" title={agentDetail(agent)}>
+        <div key={agent.name} className="kp-sp-row is-static" title={agentDetail(agent)}>
           <AgentFace id={agent.name} name={agent.name} size={30} status={agent.state === 'working' ? 'running' : undefined} />
-          <span className="kp-swarm-row-text">
+          <span className="kp-sp-row-text">
             <strong>{agent.name}</strong>
             <small>{agentDetail(agent)}</small>
           </span>
-          <span className="kp-swarm-since cc-num">{agent.minutes > 0 ? `${agent.minutes}m` : 'now'}</span>
+          <span className="kp-sp-since cc-num">{agent.minutes > 0 ? `${agent.minutes}m` : 'now'}</span>
         </div>
       ))}
 
@@ -57,7 +57,7 @@ export function TeamSwarmSection({ view }: { view: TeamSwarmView }): ReactElemen
           <div className="kp-ag-section-head">
             <span className="kp-ag-section-label">Open tasks {view.tasks.length}</span>
           </div>
-          <ul className="kp-swarm-tasks">
+          <ul className="kp-sp-tasks">
             {view.tasks.map((task) => (
               <li key={`${task.id}:${task.title}`}>
                 <span>{task.title}</span>
@@ -73,7 +73,7 @@ export function TeamSwarmSection({ view }: { view: TeamSwarmView }): ReactElemen
           <div className="kp-ag-section-head">
             <span className="kp-ag-section-label">Board {view.messages.length}</span>
           </div>
-          <ul className="kp-swarm-board">
+          <ul className="kp-sp-board">
             {view.messages.map((message) => (
               <li key={message.id} className={message.read ? '' : 'is-unread'}>
                 <b>
