@@ -7014,21 +7014,10 @@ button.kp-list-row:hover {
   border-top: 0;
   padding-top: 2px;
 }
-.kp-ag-turn-action-row {
-  opacity: 0.5;
-  transition: opacity 0.12s ease;
-}
-.kp-ag-turn:hover .kp-ag-turn-action-row,
-.kp-ag-turn:focus-within .kp-ag-turn-action-row,
-.kp-ag-turn-actions:has([aria-expanded='true']) .kp-ag-turn-action-row {
-  opacity: 1;
-}
-@media (hover: none) {
-  .kp-ag-turn-action-row { opacity: 1; }
+.kp-ag-turn-action-row .kp-ag-subtle-btn,
+.kp-ag-parity-strip .kp-ag-subtle-btn {
+  color: var(--cc-text-2);
 }
 .kp-ag-parity-strip {
   align-items: flex-start;
-  opacity: 0.6;
 }
-.kp-ag-parity-strip:hover,
-.kp-ag-parity-strip:focus-within { opacity: 1; }

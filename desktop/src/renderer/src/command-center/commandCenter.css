@@ -6982,3 +6982,13 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 .ag-jump button:hover { background: var(--cc-surface); }
+
+/* The top bar never lets its two halves run into each other. On a phone the Review button (also in the
+   conversation menu) and history arrows give way, so every remaining button keeps its own place. */
+.kp-topbar .kp-topbar-right { flex-shrink: 0; }
+.kp-topbar .kp-topbar-left { flex: 1 1 0; min-width: 0; }
+@media (max-width: 520px) {
+  .kp-topbar [aria-label='Open Review and Changes'],
+  .kp-topbar [aria-label='Back'],
+  .kp-topbar [aria-label='Forward'] { display: none; }
+}

@@ -547,6 +547,15 @@ export function AntigravityComposer({
   const canTurbo = repositories.some((r) => r.projectId === projectId && r.localPath);
   const turbo = autonomy === 'turbo' && canTurbo;
 
+  // The name read aloud starts with what is written on the button, as WCAG 2.5.3 asks.
+  const modelPillName = `Model: ${
+    single
+      ? `${cli?.name ?? dockCliId}${cliModel ? ` ${cliModel}` : ''}`
+      : `${agentName ? `${agentName} · ` : ''}${model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? 'Model'}${
+          model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0 ? ` ${effortLabel(effort)}` : ''
+        }`
+  }`;
+
   const trigger = useMemo(() => detectComposerTrigger(dockPrompt), [dockPrompt]);
   const triggerSignature = trigger ? `${trigger.kind}:${trigger.startIndex}:${trigger.query}` : null;
 
@@ -943,18 +952,28 @@ export function AntigravityComposer({
         <button {...pill('add')} className="kp-pill is-icon" aria-label="Add context or actions">
           <Plus size={ICON_LG} aria-hidden="true" />
         </button>
-        <button {...pill('model')} className="kp-pill is-model" aria-label="Model">
+        <button {...pill('model')} className="kp-pill is-model" aria-label={modelPillName}>
           {single ? (
             <>
               <Terminal size={ICON_MD} aria-hidden="true" />
               <span>{cli?.name ?? dockCliId}</span>
-              {cliModel && <em>{cliModel}</em>}
+              {cliModel && (
+                <>
+                  {' '}
+                  <em>{cliModel}</em>
+                </>
+              )}
             </>
           ) : (
             <>
               {agentName && <Bot size={ICON_MD} aria-hidden="true" />}
               <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? 'Model'}</span>
-              {(model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0) && <em>{effortLabel(effort)}</em>}
+              {(model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0) && (
+                <>
+                  {' '}
+                  <em>{effortLabel(effort)}</em>
+                </>
+              )}
             </>
           )}
           <ChevronDown size={ICON_SM} aria-hidden="true" />
