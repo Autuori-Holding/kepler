@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { HerdrSession, Project, Repository, Task } from '../../../shared/commandCenter';
+import type { Agent, AgentRun, HerdrSession, Project, Repository, Task } from '../../../shared/commandCenter';
 import { attentionRank, agentNews, agentRows, projectState, sessionAttention, taskAttention } from './agentStatus';
 
 const now = Date.parse('2026-01-02T12:00:00Z');
@@ -54,4 +54,34 @@ test('old finished work leaves the list and only a change is news', () => {
   expect(agentNews(new Map([['new', 'working']]), rows)).toHaveLength(1);
   expect(agentNews(new Map([['new', 'done']]), rows)).toHaveLength(0);
   expect(agentNews(new Map(), rows)).toHaveLength(0);
+});
+
+const run = (id: string, status: string, extra: object = {}): AgentRun =>
+  ({ id, status, projectId: 'p', agentId: 'orc', summary: `Goal ${id}`, startedAt: '2026-01-02T10:00:00Z', events: [], ...extra }) as unknown as AgentRun;
+const orchestrator = [{ id: 'orc', name: 'Orchestrator workers' }] as Agent[];
+
+test('workers the Orchestrator launched are agents at work while their run moves or waits for an approval', () => {
+  const rows = agentRows(
+    [],
+    [],
+    projects,
+    repositories,
+    [],
+    now,
+    { runs: [run('a', 'running'), run('b', 'awaiting_approval'), run('c', 'succeeded'), run('d', 'queued'), run('e', 'failed')], agents: orchestrator },
+  );
+  expect(rows.map((r) => [r.key, r.state, r.name])).toEqual([
+    ['run:a', 'working', 'Orchestrator workers'],
+    ['run:b', 'needs_you', 'Orchestrator workers'],
+  ]);
+  expect(rows[1]?.detail).toBe('Approval: Goal b');
+});
+
+test('a run that a board card already lists is not shown twice, and a run outside the projects is not listed', () => {
+  const card = { id: 't', key: 'SHOP-1', title: 'Fix', projectId: 'p', status: 'in_progress', linkedRunIds: ['a'], updatedAt: '2026-01-02T11:00:00Z' } as Task;
+  const rows = agentRows([], [card], projects, repositories, [], now, {
+    runs: [run('a', 'running'), run('x', 'running', { projectId: 'other' }), run('y', 'running', { projectId: undefined })],
+    agents: orchestrator,
+  });
+  expect(rows.map((r) => r.key)).toEqual(['t']);
 });

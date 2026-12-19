@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import {
   ArrowLeft,
   ArrowRight,
-  Code2,
   FileText,
   Globe2,
   MoreVertical,
@@ -41,7 +40,7 @@ export interface KeplerTopBarProps {
   onCycleTheme?: () => void;
   onToggleBrowser: () => void;
   onOpenPalette: () => void;
-  onSetCenterMode: (mode: 'agent_thread' | 'editor' | 'workflows' | 'automations' | 'plugins') => void;
+  onSetCenterMode: (mode: 'agent_thread' | 'workflows' | 'automations' | 'plugins') => void;
 }
 
 export function KeplerTopBar({
@@ -68,7 +67,7 @@ export function KeplerTopBar({
   onOpenPalette,
   onSetCenterMode,
 }: KeplerTopBarProps): ReactElement {
-  const showBreadcrumbTitle = centerMode === 'agent_thread' || centerMode === 'editor';
+  const showBreadcrumbTitle = centerMode === 'agent_thread';
   const [threadMenuOpen, setThreadMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -132,18 +131,6 @@ export function KeplerTopBar({
 
         {context}
 
-        {centerMode === 'editor' && (
-          <button
-            type="button"
-            className="kp-ag-back-btn kp-topbar-btn"
-            onClick={() => onSetCenterMode('agent_thread')}
-            title="Back to Conversations"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span className="kp-topbar-label-hide-sm">Conversations</span>
-          </button>
-        )}
-
         {showBreadcrumbTitle && (
           <div className="kp-ag-topbar-title-wrap" ref={menuRef}>
             <span className="kp-ag-topbar-title">{title || 'New conversation'}</span>
@@ -198,17 +185,6 @@ export function KeplerTopBar({
                         className="ag-menu-item"
                         onClick={() => {
                           setThreadMenuOpen(false);
-                          onSetCenterMode('editor');
-                        }}
-                      >
-                        <span>Open Code Editor</span>
-                        <Code2 size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="ag-menu-item"
-                        onClick={() => {
-                          setThreadMenuOpen(false);
                           onSetCenterMode('plugins');
                         }}
                       >
@@ -249,17 +225,6 @@ export function KeplerTopBar({
             <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys="⌘K" aria-hidden="true" />
           </button>
         )}
-
-        <button
-          type="button"
-          className={`ag-icon-btn kp-topbar-btn ${centerMode === 'editor' ? 'active' : ''}`}
-          onClick={() => onSetCenterMode(centerMode === 'editor' ? 'agent_thread' : 'editor')}
-          aria-label="Toggle workspace code editor"
-          aria-pressed={centerMode === 'editor'}
-          title="Workspace Files & Code Editor"
-        >
-          <Code2 size={15} aria-hidden="true" />
-        </button>
 
         {onCycleTheme && (
           <button

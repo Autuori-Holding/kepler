@@ -335,6 +335,16 @@ async fn repository_root(state: &AppState, project_id: Uuid) -> Result<String, A
     })
 }
 
+/// Tells every open client that this run's tasks changed, so the panel shows who is working now
+/// without waiting for the person to press a button.
+async fn announce(state: &AppState, run_id: Uuid) {
+    if let Ok(organization) = organization_id(state, run_id).await {
+        state
+            .realtime
+            .publish_to(organization, "task:updated", Some(run_id.to_string()), None);
+    }
+}
+
 async fn organization_id(state: &AppState, run_id: Uuid) -> Result<Uuid, ApiError> {
     let id: Option<Uuid> = sqlx::query_scalar(
         "SELECT p.organization_id FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = $1",
@@ -592,6 +602,7 @@ pub async fn dispatch_run(
         .update_run(run_id, "executing".into(), run.current_round)
         .await
         .map_err(ApiError::internal)?;
+    announce(state, run_id).await;
 
     let worktrees = worktree_root(run_id)?;
     let review_model = std::env::var("KEPLER_REVIEW_MODEL").ok();
@@ -1262,6 +1273,7 @@ async fn record_status(
     {
         tracing::warn!(%error, task = %dispatched.task_id, status, "failed to record the task outcome");
     }
+    announce(state, run_id).await;
 
     // Mirror the terminal outcome onto the board card this task was launched with (R4c);
     // the sync itself fires any card-triggered routines for the moved card. Spawned so
@@ -1365,6 +1377,7 @@ async fn finish_run(
             serde_json::json!({ "status": status, "conflicts": conflicts, "cost_usd": spent_usd }),
         )
         .await;
+    announce(state, run_id).await;
 }
 
 #[cfg(test)]

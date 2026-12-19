@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  Code2,
   Folder,
   FolderOpen,
   GitFork,
@@ -103,7 +102,6 @@ export interface KeplerLeftSidebarProps {
   canGoForward?: boolean;
   onGoBack?: () => void;
   onGoForward?: () => void;
-  setExplorerHost: (el: HTMLDivElement | null) => void;
   setWorkflowLibraryHost: (el: HTMLDivElement | null) => void;
   onCollapse: () => void;
   onExpand?: () => void;
@@ -111,7 +109,7 @@ export interface KeplerLeftSidebarProps {
   onToggleGroup: (group: LeftNavGroupKey) => void;
   onSidebarFilterChange: (value: string) => void;
   onNavigateView: (view: string, tab?: string) => void;
-  onSetCenterMode: (mode: 'agent_thread' | 'editor' | 'workflows' | 'automations' | 'plugins' | 'board') => void;
+  onSetCenterMode: (mode: 'agent_thread' | 'workflows' | 'automations' | 'plugins' | 'board') => void;
   onStartNewMission: (projectId?: string, repositoryId?: string) => void;
   onOpenMission: (kind: 'workflow' | 'plan' | 'chat', id: string) => void;
   onFocusSession: (session: HerdrSession) => void;
@@ -158,7 +156,6 @@ export function KeplerLeftSidebar({
   canGoForward = false,
   onGoBack,
   onGoForward,
-  setExplorerHost,
   setWorkflowLibraryHost,
   onCollapse,
   onExpand,
@@ -507,15 +504,6 @@ export function KeplerLeftSidebar({
           >
             <Cloud size={16} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className={`kp-nav-item ${isNavActive('editor') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('editor')}
-            aria-label="Workspace Editor"
-            title="Workspace Editor"
-          >
-            <Code2 size={16} aria-hidden="true" />
-          </button>
         </nav>
 
         <div className="kp-left-footer" style={{ marginTop: 'auto' }}>
@@ -793,8 +781,7 @@ export function KeplerLeftSidebar({
         </div>
       </div>
 
-      {/* Editor File Explorer & Workflow Node Library Portals */}
-      <div className="vdo-explorer-dock" ref={setExplorerHost} hidden={centerMode !== 'editor'} />
+      {/* Workflow node library portal */}
       {workflowsOpened && (
         <div
           className="ag-sidebar-scroll kepler-node-dock"
@@ -804,7 +791,7 @@ export function KeplerLeftSidebar({
       )}
 
       {/* 2. Calm Antigravity Navigation */}
-      <div className="kp-ag-left-scroll" hidden={centerMode === 'editor' || centerMode === 'workflows'}>
+      <div className="kp-ag-left-scroll" hidden={centerMode === 'workflows'}>
         {showSearch && (
           <div className="kp-ag-filter-wrap">
             <input
@@ -974,7 +961,7 @@ export function KeplerLeftSidebar({
       </div>
 
       {/* 3. Single Pinned Bottom Settings Row (matching Antigravity) */}
-      <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'editor' || centerMode === 'workflows'}>
+      <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'workflows'}>
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('settings') ? 'active' : ''}`}
