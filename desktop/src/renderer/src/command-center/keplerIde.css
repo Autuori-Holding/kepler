@@ -7024,13 +7024,13 @@ button.kp-list-row:hover {
 }
 
 /* Swarm: the right panel's home. Who is working, across every project. */
-.kp-swarm {
+.kp-sp {
   display: flex;
   flex-direction: column;
   gap: var(--cc-space-3);
   padding: var(--cc-space-3) var(--cc-space-4) var(--cc-space-6);
 }
-.kp-swarm-head {
+.kp-sp-head {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -7039,13 +7039,13 @@ button.kp-list-row:hover {
   border-bottom: 1px solid var(--cc-border);
   text-align: left;
 }
-.kp-swarm-title {
+.kp-sp-title {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
   color: var(--cc-text-1);
 }
-.kp-swarm-counts {
+.kp-sp-counts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--cc-space-2);
@@ -7053,7 +7053,7 @@ button.kp-list-row:hover {
   padding: 0;
   list-style: none;
 }
-.kp-swarm-counts li {
+.kp-sp-counts li {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -7063,22 +7063,22 @@ button.kp-list-row:hover {
   font-size: 12px;
   color: var(--cc-text-2);
 }
-.kp-swarm-counts li.is-zero {
+.kp-sp-counts li.is-zero {
   opacity: 0.55;
 }
-.kp-swarm-counts li.is-needs_you {
+.kp-sp-counts li.is-needs_you {
   border-color: var(--cc-warn);
   color: var(--cc-text-1);
 }
-.kp-swarm-counts b {
+.kp-sp-counts b {
   font-weight: 600;
   color: var(--cc-text-1);
 }
-.kp-swarm-group {
+.kp-sp-group {
   display: flex;
   flex-direction: column;
 }
-.kp-swarm-row {
+.kp-sp-row {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
@@ -7092,33 +7092,33 @@ button.kp-list-row:hover {
   text-align: left;
   cursor: pointer;
 }
-.kp-swarm-row:hover {
+.kp-sp-row:hover {
   background: var(--cc-surface-2, rgba(255, 255, 255, 0.05));
 }
-.kp-swarm-row:focus-visible {
+.kp-sp-row:focus-visible {
   outline: 2px solid var(--cc-accent);
   outline-offset: -2px;
 }
-.kp-swarm-row-text {
+.kp-sp-row-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.kp-swarm-row-text strong,
-.kp-swarm-row-text small {
+.kp-sp-row-text strong,
+.kp-sp-row-text small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kp-swarm-row-text small {
+.kp-sp-row-text small {
   color: var(--cc-text-3);
   font-size: 12px;
 }
-.kp-swarm-since {
+.kp-sp-since {
   color: var(--cc-text-3);
   font-size: 11px;
 }
-.kp-swarm-empty {
+.kp-sp-empty {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -7126,11 +7126,109 @@ button.kp-list-row:hover {
   padding: var(--cc-space-4) 0;
   color: var(--cc-text-2);
 }
-.kp-swarm-empty p {
+.kp-sp-empty p {
   margin: 0;
   font-size: 13px;
 }
-.kp-swarm-empty p:first-child {
+.kp-sp-empty p:first-child {
   color: var(--cc-text-1);
   font-weight: 600;
+}
+
+/* TeamSwarm's noticeboard, under the Kepler workers */
+.kp-sp-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-1);
+  padding-top: var(--cc-space-3);
+  border-top: 1px solid var(--cc-border);
+}
+.kp-sp-tool-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cc-space-2);
+}
+.kp-sp-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cc-text-1);
+}
+.kp-sp-subtitle span {
+  font-weight: 400;
+  color: var(--cc-text-3);
+}
+.kp-sp-gate {
+  font-size: 11px;
+  color: var(--cc-text-3);
+}
+.kp-sp-gate.is-rosso,
+.kp-sp-gate.is-fallito {
+  color: var(--cc-danger);
+}
+.kp-sp-gate.is-verde,
+.kp-sp-gate.is-ok {
+  color: var(--cc-accent);
+}
+.kp-sp-tool-counts {
+  margin: 0 0 var(--cc-space-1);
+  font-size: 12px;
+  color: var(--cc-text-3);
+}
+.kp-sp-row.is-static {
+  cursor: default;
+}
+.kp-sp-row.is-static:hover {
+  background: transparent;
+}
+.kp-sp-alerts,
+.kp-sp-tasks,
+.kp-sp-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 var(--cc-space-2);
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.kp-sp-alerts li {
+  padding: 6px 8px;
+  border-left: 2px solid var(--cc-warn);
+  color: var(--cc-text-2);
+}
+.kp-sp-alerts li.is-red {
+  border-left-color: var(--cc-danger);
+}
+.kp-sp-tasks li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cc-space-2);
+  padding: 4px 8px;
+  color: var(--cc-text-2);
+}
+.kp-sp-tasks small {
+  flex: none;
+  color: var(--cc-text-3);
+}
+.kp-sp-board li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--cc-text-2);
+  overflow-wrap: anywhere;
+}
+.kp-sp-board li.is-unread {
+  background: var(--cc-surface-2, rgba(255, 255, 255, 0.05));
+}
+.kp-sp-board b {
+  font-weight: 600;
+  color: var(--cc-text-1);
+}
+.kp-sp-board em {
+  font-style: normal;
+  color: var(--cc-warn);
 }

@@ -1,4 +1,5 @@
 import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
+import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import type { AwayReport, Routine } from '../../../shared/routines';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
@@ -595,6 +596,7 @@ export const api = {
   disconnectRepository: (id: string) =>
     request<{ ok: boolean }>(`/repositories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  getTeamSwarmState: () => request<TeamSwarmResponse>('/teamswarm/state'),
   getTasks: () => request<{ tasks: Task[] }>('/tasks'),
   createTask: (body: Record<string, unknown>) =>
     request<{ task: Task }>('/tasks', { method: 'POST', body: JSON.stringify(body) }),

@@ -14,6 +14,8 @@ import type { AgentRow } from '../agentStatus';
 import { api, streamBrainTurn } from '../apiClient';
 import type { AdaptiveRightContext, RightSidebarTab } from '../workspaceLayout';
 import { SwarmPanel } from './SwarmPanel';
+import { TeamSwarmSection } from './TeamSwarmSection';
+import { useTeamSwarm } from '../useTeamSwarm';
 
 /** The panel shows the swarm; Review and the side question open over it with a way back. */
 export type RightPanelView = 'home' | 'review' | 'side_question';
@@ -261,6 +263,8 @@ export function KeplerRightSidebar({
   }
 
   const showWorkflowProperties = showsWorkflowProperties({ workflowsOpened, centerMode, panelView });
+  // TeamSwarm is asked only while its section can be seen: panel open, on its home, browser not covering it.
+  const teamSwarm = useTeamSwarm(open && panelView === 'home' && !browserOpen && !showWorkflowProperties);
 
   const subviewTitle = panelView === 'review' ? 'Review' : panelView === 'side_question' ? 'Side Question' : '';
 
@@ -328,7 +332,9 @@ export function KeplerRightSidebar({
       {/* HOME: who is working, for every project */}
       {panelView === 'home' && !showWorkflowProperties && (
         <div className="kp-ag-launcher-scroll">
-          <SwarmPanel rows={agentRows} projects={projects} onOpenAgents={onOpenAgents} onOpenBoard={onOpenBoard} />
+          <SwarmPanel rows={agentRows} projects={projects} onOpenAgents={onOpenAgents} onOpenBoard={onOpenBoard}>
+            {teamSwarm && <TeamSwarmSection view={teamSwarm} />}
+          </SwarmPanel>
         </div>
       )}
 

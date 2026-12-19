@@ -15,6 +15,9 @@ const SKIP = /(^|\/)(i18n|locales|vendor|affectui|node_modules|markdownFixtures)
 // Code that reads Italian on purpose, because users write it: time expressions and search stop words.
 const MULTILINGUAL = new Set([
   'crates/control-plane/src/brain/phase9.rs',
+  // TeamSwarm prints its state with Italian field names; the reader has to spell them.
+  'desktop/src/renderer/src/command-center/teamSwarm.ts',
+  'desktop/src/renderer/src/command-center/teamSwarm.test.ts',
   'scripts/check-repo.mjs',
 ]);
 
