@@ -20686,6 +20686,46 @@
         }
       }
     },
+    "/api/v1/teamswarm/state": {
+      "get": {
+        "tags": [
+          "teamswarm"
+        ],
+        "operationId": "teamswarm_state",
+        "responses": {
+          "200": {
+            "description": "TeamSwarm's noticeboard, or why it is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamSwarmState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/verticals": {
       "get": {
         "tags": [
@@ -42114,6 +42154,44 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "TeamSwarmState": {
+        "type": "object",
+        "required": [
+          "configured",
+          "ok"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this server knows where TeamSwarm is and shows it to this organization. When false\nthe panel shows nothing about it."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it did not, in words that name no path or host."
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When TeamSwarm was last run, not when this request came."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the last run produced a state."
+          },
+          "state": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The noticeboard as TeamSwarm prints it: agents, tasks, messages, worktrees, gate."
           }
         }
       },
