@@ -119,7 +119,9 @@ the system browser and receives the session on a one-shot loopback listener.
 Failed sign-ins are limited: eight wrong passwords for one account, or thirty failures from one
 address, in fifteen minutes answer `429` with `Retry-After`, and every sign-in lands in the audit log
 (`GET /api/v1/audit-logs`). Behind a reverse proxy set `KEPLER_TRUST_PROXY=true` so the address is the
-last `X-Forwarded-For` entry; without it every person looks like the proxy.
+last `X-Forwarded-For` entry, and let the API be reached only through that proxy, or the header can be
+forged. Without the setting, a private peer that sends forwarding headers is treated as an unknown
+proxy and only the per-account limit applies.
 
 The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and
 `KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without

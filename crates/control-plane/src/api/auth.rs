@@ -582,16 +582,17 @@ struct OidcStateEntry {
     provider: String,
     return_to: String,
     created: Instant,
-    /// Set when the browser itself started the sign-in: the same value sits in a cookie of that
-    /// browser, so only it can finish what it began.
-    nonce: Option<String>,
+    /// The same value sits in a cookie of the browser that started the sign-in, so only that browser
+    /// can finish it. Every sign-in has one: a link that starts a flow elsewhere and hands over its
+    /// result would otherwise sign a person into someone else's account.
+    nonce: String,
 }
 
 #[derive(Clone)]
 struct OidcLoginCode {
     token: String,
     expires_at: Instant,
-    nonce: Option<String>,
+    nonce: String,
 }
 
 static OIDC_STATES: OnceLock<Mutex<HashMap<String, OidcStateEntry>>> = OnceLock::new();
@@ -641,6 +642,27 @@ fn clear_oidc_nonce_cookie(secure: bool) -> HeaderValue {
 fn oidc_nonce_of(headers: &HeaderMap) -> Option<String> {
     let secure = super::session_cookie::over_https(headers);
     super::session_cookie::named_cookie(headers, oidc_nonce_cookie_name(secure))
+}
+
+/// How many sign-ins may be waiting for their provider. The page that starts one needs no session,
+/// so the table is capped: the oldest waiting entry gives way.
+const MAX_OIDC_STATES: usize = 5_000;
+
+fn remember_oidc_state(state_token: &str, entry: OidcStateEntry) {
+    let mut states = oidc_states().lock().expect("oidc states lock");
+    let cutoff = Instant::now() - Duration::from_secs(600);
+    states.retain(|_, entry| entry.created >= cutoff);
+    while states.len() >= MAX_OIDC_STATES {
+        let Some(oldest) = states
+            .iter()
+            .min_by_key(|(_, entry)| entry.created)
+            .map(|(key, _)| key.clone())
+        else {
+            break;
+        };
+        states.remove(&oldest);
+    }
+    states.insert(state_token.to_string(), entry);
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -780,31 +802,36 @@ pub async fn oidc_start(headers: HeaderMap, Path(provider): Path<String>) -> Res
         .clone()
         .expect("configured provider has a client id");
     let state_token = Uuid::new_v4().simple().to_string();
-    {
-        let mut states = oidc_states().lock().expect("oidc states lock");
-        let cutoff = Instant::now() - Duration::from_secs(600);
-        states.retain(|_, entry| entry.created >= cutoff);
-        states.insert(
-            state_token.clone(),
-            OidcStateEntry {
-                provider: provider.clone(),
-                return_to: "/app/".to_string(),
-                created: Instant::now(),
-                nonce: None,
-            },
-        );
-    }
+    let nonce = Uuid::new_v4().simple().to_string();
+    remember_oidc_state(
+        &state_token,
+        OidcStateEntry {
+            provider: provider.clone(),
+            return_to: "/app/".to_string(),
+            created: Instant::now(),
+            nonce: nonce.clone(),
+        },
+    );
     let Some(authorization_url) = oidc_authorize_url(&provider, &client_id, &headers, &state_token)
     else {
         return node_error(StatusCode::NOT_FOUND, "Unsupported OIDC provider");
     };
-    Json(OidcStartResponse {
+    let mut response = Json(OidcStartResponse {
         ok: true,
         provider,
         authorization_url,
         state: state_token,
     })
-    .into_response()
+    .into_response();
+    // The page that navigates to the provider is the browser that must come back.
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        oidc_nonce_cookie(&nonce, super::session_cookie::over_https(&headers)),
+    );
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 #[derive(Debug, Deserialize)]
@@ -845,20 +872,15 @@ pub async fn oidc_login(
     let state_token = Uuid::new_v4().simple().to_string();
     let nonce = Uuid::new_v4().simple().to_string();
     let return_to = safe_return_to(query.return_to.as_deref());
-    {
-        let mut states = oidc_states().lock().expect("oidc states lock");
-        let cutoff = Instant::now() - Duration::from_secs(600);
-        states.retain(|_, entry| entry.created >= cutoff);
-        states.insert(
-            state_token.clone(),
-            OidcStateEntry {
-                provider: provider.clone(),
-                return_to,
-                created: Instant::now(),
-                nonce: Some(nonce.clone()),
-            },
-        );
-    }
+    remember_oidc_state(
+        &state_token,
+        OidcStateEntry {
+            provider: provider.clone(),
+            return_to,
+            created: Instant::now(),
+            nonce: nonce.clone(),
+        },
+    );
     let Some(authorization_url) = oidc_authorize_url(&provider, &client_id, &headers, &state_token)
     else {
         return node_error(StatusCode::NOT_FOUND, "Unsupported browser login provider");
@@ -1051,7 +1073,7 @@ pub async fn oidc_callback(
         return redirect_with_query(&entry.return_to, "login_error", "state_mismatch");
     }
     // The browser that comes back must be the one that left.
-    if entry.nonce.is_some() && oidc_nonce_of(&headers) != entry.nonce {
+    if oidc_nonce_of(&headers).as_deref() != Some(entry.nonce.as_str()) {
         return redirect_with_query(&entry.return_to, "login_error", "state_mismatch");
     }
     if query.error.is_some() {
@@ -1143,8 +1165,7 @@ pub async fn oidc_exchange(
     };
     // A code that was begun in a browser is spent only by that browser. A link that carries someone
     // else's code lands here without the cookie and gets nothing.
-    let browser_bound = item.nonce.is_some();
-    if browser_bound && oidc_nonce_of(&headers) != item.nonce {
+    if oidc_nonce_of(&headers).as_deref() != Some(item.nonce.as_str()) {
         return node_error(StatusCode::UNAUTHORIZED, "Invalid or expired login code");
     }
     let context = match state.auth.authenticate(&item.token).await {
@@ -1165,8 +1186,8 @@ pub async fn oidc_exchange(
         token: item.token,
     })
     .into_response();
-    // Only a browser that proved it began the sign-in keeps the session across a reload.
-    if browser_bound {
+    // The browser proved it began the sign-in, so it keeps the session across a reload.
+    {
         let headers = response.headers_mut();
         headers.append(header::SET_COOKIE, session_cookie);
         headers.append(header::SET_COOKIE, clear_oidc_nonce_cookie(secure));
@@ -1807,13 +1828,13 @@ mod oidc_nonce_tests {
         let base = format!("http://{}", listener.local_addr().expect("address"));
         tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
 
-        let mint = |code: &str, nonce: Option<&str>| {
+        let mint = |code: &str, nonce: &str| {
             oidc_login_codes().lock().expect("codes").insert(
                 code.to_string(),
                 OidcLoginCode {
                     token: token.clone(),
                     expires_at: Instant::now() + Duration::from_secs(60),
-                    nonce: nonce.map(str::to_string),
+                    nonce: nonce.to_string(),
                 },
             );
         };
@@ -1838,7 +1859,7 @@ mod oidc_nonce_tests {
 
         // A link that carries someone else's code: no cookie, no session, and the code is spent.
         let stolen = format!("stolen-{tag}");
-        mint(&stolen, Some("noncea"));
+        mint(&stolen, "noncea");
         let response = exchange(&stolen, None).await.expect("exchange");
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert!(cookies(&response).is_empty());
@@ -1849,7 +1870,7 @@ mod oidc_nonce_tests {
 
         // Another browser's cookie does not do either.
         let wrong = format!("wrong-{tag}");
-        mint(&wrong, Some("noncea"));
+        mint(&wrong, "noncea");
         let response = exchange(&wrong, Some("kepler_oidc=nonceb"))
             .await
             .expect("exchange");
@@ -1857,7 +1878,7 @@ mod oidc_nonce_tests {
 
         // The browser that began the sign-in gets the session and the cookie that keeps it.
         let own = format!("own-{tag}");
-        mint(&own, Some("noncea"));
+        mint(&own, "noncea");
         let response = exchange(&own, Some("kepler_oidc=noncea"))
             .await
             .expect("exchange");
@@ -1873,12 +1894,5 @@ mod oidc_nonce_tests {
                 .any(|line| line.starts_with("kepler_oidc=;") && line.contains("Max-Age=0")),
             "the nonce is cleared: {set:?}"
         );
-
-        // A code from the JSON start flow has no browser to bind to and sets no cookie.
-        let loose = format!("loose-{tag}");
-        mint(&loose, None);
-        let response = exchange(&loose, None).await.expect("exchange");
-        assert_eq!(response.status(), StatusCode::OK);
-        assert!(cookies(&response).is_empty());
     }
 }

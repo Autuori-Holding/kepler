@@ -148,7 +148,18 @@ async fn every_sign_in_leaves_a_line_in_the_audit_chain() {
         StatusCode::OK
     );
 
-    let entries = server.audit(&token).await;
+    // The lines are written after the answer is sent, so wait for them.
+    let mut entries = server.audit(&token).await;
+    for _ in 0..30 {
+        if entries
+            .iter()
+            .any(|entry| entry["action"] == "auth.login" && entry["outcome"] == "success")
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        entries = server.audit(&token).await;
+    }
     let line = |action: &str, outcome: &str| {
         entries.iter().any(|entry| {
             entry["action"] == action
@@ -166,4 +177,42 @@ async fn every_sign_in_leaves_a_line_in_the_audit_chain() {
         .join("\n");
     assert!(details.contains("ip=127.0.0.1"), "{details}");
     assert!(!details.contains(PASSWORD), "a password is never logged");
+}
+
+#[tokio::test]
+async fn a_burst_of_parallel_guesses_cannot_all_pass_before_any_is_counted() {
+    let Some(server) = server().await else { return };
+    let (email, _) = server.register().await;
+    let attempts = (0..40).map(|_| server.login(&email, "wrong-password-1"));
+    let statuses: Vec<StatusCode> = futures::future::join_all(attempts)
+        .await
+        .into_iter()
+        .map(|response| response.status())
+        .collect();
+    let refused = statuses
+        .iter()
+        .filter(|status| **status == StatusCode::UNAUTHORIZED)
+        .count();
+    assert!(refused <= 8, "{refused} guesses reached the password check");
+    assert!(statuses.contains(&StatusCode::TOO_MANY_REQUESTS));
+}
+
+#[tokio::test]
+async fn a_flood_of_blocked_requests_writes_one_audit_line() {
+    let Some(server) = server().await else { return };
+    let (email, token) = server.register().await;
+    for _ in 0..30 {
+        server.login(&email, "wrong-password-1").await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    let entries = server.audit(&token).await;
+    let blocked = entries
+        .iter()
+        .filter(|entry| {
+            entry["details"]
+                .as_str()
+                .is_some_and(|details| details.contains("blocked"))
+        })
+        .count();
+    assert_eq!(blocked, 1, "{entries:?}");
 }

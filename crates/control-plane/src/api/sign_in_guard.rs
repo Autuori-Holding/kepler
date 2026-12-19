@@ -41,7 +41,7 @@ use crate::{
 const WINDOW: Duration = Duration::from_secs(15 * 60);
 const PER_ADDRESS: u32 = 30;
 const PER_ACCOUNT: u32 = 8;
-const MAX_KEYS: usize = 10_000;
+const MAX_KEYS: usize = 50_000;
 const REQUEST_BODY_LIMIT: usize = 16 * 1024;
 const RESPONSE_BODY_LIMIT: usize = 64 * 1024;
 
@@ -81,7 +81,9 @@ const ROUTES: &[Route] = &[
 
 const LOGIN_PATH: &str = "/api/v1/auth/login";
 
-/// Failed attempts per key inside a window that starts at the first failure.
+/// Attempts per key inside a window that starts at the first one. A slot is taken before the handler
+/// runs and given back unless the attempt failed, so a burst of parallel requests cannot all pass the
+/// check before any of them is counted.
 #[derive(Default)]
 pub struct Failures {
     entries: Mutex<HashMap<String, (u32, Instant)>>,
@@ -94,31 +96,54 @@ impl Failures {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Seconds until the key may try again, when it is over the limit.
-    fn retry_after(&self, key: &str, limit: u32, now: Instant) -> Option<u64> {
-        let entries = self.lock();
-        let (count, started) = entries.get(key)?;
-        let age = now.saturating_duration_since(*started);
-        if age < WINDOW && *count >= limit {
-            Some(WINDOW.saturating_sub(age).as_secs().max(1))
-        } else {
-            None
-        }
-    }
-
-    fn record(&self, key: String, now: Instant) {
+    /// Takes one slot on every key, or none: the seconds to wait when a key is full.
+    fn reserve(&self, keys: &[(String, u32)], now: Instant) -> Result<(), u64> {
         let mut entries = self.lock();
-        if entries.len() >= MAX_KEYS {
-            entries.retain(|_, (_, started)| now.saturating_duration_since(*started) < WINDOW);
-            if entries.len() >= MAX_KEYS && !entries.contains_key(&key) {
-                return;
+        let mut wait = None;
+        for (key, limit) in keys {
+            if let Some((count, started)) = entries.get(key) {
+                let age = now.saturating_duration_since(*started);
+                if age < WINDOW && *count >= *limit {
+                    let left = WINDOW.saturating_sub(age).as_secs().max(1);
+                    wait = Some(wait.map_or(left, |current: u64| current.max(left)));
+                }
             }
         }
-        let entry = entries.entry(key).or_insert((0, now));
-        if now.saturating_duration_since(entry.1) >= WINDOW {
-            *entry = (0, now);
+        if let Some(wait) = wait {
+            return Err(wait);
         }
-        entry.0 += 1;
+        for (key, _) in keys {
+            if entries.len() >= MAX_KEYS && !entries.contains_key(key) {
+                entries.retain(|_, (_, started)| now.saturating_duration_since(*started) < WINDOW);
+                if entries.len() >= MAX_KEYS {
+                    // Still full of live windows: the oldest goes, so a new key is always counted.
+                    if let Some(oldest) = entries
+                        .iter()
+                        .min_by_key(|(_, (_, started))| *started)
+                        .map(|(key, _)| key.clone())
+                    {
+                        entries.remove(&oldest);
+                    }
+                }
+            }
+            let entry = entries.entry(key.clone()).or_insert((0, now));
+            if now.saturating_duration_since(entry.1) >= WINDOW {
+                *entry = (0, now);
+            }
+            entry.0 += 1;
+        }
+        Ok(())
+    }
+
+    /// Gives a slot back: the attempt did not fail.
+    fn release(&self, key: &str) {
+        let mut entries = self.lock();
+        if let Some(entry) = entries.get_mut(key) {
+            entry.0 = entry.0.saturating_sub(1);
+            if entry.0 == 0 {
+                entries.remove(key);
+            }
+        }
     }
 
     fn clear(&self, key: &str) {
@@ -130,22 +155,61 @@ fn trust_proxy() -> bool {
     std::env::var("KEPLER_TRUST_PROXY").is_ok_and(|value| value.eq_ignore_ascii_case("true"))
 }
 
+fn is_private(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
+/// An address as one key. An IPv6 client owns a whole /64, so the prefix is the key.
+fn address_label(address: IpAddr) -> String {
+    match address {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+    }
+}
+
+/// The address a limit is counted against, when there is a trustworthy one.
+///
+/// With `KEPLER_TRUST_PROXY=true` it is the last `X-Forwarded-For` entry of the last header line (the
+/// one our own proxy appended). Without it, it is the peer, except when a private peer sends forwarding
+/// headers: that is a proxy nobody told us about, every person would look like one address, and one
+/// person's failures would lock the others out. Then only the account limit applies.
 fn client_address(request: &Request<Body>) -> Option<String> {
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|peer| peer.0.ip());
     if trust_proxy() {
         let forwarded = request
             .headers()
-            .get("x-forwarded-for")
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.rsplit(',').next())
-            .and_then(|last| last.trim().parse::<IpAddr>().ok());
+            .map(str::trim)
+            .and_then(|last| {
+                last.parse::<IpAddr>()
+                    .ok()
+                    .or_else(|| last.parse::<SocketAddr>().ok().map(|socket| socket.ip()))
+            });
         if let Some(address) = forwarded {
-            return Some(address.to_string());
+            return Some(address_label(address));
         }
     }
-    request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|peer| peer.0.ip().to_string())
+    let peer = peer?;
+    let behind_a_proxy = ["x-forwarded-for", "x-forwarded-proto", "forwarded"]
+        .iter()
+        .any(|name| request.headers().contains_key(*name));
+    if !trust_proxy() && behind_a_proxy && is_private(peer) {
+        return None;
+    }
+    Some(address_label(peer))
 }
 
 fn too_many(wait: u64) -> Response {
@@ -168,7 +232,7 @@ async fn account_of(pool: &sqlx::PgPool, email: &str) -> Option<(Uuid, Uuid, Str
     sqlx::query_as::<_, (Uuid, Uuid, String)>(
         "SELECT m.organization_id, u.id, m.role::text \
          FROM users u JOIN memberships m ON m.user_id = u.id \
-         WHERE lower(u.email) = lower($1) LIMIT 1",
+         WHERE lower(u.email) = lower($1) ORDER BY m.organization_id LIMIT 1",
     )
     .bind(email)
     .fetch_optional(pool)
@@ -206,6 +270,22 @@ async fn write_audit(
     .await;
 }
 
+/// Writes the audit line without making the person wait for it. A refused sign-in answers as fast as
+/// a refused one for an account that does not exist.
+fn audit_later(
+    state: &AppState,
+    action: &'static str,
+    outcome: &'static str,
+    email: String,
+    address: Option<String>,
+    reason: &'static str,
+) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        write_audit(&state, action, outcome, &email, address.as_deref(), reason).await;
+    });
+}
+
 pub async fn sign_in_guard(
     State((state, failures)): State<(AppState, Arc<Failures>)>,
     request: Request<Body>,
@@ -239,33 +319,32 @@ pub async fn sign_in_guard(
         (request, None)
     };
 
-    let address_key = address
-        .as_ref()
-        .map(|address| format!("{}:address:{address}", route.action));
-    let account_key = email
-        .as_ref()
-        .map(|email| format!("{}:account:{email}", route.action));
-
+    // One slot per key is taken now and given back unless the attempt fails.
+    let mut keys: Vec<(String, u32)> = Vec::new();
+    let mut account_key = None;
     if route.counts_failures {
-        let now = Instant::now();
-        let blocked = [(&address_key, PER_ADDRESS), (&account_key, PER_ACCOUNT)]
-            .into_iter()
-            .filter_map(|(key, limit)| {
-                key.as_ref()
-                    .and_then(|key| failures.retry_after(key, limit, now))
-            })
-            .max();
-        if let Some(wait) = blocked {
-            if let Some(email) = &email {
-                write_audit(
-                    &state,
-                    route.action,
-                    "denied",
-                    email,
-                    address.as_deref(),
-                    "blocked: too many failed attempts",
-                )
-                .await;
+        if let Some(address) = &address {
+            keys.push((format!("{}:address:{address}", route.action), PER_ADDRESS));
+        }
+        if let Some(email) = &email {
+            let key = format!("{}:account:{email}", route.action);
+            keys.push((key.clone(), PER_ACCOUNT));
+            account_key = Some(key);
+        }
+        if let Err(wait) = failures.reserve(&keys, Instant::now()) {
+            // One line per account and window: a flood of blocked requests must not flood the chain.
+            if let (Some(email), Some(key)) = (&email, &account_key) {
+                let once = (format!("logged:{key}"), 1);
+                if failures.reserve(&[once], Instant::now()).is_ok() {
+                    audit_later(
+                        &state,
+                        route.action,
+                        "denied",
+                        email.clone(),
+                        address.clone(),
+                        "blocked: too many failed attempts",
+                    );
+                }
             }
             return too_many(wait);
         }
@@ -274,33 +353,27 @@ pub async fn sign_in_guard(
     let response = next.run(request).await;
     let status = response.status();
 
-    if route.counts_failures
-        && matches!(
-            status,
-            StatusCode::UNAUTHORIZED
-                | StatusCode::FORBIDDEN
-                | StatusCode::NOT_FOUND
-                | StatusCode::GONE
-        )
-    {
-        let now = Instant::now();
-        for key in [&address_key, &account_key].into_iter().flatten() {
-            failures.record(key.clone(), now);
-        }
+    let failed = matches!(
+        status,
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE
+    );
+    if route.counts_failures && failed {
         if let Some(email) = &email {
-            write_audit(
+            audit_later(
                 &state,
                 route.action,
                 "denied",
-                email,
-                address.as_deref(),
+                email.clone(),
+                address.clone(),
                 "refused",
-            )
-            .await;
+            );
         }
         return response;
     }
-
+    // Not a failure: the slots go back, and a good sign-in forgets the account's failures.
+    for (key, _) in &keys {
+        failures.release(key);
+    }
     if !status.is_success() {
         return response;
     }
@@ -322,15 +395,14 @@ pub async fn sign_in_guard(
         .and_then(|value| value.get("user").cloned())
     {
         if let Some(email) = user.get("email").and_then(Value::as_str) {
-            write_audit(
+            audit_later(
                 &state,
                 route.action,
                 "success",
-                email,
-                address.as_deref(),
+                email.to_string(),
+                address.clone(),
                 "signed in",
-            )
-            .await;
+            );
         }
     }
     Response::from_parts(parts, Body::from(bytes))
@@ -340,35 +412,46 @@ pub async fn sign_in_guard(
 mod tests {
     use super::*;
 
+    fn key(name: &str, limit: u32) -> Vec<(String, u32)> {
+        vec![(name.to_string(), limit)]
+    }
+
     #[test]
     fn a_key_is_blocked_at_the_limit_and_free_after_the_window() {
         let failures = Failures::default();
         let start = Instant::now();
-        for _ in 0..PER_ACCOUNT - 1 {
-            failures.record("k".into(), start);
+        for _ in 0..PER_ACCOUNT {
+            assert!(failures.reserve(&key("k", PER_ACCOUNT), start).is_ok());
         }
-        assert_eq!(failures.retry_after("k", PER_ACCOUNT, start), None);
-        failures.record("k".into(), start);
         let wait = failures
-            .retry_after("k", PER_ACCOUNT, start)
-            .expect("blocked at the limit");
+            .reserve(&key("k", PER_ACCOUNT), start)
+            .expect_err("blocked at the limit");
         assert!(wait > 0 && wait <= WINDOW.as_secs());
-        assert_eq!(
-            failures.retry_after("k", PER_ACCOUNT, start + WINDOW + Duration::from_secs(1)),
-            None
-        );
+        let later = start + WINDOW + Duration::from_secs(1);
+        assert!(failures.reserve(&key("k", PER_ACCOUNT), later).is_ok());
     }
 
     #[test]
-    fn a_new_window_starts_after_the_old_one_ends() {
+    fn parallel_attempts_cannot_all_pass_before_any_is_counted() {
         let failures = Failures::default();
-        let start = Instant::now();
-        for _ in 0..PER_ACCOUNT {
-            failures.record("k".into(), start);
-        }
-        let later = start + WINDOW + Duration::from_secs(1);
-        failures.record("k".into(), later);
-        assert_eq!(failures.retry_after("k", PER_ACCOUNT, later), None);
+        let now = Instant::now();
+        let passed = (0..100)
+            .filter(|_| failures.reserve(&key("k", PER_ACCOUNT), now).is_ok())
+            .count();
+        assert_eq!(passed, PER_ACCOUNT as usize);
+    }
+
+    #[test]
+    fn a_slot_given_back_is_free_again_and_a_blocked_key_takes_nothing() {
+        let failures = Failures::default();
+        let now = Instant::now();
+        assert!(failures.reserve(&key("a", 1), now).is_ok());
+        failures.release("a");
+        assert!(failures.reserve(&key("a", 1), now).is_ok());
+        // `a` is full, so a request that also names `b` takes nothing on `b`.
+        let both = vec![("a".to_string(), 1), ("b".to_string(), 1)];
+        assert!(failures.reserve(&both, now).is_err());
+        assert!(failures.reserve(&key("b", 1), now).is_ok());
     }
 
     #[test]
@@ -376,19 +459,69 @@ mod tests {
         let failures = Failures::default();
         let now = Instant::now();
         for _ in 0..PER_ACCOUNT {
-            failures.record("k".into(), now);
+            assert!(failures.reserve(&key("k", PER_ACCOUNT), now).is_ok());
         }
         failures.clear("k");
-        assert_eq!(failures.retry_after("k", PER_ACCOUNT, now), None);
+        assert!(failures.reserve(&key("k", PER_ACCOUNT), now).is_ok());
     }
 
     #[test]
-    fn the_map_never_grows_past_its_cap() {
+    fn a_full_map_drops_its_oldest_key_and_still_counts_the_new_one() {
         let failures = Failures::default();
-        let now = Instant::now();
-        for index in 0..MAX_KEYS + 50 {
-            failures.record(format!("key-{index}"), now);
+        let start = Instant::now();
+        for index in 0..MAX_KEYS {
+            let at = start + Duration::from_millis(index as u64);
+            assert!(failures
+                .reserve(&key(&format!("key-{index}"), 1), at)
+                .is_ok());
         }
+        let now = start + Duration::from_secs(1);
+        assert!(failures.reserve(&key("fresh", 1), now).is_ok());
         assert_eq!(failures.lock().len(), MAX_KEYS);
+        assert!(failures.reserve(&key("fresh", 1), now).is_err(), "counted");
+        assert!(
+            failures.lock().get("key-0").is_none(),
+            "the oldest was dropped"
+        );
+    }
+
+    #[test]
+    fn an_ipv6_client_is_counted_by_its_prefix() {
+        let a: IpAddr = "2001:db8:1:2:aaaa::1".parse().expect("address");
+        let b: IpAddr = "2001:db8:1:2:bbbb::9".parse().expect("address");
+        let c: IpAddr = "2001:db8:1:3::1".parse().expect("address");
+        assert_eq!(address_label(a), address_label(b));
+        assert_ne!(address_label(a), address_label(c));
+        assert_eq!(
+            address_label("192.0.2.7".parse().expect("address")),
+            "192.0.2.7"
+        );
+    }
+
+    #[test]
+    fn a_private_peer_that_forwards_is_a_proxy_nobody_told_us_about() {
+        let mut request = Request::new(Body::empty());
+        request.extensions_mut().insert(ConnectInfo(
+            "10.0.0.5:4000".parse::<SocketAddr>().expect("peer"),
+        ));
+        assert_eq!(client_address(&request).as_deref(), Some("10.0.0.5"));
+        request
+            .headers_mut()
+            .insert("x-forwarded-for", HeaderValue::from_static("203.0.113.9"));
+        assert_eq!(
+            client_address(&request),
+            None,
+            "one address for everyone: no address limit"
+        );
+
+        // A public peer that sends the header is only a client that sends a header.
+        let mut direct = Request::new(Body::empty());
+        direct.extensions_mut().insert(ConnectInfo(
+            "198.51.100.4:4000".parse::<SocketAddr>().expect("peer"),
+        ));
+        direct
+            .headers_mut()
+            .insert("x-forwarded-for", HeaderValue::from_static("203.0.113.9"));
+        assert_eq!(client_address(&direct).as_deref(), Some("198.51.100.4"));
     }
 }
