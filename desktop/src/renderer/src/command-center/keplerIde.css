@@ -3259,7 +3259,8 @@ button.kp-list-row:hover {
   display: none;
 }
 
-@media (max-width: 1023px) {
+/* Keep in step with LEFT_OVERLAY_MAX. */
+@media (max-width: 819px) {
   .kp-mobile-backdrop.left-open {
     display: block;
     position: fixed;

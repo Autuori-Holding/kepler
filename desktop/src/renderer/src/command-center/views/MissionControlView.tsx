@@ -93,6 +93,8 @@ import {
   LEFT_WIDTH_MAX,
   LEFT_WIDTH_MIN,
   RIGHT_WIDTH_MAX,
+  LEFT_OVERLAY_MAX,
+  RIGHT_OVERLAY_MAX,
   RIGHT_WIDTH_MIN,
   TERMINAL_HEIGHT_MAX,
   TERMINAL_HEIGHT_MIN,
@@ -100,8 +102,10 @@ import {
   clampRightWidth,
   clampTerminalHeight,
   deriveRightContext,
+  leftIsOverlay,
   matchWorkspaceShortcut,
   parseLayoutPrefs,
+  rightIsOverlay,
   serializeLayoutPrefs,
   toggleNavGroup,
   type LeftNavGroupKey,
@@ -398,8 +402,8 @@ export function MissionControlView({
   const [layoutPrefs, setLayoutPrefs] = useState<WorkspaceLayoutPrefs>(() => {
     try {
       const parsed = parseLayoutPrefs(window.localStorage.getItem(LAYOUT_STORAGE_KEY));
-      const narrowLeft = window.matchMedia('(max-width: 819px)').matches;
-      const narrowRight = window.matchMedia('(max-width: 1019px)').matches;
+      const narrowLeft = leftIsOverlay();
+      const narrowRight = rightIsOverlay();
       if (narrowLeft) return { ...parsed, leftOpen: false, rightOpen: false };
       if (narrowRight) return { ...parsed, rightOpen: false };
       return parsed;
@@ -420,8 +424,8 @@ export function MissionControlView({
   const [selectedRouteId, setSelectedRouteId] = useState<string | undefined>(layoutPrefs.routeId);
 
   useEffect(() => {
-    const leftMq = window.matchMedia('(max-width: 819px)');
-    const rightMq = window.matchMedia('(max-width: 1019px)');
+    const leftMq = window.matchMedia(`(max-width: ${LEFT_OVERLAY_MAX}px)`);
+    const rightMq = window.matchMedia(`(max-width: ${RIGHT_OVERLAY_MAX}px)`);
     const onLeftChange = (e: MediaQueryListEvent) => {
       if (e.matches) {
         setLayoutPrefs((prev) => (prev.leftOpen ? { ...prev, leftOpen: false } : prev));
@@ -519,7 +523,7 @@ export function MissionControlView({
       setWorkflowsOpened(true);
       setLayoutPrefs((prev) => ({ ...prev, rightTab: 'inspector' }));
     }
-    if (window.matchMedia('(max-width: 819px)').matches) {
+    if (leftIsOverlay()) {
       setLayoutPrefs((prev) => (prev.leftOpen ? { ...prev, leftOpen: false } : prev));
     }
   }, [requestedView, navigationRevision]);
@@ -561,7 +565,7 @@ export function MissionControlView({
       setBrowserUrl(url);
       setBrowserUrlSeq((v) => v + 1);
     }
-    if (window.matchMedia('(max-width: 1019px)').matches) {
+    if (leftIsOverlay()) {
       setSidebarOpen(false);
     }
     setBrowserOpen(true);
@@ -863,9 +867,9 @@ export function MissionControlView({
         setSelectedPlanId(null);
         onNavigate('mission_control');
       } else if (e.key === 'Escape') {
-        if (window.matchMedia('(max-width: 819px)').matches && sidebarOpen) {
+        if (leftIsOverlay() && sidebarOpen) {
           setSidebarOpen(false);
-        } else if (window.matchMedia('(max-width: 1019px)').matches && rightOpen) {
+        } else if (rightIsOverlay() && rightOpen) {
           setBrowserOpen(false);
           setRightOpen(false);
         }
@@ -2564,7 +2568,7 @@ export function MissionControlView({
   useEffect(() => {
     const openSession = (): void => {
       if (activeView !== 'agents' || centerMode !== 'agents') onNavigate('agents', 'team');
-      if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+      if (leftIsOverlay()) setSidebarOpen(false);
     };
     window.addEventListener(OPEN_SESSION_EVENT, openSession);
     return () => window.removeEventListener(OPEN_SESSION_EVENT, openSession);
@@ -2713,7 +2717,7 @@ export function MissionControlView({
           onNavigate(view, tab);
           // The chat keeps the same view while the board is up: bring it back explicitly.
           if (view === 'orchestrator' || view === 'mission_control') setCenterMode('agent_thread');
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onSetCenterMode={(mode) => {
           if (mode === 'editor') {
@@ -2736,7 +2740,7 @@ export function MissionControlView({
           } else {
             onNavigate('mission_control');
           }
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onStartNewMission={(projectId, repoId) => {
           if (projectId !== undefined) handleSelectProjectContext(projectId || null);
@@ -2745,11 +2749,11 @@ export function MissionControlView({
           setSelectedWorkflowId(null);
           setSelectedPlanId(null);
           onNavigate('mission_control');
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenMission={(kind, id) => {
           openMissionItem(kind, id);
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onFocusSession={(session) => {
           setSelectedSessionId(session.id);
@@ -2758,12 +2762,12 @@ export function MissionControlView({
         }}
         onOpenProjectSpace={(projectId) => {
           onOpenProjectSpace(projectId);
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenProjectTasks={(projectId) => {
           handleSelectProjectContext(projectId);
           onOpenContext({ kind: 'tasks', projectId });
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onRenameProject={handleRenameProject}
         onArchiveProject={handleArchiveProject}
@@ -2771,7 +2775,7 @@ export function MissionControlView({
         onSelectVertical={(verticalId) => {
           setSelectedVerticalId(verticalId);
           onNavigate('mission_control');
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onBindVerticalCli={(verticalId, cliId) => void handleBindVerticalCli(verticalId, cliId)}
         onQuickLaunchVertical={(vertical) => void handleQuickLaunchVertical(vertical)}
@@ -2779,16 +2783,16 @@ export function MissionControlView({
         onSpawnSquad={() => void handleSpawnParallelSquad()}
         onOpenAgentStudio={(mode) => {
           openAgentStudio(mode);
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenSettingsDialog={(tab) => {
           if (tab) setSettingsDialogTab(tab);
           setSettingsDialogOpen(true);
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenWorkspaceOnboarding={() => {
           setNewProjectOpen(true);
-          if (window.matchMedia('(max-width: 819px)').matches) setSidebarOpen(false);
+          if (leftIsOverlay()) setSidebarOpen(false);
         }}
         pinnedSessionIds={pinnedSessionIds}
         onRenameConversation={handleRenameConversation}
@@ -2864,7 +2868,7 @@ export function MissionControlView({
             setInspectorOpen(true);
           }}
           onExpandLeft={() => {
-            if (window.matchMedia('(max-width: 1019px)').matches) {
+            if (leftIsOverlay()) {
               setBrowserOpen(false);
               setRightOpen(false);
             }
@@ -2879,7 +2883,7 @@ export function MissionControlView({
             } else {
               const next = !rightOpen;
               if (next) {
-                if (window.matchMedia('(max-width: 1019px)').matches) setSidebarOpen(false);
+                if (leftIsOverlay()) setSidebarOpen(false);
                 setRequestedPanelView('home');
                 setPanelViewRevision((v) => v + 1);
               }
@@ -2897,7 +2901,7 @@ export function MissionControlView({
             setBrowserOpen((prev) => {
               const next = !prev;
               if (next) {
-                if (window.matchMedia('(max-width: 1019px)').matches) setSidebarOpen(false);
+                if (leftIsOverlay()) setSidebarOpen(false);
                 setRightOpen(true);
               }
               return next;
@@ -4037,7 +4041,7 @@ export function MissionControlView({
                 initialUrl={browserUrl ?? editorPreview?.url}
                 initialUrlSeq={browserUrlSeq}
                 width={inspectorWidth}
-                obscured={paletteOpen || (sidebarOpen && window.matchMedia('(max-width: 819px)').matches)}
+                obscured={paletteOpen || (sidebarOpen && leftIsOverlay())}
                 sessionId={previewSession?.id}
                 baseCommitSha={previewSession?.baseCommitSha}
                 onEvidenceSaved={() => {

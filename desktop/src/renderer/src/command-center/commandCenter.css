@@ -6257,7 +6257,8 @@
   }
 }
 
-@media (max-width: 1023px) {
+/* The left sidebar floats over the work only below 820px; keep in step with LEFT_OVERLAY_MAX. */
+@media (max-width: 819px) {
   .kp-left.is-rail {
     display: none !important;
   }
@@ -6280,7 +6281,9 @@
     min-width: 0 !important;
     box-shadow: 12px 0 36px rgba(0, 0, 0, 0.32);
   }
+}
 
+@media (max-width: 1023px) {
   .kp-view-page {
     padding: var(--cc-space-4) var(--cc-space-3) var(--cc-space-8);
   }

@@ -38,6 +38,22 @@ export interface WorkspaceLayoutPrefs {
 
 export const LAYOUT_STORAGE_KEY = 'kepler:workspace-layout:v3';
 
+/**
+ * Widths at which a sidebar stops sharing the row and floats over the work. The stylesheets use the
+ * same numbers (`workspaceLayout.test.ts` fails when they drift): a sidebar that floats in CSS but
+ * counts as docked in code never closes after a choice and covers what the person was doing.
+ */
+export const LEFT_OVERLAY_MAX = 819;
+export const RIGHT_OVERLAY_MAX = 1023;
+
+export function leftIsOverlay(): boolean {
+  return window.matchMedia(`(max-width: ${LEFT_OVERLAY_MAX}px)`).matches;
+}
+
+export function rightIsOverlay(): boolean {
+  return window.matchMedia(`(max-width: ${RIGHT_OVERLAY_MAX}px)`).matches;
+}
+
 export const LEFT_WIDTH_MIN = 228;
 export const LEFT_WIDTH_MAX = 380;
 export const RIGHT_WIDTH_MIN = 300;
