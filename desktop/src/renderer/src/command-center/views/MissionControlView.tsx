@@ -495,8 +495,11 @@ export function MissionControlView({
   const [taskHost, setTaskHost] = useState<HTMLDivElement | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null);
+  const boardRequestedRef = useRef(false);
   useEffect(() => {
-    setCenterMode(requestedView === 'mission_control' ? 'agent_thread' : requestedView);
+    const board = boardRequestedRef.current && requestedView === 'mission_control';
+    boardRequestedRef.current = false;
+    setCenterMode(board ? 'board' : requestedView === 'mission_control' ? 'agent_thread' : requestedView);
     if (requestedView === 'editor') setEditorOpened(true);
     if (requestedView === 'workflows' || requestedView === 'automations') {
       setWorkflowsOpened(true);
@@ -2706,7 +2709,14 @@ export function MissionControlView({
             setRightTab('inspector');
             onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
           } else if (mode === 'board') {
-            setCenterMode('board');
+            if (requestedView === 'mission_control') {
+              setCenterMode('board');
+            } else {
+              // From Brain, Cloud or the Market the view must change too, or the old destination stays lit
+              // and clicking it again does nothing. The requested view resets the center mode, so ask first.
+              boardRequestedRef.current = true;
+              onNavigate('mission_control');
+            }
           } else if (mode === 'plugins') {
             onNavigate('plugins', 'main');
           } else {
@@ -2974,6 +2984,7 @@ export function MissionControlView({
                   repositories={repositories}
                   projectId={effectiveFocusedProjectId ?? activeProjects[0]?.id}
                   onToast={onToast}
+                  onNewProject={() => setNewProjectOpen(true)}
                   onWorkspaceCreated={async () => {
                     await loadData();
                     await onRefresh();

@@ -66,7 +66,7 @@ function Item({ icon, name, description, onClick, action }: { icon: ReactNode; n
 
 export function MarketSections<C extends Card>({ scope, query, cards, renderCard, loading, skills, mcpServers, onRefreshStore, onAddPlugin, onToast, canGovern, onManageRules, onManageMcp }: Props<C>): ReactElement {
   const agents = useAgentStore(onToast);
-  const [opened, setOpened] = useState<Record<string, boolean>>({ plugins: true });
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState('');
   const [shownAgents, setShownAgents] = useState(PAGE);
   const [skillFilter, setSkillFilter] = useState<'all' | 'builtin' | 'added'>('all');

@@ -2,7 +2,7 @@
 // The conversation menu in the sidebar must open beside its button even when the list scrolls,
 // which is why it is positioned fixed from the button instead of absolutely inside the scroller.
 import { describe, expect, it, vi } from 'vitest';
-import { conversationMenuAnchor } from './menuAnchor';
+import { conversationMenuAnchor, fixedMenuStyle } from './menuAnchor';
 
 function buttonAt(top: number, height: number, right = 240): HTMLElement {
   return {
@@ -34,5 +34,17 @@ describe('conversation menu anchor', () => {
     vi.stubGlobal('innerWidth', 1440);
     const a = conversationMenuAnchor(buttonAt(100, 24, 30));
     expect(a.left).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('fixedMenuStyle', () => {
+  it('pins the menu by its left edge and releases the right one so it keeps its own width', () => {
+    const style = fixedMenuStyle({ top: 40, left: 33, minWidth: 180, placement: 'below' });
+    expect(style).toMatchObject({ position: 'fixed', top: 40, left: 33, right: 'auto', minWidth: 180 });
+  });
+
+  it('lets a caller choose the minimum width and gives no style without an anchor', () => {
+    expect(fixedMenuStyle({ top: 1, left: 2, minWidth: 180, placement: 'above' }, 200)?.minWidth).toBe(200);
+    expect(fixedMenuStyle(null)).toBeUndefined();
   });
 });

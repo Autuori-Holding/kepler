@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { isLeftNavActive } from '../leftNavActive';
+import { splitProjectGroups } from '../projectGroupSplit';
 import {
   Archive,
   ArrowLeft,
@@ -53,7 +55,7 @@ import type { AutCirThemeDefinition } from '../themes';
 import type { LeftNavGroupKey } from '../workspaceLayout';
 import type { AgentStudioMode } from './AgentVerticalizerModal';
 import type { SettingsHubTab } from '../views/SettingsHubView';
-import { conversationMenuAnchor, type MenuAnchor } from '../menuAnchor';
+import { conversationMenuAnchor, fixedMenuStyle, type MenuAnchor } from '../menuAnchor';
 import { WorkingNow } from './WorkingNow';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
@@ -230,10 +232,6 @@ export function KeplerLeftSidebar({
   }, [workspaceGroups, pinnedSessionIds]);
 
 
-  const projectIdsWithRuns = useMemo(
-    () => new Set(runs.map((run) => run.projectId).filter((id): id is string => Boolean(id))),
-    [runs],
-  );
   const projectGroups = useMemo(
     () =>
       workspaceGroups
@@ -245,34 +243,13 @@ export function KeplerLeftSidebar({
     () => new Set(projects.filter((project) => project.status === 'archived').map((project) => project.id)),
     [projects],
   );
-  const activeProjectGroups = projectGroups.filter(
-    (group) =>
-      !group.projectId ||
-      (!archivedProjectIds.has(group.projectId) && projectIdsWithRuns.has(group.projectId)) ||
-      group.projectId === focusedProjectId,
-  );
-  const archivedProjectGroups = projectGroups.filter(
-    (group) =>
-      Boolean(group.projectId) &&
-      !activeProjectGroups.some((active) => active.id === group.id),
+  const { active: activeProjectGroups, archived: archivedProjectGroups } = splitProjectGroups(
+    projectGroups,
+    archivedProjectIds,
+    focusedProjectId,
   );
 
-  const isNavActive = (id: string): boolean => {
-    if (id === 'brain') return activeView === 'brain';
-    if (id === 'orchestrator') return centerMode !== 'board' && (activeView === 'mission_control' || centerMode === 'agent_thread');
-    if (id === 'agents') return activeView === 'agents' || centerMode === 'agents' || orchestratorOpen;
-    if (id === 'board') return centerMode === 'board';
-    if (id === 'automations') {
-      return centerMode === 'automations' || centerMode === 'workflows' || activeView === 'automations';
-    }
-    if (id === 'plugins') {
-      return !orchestratorOpen && (centerMode === 'plugins' || activeView === 'plugins');
-    }
-    if (id === 'editor') return centerMode === 'editor';
-    if (id === 'projects') return activeView === 'projects';
-    if (id === 'settings') return activeView === 'settings';
-    return activeView === id;
-  };
+  const isNavActive = (id: string): boolean => isLeftNavActive(id, { activeView, centerMode, orchestratorOpen });
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -396,11 +373,7 @@ export function KeplerLeftSidebar({
                 className="kp-conv-popover"
                 role="menu"
                 data-placement={menuAnchor?.placement ?? 'below'}
-                style={
-                  menuAnchor
-                    ? { position: 'fixed', top: menuAnchor.top, left: menuAnchor.left, minWidth: menuAnchor.minWidth }
-                    : undefined
-                }
+                style={fixedMenuStyle(menuAnchor)}
               >
                 {onPinConversation && (
                   <button
@@ -525,6 +498,15 @@ export function KeplerLeftSidebar({
             title="Orchestrator chat"
           >
             <Network size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`kp-nav-item ${isNavActive('cloud') ? 'active' : ''}`}
+            onClick={() => onNavigateView('cloud', 'overview')}
+            aria-label="Cloud"
+            title="Cloud"
+          >
+            <Cloud size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -664,11 +646,7 @@ export function KeplerLeftSidebar({
             className="kp-conv-popover kp-project-popover"
             role="menu"
             data-placement={menuAnchor?.placement ?? 'below'}
-            style={
-              menuAnchor
-                ? { position: 'fixed', top: menuAnchor.top, left: menuAnchor.left, minWidth: 200 }
-                : undefined
-            }
+            style={fixedMenuStyle(menuAnchor, 200)}
           >
             <button
               type="button"
@@ -899,6 +877,17 @@ export function KeplerLeftSidebar({
               <span className="kp-ag-nav-row-label">Orchestrator</span>
             </span>
           </button>
+          <button
+            type="button"
+            className={`kp-ag-nav-row ${isNavActive('cloud') ? 'active' : ''}`}
+            onClick={() => onNavigateView('cloud', 'overview')}
+            title="Cloud: servers, deploys and billing in one place"
+          >
+            <span className="kp-ag-nav-row-left">
+              <Cloud size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Cloud</span>
+            </span>
+          </button>
         </nav>
 
         {/* Pinned Conversations (Clean typography, short relative time, zero status dots) */}
@@ -972,51 +961,6 @@ export function KeplerLeftSidebar({
                   <div className="kp-ag-tree">{archivedProjectGroups.map(renderProjectGroup)}</div>
                 </details>
               )}
-            </div>
-          )}
-        </section>
-
-        {/* Cloud infrastructure: read-only first slice (OVH status and configuration). */}
-        <section className="kp-ag-section" aria-label="Cloud">
-          <div className="kp-ag-section-head">
-            <button
-              type="button"
-              className="kp-ag-section-toggle"
-              aria-expanded={!collapsedGroups.cloud}
-              onClick={() => onToggleGroup('cloud')}
-            >
-              <span>Cloud</span>
-              {collapsedGroups.cloud ? (
-                <ChevronRight size={12} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={12} aria-hidden="true" />
-              )}
-            </button>
-          </div>
-          {!collapsedGroups.cloud && (
-            <div className="kp-ag-tree">
-              {(
-                [
-                  ['overview', 'Overview'],
-                  ['ovh', 'OVH'],
-                  ['gcp', 'GCP'],
-                  ['deploys', 'Deploys'],
-                  ['billing', 'Billing'],
-                ] as const
-              ).map(([tab, label]) => (
-                <button
-                  key={tab}
-                  type="button"
-                  className="kp-ag-nav-row"
-                  onClick={() => onNavigateView('cloud', tab)}
-                  title={`Cloud ${label}`}
-                >
-                  <span className="kp-ag-nav-row-left">
-                    {tab === 'overview' && <Cloud size={15} aria-hidden="true" />}
-                    <span className="kp-ag-nav-row-label">{label}</span>
-                  </span>
-                </button>
-              ))}
             </div>
           )}
         </section>

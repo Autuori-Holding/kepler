@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
+import { teamBlocker } from './teamDialogRules';
 import { Check, X } from 'lucide-react';
 import { useModalFocus } from '../modalFocus';
 import type { AgentSkill, EngineeringVertical, Project, TeamAssignableAgent, TeamView } from '../../../../shared/commandCenter';
@@ -81,6 +82,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
 
   const target = project ?? created;
   const workers = choice.workerIds.filter((id) => id !== choice.leadId && id !== choice.reviewerId);
+  const blocker = teamBlocker({ loaded: Boolean(agents), hasProject: Boolean(project), name, workerCount: workers.length });
   const ready = Boolean(agents && choice.leadId && workers.length > 0 && (project || name.trim().length >= 2));
 
   async function save(event: FormEvent): Promise<void> {
@@ -226,6 +228,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
             </select>
           </label>
           <span>{workers.length} {workers.length === 1 ? 'worker' : 'workers'}</span>
+          {blocker && <span className="kp-team-hint" role="status">{blocker}</span>}
           <button type="submit" className="kp-ws-primary" disabled={!ready || busy}>
             {busy ? 'Saving…' : project ? 'Save team' : 'Create team'}
           </button>

@@ -13,6 +13,7 @@ import { VaultTree } from '../components/vault/VaultTree';
 import './brainVault.css';
 
 // The editor and its Markdown parser load when a note is first opened.
+const VaultImport = lazy(() => import('../components/vault/VaultImport').then((m) => ({ default: m.VaultImport })));
 const NoteEditor = lazy(() => import('../components/vault/NoteEditor').then((m) => ({ default: m.NoteEditor })));
 
 export interface BrainFocus {
@@ -196,6 +197,11 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
               <Search size={13} aria-hidden="true" />
               <input type="search" aria-label="Search notes" placeholder="Search text or #tag" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
+            {projectId && (
+              <Suspense fallback={null}>
+                <VaultImport projectId={projectId} vaults={vaults} notes={notes} onDone={load} onToast={onToast} />
+              </Suspense>
+            )}
             {needle ? (
               <ul className="kp-vault-results">
                 {results.length === 0 && <li>Nothing found.</li>}
