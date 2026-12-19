@@ -214,10 +214,13 @@ export async function loadInitialWorkspaceSession(desktop: boolean): Promise<{
     if (exchanged) user = exchanged.user;
     if (!user) {
       try {
-        const me = await api.getMe();
-        user = me.user;
+        // The session cookie is HttpOnly, so the page cannot read it; the server turns it back into
+        // the session after a reload. Without a cookie this is a 401 and the login view renders.
+        const session = await api.restoreSession();
+        setSessionToken(session.token);
+        user = session.user;
       } catch {
-        // Not authenticated via HttpOnly session cookie yet; login view will render.
+        // No session cookie, or it expired.
       }
     }
   }
@@ -502,6 +505,8 @@ export const api = {
       body: JSON.stringify(body),
     }),
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+  /** Asks who the session cookie signs in, so a reloaded page carries on instead of asking for a password. */
+  restoreSession: () => request<{ token: string; user: UserPublic }>('/auth/session', { method: 'POST' }),
   getMe: () => request<{ user: UserPublic; organization: Organization; teams: Team[] }>('/auth/me'),
   startOidcLogin: (provider: 'github' | 'google' | 'okta') =>
     request<{ ok: boolean; provider: string; authorizationUrl: string; state: string }>(`/auth/oidc/start/${provider}`),

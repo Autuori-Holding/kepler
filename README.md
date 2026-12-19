@@ -86,6 +86,10 @@ The first visit creates the owner account. Registration closes itself once an ow
 `KEPLER_ALLOW_SIGNUP=true` on a server that should let people create additional organizations, or
 `KEPLER_ALLOW_SIGNUP=false` to keep registration closed even before the first owner is claimed.
 
+The browser keeps its session in an `HttpOnly` `SameSite=Strict` cookie, so a reload does not sign
+you out. Behind an HTTPS proxy the cookie gets `Secure` from `X-Forwarded-Proto`; set
+`KEPLER_COOKIE_SECURE=true` when the proxy does not send it. See decision 0003.
+
 For GitHub reads, Kepler can use a read-only GitHub App instead of a personal token. Set
 `KEPLER_GITHUB_APP_ID`, `KEPLER_GITHUB_APP_INSTALLATION_ID` and either
 `KEPLER_GITHUB_APP_PRIVATE_KEY` (base64url PKCS8 RSA) or `KEPLER_GITHUB_APP_PRIVATE_KEY_FILE`;
