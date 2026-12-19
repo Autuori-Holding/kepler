@@ -19,6 +19,7 @@ import type {
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { formatRelativeTime, humanStatus } from '../agentManagerHelpers';
+import { daemonLine, mandateLabel, mandateWhy } from '../mandateText';
 import { api } from '../apiClient';
 import { EmptyStateCard, SideSheet, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
@@ -216,16 +217,14 @@ export function AutomationsView({
                       <span>Headless Continuity Daemon</span>
                     </h2>
                     <span className="cc-panel-sub">
-                      Worker PID <span className="cc-mono">{runtime.daemonState.workerPid}</span> · Mode{' '}
-                      <span className="cc-mono">{runtime.daemonState.mode}</span> ·{' '}
-                      <span className="cc-num">{runtime.daemonState.ticksCompleted}</span> ticks ·{' '}
-                      <span className="cc-num">{runtime.daemonState.processedIdempotencyKeysCount}</span> keys
+                      {daemonLine(runtime.daemonState)}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <StepStateBadge
                       status={runtime.daemonState.enabled ? 'verified' : 'blocked'}
                       detail={runtime.daemonState.enabled ? 'Active' : 'Paused'}
+                      label={runtime.daemonState.enabled ? 'Active' : 'Paused'}
                     />
                     {runtime.canGovern && (
                       <>
@@ -300,12 +299,14 @@ export function AutomationsView({
                           <StepStateBadge
                             status={m.status === 'active' ? 'verified' : 'blocked'}
                             detail={humanStatus(m.status)}
+                            label={mandateLabel(m.status)}
                           />
                         </div>
                         <div className="cc-row-meta cc-num">
                           <span className="cc-mono">{m.repositoryFullName}</span> · Cycles {m.cyclesCompleted} · Signals{' '}
                           {m.signalsDetectedTotal} · Budget ${m.spentBudgetUsd.toFixed(2)}/${m.maxCycleBudgetUsd}
                         </div>
+                        {mandateWhy(m) && <div className="cc-row-meta" style={{ marginTop: 2 }}>{mandateWhy(m)}</div>}
                         {m.lastCycleSummary && (
                           <div className="cc-row-meta" style={{ marginTop: 2 }}>{m.lastCycleSummary}</div>
                         )}

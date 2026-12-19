@@ -9,6 +9,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { backgroundTaskStatus } from '../backgroundTasks';
 import { showsWorkflowProperties } from '../rightPanelRules';
 import {
   Activity,
@@ -759,12 +760,13 @@ export function KeplerRightSidebar({
 
     for (const t of context.projectTasks) {
       const key = `task-${t.id}`;
-      if (seen.has(key)) continue;
+      const status = backgroundTaskStatus(t.status);
+      if (!status || seen.has(key)) continue;
       seen.add(key);
       list.push({
         id: key,
         label: t.title,
-        status: t.status === 'blocked' ? 'failed' : t.status === 'done' ? 'done' : 'running',
+        status,
         actionKind: 'automations',
       });
     }

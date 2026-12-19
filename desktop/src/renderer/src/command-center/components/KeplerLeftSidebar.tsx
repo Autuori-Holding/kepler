@@ -881,7 +881,7 @@ export function KeplerLeftSidebar({
             type="button"
             className={`kp-ag-nav-row ${isNavActive('cloud') ? 'active' : ''}`}
             onClick={() => onNavigateView('cloud', 'overview')}
-            title="Cloud: servers, deploys and billing in one place"
+            title="Cloud: servers and deploys in one place"
           >
             <span className="kp-ag-nav-row-left">
               <Cloud size={15} aria-hidden="true" />
