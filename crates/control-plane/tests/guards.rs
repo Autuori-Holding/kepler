@@ -16695,3 +16695,30 @@ async fn listed_chats(server: &Server, token: &str) -> Vec<Value> {
     assert_eq!(status, StatusCode::OK, "{listed}");
     listed["chats"].as_array().cloned().unwrap_or_default()
 }
+
+guarded_test! {
+#[tokio::test]
+async fn teamswarm_state_needs_an_account_and_says_when_it_is_not_set_up() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/teamswarm/state", None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let owner = server.register().await;
+    let (status, state) = server
+        .call(
+            Method::GET,
+            "/api/v1/teamswarm/state",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(state["configured"], false);
+    assert_eq!(state["ok"], false);
+    assert!(state["state"].is_null());
+}
+}
