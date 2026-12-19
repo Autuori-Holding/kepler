@@ -1,6 +1,7 @@
-import { type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, type ReactElement, type ReactNode } from 'react';
 import type { Project } from '../../../../shared/commandCenter';
-import { FirstRunCard } from './FirstRunCard';
+// Only the first conversation of an empty Brain needs it, so it stays out of the main bundle.
+const FirstRunCard = lazy(() => import('./FirstRunCard').then((module) => ({ default: module.FirstRunCard })));
 import { KeplerMark } from '../KeplerBrand';
 
 export interface ActiveWorkspaceCanvasProps {
@@ -23,9 +24,13 @@ export function ActiveWorkspaceCanvas({ currentProject, userName, composerElemen
         {projectsRow}
       </div>
       <section className="kp-chat-dock" aria-label="Agent chat composer">
-        {currentProject && <FirstRunCard projectId={currentProject.id} projectName={currentProject.name} />}
         {composerElement}
         {mcpOptionsElement}
+        {currentProject && (
+          <Suspense fallback={null}>
+            <FirstRunCard projectId={currentProject.id} projectName={currentProject.name} />
+          </Suspense>
+        )}
       </section>
     </div>
   );

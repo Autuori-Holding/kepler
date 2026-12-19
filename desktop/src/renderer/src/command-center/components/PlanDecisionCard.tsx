@@ -38,6 +38,13 @@ function specialistName(id: string, verticals: EngineeringVertical[]): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Worker';
 }
 
+/** `code` in a sentence as code, with no backticks left on screen. */
+export function withInlineCode(text: string): ReactNode[] {
+  return text.split(/(`[^`]+`)/g).map((part, index) =>
+    part.length > 2 && part.startsWith('`') && part.endsWith('`') ? <code key={index}>{part.slice(1, -1)}</code> : part,
+  );
+}
+
 /** A plan as a decision: what will change, who does it, how it is checked, and one button. */
 export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange, runId }: PlanDecisionCardProps): ReactElement {
   const [asking, setAsking] = useState(false);
@@ -64,7 +71,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                   <span>{name}</span>
                   {now && <span className="kp-decision-status" data-status={now.status}>{STATUS_LABEL[now.status] ?? now.status}</span>}
                 </div>
-                <p className="kp-decision-goal">{order.goal}</p>
+                <p className="kp-decision-goal">{withInlineCode(order.goal)}</p>
                 {now?.outcome && <p className="kp-decision-outcome">{now.outcome}</p>}
                 <div className="kp-decision-facts">
                   {order.files.map((file) => (

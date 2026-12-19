@@ -941,3 +941,11 @@
   .kp-needs-you-actions { justify-content: flex-start; margin-left: 0; }
   .kp-task-inspector-bar, .kp-hb-detail-actions { align-items: flex-start; }
 }
+
+.kp-decision-goal code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--cc-surface-2);
+  font-family: var(--cc-font-mono);
+  font-size: 0.88em;
+}

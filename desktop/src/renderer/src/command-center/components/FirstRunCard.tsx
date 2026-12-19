@@ -13,6 +13,8 @@ const QUESTIONS: Array<[keyof FirstRunAnswers, string, string]> = [
 
 export function FirstRunCard({ projectId, projectName }: { projectId: string; projectName: string }): ReactElement | null {
   const [visible, setVisible] = useState(false);
+  // Closed it is one quiet line under the composer; the three questions open on request.
+  const [open, setOpen] = useState(false);
   const [answers, setAnswers] = useState<FirstRunAnswers>({ style: '', never: '', purpose: '' });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -37,6 +39,27 @@ export function FirstRunCard({ projectId, projectName }: { projectId: string; pr
   if (!visible) return null;
 
   const notes = firstRunNotes(answers, projectName);
+
+  if (!open) {
+    return (
+      <div className="kp-first-run-line">
+        <button type="button" className="kp-first-run-open" onClick={() => setOpen(true)}>
+          Teach your agents how you work <span aria-hidden="true">·</span> <strong>Set up your Brain</strong>
+        </button>
+        <button
+          type="button"
+          className="kp-first-run-dismiss"
+          aria-label="Hide the Brain setup"
+          onClick={() => {
+            localStorage.setItem(DISMISSED, '1');
+            setVisible(false);
+          }}
+        >
+          ×
+        </button>
+      </div>
+    );
+  }
 
   async function save(event: FormEvent): Promise<void> {
     event.preventDefault();

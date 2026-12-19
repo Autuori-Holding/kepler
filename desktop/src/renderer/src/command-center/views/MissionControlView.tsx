@@ -4,6 +4,7 @@ import { WorkspaceBrowser } from './WorkspaceBrowser';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -83,6 +84,8 @@ import {
   toneForStatus,
   type ArtifactComment,
 } from '../agentManagerHelpers';
+import { composerProjectId } from '../composerProject';
+import { followBottom, isPinned } from '../threadScroll';
 import { INITIAL_REALTIME_STATUS, realtimeDetail, type RealtimeStatus } from '../realtimeStatus';
 import { AUTCIR_THEMES, getThemeById, type AutCirThemeId } from '../themes';
 import {
@@ -363,8 +366,19 @@ export function MissionControlView({
   const [liveDispatch, setLiveDispatch] = useState<StreamBrainDispatch | null>(null);
   const [sideQuestionTrigger, setSideQuestionTrigger] = useState<{ text: string; rev: number } | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
+  // The thread follows a streaming answer while the owner is at the bottom, and lets go when they scroll up.
+  const threadScrollRef = useRef<HTMLDivElement | null>(null);
+  const threadPinned = useRef(true);
+  const [threadAway, setThreadAway] = useState(false);
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>(INITIAL_REALTIME_STATUS);
   const realtimeConnected = realtimeStatus.connected;
+  useLayoutEffect(() => {
+    if (streaming) threadPinned.current = true;
+  }, [streaming, activeStreamSessionId]);
+  useLayoutEffect(() => {
+    const box = threadScrollRef.current;
+    if (box && followBottom(box, threadPinned.current)) setThreadAway(false);
+  }, [streamTurns, liveDelta, liveThinking, liveTools, liveArtifacts, liveDispatch, streamError, streaming]);
   const [storageStats, setStorageStats] = useState<{
     storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
     realtime: { connectedClients: number };
@@ -2348,7 +2362,7 @@ export function MissionControlView({
       machineId={machineId}
       onChangeMachineId={setMachineId}
       projects={projects}
-      projectId={activePlan?.projectId ?? repositories.find((r) => r.id === dockRepoId)?.projectId ?? (dockProjectId || adaptiveContext.currentProject?.id || '')}
+      projectId={composerProjectId([activePlan?.projectId, repositories.find((r) => r.id === dockRepoId)?.projectId, dockProjectId, adaptiveContext.currentProject?.id, effectiveFocusedProjectId, activeProjects[0]?.id])}
       onSelectProject={handleSelectProjectContext}
       onOpenFolder={canManage ? (path) => void openFolder(path) : undefined}
       selectedVerticalId={selectedVerticalId}
@@ -3140,7 +3154,15 @@ export function MissionControlView({
             {/* MODE 1B: ACTIVE MISSION CONVERSATION THREAD */}
             {centerMode === 'agent_thread' && (activeWorkflow || activePlan || hasStreamThread) && (
               <>
-                <div className="ag-thread-scroll">
+                <div
+                  className="ag-thread-scroll"
+                  ref={threadScrollRef}
+                  onScroll={(event) => {
+                    const pinned = isPinned(event.currentTarget);
+                    threadPinned.current = pinned;
+                    setThreadAway((away) => (away === !pinned ? away : !pinned));
+                  }}
+                >
                   <div className="ag-thread-inner">
                     {/* Live Streaming Central Brain Thread (Thinking, Tools, Plan & Diff Artifacts, Web Shell) */}
                     {hasStreamThread && (
@@ -3565,6 +3587,21 @@ export function MissionControlView({
                     ) : null}
                   </div>
                 </div>
+                {threadAway && (
+                  <div className="ag-jump">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const box = threadScrollRef.current;
+                        if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+                        threadPinned.current = true;
+                        setThreadAway(false);
+                      }}
+                    >
+                      <ChevronDown size={14} aria-hidden="true" /> Jump to latest
+                    </button>
+                  </div>
+                )}
 
                 <div className="ag-composer-dock">
                   <div className="ag-composer-dock-inner">{composerElement(true)}</div>
