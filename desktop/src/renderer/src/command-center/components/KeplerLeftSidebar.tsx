@@ -968,7 +968,7 @@ export function KeplerLeftSidebar({
               )}
               {archivedProjectGroups.length > 0 && (
                 <details className="kp-past-chats kp-ag-archive-projects">
-                  <summary>Archivio / Collegati ({archivedProjectGroups.length})</summary>
+                  <summary>Archived and linked ({archivedProjectGroups.length})</summary>
                   <div className="kp-ag-tree">{archivedProjectGroups.map(renderProjectGroup)}</div>
                 </details>
               )}

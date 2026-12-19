@@ -771,7 +771,7 @@ export function ProjectsReposView({
           )}
           {archivedProjects.length > 0 && !hasProjectQuery && (
             <details className="kp-past-chats kp-project-archive">
-              <summary>Archivio / Collegati ({archivedProjects.length})</summary>
+              <summary>Archived and linked ({archivedProjects.length})</summary>
               <div className="cc-row-meta" style={{ padding: '8px 0' }}>
                 These projects are outside active work.
               </div>

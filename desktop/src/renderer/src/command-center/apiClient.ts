@@ -135,6 +135,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The server answers errors in three shapes: `{ "error": "text" }` (Node era routes),
+ * `{ "code", "message" }` (sign-in and the Rust handlers) and `{ "error": { "message" } }` (billing).
+ * Reading only the first one showed "Request failed (HTTP 401)" for a wrong password.
+ */
+export function errorMessage(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const { error, message } = body as { error?: unknown; message?: unknown };
+  if (typeof message === 'string' && message.trim()) return message;
+  if (typeof error === 'string' && error.trim()) return error;
+  if (error && typeof error === 'object') {
+    const nested = (error as { message?: unknown }).message;
+    if (typeof nested === 'string' && nested.trim()) return nested;
+  }
+  return null;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('X-Kepler-Client', '1');
@@ -169,11 +186,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
   }
   if (status < 200 || status >= 300) {
-    const msg =
-      parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error: unknown }).error === 'string'
-        ? (parsed as { error: string }).error
-        : `Request failed (HTTP ${status})`;
-    throw new ApiError(status, msg);
+    throw new ApiError(status, errorMessage(parsed) ?? `Request failed (HTTP ${status})`);
   }
   return parsed as T;
 }
