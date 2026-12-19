@@ -29,6 +29,48 @@ pub fn binary() -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// Every model the CLI can reach, as `provider/model`, in its own order. Empty when the CLI is missing,
+/// slow or silent: the picker then offers only the CLI's default. The list is kept for a short while,
+/// because the picker asks on every open.
+pub async fn models() -> Vec<String> {
+    const KEEP: Duration = Duration::from_secs(120);
+    const LIMIT: Duration = Duration::from_secs(8);
+    static CACHE: std::sync::Mutex<Option<(Instant, Vec<String>)>> = std::sync::Mutex::new(None);
+    if let Some((at, list)) = CACHE.lock().ok().and_then(|cache| cache.clone()) {
+        if at.elapsed() < KEEP {
+            return list;
+        }
+    }
+    let Some(binary) = binary() else {
+        return Vec::new();
+    };
+    let output = tokio::time::timeout(
+        LIMIT,
+        Command::new(binary)
+            .arg("models")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await;
+    let list: Vec<String> = match output {
+        Ok(Ok(output)) if output.status.success() => String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.contains('/'))
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    };
+    if !list.is_empty() {
+        if let Ok(mut cache) = CACHE.lock() {
+            *cache = Some((Instant::now(), list.clone()));
+        }
+    }
+    list
+}
+
 /// The model spec for `-m`: `provider/model`, with the effort as a `#variant` suffix
 /// when the model does not already carry one.
 fn model_spec(model: &str, effort: Option<&str>) -> String {

@@ -1,6 +1,8 @@
 // The chat composer: where the work runs on top, what is typed in the middle, and below it the
 // pills that decide who answers and how much it may do by itself. Every choice here reaches the engine.
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -54,7 +56,9 @@ import type {
 import { AttachmentChip } from '../components/AttachmentChip';
 import { fitFiles } from '../attachmentFiles';
 import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
-import { activeModel, CliMenu, effortLabel, ModelMenu } from '../components/composer/ModelMenu';
+import { activeModel, CliMenu, effortLabel } from '../components/composer/ModelMenu';
+
+const ModelMenu = lazy(() => import('../components/composer/ModelMenuPanel').then((module) => ({ default: module.ModelMenu })));
 import { chatModelLabel, decodeChatModel, isOfferedChatModel } from '../composerCliChoices';
 import { initialVoiceState, stepVoice, stripWakePrefix, type VoiceEvent, type VoicePhase } from '../../../../shared/voiceSession';
 import { decodeSegmentToMono16k, encodeWavPcm16, rmsLevel } from '../../../../shared/voiceAudio';
@@ -833,19 +837,21 @@ export function AntigravityComposer({
         </ComposerMenu>
       )}
       {menu?.kind === 'model' && !single && (
-        <ModelMenu
-          anchor={menu.anchor}
-          onClose={closeMenu}
-          options={options}
-          modelId={selectedModelId}
-          onModel={onChangeModelId}
-          onCli={onChangeCliId}
-          effort={effort}
-          onEffort={onChangeEffort}
-          agentId={selectedAgentId}
-          onAgent={onChangeAgentId}
-          onOpenModelSettings={onOpenModelSettings}
-        />
+        <Suspense fallback={null}>
+          <ModelMenu
+            anchor={menu.anchor}
+            onClose={closeMenu}
+            options={options}
+            modelId={selectedModelId}
+            onModel={onChangeModelId}
+            onCli={onChangeCliId}
+            effort={effort}
+            onEffort={onChangeEffort}
+            agentId={selectedAgentId}
+            onAgent={onChangeAgentId}
+            onOpenModelSettings={onOpenModelSettings}
+          />
+        </Suspense>
       )}
       {menu?.kind === 'model' && single && (
         <CliMenu anchor={menu.anchor} onClose={closeMenu} catalog={herdrCatalog} cliId={dockCliId} onCli={(id) => { onChangeCliId(id); onChangeCliModel(''); }} model={cliModel} onModel={onChangeCliModel} effort={effort} onEffort={onChangeEffort} />
