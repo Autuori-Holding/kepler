@@ -114,7 +114,8 @@ export function SettingsHubView({
                   {organizationName} · Signed in as {currentUser.name} (<span className="cc-mono">{currentUser.role}</span>)
                 </span>
               </div>
-              {onLogout && (
+              {/* The dialog already has Sign out in its menu; the page has no menu, so it keeps this one. */}
+              {onLogout && variant !== 'dialog' && (
                 <button type="button" className="cc-btn cc-btn-sm" onClick={onLogout}>
                   <LogOut size={13} aria-hidden="true" />
                   <span>Sign out</span>

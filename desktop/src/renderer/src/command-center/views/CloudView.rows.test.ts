@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CloudOvhStatus } from '../../../../shared/commandCenter';
-import { statusRows } from './CloudView';
+import { CLOUD_TABS, statusRows } from './CloudView';
 
 const status: CloudOvhStatus = {
   status: 'ok',
@@ -24,5 +24,11 @@ describe('cloud host rows', () => {
     expect(rows.Arch).toBeUndefined();
     expect(Object.fromEntries(statusRows({ ...status, arch: true }))['Arch Linux']).toBe('yes');
     expect(JSON.stringify(rows)).not.toContain('x86_64');
+  });
+});
+
+describe('cloud tabs', () => {
+  it('offers only tabs that do something: no billing placeholder', () => {
+    expect(CLOUD_TABS.map(([id]) => id)).toEqual(['overview', 'ovh', 'gcp', 'deploys']);
   });
 });

@@ -275,9 +275,11 @@ export function SideSheet({
 export interface StepStateBadgeProps {
   status: string;
   detail?: string;
+  /** Replaces the generic word ("Blocked") when the state has a more exact one ("Paused"). */
+  label?: string;
 }
 
-export function StepStateBadge({ status, detail }: StepStateBadgeProps): ReactElement {
+export function StepStateBadge({ status, detail, label }: StepStateBadgeProps): ReactElement {
   const desc = describeStepState(status, detail);
   return (
     <span className={`kp-step-badge kp-step-badge--${desc.tone}`}>
@@ -287,7 +289,7 @@ export function StepStateBadge({ status, detail }: StepStateBadgeProps): ReactEl
       {desc.shape === 'shield' && <ShieldAlert size={13} aria-hidden="true" />}
       {desc.shape === 'spinner' && <Loader2 size={13} className="kp-spin" aria-hidden="true" />}
       {desc.shape === 'circle' && <Circle size={12} aria-hidden="true" />}
-      <span>{desc.label}</span>
+      <span>{label ?? desc.label}</span>
     </span>
   );
 }
