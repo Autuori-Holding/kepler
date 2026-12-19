@@ -117,9 +117,9 @@ fn read_folder(root: &Path) -> Option<(Vec<String>, String)> {
     Some((files, guide))
 }
 
-/// The context of one project, or `None` when it has no indexed folder to read.
-pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
-    let (name, root): (String, String) = sqlx::query_as(
+/// The project's name and its indexed folder, newest index first.
+async fn folder(pool: &PgPool, project_id: Uuid) -> Option<(String, String)> {
+    sqlx::query_as(
         "SELECT p.name, r.root_path FROM knowledge_repositories r \
          JOIN projects p ON p.id = r.project_id \
          WHERE r.project_id = $1 ORDER BY r.indexed_at DESC LIMIT 1",
@@ -128,11 +128,28 @@ pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<Stri
     .fetch_optional(pool)
     .await
     .map_err(|error| tracing::warn!(%error, "failed to find the project's folder"))
-    .ok()??;
+    .ok()?
+}
+
+/// The context of one project, or `None` when it has no indexed folder to read.
+pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
+    let (name, root) = folder(pool, project_id).await?;
     let (files, guide) = tokio::task::spawn_blocking(move || read_folder(Path::new(&root)))
         .await
         .ok()??;
     Some(compose(&name, &files, &guide, request))
+}
+
+/// The project's folder with every link resolved, when it is a git folder on this machine. This is
+/// the one place the model may read from.
+pub async fn root(pool: &PgPool, project_id: Uuid) -> Option<std::path::PathBuf> {
+    let (_, root) = folder(pool, project_id).await?;
+    tokio::task::spawn_blocking(move || {
+        let real = Path::new(&root).canonicalize().ok()?;
+        real.join(".git").exists().then_some(real)
+    })
+    .await
+    .ok()?
 }
 
 #[cfg(test)]

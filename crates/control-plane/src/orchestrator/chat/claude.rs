@@ -1,10 +1,13 @@
 //! Claude Code as a chat model: the conversation goes to `claude -p` on standard input and the
 //! owner's subscription pays for it, so no API key is read.
 //!
-//! The process is closed down to plain text: no tools, no MCP servers, no plugins, hooks or memory
-//! files. Text read from a project can reach the model here, and it must not be able to act.
+//! The process is closed down: no MCP servers, no plugins, hooks or memory files, and no tool that
+//! can change anything or reach the network. Text read from a project can reach the model here, and
+//! it must not be able to act. When the project has a folder on this machine the model may read it
+//! with `Read`, `Glob` and `Grep`, and only that folder; a picture the owner attached is sent as a
+//! picture. Everything that changes the project goes through the owner and the control plane.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -75,7 +78,59 @@ pub fn binary() -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-fn arguments(family: &str, effort: Option<&str>, system_prompt_file: &str) -> Vec<String> {
+/// Files that stay unreadable even inside the project: secrets and the repository's own store.
+const UNREADABLE: [&str; 11] = [
+    "**/.env*",
+    "**/.git/**",
+    "**/.ssh/**",
+    "**/.npmrc",
+    "**/.netrc",
+    "**/*.pem",
+    "**/*.key",
+    "**/id_rsa*",
+    "**/id_ed25519*",
+    "**/credentials*",
+    "**/secrets.*",
+];
+
+/// What the model is told when it may read the project.
+pub const READ_ACCESS_PROMPT: &str = "# Reading the project\nYou can read this project with the tools Read, Glob and Grep, and only this project: other folders, secrets and the `.git` folder are refused. You cannot change anything and you cannot run anything; Kepler's agents do that when the owner approves your plan. Before you order work on a file, read it, so the order names real functions and real lines. Read quietly: do not describe each tool call, answer once you know. Say plainly when a file was refused or does not exist.";
+
+/// The permission rules that confine the tools to one folder, or `None` when the folder's name
+/// could change what a rule means. Rules with `//` are absolute paths.
+fn read_rules(root: &Path) -> Option<(Vec<String>, Vec<String>)> {
+    let text = root.to_str()?;
+    if !root.is_absolute()
+        || text
+            .chars()
+            .any(|c| c.is_control() || "*?[]{}()!\\".contains(c))
+    {
+        return None;
+    }
+    let base = format!("/{}/**", text.trim_end_matches('/'));
+    let allowed = ["Read", "Glob", "Grep"]
+        .iter()
+        .map(|tool| format!("{tool}({base})"))
+        .collect();
+    let denied = ["Read", "Grep"]
+        .iter()
+        .flat_map(|tool| {
+            UNREADABLE
+                .iter()
+                .map(move |pattern| format!("{tool}({pattern})"))
+        })
+        .collect();
+    Some((allowed, denied))
+}
+
+fn arguments(
+    family: &str,
+    effort: Option<&str>,
+    system_prompt_file: &str,
+    project: Option<&Path>,
+    with_images: bool,
+) -> Vec<String> {
+    let rules = project.and_then(read_rules);
     let mut arguments: Vec<String> = [
         "-p",
         "--output-format",
@@ -86,7 +141,11 @@ fn arguments(family: &str, effort: Option<&str>, system_prompt_file: &str) -> Ve
         "--strict-mcp-config",
         "--no-session-persistence",
         "--tools",
-        "",
+        if rules.is_some() {
+            "Read,Glob,Grep"
+        } else {
+            ""
+        },
         "--model",
         family,
         "--system-prompt-file",
@@ -95,10 +154,44 @@ fn arguments(family: &str, effort: Option<&str>, system_prompt_file: &str) -> Ve
     .iter()
     .map(ToString::to_string)
     .collect();
+    if with_images {
+        arguments.extend(["--input-format".to_string(), "stream-json".to_string()]);
+    }
+    if let Some((allowed, denied)) = rules {
+        // `dontAsk` refuses everything the rules do not allow, instead of waiting for an answer
+        // nobody can give.
+        arguments.extend(["--permission-mode".to_string(), "dontAsk".to_string()]);
+        arguments.push("--allowed-tools".to_string());
+        arguments.extend(allowed);
+        arguments.push("--disallowed-tools".to_string());
+        arguments.extend(denied);
+    }
     if let Some(effort) = effort.filter(|effort| EFFORTS.contains(effort)) {
         arguments.extend(["--effort".to_string(), effort.to_string()]);
     }
     arguments
+}
+
+/// The one line of input for a turn that carries pictures: the pictures, then the words.
+fn image_message(history: &[ChatMessage]) -> Option<String> {
+    let images = &history.last()?.images;
+    if images.is_empty() {
+        return None;
+    }
+    let mut content: Vec<Value> = images
+        .iter()
+        .map(|image| {
+            serde_json::json!({
+                "type": "image",
+                "source": {"type": "base64", "media_type": image.media_type, "data": image.data_base64},
+            })
+        })
+        .collect();
+    content.push(serde_json::json!({"type": "text", "text": transcript(history)}));
+    Some(
+        serde_json::json!({"type": "user", "message": {"role": "user", "content": content}})
+            .to_string(),
+    )
 }
 
 /// One prompt out of the thread: the CLI takes a single message, so earlier turns are quoted.
@@ -128,6 +221,8 @@ pub(super) fn transcript(history: &[ChatMessage]) -> String {
 enum Line {
     Model(String),
     Text(String),
+    /// A new block of text begins: after a tool call the answer continues in a new paragraph.
+    TextBlock,
     Usage(Vec<UsageWindow>),
     Finished(Result<Option<String>, String>),
     Other,
@@ -145,6 +240,12 @@ fn read_line(line: &str) -> Line {
             ["delta"]["text"]
             .as_str()
             .map_or(Line::Other, |text| Line::Text(text.to_string())),
+        Some("stream_event")
+            if event["event"]["type"] == "content_block_start"
+                && event["event"]["content_block"]["type"] == "text" =>
+        {
+            Line::TextBlock
+        }
         Some("rate_limit_event") => {
             let windows = event["rate_limit_info"]["unifiedWindows"]
                 .as_object()
@@ -215,6 +316,7 @@ pub async fn open_stream(
     effort: Option<&str>,
     system_prompt: &str,
     history: &[ChatMessage],
+    project: Option<&Path>,
 ) -> Result<
     (
         impl Stream<Item = Result<String, String>>,
@@ -223,15 +325,28 @@ pub async fn open_stream(
     String,
 > {
     let binary = binary().ok_or("Claude Code is not installed on this machine.")?;
-    let prompt_file = PromptFile::write(system_prompt)
+    let project = project.filter(|root| read_rules(root).is_some() && root.is_dir());
+    let system_prompt = match project {
+        Some(_) => format!("{system_prompt}\n\n{READ_ACCESS_PROMPT}"),
+        None => system_prompt.to_string(),
+    };
+    let picture_line = image_message(history);
+    let prompt_file = PromptFile::write(&system_prompt)
         .await
         .map_err(|error| format!("the instructions could not be written: {error}"))?;
 
     let mut command = Command::new(binary);
     command
-        .args(arguments(family, effort, &prompt_file.0.to_string_lossy()))
-        // Outside any project, so no instruction file of a repository is picked up.
-        .current_dir(std::env::temp_dir())
+        .args(arguments(
+            family,
+            effort,
+            &prompt_file.0.to_string_lossy(),
+            project,
+            picture_line.is_some(),
+        ))
+        // The project itself when the model may read it, else outside any project, so no
+        // instruction file of a repository is picked up.
+        .current_dir(project.map_or_else(std::env::temp_dir, Path::to_path_buf))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -244,9 +359,10 @@ pub async fn open_stream(
         .map_err(|error| format!("Claude Code could not start: {error}"))?;
 
     let mut stdin = child.stdin.take().ok_or("Claude Code has no input")?;
-    let prompt = transcript(history);
+    let prompt = picture_line.unwrap_or_else(|| transcript(history));
     tokio::spawn(async move {
         let _ = stdin.write_all(prompt.as_bytes()).await;
+        let _ = stdin.write_all(b"\n").await;
     });
     let stdout = child.stdout.take().ok_or("Claude Code has no output")?;
 
@@ -302,6 +418,10 @@ pub async fn open_stream(
                     turn.wrote_text = true;
                     return Some((Ok(text), turn));
                 }
+                Line::TextBlock if turn.wrote_text => {
+                    return Some((Ok("\n\n".to_string()), turn));
+                }
+                Line::TextBlock => {}
                 Line::Usage(windows) => {
                     if let Ok(mut usage) = USAGE.lock() {
                         *usage = windows;
@@ -331,7 +451,7 @@ mod tests {
 
     #[test]
     fn the_chat_runs_with_no_tools_and_no_customizations() {
-        let arguments = arguments("opus", Some("high"), "/tmp/prompt.md");
+        let arguments = arguments("opus", Some("high"), "/tmp/prompt.md", None, false);
         let after = |flag: &str| {
             let position = arguments.iter().position(|item| item == flag)?;
             arguments.get(position + 1).map(String::as_str)
@@ -346,7 +466,13 @@ mod tests {
 
     #[test]
     fn an_unknown_effort_is_not_passed_on() {
-        let arguments = arguments("haiku", Some("--dangerously"), "/tmp/prompt.md");
+        let arguments = arguments(
+            "haiku",
+            Some("--dangerously"),
+            "/tmp/prompt.md",
+            None,
+            false,
+        );
 
         assert!(!arguments.iter().any(|item| item == "--effort"));
         assert!(!arguments.iter().any(|item| item == "--dangerously"));
@@ -389,10 +515,7 @@ mod tests {
 
     #[test]
     fn earlier_turns_are_quoted_before_the_new_message() {
-        let message = |role: &str, content: &str| ChatMessage {
-            role: role.into(),
-            content: content.into(),
-        };
+        let message = |role: &str, content: &str| ChatMessage::text(role, content);
         assert_eq!(transcript(&[message("user", "Hello")]), "Hello");
 
         let prompt = transcript(&[
@@ -404,5 +527,95 @@ mod tests {
         assert!(prompt.contains("Owner: Name it Kepler"));
         assert!(prompt.contains("You: Done"));
         assert!(prompt.ends_with("What did I call it?"));
+    }
+
+    fn after<'a>(arguments: &'a [String], flag: &str) -> Vec<&'a str> {
+        let Some(position) = arguments.iter().position(|item| item == flag) else {
+            return Vec::new();
+        };
+        arguments[position + 1..]
+            .iter()
+            .take_while(|item| !item.starts_with("--"))
+            .map(String::as_str)
+            .collect()
+    }
+
+    #[test]
+    fn a_project_folder_opens_three_read_tools_and_nothing_else() {
+        let root = Path::new("/home/someone/work/demo");
+        let arguments = arguments("sonnet", None, "/tmp/p.md", Some(root), false);
+
+        assert_eq!(after(&arguments, "--tools"), ["Read,Glob,Grep"]);
+        assert_eq!(after(&arguments, "--permission-mode"), ["dontAsk"]);
+        assert_eq!(
+            after(&arguments, "--allowed-tools"),
+            [
+                "Read(//home/someone/work/demo/**)",
+                "Glob(//home/someone/work/demo/**)",
+                "Grep(//home/someone/work/demo/**)",
+            ]
+        );
+        let denied = after(&arguments, "--disallowed-tools");
+        assert!(denied.contains(&"Read(**/.env*)"));
+        assert!(denied.contains(&"Grep(**/.env*)"));
+        assert!(denied.contains(&"Read(**/.git/**)"));
+        // Nothing that writes or runs is ever named.
+        let all = arguments.join(" ");
+        for tool in ["Bash", "Edit", "Write", "WebFetch", "WebSearch", "Task"] {
+            assert!(!all.contains(tool), "{tool} must not be offered");
+        }
+    }
+
+    #[test]
+    fn a_folder_name_that_could_change_a_rule_gets_no_tools() {
+        for name in [
+            "/work/a*b",
+            "/work/a(b)",
+            "/work/a[b]",
+            "/work/{a,b}",
+            "/work/a\nb",
+            "relative/path",
+        ] {
+            let arguments = arguments("sonnet", None, "/tmp/p.md", Some(Path::new(name)), false);
+            assert_eq!(after(&arguments, "--tools"), [""], "{name}");
+            assert!(!arguments.iter().any(|item| item == "--allowed-tools"));
+        }
+    }
+
+    #[test]
+    fn a_message_with_a_picture_is_sent_as_one_line_of_input() {
+        use super::super::ChatAttachment;
+        let mut message = ChatMessage::text("user", "What does it say?");
+        message.images.push(ChatAttachment {
+            name: "shot.png".into(),
+            media_type: "image/png".into(),
+            data_base64: "AAAA".into(),
+        });
+        let line = image_message(&[message]).expect("a line");
+        assert!(!line.contains('\n'));
+        let sent: Value = serde_json::from_str(&line).expect("json");
+        assert_eq!(sent["message"]["content"][0]["type"], "image");
+        assert_eq!(sent["message"]["content"][0]["source"]["data"], "AAAA");
+        assert_eq!(sent["message"]["content"][1]["text"], "What does it say?");
+
+        let arguments = arguments("haiku", None, "/tmp/p.md", None, true);
+        assert_eq!(after(&arguments, "--input-format"), ["stream-json"]);
+        assert!(image_message(&[ChatMessage::text("user", "hi")]).is_none());
+    }
+
+    #[test]
+    fn a_new_block_of_text_starts_a_new_paragraph() {
+        assert_eq!(
+            read_line(
+                r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}"#
+            ),
+            Line::TextBlock
+        );
+        assert_eq!(
+            read_line(
+                r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use"}}}"#
+            ),
+            Line::Other
+        );
     }
 }

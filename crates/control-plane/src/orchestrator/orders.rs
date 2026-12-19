@@ -337,7 +337,7 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
                 .files
                 .iter()
                 .map(String::as_str)
-                .filter(|file| step.contains(file))
+                .filter(|file| mentions_path(step, file))
                 .collect();
             if referenced.len() != 1 {
                 violations.push(OrderViolation::new(
@@ -439,6 +439,23 @@ fn backticked(text: &str) -> Vec<&str> {
         .map(|(_, token)| token.trim())
         .filter(|token| !token.is_empty())
         .collect()
+}
+
+/// Whether `step` names `file` as a path of its own. `calc.py` is not named by `test_calc.py` or by
+/// `src/calc.py`: the characters around the match must not continue a path.
+fn mentions_path(step: &str, file: &str) -> bool {
+    let continues = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '/');
+    step.match_indices(file).any(|(start, _)| {
+        let before = step[..start].chars().next_back();
+        let mut after = step[start + file.len()..].chars();
+        let next = after.next();
+        let extends = match next {
+            Some('.') => after.next().is_some_and(char::is_alphanumeric),
+            Some(c) => continues(c),
+            None => false,
+        };
+        !extends && !before.is_some_and(|c| continues(c) || c == '.')
+    })
 }
 
 fn looks_like_path(token: &str) -> bool {
@@ -559,6 +576,25 @@ CHECK:
             "1. Create `src/greet.rs` and `src/greet_test.rs`.",
         );
         assert!(rules(&validate_order(&two).expect_err("two files")).contains(&"step_file"));
+    }
+
+    #[test]
+    fn a_file_is_not_named_by_a_longer_path_that_ends_with_it() {
+        // `calc.py` and `test_calc.py` are two files; a step on one of them names exactly one.
+        let text = "---\nmodel: auto\nkind: file\nfiles:\n- calc.py\n- test_calc.py\nread:\n- calc.py\nverify: python -m pytest -q\n---\nGOAL: divide rejects zero.\n1. In `calc.py`, raise `ValueError` when the divisor is zero.\n2. In `test_calc.py`, add a test for the zero divisor.\nCHECK:\n- `python -m pytest -q` passes.";
+        assert!(
+            validate_order(text).is_ok(),
+            "{:?}",
+            validate_order(text)
+                .err()
+                .map(|v| rules(&v).iter().map(|r| r.to_string()).collect::<Vec<_>>())
+        );
+        assert!(mentions_path("edit `src/calc.py` now", "src/calc.py"));
+        assert!(mentions_path("edit calc.py.", "calc.py"));
+        assert!(!mentions_path("edit `src/calc.py`", "calc.py"));
+        assert!(!mentions_path("edit `test_calc.py`", "calc.py"));
+        assert!(!mentions_path("edit calc.pyc", "calc.py"));
+        assert!(mentions_path("calc.py", "calc.py"));
     }
 
     #[test]

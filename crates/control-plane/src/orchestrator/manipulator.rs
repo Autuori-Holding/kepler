@@ -305,10 +305,10 @@ impl Decider for ModelDecider {
                 }
             };
             let capped: String = context.chars().take(2_000).collect();
-            let history = vec![ChatMessage {
-                role: "user".to_string(),
-                content: format!("{asked}\n\nContext:\n{capped}"),
-            }];
+            let history = vec![ChatMessage::text(
+                "user",
+                format!("{asked}\n\nContext:\n{capped}"),
+            )];
             let answer = tokio::time::timeout(
                 self.timeout,
                 model::complete(

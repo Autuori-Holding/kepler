@@ -30,7 +30,10 @@ use super::codex;
 use super::model::{self, ModelConfig};
 use super::opencode;
 use super::store;
-use super::{ChatMessage, CreateMessagePayload, PlannedOrder, Turn, TurnEvent, ViolationSummary};
+use super::{
+    ChatAttachment, ChatMessage, CreateMessagePayload, PlannedOrder, Turn, TurnEvent,
+    ViolationSummary, MAX_IMAGES,
+};
 use crate::api::guards;
 use crate::error::ApiError;
 use crate::orchestrator::orders::{extract_orders, validate_order, Order};
@@ -290,13 +293,22 @@ pub(crate) async fn begin_turn(
         }
         _ => None,
     };
-    let history: Vec<ChatMessage> = turns
+    let mut history: Vec<ChatMessage> = turns
         .into_iter()
-        .map(|turn| ChatMessage {
-            role: turn.role,
-            content: turn.content,
-        })
+        .map(|turn| ChatMessage::text(turn.role, turn.content))
         .collect();
+    attach_pictures(
+        &mut history,
+        &payload.attachments,
+        matches!(backend, Backend::Claude { .. }),
+    );
+    // Only Claude gets to read the project, and only where the project has a folder.
+    let project_root = match (&backend, payload.project_id) {
+        (Backend::Claude { .. }, Some(project_id)) => {
+            super::context::root(&state.db, project_id).await
+        }
+        _ => None,
+    };
 
     // The model is told what is in the project, or it invents the paths of its orders.
     let system_prompt = match payload.project_id {
@@ -346,6 +358,7 @@ pub(crate) async fn begin_turn(
         system_prompt,
         history,
         backend,
+        project_root,
         conversation_id,
         user_turn_id: user_turn.id,
         tx,
@@ -356,6 +369,46 @@ pub(crate) async fn begin_turn(
         user_turn_id: user_turn.id,
         rx,
     })
+}
+
+/// Puts the owner's pictures on the new message. A model that cannot see them is told so, in the
+/// message itself, so it says it cannot see them instead of guessing at what they show.
+fn attach_pictures(history: &mut [ChatMessage], attachments: &[ChatAttachment], sees: bool) {
+    let Some(last) = history.last_mut().filter(|last| last.role == "user") else {
+        return;
+    };
+    let usable: Vec<&ChatAttachment> = attachments
+        .iter()
+        .filter(|picture| picture.is_usable_image())
+        .take(MAX_IMAGES)
+        .collect();
+    let unseen: Vec<String> = attachments
+        .iter()
+        .filter(|picture| !usable.iter().any(|kept| std::ptr::eq(*kept, *picture)))
+        .map(|picture| picture.name.chars().take(80).collect())
+        .collect();
+    if sees {
+        last.images = usable.into_iter().cloned().collect();
+    } else {
+        let names: Vec<String> = usable
+            .iter()
+            .map(|picture| picture.name.chars().take(80).collect())
+            .chain(unseen.iter().cloned())
+            .collect();
+        if !names.is_empty() {
+            last.content.push_str(&format!(
+                "\n\n[The owner attached {}, but this model cannot see pictures. Say so, and ask for the text or suggest a Claude model.]",
+                names.join(", ")
+            ));
+        }
+        return;
+    }
+    if !unseen.is_empty() {
+        last.content.push_str(&format!(
+            "\n\n[These attachments are not pictures this model can be shown (a type other than PNG, JPEG, GIF or WebP, or too large): {}. Say so.]",
+            unseen.join(", ")
+        ));
+    }
 }
 
 /// Who writes the answer.
@@ -460,6 +513,8 @@ struct BackgroundTurn {
     system_prompt: String,
     history: Vec<ChatMessage>,
     backend: Backend,
+    /// The folder the model may read, when it is Claude and the project has one here.
+    project_root: Option<std::path::PathBuf>,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
     tx: mpsc::Sender<(String, Value)>,
@@ -559,6 +614,7 @@ impl BackgroundTurn {
                     effort.as_deref(),
                     &self.system_prompt,
                     &self.history,
+                    self.project_root.as_deref(),
                 )
                 .await?;
                 Ok((
@@ -754,10 +810,7 @@ pub async fn ask_for_plan(
     let app = super::app::load(state, organization_id).await;
     system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
 
-    let history = vec![ChatMessage {
-        role: "user".to_string(),
-        content: prompt.to_string(),
-    }];
+    let history = vec![ChatMessage::text("user", prompt)];
     let mut stream: Tokens = match &backend {
         Backend::Endpoint(config) => Box::pin(
             model::open_stream(config, &system_prompt, &history)
@@ -766,7 +819,7 @@ pub async fn ask_for_plan(
         ),
         Backend::Claude { family, effort } => {
             let (stream, _) =
-                claude::open_stream(family, effort.as_deref(), &system_prompt, &history)
+                claude::open_stream(family, effort.as_deref(), &system_prompt, &history, None)
                     .await
                     .map_err(|error| error.to_string())?;
             Box::pin(stream)
@@ -823,6 +876,61 @@ pub async fn ask_for_plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn picture(name: &str, media_type: &str, size: usize) -> ChatAttachment {
+        ChatAttachment {
+            name: name.into(),
+            media_type: media_type.into(),
+            data_base64: "A".repeat(size),
+        }
+    }
+
+    #[test]
+    fn claude_is_shown_the_pictures_and_the_thread_text_stays_clean() {
+        let mut history = vec![ChatMessage::text("user", "What is this?")];
+        attach_pictures(&mut history, &[picture("a.png", "image/png", 8)], true);
+        assert_eq!(history[0].images.len(), 1);
+        assert_eq!(history[0].content, "What is this?");
+    }
+
+    #[test]
+    fn a_model_that_cannot_see_is_told_so_instead_of_guessing() {
+        let mut history = vec![ChatMessage::text("user", "What is this?")];
+        attach_pictures(&mut history, &[picture("a.png", "image/png", 8)], false);
+        assert!(history[0].images.is_empty());
+        assert!(history[0].content.contains("a.png"));
+        assert!(history[0].content.contains("cannot see pictures"));
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_sent_is_named_to_the_model() {
+        let mut history = vec![ChatMessage::text("user", "Look")];
+        let too_big = picture(
+            "big.png",
+            "image/png",
+            crate::orchestrator::chat::MAX_IMAGE_BASE64 + 1,
+        );
+        let odd = picture("scan.tiff", "image/tiff", 8);
+        attach_pictures(
+            &mut history,
+            &[picture("ok.png", "image/png", 8), too_big, odd],
+            true,
+        );
+        assert_eq!(history[0].images.len(), 1);
+        assert!(history[0].content.contains("big.png"));
+        assert!(history[0].content.contains("scan.tiff"));
+        assert!(!history[0].content.contains("ok.png"));
+    }
+
+    #[test]
+    fn no_more_than_the_limit_of_pictures_are_sent() {
+        let mut history = vec![ChatMessage::text("user", "Look")];
+        let many: Vec<ChatAttachment> = (0..9)
+            .map(|n| picture(&format!("{n}.png"), "image/png", 8))
+            .collect();
+        attach_pictures(&mut history, &many, true);
+        assert_eq!(history[0].images.len(), MAX_IMAGES);
+    }
 
     fn chosen(model: Option<&str>, effort: Option<&str>) -> Backend {
         Backend::choose(model, effort).expect("backend choice")
