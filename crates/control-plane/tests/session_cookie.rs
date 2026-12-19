@@ -199,3 +199,103 @@ async fn signing_out_clears_the_cookie_and_ends_the_session() {
         .expect("me after logout");
     assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn two_session_cookies_are_no_session_at_all() {
+    let Some(server) = server().await else { return };
+    let signed = server.register().await;
+    let both = format!("{}; {}", signed.cookie, "kepler_session=0000");
+    let response = server
+        .request(Method::GET, "/api/v1/auth/me")
+        .header(header::COOKIE, both)
+        .send()
+        .await
+        .expect("me");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn signing_out_also_ends_the_session_the_cookie_holds() {
+    let Some(server) = server().await else { return };
+    let first = server.register().await;
+    let second = server.register().await;
+    // A tab signed in as the first account, a cookie left by the second.
+    let out = server
+        .request(Method::POST, "/api/v1/auth/logout")
+        .bearer_auth(&first.token)
+        .header(header::COOKIE, &second.cookie)
+        .send()
+        .await
+        .expect("logout");
+    assert_eq!(out.status(), StatusCode::NO_CONTENT);
+    for token in [&first.token, &second.token] {
+        let me = server
+            .request(Method::GET, "/api/v1/auth/me")
+            .bearer_auth(token)
+            .send()
+            .await
+            .expect("me");
+        assert_eq!(me.status(), StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn a_failed_sign_out_keeps_the_cookie() {
+    let Some(server) = server().await else { return };
+    let response = server
+        .request(Method::POST, "/api/v1/auth/logout")
+        .bearer_auth("0".repeat(64))
+        .send()
+        .await
+        .expect("logout");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(response.headers().get(header::SET_COOKIE).is_none());
+}
+
+#[tokio::test]
+async fn the_session_answers_are_never_cached() {
+    let Some(server) = server().await else { return };
+    let signed = server.register().await;
+    let restored = server
+        .request(Method::POST, "/api/v1/auth/session")
+        .header(header::COOKIE, &signed.cookie)
+        .header("x-kepler-client", "1")
+        .send()
+        .await
+        .expect("restore");
+    assert_eq!(
+        restored
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .map(|v| v.to_str().unwrap()),
+        Some("no-store")
+    );
+}
+
+#[tokio::test]
+async fn another_origin_is_never_allowed_to_send_the_page_header() {
+    // The header is the proof that a request comes from our page. If the server ever allowed it
+    // cross-origin, a foreign page could send it and the defence would be gone.
+    let Some(server) = server().await else { return };
+    let preflight = server
+        .request(Method::OPTIONS, "/api/v1/projects")
+        .header(header::ORIGIN, "https://evil.example")
+        .header("access-control-request-method", "POST")
+        .header(
+            "access-control-request-headers",
+            "x-kepler-client, content-type",
+        )
+        .send()
+        .await
+        .expect("preflight");
+    let allowed = preflight
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+        .map(|v| v.to_str().unwrap().to_ascii_lowercase())
+        .unwrap_or_default();
+    assert!(!allowed.contains("x-kepler-client"), "{allowed}");
+    assert!(preflight
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
+        .is_none());
+}

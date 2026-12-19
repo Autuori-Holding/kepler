@@ -235,6 +235,15 @@ pub async fn logout(
         .await
         .map_err(ApiError::internal)?;
 
+    // The browser's cookie may hold another session than the header (two tabs, two accounts). Signing
+    // out ends it as well, so clearing the cookie never leaves a live session behind.
+    let secure = super::session_cookie::over_https(&headers);
+    if let Some(cookie) = super::session_cookie::cookie_token(&headers, secure) {
+        if cookie != token {
+            let _ = state.auth.logout(&cookie).await;
+        }
+    }
+
     if removed {
         Ok(StatusCode::NO_CONTENT)
     } else {

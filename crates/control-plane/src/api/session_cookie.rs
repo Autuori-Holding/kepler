@@ -21,43 +21,59 @@ use axum::{
 };
 use serde_json::Value;
 
-pub const COOKIE_NAME: &str = "kepler_session";
+/// Over HTTPS the cookie takes the `__Host-` prefix: a browser then refuses one that carries a `Domain`
+/// or comes from a plain-HTTP page, so a sibling site cannot plant a session of its own.
+const COOKIE_NAME: &str = "kepler_session";
+const SECURE_COOKIE_NAME: &str = "__Host-kepler_session";
+
+fn cookie_name(secure: bool) -> &'static str {
+    if secure {
+        SECURE_COOKIE_NAME
+    } else {
+        COOKIE_NAME
+    }
+}
 pub const CSRF_HEADER: &str = "x-kepler-client";
 /// Matches the seven days a session lasts on the server.
 const MAX_AGE_SECONDS: u64 = 7 * 24 * 60 * 60;
 /// A sign-in answer is a few hundred bytes; anything bigger is not one.
 const SIGN_IN_BODY_LIMIT: usize = 64 * 1024;
 
-/// Routes whose success answer carries a new session token.
+/// Routes whose success answer carries a new session token. The OIDC exchange is not one of them:
+/// its one-time code can be handed to someone else's browser, so a session from it stays in the tab.
 const SIGN_IN_PATHS: &[&str] = &[
     "/api/v1/auth/register",
     "/api/v1/auth/login",
     "/api/v1/auth/claim",
     "/api/v1/auth/accept-invite",
     "/api/v1/auth/google",
-    "/api/v1/auth/oidc/exchange",
 ];
 const SIGN_OUT_PATH: &str = "/api/v1/auth/logout";
+const SESSION_PATH: &str = "/api/v1/auth/session";
 
 fn changes_state(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
 
-/// The value of our cookie in a `Cookie` header, when it looks like a session token.
-pub(crate) fn cookie_token(headers: &HeaderMap) -> Option<String> {
-    headers
+/// The value of our cookie in a `Cookie` header, when it looks like a session token. Two cookies of
+/// that name mean someone planted one from another site, so there is no session at all.
+pub(crate) fn cookie_token(headers: &HeaderMap, secure: bool) -> Option<String> {
+    let name = cookie_name(secure);
+    let mut values = headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|line| line.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, _)| *name == COOKIE_NAME)
-        .map(|(_, value)| value.trim().to_string())
-        .filter(|value| {
-            !value.is_empty()
-                && value.len() <= 256
-                && value.bytes().all(|b| b.is_ascii_alphanumeric())
-        })
+        .filter(|(found, _)| *found == name)
+        .map(|(_, value)| value.trim());
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    Some(first.to_string()).filter(|value| {
+        !value.is_empty() && value.len() <= 256 && value.bytes().all(|b| b.is_ascii_alphanumeric())
+    })
 }
 
 /// Whether a request that can change state comes from our own page.
@@ -69,7 +85,8 @@ pub(crate) fn from_own_page(headers: &HeaderMap) -> bool {
         .get("sec-fetch-site")
         .and_then(|value| value.to_str().ok())
     {
-        Some(site) => matches!(site, "same-origin" | "none"),
+        // `none` is a person typing the address; that is a GET, never a request that changes state.
+        Some(site) => site == "same-origin",
         None => match headers
             .get(header::ORIGIN)
             .and_then(|value| value.to_str().ok())
@@ -86,11 +103,14 @@ pub(crate) fn from_own_page(headers: &HeaderMap) -> bool {
     }
 }
 
-fn over_https(headers: &HeaderMap) -> bool {
+/// Whether the cookie should be `Secure`: the proxy says the request came over HTTPS (first value of
+/// `X-Forwarded-Proto`, as a chain of proxies lists them), or the operator says so.
+pub(crate) fn over_https(headers: &HeaderMap) -> bool {
     headers
         .get("x-forwarded-proto")
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|proto| proto.eq_ignore_ascii_case("https"))
+        .and_then(|value| value.split(',').next())
+        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"))
         || matches!(
             std::env::var("KEPLER_COOKIE_SECURE").as_deref(),
             Ok("true") | Ok("1")
@@ -100,7 +120,8 @@ fn over_https(headers: &HeaderMap) -> bool {
 fn set_cookie(token: &str, secure: bool) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{COOKIE_NAME}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={MAX_AGE_SECONDS}{secure}"
+        "{name}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={MAX_AGE_SECONDS}{secure}",
+        name = cookie_name(!secure.is_empty())
     ))
     .expect("a token of letters and digits is a valid header value")
 }
@@ -108,7 +129,8 @@ fn set_cookie(token: &str, secure: bool) -> HeaderValue {
 fn clear_cookie(secure: bool) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0{secure}"
+        "{name}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0{secure}",
+        name = cookie_name(!secure.is_empty())
     ))
     .expect("a fixed cookie is a valid header value")
 }
@@ -118,7 +140,7 @@ pub async fn session_cookie(mut request: Request<Body>, next: Next) -> Response 
     let secure = over_https(request.headers());
 
     if !request.headers().contains_key(header::AUTHORIZATION) {
-        if let Some(token) = cookie_token(request.headers()) {
+        if let Some(token) = cookie_token(request.headers(), secure) {
             if changes_state(request.method()) && !from_own_page(request.headers()) {
                 return (
                     StatusCode::FORBIDDEN,
@@ -137,9 +159,18 @@ pub async fn session_cookie(mut request: Request<Body>, next: Next) -> Response 
     let mut response = next.run(request).await;
 
     if path == SIGN_OUT_PATH {
+        // Cleared only when the session really ended; a failed sign-out keeps the person signed in.
+        if response.status().is_success() {
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, clear_cookie(secure));
+        }
+        return response;
+    }
+    if path == SESSION_PATH {
         response
             .headers_mut()
-            .append(header::SET_COOKIE, clear_cookie(secure));
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         return response;
     }
     if SIGN_IN_PATHS.contains(&path.as_str()) && response.status().is_success() {
@@ -152,6 +183,9 @@ pub async fn session_cookie(mut request: Request<Body>, next: Next) -> Response 
                 .into_response();
         };
         let mut response = Response::from_parts(parts, Body::from(bytes.clone()));
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         let token = serde_json::from_slice::<Value>(&bytes)
             .ok()
             .and_then(|value| {
@@ -189,10 +223,13 @@ mod tests {
     #[test]
     fn the_session_is_read_from_among_other_cookies() {
         let map = headers(&[("cookie", "theme=dark; kepler_session=abc123; other=1")]);
-        assert_eq!(cookie_token(&map).as_deref(), Some("abc123"));
-        assert_eq!(cookie_token(&headers(&[("cookie", "theme=dark")])), None);
+        assert_eq!(cookie_token(&map, false).as_deref(), Some("abc123"));
         assert_eq!(
-            cookie_token(&headers(&[("cookie", "kepler_session=")])),
+            cookie_token(&headers(&[("cookie", "theme=dark")]), false),
+            None
+        );
+        assert_eq!(
+            cookie_token(&headers(&[("cookie", "kepler_session=")]), false),
             None
         );
     }
@@ -200,18 +237,52 @@ mod tests {
     #[test]
     fn a_cookie_that_is_not_a_plain_token_is_ignored() {
         // Nothing but letters and digits can reach the Authorization header we build from it.
+        for value in ["a b", "a\"b", "a,b"] {
+            let map = headers(&[("cookie", &format!("kepler_session={value}"))]);
+            assert_eq!(cookie_token(&map, false), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn two_cookies_of_that_name_mean_no_session() {
+        // One of them was planted from a sibling site; neither is trusted.
+        let planted = headers(&[("cookie", "kepler_session=aaa; kepler_session=bbb")]);
+        assert_eq!(cookie_token(&planted, false), None);
+        let split = headers(&[
+            ("cookie", "kepler_session=aaa"),
+            ("cookie", "kepler_session=bbb"),
+        ]);
+        assert_eq!(cookie_token(&split, false), None);
+    }
+
+    #[test]
+    fn over_https_only_the_host_prefixed_cookie_counts() {
+        let plain = headers(&[("cookie", "kepler_session=abc")]);
         assert_eq!(
-            cookie_token(&headers(&[("cookie", "kepler_session=a b")])),
-            None
+            cookie_token(&plain, true),
+            None,
+            "a plain cookie is not accepted over HTTPS"
         );
-        assert_eq!(
-            cookie_token(&headers(&[("cookie", "kepler_session=a\"b")])),
-            None
-        );
-        assert_eq!(
-            cookie_token(&headers(&[("cookie", "kepler_session=a,b")])),
-            None
-        );
+        let prefixed = headers(&[("cookie", "__Host-kepler_session=abc")]);
+        assert_eq!(cookie_token(&prefixed, true).as_deref(), Some("abc"));
+        assert_eq!(cookie_token(&prefixed, false), None);
+        assert!(set_cookie("abc", true)
+            .to_str()
+            .expect("text")
+            .starts_with("__Host-kepler_session=abc;"));
+    }
+
+    #[test]
+    fn a_chain_of_proxies_is_read_by_its_first_value() {
+        assert!(over_https(&headers(&[(
+            "x-forwarded-proto",
+            "https, http"
+        )])));
+        assert!(over_https(&headers(&[("x-forwarded-proto", " HTTPS ")])));
+        assert!(!over_https(&headers(&[(
+            "x-forwarded-proto",
+            "http, https"
+        )])));
     }
 
     #[test]
@@ -235,6 +306,14 @@ mod tests {
         assert!(!from_own_page(&headers(&[
             ("x-kepler-client", "1"),
             ("sec-fetch-site", "same-site")
+        ])));
+        assert!(!from_own_page(&headers(&[
+            ("x-kepler-client", "1"),
+            ("sec-fetch-site", "none")
+        ])));
+        assert!(!from_own_page(&headers(&[
+            ("x-kepler-client", "1"),
+            ("sec-fetch-site", "none")
         ])));
     }
 

@@ -48,6 +48,13 @@ does not use server-sent events.
   the bearer token, because the page still needs it for the desktop bridge and the WebSocket. A script
   running on our own origin could ask for it too, as it could already read the in-memory token, so the
   cookie protects the credential at rest and across reloads, not against script injection.
-- Sign-in routes set the cookie, `POST /auth/logout` clears it. The desktop app and API clients keep
-  using `Authorization` and never see a cookie.
+- Sign-in routes set the cookie, `POST /auth/logout` clears it once the session has really ended and
+  also ends the session the cookie holds. The desktop app and API clients keep using `Authorization`
+  and never see a cookie. Answers that carry a session are `Cache-Control: no-store`.
+- Over HTTPS the cookie is `__Host-kepler_session`, which a browser refuses to accept with a `Domain`
+  or from a plain-HTTP page. Two cookies of the name, as a sibling site could plant, mean no session.
+  Cookies are not isolated by port: on a shared host, give Kepler its own host name.
+- The OIDC exchange does not set the cookie. Its one-time code can be handed to someone else's browser,
+  and binding it to the browser that started the flow needs a nonce that is not built yet, so an OIDC
+  session still ends with the tab.
 - Still open: rate limiting and the authentication audit log, and cookie auth for live events.
