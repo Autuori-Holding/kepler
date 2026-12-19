@@ -356,6 +356,28 @@ fn sanitize_http_url(raw: &str) -> Option<String> {
     Some(parsed.to_string())
 }
 
+/// The next board key of a project: its prefix and the next number counted inside that project, so
+/// every board starts at 1. The advisory lock makes two cards created at once get two numbers, and
+/// `UNIQUE (project_id, key)` is the backstop.
+pub(crate) async fn next_card_key(
+    tx: &mut sqlx::PgConnection,
+    project_id: Uuid,
+    project_key: &str,
+) -> Result<String, sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("card-key:{project_id}"))
+        .execute(&mut *tx)
+        .await?;
+    let next: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(substring(key from '-([0-9]{1,15})$')::bigint), 0) + 1 \
+         FROM project_task_cards WHERE project_id = $1",
+    )
+    .bind(project_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(format!("{}-{}", task_key_prefix(project_key), next))
+}
+
 pub(crate) fn task_key_prefix(project_key: &str) -> String {
     let mut prefix: String = project_key
         .to_uppercase()
@@ -546,14 +568,10 @@ pub async fn create_card(
         Ok(tx) => tx,
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    let seq: i64 = match sqlx::query_scalar("SELECT nextval('project_task_card_key_seq')")
-        .fetch_one(&mut *tx)
-        .await
-    {
-        Ok(seq) => seq,
+    let key = match next_card_key(&mut tx, project_id, &project_key).await {
+        Ok(key) => key,
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    let key = format!("{}-{}", task_key_prefix(&project_key), seq);
     let card_id = Uuid::new_v4();
     let inserted = sqlx::query_as::<_, CardRow>(
         r#"
@@ -1078,10 +1096,7 @@ pub(crate) async fn record_launched_cards(
     let mut created: Vec<CardRecord> = Vec::new();
     for (task_id, title, agent) in tasks {
         let mut tx = state.db.begin().await?;
-        let seq: i64 = sqlx::query_scalar("SELECT nextval('project_task_card_key_seq')")
-            .fetch_one(&mut *tx)
-            .await?;
-        let key = format!("{}-{}", task_key_prefix(&project_key), seq);
+        let key = next_card_key(&mut tx, project_id, &project_key).await?;
         let card_id = Uuid::new_v4();
         let inserted = sqlx::query_as::<_, CardRow>(
             r#"
@@ -1261,10 +1276,7 @@ pub(crate) async fn create_sourced_card(
     actor: &str,
     event_summary: &str,
 ) -> anyhow::Result<(Uuid, String)> {
-    let seq: i64 = sqlx::query_scalar("SELECT nextval('project_task_card_key_seq')")
-        .fetch_one(&mut **tx)
-        .await?;
-    let key = format!("{}-{}", task_key_prefix(project_key), seq);
+    let key = next_card_key(tx, project_id, project_key).await?;
     let card_id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO project_task_cards \
@@ -1338,5 +1350,97 @@ mod tests {
 
         assert!(apply_remote_status("todo", "done", "").is_none());
         assert!(apply_remote_status("in_progress", "running", "").is_none());
+    }
+
+    /// Runs only with `KEPLER_TEST_DATABASE_URL`, like the other PostgreSQL cases.
+    #[tokio::test]
+    async fn each_project_numbers_its_own_cards_from_one() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the card key case");
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+        let (organization, first, second) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let user: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id",
+        )
+        .bind(format!("keys-{organization}@example.test"))
+        .fetch_one(&pool)
+        .await
+        .expect("user");
+        sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, 'card-keys')")
+            .bind(organization)
+            .execute(&pool)
+            .await
+            .expect("organization");
+        // Two projects whose keys share the six-letter prefix: they collided on the old global UNIQUE key.
+        for (id, key) in [(first, "longername1"), (second, "longername2")] {
+            sqlx::query("INSERT INTO projects (id, organization_id, name, key) VALUES ($1, $2, $3, $4)")
+                .bind(id)
+                .bind(organization)
+                .bind(key)
+                .bind(key)
+                .execute(&pool)
+                .await
+                .expect("project");
+        }
+        let add = |project: Uuid, project_key: &'static str| {
+            let pool = pool.clone();
+            async move {
+                let mut tx = pool.begin().await.expect("transaction");
+                let key = next_card_key(&mut tx, project, project_key).await.expect("key");
+                sqlx::query(
+                    "INSERT INTO project_task_cards (organization_id, project_id, key, title, created_by) \
+                     VALUES ($1, $2, $3, 'card', $4)",
+                )
+                .bind(organization)
+                .bind(project)
+                .bind(&key)
+                .bind(user)
+                .execute(&mut *tx)
+                .await
+                .expect("card");
+                tx.commit().await.expect("commit");
+                key
+            }
+        };
+
+        // Eight cards created at once in one project get eight different numbers.
+        let mut keys = futures::future::join_all((0..8).map(|_| add(first, "longername1"))).await;
+        keys.sort_by_key(|key| key.rsplit('-').next().and_then(|n| n.parse::<u32>().ok()));
+        let expected: Vec<String> = (1..=8).map(|n| format!("LONGER-{n}")).collect();
+        assert_eq!(keys, expected);
+
+        // The other project starts at one, with the same prefix.
+        assert_eq!(add(second, "longername2").await, "LONGER-1");
+        // A deleted card does not stop the count of the cards that remain.
+        sqlx::query("DELETE FROM project_task_cards WHERE project_id = $1 AND key = 'LONGER-3'")
+            .bind(first)
+            .execute(&pool)
+            .await
+            .expect("delete");
+        assert_eq!(add(first, "longername1").await, "LONGER-9");
+
+        for table in ["project_task_cards", "projects"] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE organization_id = $1"))
+                .bind(organization)
+                .execute(&pool)
+                .await
+                .expect("cleanup rows");
+        }
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(organization)
+            .execute(&pool)
+            .await
+            .expect("cleanup");
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .expect("cleanup user");
     }
 }
