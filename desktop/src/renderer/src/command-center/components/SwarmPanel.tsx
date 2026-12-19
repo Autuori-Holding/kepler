@@ -40,10 +40,10 @@ export function SwarmPanel({ rows, projects, onOpenAgents, onOpenBoard, children
   const count = (state: AttentionState): number => rows.filter((row) => row.state === state).length;
 
   return (
-    <div className="kp-swarm">
-      <header className="kp-swarm-head">
-        <h2 className="kp-swarm-title">Swarm</h2>
-        <ul className="kp-swarm-counts" aria-label="Agents by state">
+    <div className="kp-sp">
+      <header className="kp-sp-head">
+        <h2 className="kp-sp-title">Swarm</h2>
+        <ul className="kp-sp-counts" aria-label="Agents by state">
           {HEADLINE.map((state) => (
             <li key={state} className={count(state) > 0 ? `is-${state}` : 'is-zero'}>
               <AttentionGlyph state={state} />
@@ -55,7 +55,7 @@ export function SwarmPanel({ rows, projects, onOpenAgents, onOpenBoard, children
       </header>
 
       {rows.length === 0 ? (
-        <div className="kp-swarm-empty">
+        <div className="kp-sp-empty">
           <p>Nobody is working.</p>
           <p>Ask the Orchestrator for a change and press Launch workers: they show up here.</p>
           <button type="button" className="kp-ag-see-all" onClick={onOpenBoard}>
@@ -67,16 +67,16 @@ export function SwarmPanel({ rows, projects, onOpenAgents, onOpenBoard, children
           const group = rows.filter((row) => row.state === state);
           if (group.length === 0) return null;
           return (
-            <section key={state} className="kp-swarm-group" aria-label={label}>
+            <section key={state} className="kp-sp-group" aria-label={label}>
               <div className="kp-ag-section-head">
                 <span className="kp-ag-section-label">
                   <AttentionGlyph state={state} /> {label} {group.length}
                 </span>
               </div>
               {group.map((row) => (
-                <button key={row.key} type="button" className="kp-swarm-row" onClick={() => open(row)} title={row.detail}>
+                <button key={row.key} type="button" className="kp-sp-row" onClick={() => open(row)} title={row.detail}>
                   <AgentFace id={row.faceId} name={row.name} size={30} status={state === 'working' ? 'running' : undefined} />
-                  <span className="kp-swarm-row-text">
+                  <span className="kp-sp-row-text">
                     <strong>{row.name}</strong>
                     <small>
                       <b style={{ color: projectColor(projects, row.projectId) }}>
@@ -85,7 +85,7 @@ export function SwarmPanel({ rows, projects, onOpenAgents, onOpenBoard, children
                       · {row.detail}
                     </small>
                   </span>
-                  <time className="kp-swarm-since cc-num" dateTime={row.at}>
+                  <time className="kp-sp-since cc-num" dateTime={row.at}>
                     {sinceLabel(row.at)}
                   </time>
                 </button>
