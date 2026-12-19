@@ -114,10 +114,13 @@ async fn main() {
     let _ = std::io::Write::flush(&mut std::io::stdout());
     tracing::info!("kepler control plane listening on http://{bound_addr}");
 
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .expect("kepler control plane server error");
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .expect("kepler control plane server error");
 }
 
 async fn shutdown_signal() {

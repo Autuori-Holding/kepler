@@ -4,6 +4,7 @@ pub mod guards;
 pub mod health;
 pub mod projects;
 pub mod session_cookie;
+pub mod sign_in_guard;
 pub mod team;
 
 use std::sync::OnceLock;
@@ -210,8 +211,19 @@ pub fn router(state: AppState) -> Router<AppState> {
             delete(projects::remove_project_member),
         )
         .fallback(fallback::handle)
-        .layer(middleware::from_fn_with_state(state, viewers_read_only))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            viewers_read_only,
+        ))
         // After the viewer check in request order: the cookie becomes a bearer header first.
         .layer(middleware::from_fn(session_cookie::session_cookie))
+        // Outside the cookie layer, so it counts what the sign-in handlers really answered.
+        .layer(middleware::from_fn_with_state(
+            (
+                state,
+                std::sync::Arc::new(sign_in_guard::Failures::default()),
+            ),
+            sign_in_guard::sign_in_guard,
+        ))
         .layer(middleware::from_fn(cors))
 }
