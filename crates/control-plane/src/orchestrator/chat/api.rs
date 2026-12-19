@@ -326,6 +326,14 @@ pub(crate) async fn begin_turn(
         },
         None => system_prompt,
     };
+    // What is on the board now, so the plan neither repeats a card nor ignores a failed run.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => match super::board::load(&state.db, project_id).await {
+            Some(board) => format!("{system_prompt}\n\n{board}"),
+            None => system_prompt,
+        },
+        None => system_prompt,
+    };
     // The approved Brain notes of the owner, the project, its team and the agent answering.
     let speaker = persona.as_ref().map_or(agent_id, |persona| persona.id);
     let system_prompt = match payload.project_id {
