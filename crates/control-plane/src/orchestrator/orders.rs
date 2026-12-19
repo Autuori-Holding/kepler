@@ -22,8 +22,9 @@ pub const CHOICE_WORDS: [&str; 5] = [
 ];
 
 /// Source file suffixes used to tell a path from a symbol in a step.
-const SOURCE_SUFFIXES: [&str; 9] = [
-    ".rs", ".ts", ".tsx", ".js", ".jsx", ".sql", ".md", ".yaml", ".toml",
+const SOURCE_SUFFIXES: [&str; 15] = [
+    ".rs", ".ts", ".tsx", ".js", ".jsx", ".sql", ".md", ".yaml", ".yml", ".toml", ".py", ".go",
+    ".json", ".css", ".html",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -459,6 +460,11 @@ fn mentions_path(step: &str, file: &str) -> bool {
 }
 
 fn looks_like_path(token: &str) -> bool {
+    // Quoted code such as `return a / b` has a slash and spaces: it is code, not a path. A path with
+    // a space in it is not one a worker can be given by name.
+    if token.chars().any(char::is_whitespace) {
+        return false;
+    }
     if token.contains('/') {
         return true;
     }
@@ -595,6 +601,21 @@ CHECK:
         assert!(!mentions_path("edit `test_calc.py`", "calc.py"));
         assert!(!mentions_path("edit calc.pyc", "calc.py"));
         assert!(mentions_path("calc.py", "calc.py"));
+    }
+
+    #[test]
+    fn quoted_code_with_a_slash_is_not_taken_for_a_path() {
+        let text = "---\nmodel: auto\nkind: file\nfiles:\n- calc.py\nread:\n- calc.py\nverify: python -m pytest -q\n---\nGOAL: divide rejects zero.\n1. In `calc.py`, before `return a / b`, raise when `b / 1` is zero.\nCHECK:\n- `python -m pytest -q` passes.";
+        assert!(
+            validate_order(text).is_ok(),
+            "{:?}",
+            validate_order(text)
+                .err()
+                .map(|v| v.iter().map(|x| x.rule.clone()).collect::<Vec<_>>())
+        );
+        assert!(!looks_like_path("return a / b"));
+        assert!(looks_like_path("src/main.rs"));
+        assert!(looks_like_path("calc.py"));
     }
 
     #[test]

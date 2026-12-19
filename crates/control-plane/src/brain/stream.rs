@@ -484,6 +484,8 @@ fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&
             let text = order.get("text").and_then(Value::as_str).unwrap_or("").trim();
             let title = if !goal.is_empty() {
                 goal.to_string()
+            } else if let Some(goal) = goal_line(text) {
+                goal
             } else if !text.is_empty() {
                 text.chars().take(120).collect::<String>()
             } else {
@@ -1301,6 +1303,15 @@ const MAX_MESSAGE_CHARS: usize = 32_000;
 const STREAM_BODY_LIMIT: usize = 36_000_000;
 
 /// The picture type of an attachment, from what the browser said and the file name.
+/// The sentence after `GOAL:` in an order, which is what a person wants to read as its title.
+fn goal_line(order: &str) -> Option<String> {
+    order
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("GOAL:"))
+        .map(|goal| goal.trim().chars().take(160).collect::<String>())
+        .filter(|goal| !goal.is_empty())
+}
+
 fn image_media_type(mime_type: &str, name: &str) -> Option<&'static str> {
     let by_mime = match mime_type.trim().to_ascii_lowercase().as_str() {
         "image/png" => Some("image/png"),
@@ -1846,6 +1857,14 @@ pub async fn stream_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_order_is_titled_by_its_goal_not_by_its_header() {
+        let order = "---\nmodel: auto\nkind: file\n---\nGOAL:  divide rejects zero.\n1. step";
+        assert_eq!(goal_line(order).as_deref(), Some("divide rejects zero."));
+        assert_eq!(goal_line("---\nmodel: auto\n---\nno goal"), None);
+        assert_eq!(goal_line("GOAL:   "), None);
+    }
 
     #[test]
     fn a_picture_is_recognised_by_type_or_by_name_and_stays_out_of_the_text() {

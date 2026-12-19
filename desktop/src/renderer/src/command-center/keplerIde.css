@@ -6955,3 +6955,80 @@ button.kp-list-row:hover {
 .kp-project-popover {
   min-width: 200px;
 }
+
+/* A picture attached to a message shows itself, in the composer and in the sent bubble. */
+.kp-ag-attach-chip.has-thumb {
+  position: relative;
+  height: 56px;
+  width: 56px;
+  padding: 0;
+  overflow: visible;
+}
+.kp-ag-attach-chip.has-thumb.is-large {
+  height: auto;
+  width: auto;
+  max-width: 260px;
+}
+.kp-ag-attach-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.kp-ag-attach-chip.is-large .kp-ag-attach-thumb {
+  width: auto;
+  height: auto;
+  max-width: 260px;
+  max-height: 200px;
+  object-fit: contain;
+}
+.kp-ag-attach-chip.has-thumb .kp-ag-attach-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--cc-border-strong);
+  background: var(--cc-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.kp-ag-attach-note {
+  margin: 0 4px 6px;
+  font-size: 12px;
+  color: var(--cc-text-2);
+}
+
+/* Lists keep the depth they were written with, and a number lines up like a bullet. */
+.kp-ag-md-li[data-depth="1"] { padding-left: 26px; }
+.kp-ag-md-li[data-depth="2"] { padding-left: 48px; }
+.kp-ag-md-li[data-depth="3"] { padding-left: 70px; }
+.kp-ag-md-li .kp-ag-md-bullet { min-width: 1.25em; text-align: right; flex: none; }
+.kp-ag-md-li .kp-ag-md-bullet.cc-mono { font-weight: 500; color: var(--cc-text-3); }
+
+/* An answer reads like a page, not a card: the tools under it stay quiet until the owner reaches for them. */
+.kp-ag-turn-actions {
+  border-top: 0;
+  padding-top: 2px;
+}
+.kp-ag-turn-action-row {
+  opacity: 0.5;
+  transition: opacity 0.12s ease;
+}
+.kp-ag-turn:hover .kp-ag-turn-action-row,
+.kp-ag-turn:focus-within .kp-ag-turn-action-row,
+.kp-ag-turn-actions:has([aria-expanded='true']) .kp-ag-turn-action-row {
+  opacity: 1;
+}
+@media (hover: none) {
+  .kp-ag-turn-action-row { opacity: 1; }
+}
+.kp-ag-parity-strip {
+  align-items: flex-start;
+  opacity: 0.6;
+}
+.kp-ag-parity-strip:hover,
+.kp-ag-parity-strip:focus-within { opacity: 1; }

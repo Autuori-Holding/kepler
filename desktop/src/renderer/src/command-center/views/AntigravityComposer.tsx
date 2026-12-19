@@ -51,6 +51,8 @@ import type {
   Project,
   Repository,
 } from '../../../../shared/commandCenter';
+import { AttachmentChip } from '../components/AttachmentChip';
+import { fitFiles } from '../attachmentFiles';
 import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel, ModelMenu } from '../components/composer/ModelMenu';
 import { chatModelLabel, decodeChatModel, isOfferedChatModel } from '../composerCliChoices';
@@ -210,6 +212,7 @@ export function AntigravityComposer({
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [attachNote, setAttachNote] = useState('');
   const [listening, setListening] = useState(false);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [standbyOn, setStandbyOn] = useState(false);
@@ -492,26 +495,28 @@ export function AntigravityComposer({
 
   const readFilesToAttachments = (fileList: FileList | File[]) => {
     if (!onChangeAttachments) return;
-    const files = Array.from(fileList).slice(0, Math.max(0, 4 - attachments.length));
-    for (const file of files) {
-      if (file.size > 3_500_000) continue;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = typeof reader.result === 'string' ? reader.result : '';
-        const base64 = result.includes(',') ? result.split(',')[1] : result;
-        if (!base64) return;
-        onChangeAttachments([
-          ...attachments,
-          {
-            name: file.name || 'pasted-image.png',
-            mimeType: file.type || 'text/plain',
-            dataBase64: base64,
-            sizeBytes: file.size,
-          },
-        ]);
-      };
-      reader.readAsDataURL(file);
-    }
+    const { accepted, refused } = fitFiles(Array.from(fileList), attachments.length);
+    setAttachNote(refused.join(' '));
+    if (accepted.length === 0) return;
+    // Every file is read before the list changes once: two files dropped together both stay.
+    void Promise.all(
+      accepted.map(
+        (file) =>
+          new Promise<ClientBrainAttachment | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const result = typeof reader.result === 'string' ? reader.result : '';
+              const base64 = result.includes(',') ? result.split(',')[1] : result;
+              resolve(base64 ? { name: file.name || 'pasted-image.png', mimeType: file.type || 'text/plain', dataBase64: base64, sizeBytes: file.size } : null);
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          }),
+      ),
+    ).then((read) => {
+      const next = read.filter((item): item is ClientBrainAttachment => item !== null);
+      if (next.length > 0) onChangeAttachments([...attachments, ...next]);
+    });
   };
 
   const handleDrop = (e: DragEvent<HTMLFormElement>) => {
@@ -873,20 +878,15 @@ export function AntigravityComposer({
       {attachments.length > 0 && (
         <div className="kp-ag-attach-row" style={{ padding: '0 4px 6px' }}>
           {attachments.map((att, idx) => (
-            <span key={`${att.name}-${idx}`} className="kp-ag-attach-chip">
-              <Paperclip size={ICON_SM} />
-              <span className="kp-ag-truncate" style={{ maxWidth: 150 }}>{att.name}</span>
-              <button
-                type="button"
-                className="kp-ag-attach-remove"
-                aria-label={`Remove ${att.name}`}
-                onClick={() => onChangeAttachments?.(attachments.filter((_, i) => i !== idx))}
-              >
-                <X size={ICON_SM} />
-              </button>
-            </span>
+            <AttachmentChip key={`${att.name}-${idx}`} attachment={att} onRemove={() => onChangeAttachments?.(attachments.filter((_, i) => i !== idx))} />
           ))}
         </div>
+      )}
+
+      {attachNote && (
+        <p className="kp-ag-attach-note" role="status">
+          {attachNote}
+        </p>
       )}
 
       <input

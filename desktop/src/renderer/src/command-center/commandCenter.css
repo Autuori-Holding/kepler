@@ -6955,3 +6955,30 @@
     overflow-x: auto;
   }
 }
+
+/* The way back down when the owner scrolled up while an answer is still coming in. */
+.ag-jump {
+  position: relative;
+  height: 0;
+  z-index: 3;
+}
+.ag-jump button {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-2);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.ag-jump button:hover { background: var(--cc-surface); }

@@ -67,6 +67,12 @@ interface OrchestratorProps {
   onOpenModelSettings?: () => void;
 }
 
+/** Claude Code lists its families in lower case (`sonnet`); in a menu they read as names. */
+export function cliModelLabel(cli: { id: string }, name: string): string {
+  if (!name) return 'Its own default';
+  return cli.id === 'claude-code' ? name.charAt(0).toUpperCase() + name.slice(1) : name;
+}
+
 export function ModelMenu(props: OrchestratorProps): ReactElement {
   const { options, modelId, onModel, onCli, effort, onEffort, agentId, onAgent, onClose, onOpenModelSettings } = props;
   const [sub, setSub] = useState<string | null>(null);
@@ -96,7 +102,7 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
       <MenuItem
         key={id}
         icon={<Cpu size={14} />}
-        label={name || 'Its own default'}
+        label={cliModelLabel(cli, name)}
         hint={id === modelId ? effortLabel(effort) : undefined}
         checked={id === modelId}
         onClick={() => chooseEncoded(id)}
