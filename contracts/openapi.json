@@ -27701,6 +27701,27 @@
           "decision": {}
         }
       },
+      "ChatAttachment": {
+        "type": "object",
+        "description": "One picture attached to a message.",
+        "required": [
+          "name",
+          "media_type",
+          "data_base64"
+        ],
+        "properties": {
+          "data_base64": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string",
+            "description": "One of `image/png`, `image/jpeg`, `image/gif`, `image/webp`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ChatOptions": {
         "type": "object",
         "required": [
@@ -29523,6 +29544,13 @@
             ],
             "format": "uuid",
             "description": "Another agent to answer as, with its instructions and Brain notes."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatAttachment"
+            },
+            "description": "Images the owner attached to this message. Only the models that can see read them."
           },
           "content": {
             "type": "string",

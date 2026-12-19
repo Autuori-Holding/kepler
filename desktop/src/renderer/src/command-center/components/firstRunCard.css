@@ -56,3 +56,29 @@
 .kp-first-run .kp-first-run-error {
   color: var(--cc-danger);
 }
+
+/* Closed, the setup is one line under the composer, not a form that pushes it. */
+.kp-first-run-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--cc-text-3);
+}
+.kp-first-run-open,
+.kp-first-run-dismiss {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.kp-first-run-open strong { color: var(--cc-text); font-weight: 500; }
+.kp-first-run-open:hover,
+.kp-first-run-dismiss:hover { background: var(--cc-surface-2); color: var(--cc-text); }
+.kp-first-run-dismiss { min-width: 28px; font-size: 16px; line-height: 1; }

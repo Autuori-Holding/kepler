@@ -191,6 +191,9 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
+  /* The greeting and the box sit together in the middle, like a chat that has just opened. */
+  justify-content: center;
+  gap: 28px;
   min-height: 0;
   padding: 24px 20px 20px;
   overflow-y: auto;
@@ -201,7 +204,7 @@
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  margin: auto 0;
+  margin: 0;
   text-align: center;
 }
 
@@ -218,10 +221,12 @@
   text-wrap: balance;
 }
 
-.kp-chat-dock { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+.kp-chat-dock { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 10px; }
 
 @media (max-width: 767px) {
-  .kp-chat-empty { padding: 12px 8px 8px; }
+  /* On a phone the box goes back to the thumb, under the keyboard's reach. */
+  .kp-chat-empty { padding: 12px 8px 8px; justify-content: space-between; gap: 12px; }
+  .kp-chat-dock { margin-top: auto; }
   .ag-composer-card.kp-composer { border-radius: 20px; }
   .kp-pill > span { max-width: 112px; }
   .kp-pill.is-model > em { display: none; }

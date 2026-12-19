@@ -62,6 +62,33 @@ pub struct CreateMessagePayload {
     /// Another agent to answer as, with its instructions and Brain notes.
     #[serde(default)]
     pub as_agent: Option<Uuid>,
+    /// Images the owner attached to this message. Only the models that can see read them.
+    #[serde(default)]
+    pub attachments: Vec<ChatAttachment>,
+}
+
+/// The image formats a model can be shown, and how many one message may carry.
+pub const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+pub const MAX_IMAGES: usize = 5;
+/// The largest image, as base64 text: the model API refuses more than 5 MB of picture.
+pub const MAX_IMAGE_BASE64: usize = 6_800_000;
+
+/// One picture attached to a message.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct ChatAttachment {
+    pub name: String,
+    /// One of `image/png`, `image/jpeg`, `image/gif`, `image/webp`.
+    pub media_type: String,
+    pub data_base64: String,
+}
+
+impl ChatAttachment {
+    /// Whether this is a picture a model can be shown, in a size it accepts.
+    pub fn is_usable_image(&self) -> bool {
+        IMAGE_TYPES.contains(&self.media_type.as_str())
+            && !self.data_base64.is_empty()
+            && self.data_base64.len() <= MAX_IMAGE_BASE64
+    }
 }
 
 /// One message of the model conversation. The system prompt is kept separate, so history stays
@@ -70,6 +97,19 @@ pub struct CreateMessagePayload {
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
+    /// Pictures that came with this message. They are never written back to the thread.
+    #[serde(skip)]
+    pub images: Vec<ChatAttachment>,
+}
+
+impl ChatMessage {
+    pub fn text(role: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            role: role.into(),
+            content: content.into(),
+            images: Vec::new(),
+        }
+    }
 }
 
 /// A plan entry, as it will be shown to the owner and (when the order is valid) dispatched.

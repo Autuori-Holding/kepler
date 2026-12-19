@@ -12,17 +12,12 @@ import type {
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 
-const TABS: Array<[CloudTab, string]> = [
+export const CLOUD_TABS: Array<[CloudTab, string]> = [
   ['overview', 'Overview'],
   ['ovh', 'OVH'],
   ['gcp', 'GCP'],
   ['deploys', 'Deploys'],
-  ['billing', 'Billing'],
 ];
-
-const SOON: Partial<Record<CloudTab, string>> = {
-  billing: 'Provider costs and budgets arrive next.',
-};
 
 function serviceList(status: CloudOvhStatus, detailed: boolean): string {
   const pairs: Array<[string, boolean]> = [
@@ -172,7 +167,6 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
     void load();
   }, [onRefresh, load]);
 
-  const soon = SOON[activeTab];
   const gcpResources = resources.filter((resource) => resource.provider === 'gcp');
 
   return (
@@ -180,7 +174,7 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
       <div className="kp-ag-section-head">
         <span className="kp-ag-section-label">Cloud</span>
         <div className="kp-ag-segmented" role="tablist" aria-label="Cloud sections">
-          {TABS.map(([id, label]) => (
+          {CLOUD_TABS.map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -234,15 +228,6 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
                 </div>
               )}
             </article>
-            {TABS.filter(([id]) => SOON[id]).map(([id, label]) => (
-              <article key={id} className="cc-card">
-                <header className="kp-ag-section-head">
-                  <span className="kp-ag-section-label">{label}</span>
-                  <span className="kp-ag-sidebar-meta cc-num">Coming soon</span>
-                </header>
-                <p className="cc-content">{SOON[id]}</p>
-              </article>
-            ))}
           </>
         )}
 
@@ -366,27 +351,9 @@ export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps)
                 <p className="cc-content">No deploy job yet for this organization.</p>
               )}
             </article>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">Forge presets and packages</span>
-                <span className="kp-ag-sidebar-meta cc-num">Planned</span>
-              </header>
-              <p className="cc-content">
-                Deploy presets, packages and new deploy runs arrive next.
-              </p>
-            </article>
           </>
         )}
 
-        {soon && (
-          <article className="cc-card">
-            <header className="kp-ag-section-head">
-              <span className="kp-ag-section-label">{activeTab.toUpperCase()}</span>
-              <span className="kp-ag-sidebar-meta cc-num">Planned</span>
-            </header>
-            <p className="cc-content">{soon}</p>
-          </article>
-        )}
       </div>
     </section>
   );

@@ -120,6 +120,14 @@ The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE
 `KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without
 the first two, sending a message answers 501: nothing is invented.
 
+When the Orchestrator answers with Claude and the project has a git folder on the machine that runs
+the control plane, it may read that folder, and only it, with Read, Glob and Grep. It cannot write or run
+anything, and keys, `.env` files and the `.git` folder stay refused. A folder with fewer than three path
+parts, or whose `.git` is a link, is never offered. The server must allow host workspaces
+(`KEPLER_ALLOW_HOST_WORKSPACE=true` or a loopback bind). Set `KEPLER_WORKSPACE_ROOTS` to a list of
+folders, separated like `PATH`, to offer nothing outside them. Pictures attached to a message reach
+Claude as pictures; the other models are told they cannot see them.
+
 The browser edition runs with `make web`. The Electron app builds with `cd desktop && pnpm build:linux`.
 
 ### Push notifications

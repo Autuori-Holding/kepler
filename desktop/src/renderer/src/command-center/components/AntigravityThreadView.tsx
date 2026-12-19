@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { AttachmentChip } from './AttachmentChip';
 import {
   AlertTriangle,
   Bot,
@@ -167,16 +168,22 @@ function highlightCodeLine(line: string, lineKey: string, lang?: string): ReactN
   return tokens.length > 0 ? tokens : [' '];
 }
 
+/** How deep a list line sits: every two spaces (or a tab) of indent is one level, as far as three. */
+export function listDepth(line: string): number {
+  const indent = /^[ \t]*/.exec(line)?.[0].replace(/\t/g, '  ').length ?? 0;
+  return Math.min(3, Math.floor(indent / 2));
+}
+
 /**
  * Safe inline markdown formatter (bold, italic, strikethrough, inline code, safe https links, workspace file refs).
  */
-function renderInlineMarkdown(
+export function renderInlineMarkdown(
   text: string,
   onOpenFile?: (filePath: string, line?: number) => void,
 ): ReactNode[] {
   const parts: ReactNode[] = [];
   const pattern =
-    /(`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*\n]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|(?<![/\w.-])(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|css|html|json|md|yml|yaml|sql)(?::\d+)?)/g;
+    /(`[^`]+`|\*\*(?:[^*\n]|\*[^*\n]+\*)+\*\*|~~[^~]+~~|\*[^*\n]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|(?<![/\w.-])(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|css|html|json|md|yml|yaml|sql)(?::\d+)?)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
@@ -213,11 +220,11 @@ function renderInlineMarkdown(
         );
       }
     } else if (token.startsWith('**') && token.endsWith('**')) {
-      parts.push(<strong key={`b-${idx++}`}>{token.slice(2, -2)}</strong>);
+      parts.push(<strong key={`b-${idx++}`}>{renderInlineMarkdown(token.slice(2, -2), onOpenFile)}</strong>);
     } else if (token.startsWith('~~') && token.endsWith('~~')) {
-      parts.push(<del key={`s-${idx++}`}>{token.slice(2, -2)}</del>);
+      parts.push(<del key={`s-${idx++}`}>{renderInlineMarkdown(token.slice(2, -2), onOpenFile)}</del>);
     } else if (token.startsWith('*') && token.endsWith('*')) {
-      parts.push(<em key={`i-${idx++}`}>{token.slice(1, -1)}</em>);
+      parts.push(<em key={`i-${idx++}`}>{renderInlineMarkdown(token.slice(1, -1), onOpenFile)}</em>);
     } else if (token.startsWith('[')) {
       const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(token);
       if (linkMatch) {
@@ -270,7 +277,7 @@ function renderInlineMarkdown(
  * Safe structured Markdown renderer using pure React nodes (zero raw HTML injection).
  * Supports language-aware code blocks, tables, blockquotes, hr, inline formatting, file links, headings, and lists.
  */
-function SafeMarkdownBlocks({
+export function SafeMarkdownBlocks({
   text,
   onOpenFile,
 }: {
@@ -399,7 +406,7 @@ function SafeMarkdownBlocks({
             nodes.push(<h2 key={i} className="kp-ag-md-h2">{renderInlineMarkdown(trimmed.slice(2), onOpenFile)}</h2>);
           } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
             nodes.push(
-              <div key={i} className="kp-ag-md-li">
+              <div key={i} className="kp-ag-md-li" data-depth={listDepth(lines[i])}>
                 <span className="kp-ag-md-bullet" aria-hidden="true">•</span>
                 <span>{renderInlineMarkdown(trimmed.slice(2), onOpenFile)}</span>
               </div>,
@@ -407,7 +414,7 @@ function SafeMarkdownBlocks({
           } else if (/^\d+\.\s+/.test(trimmed)) {
             const numMatch = /^(\d+\.)\s+(.*)$/.exec(trimmed);
             nodes.push(
-              <div key={i} className="kp-ag-md-li">
+              <div key={i} className="kp-ag-md-li" data-depth={listDepth(lines[i])}>
                 <span className="kp-ag-md-bullet cc-mono">{numMatch?.[1]}</span>
                 <span>{renderInlineMarkdown(numMatch?.[2] ?? trimmed, onOpenFile)}</span>
               </div>,
@@ -1541,10 +1548,7 @@ export function AntigravityThreadView({
                 {turn.attachments && turn.attachments.length > 0 && (
                   <div className="kp-ag-attach-row">
                     {turn.attachments.map((att, i) => (
-                      <span key={`${att.name}-${i}`} className="kp-ag-attach-chip">
-                        <Paperclip size={11} />
-                        <span>{att.name}</span>
-                      </span>
+                      <AttachmentChip key={`${att.name}-${i}`} attachment={att} large />
                     ))}
                   </div>
                 )}

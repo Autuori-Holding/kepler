@@ -117,9 +117,9 @@ fn read_folder(root: &Path) -> Option<(Vec<String>, String)> {
     Some((files, guide))
 }
 
-/// The context of one project, or `None` when it has no indexed folder to read.
-pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
-    let (name, root): (String, String) = sqlx::query_as(
+/// The project's name and its indexed folder, newest index first.
+async fn folder(pool: &PgPool, project_id: Uuid) -> Option<(String, String)> {
+    sqlx::query_as(
         "SELECT p.name, r.root_path FROM knowledge_repositories r \
          JOIN projects p ON p.id = r.project_id \
          WHERE r.project_id = $1 ORDER BY r.indexed_at DESC LIMIT 1",
@@ -128,11 +128,59 @@ pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<Stri
     .fetch_optional(pool)
     .await
     .map_err(|error| tracing::warn!(%error, "failed to find the project's folder"))
-    .ok()??;
+    .ok()?
+}
+
+/// The context of one project, or `None` when it has no indexed folder to read.
+pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
+    let (name, root) = folder(pool, project_id).await?;
     let (files, guide) = tokio::task::spawn_blocking(move || read_folder(Path::new(&root)))
         .await
         .ok()??;
     Some(compose(&name, &files, &guide, request))
+}
+
+/// Whether `root` may be handed to a model for reading. The control plane keeps any folder an owner
+/// indexes, so this is the place that says no: a folder near the top of the disk, a `.git` that is a
+/// link, and, when `KEPLER_WORKSPACE_ROOTS` lists folders, anything outside them.
+pub(crate) fn readable_root(root: &Path, allowed_roots: Option<&str>) -> bool {
+    // `/`, `/home`, `/home/someone`: too much of the machine in one rule.
+    if root
+        .components()
+        .filter(|part| matches!(part, std::path::Component::Normal(_)))
+        .count()
+        < 3
+    {
+        return false;
+    }
+    let git_is_real = std::fs::symlink_metadata(root.join(".git"))
+        .is_ok_and(|meta| !meta.file_type().is_symlink());
+    if !git_is_real {
+        return false;
+    }
+    match allowed_roots.map(str::trim).filter(|list| !list.is_empty()) {
+        None => true,
+        Some(list) => std::env::split_paths(list)
+            .filter_map(|base| base.canonicalize().ok())
+            .any(|base| root.starts_with(base)),
+    }
+}
+
+/// The project's folder with every link resolved, when it is a git folder on this machine that
+/// `readable_root` accepts. This is the one place the model may read from.
+pub async fn root(pool: &PgPool, project_id: Uuid) -> Option<std::path::PathBuf> {
+    // A network-bound server keeps the host's disk closed, as every other host route does.
+    if !crate::repositories::host_workspace_allowed() {
+        return None;
+    }
+    let (_, root) = folder(pool, project_id).await?;
+    let allowed = std::env::var("KEPLER_WORKSPACE_ROOTS").ok();
+    tokio::task::spawn_blocking(move || {
+        let real = Path::new(&root).canonicalize().ok()?;
+        readable_root(&real, allowed.as_deref()).then_some(real)
+    })
+    .await
+    .ok()?
 }
 
 #[cfg(test)]
@@ -167,5 +215,49 @@ mod tests {
             "{}",
             text.len()
         );
+    }
+
+    #[test]
+    fn a_folder_near_the_top_of_the_disk_is_never_readable() {
+        let tmp = std::env::temp_dir().join(format!("kepler-root-{}", Uuid::new_v4()));
+        let deep = tmp.join("a").join("b");
+        std::fs::create_dir_all(deep.join(".git")).expect("git dir");
+        assert!(readable_root(&deep, None));
+        assert!(!readable_root(Path::new("/"), None));
+        assert!(!readable_root(Path::new("/home"), None));
+        assert!(!readable_root(Path::new("/home/someone"), None));
+        std::fs::remove_dir_all(&tmp).expect("cleanup");
+    }
+
+    #[test]
+    fn a_git_link_does_not_make_a_folder_readable() {
+        let tmp = std::env::temp_dir().join(format!("kepler-root-{}", Uuid::new_v4()));
+        let deep = tmp.join("a").join("b");
+        std::fs::create_dir_all(&deep).expect("dir");
+        std::fs::create_dir_all(tmp.join("elsewhere")).expect("target");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(tmp.join("elsewhere"), deep.join(".git")).expect("link");
+        #[cfg(unix)]
+        assert!(!readable_root(&deep, None));
+        std::fs::remove_dir_all(&tmp).expect("cleanup");
+    }
+
+    #[test]
+    fn the_configured_roots_limit_where_a_project_may_be_read() {
+        let tmp = std::env::temp_dir().join(format!("kepler-root-{}", Uuid::new_v4()));
+        let inside = tmp.join("work").join("one");
+        let outside = tmp.join("other").join("two");
+        std::fs::create_dir_all(inside.join(".git")).expect("inside");
+        std::fs::create_dir_all(outside.join(".git")).expect("outside");
+        let list = tmp.join("work").display().to_string();
+        let inside = inside.canonicalize().expect("canonical");
+        let outside = outside.canonicalize().expect("canonical");
+        assert!(readable_root(&inside, Some(&list)));
+        assert!(!readable_root(&outside, Some(&list)));
+        assert!(
+            readable_root(&outside, Some("  ")),
+            "an empty list limits nothing"
+        );
+        std::fs::remove_dir_all(&tmp).expect("cleanup");
     }
 }

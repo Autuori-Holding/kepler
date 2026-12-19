@@ -28,7 +28,11 @@ use crate::{
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/v1/brain/stream", post(stream_turn))
+        // Pictures travel in the body as base64: five of them need more than the default 2 MB.
+        .route(
+            "/api/v1/brain/stream",
+            post(stream_turn).layer(axum::extract::DefaultBodyLimit::max(STREAM_BODY_LIMIT)),
+        )
         .route("/api/v1/brain/stream/sessions", get(list_stream_sessions))
         .route("/api/v1/workspace/chats", get(list_workspace_chats))
         .route("/api/v1/chats", get(list_legacy_chats))
@@ -480,6 +484,8 @@ fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&
             let text = order.get("text").and_then(Value::as_str).unwrap_or("").trim();
             let title = if !goal.is_empty() {
                 goal.to_string()
+            } else if let Some(goal) = goal_line(text) {
+                goal
             } else if !text.is_empty() {
                 text.chars().take(120).collect::<String>()
             } else {
@@ -1293,6 +1299,41 @@ pub async fn restore_checkpoint_handler(
 // ---------------------------------------------------------------------------
 
 const MAX_MESSAGE_CHARS: usize = 32_000;
+/// A message may carry `MAX_IMAGES` pictures of `MAX_IMAGE_BASE64` characters, plus its text.
+const STREAM_BODY_LIMIT: usize = 36_000_000;
+
+/// The picture type of an attachment, from what the browser said and the file name.
+/// The sentence after `GOAL:` in an order, which is what a person wants to read as its title.
+fn goal_line(order: &str) -> Option<String> {
+    order
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("GOAL:"))
+        .map(|goal| goal.trim().chars().take(160).collect::<String>())
+        .filter(|goal| !goal.is_empty())
+}
+
+fn image_media_type(mime_type: &str, name: &str) -> Option<&'static str> {
+    let by_mime = match mime_type.trim().to_ascii_lowercase().as_str() {
+        "image/png" => Some("image/png"),
+        "image/jpeg" | "image/jpg" => Some("image/jpeg"),
+        "image/gif" => Some("image/gif"),
+        "image/webp" => Some("image/webp"),
+        _ => None,
+    };
+    by_mime.or_else(|| {
+        let lower = name.to_ascii_lowercase();
+        [
+            (".png", "image/png"),
+            (".jpg", "image/jpeg"),
+            (".jpeg", "image/jpeg"),
+            (".gif", "image/gif"),
+            (".webp", "image/webp"),
+        ]
+        .iter()
+        .find(|(extension, _)| lower.ends_with(extension))
+        .map(|(_, media)| *media)
+    })
+}
 
 fn is_text_attachment(mime_type: &str, name: &str) -> bool {
     let mime = mime_type.to_lowercase();
@@ -1329,7 +1370,10 @@ fn with_attached_files(prompt: &str, attachments: &[StreamAttachment]) -> String
     use base64::Engine;
     let mut message = prompt.to_string();
     for attachment in attachments {
-        let block = if is_text_attachment(&attachment.mime_type, &attachment.name) {
+        let block = if image_media_type(&attachment.mime_type, &attachment.name).is_some() {
+            // The picture itself goes to the model as a picture; the thread keeps its name.
+            format!("Attached picture {}.", attachment.name)
+        } else if is_text_attachment(&attachment.mime_type, &attachment.name) {
             let decoded = base64::engine::general_purpose::STANDARD
                 .decode(attachment.data_base64.as_bytes())
                 .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -1401,9 +1445,27 @@ fn chat_model_id(body: &Value) -> Option<String> {
     Some(format!("{prefix}:{model}"))
 }
 
+/// Proof that the caller signed in, taken before the body is read: the body may be megabytes of
+/// pictures, and nobody who is not signed in gets those buffered.
+pub struct SignedIn;
+
+impl axum::extract::FromRequestParts<AppState> for SignedIn {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        auth_or_node_error(state, &parts.headers)
+            .await
+            .map(|_| Self)
+    }
+}
+
 pub async fn stream_turn(
     State(state): State<AppState>,
     headers: HeaderMap,
+    _signed_in: SignedIn,
     Json(body): Json<Value>,
 ) -> Response {
     let context = match auth_or_node_error(&state, &headers).await {
@@ -1466,7 +1528,7 @@ pub async fn stream_turn(
         .map(|items| {
             items
                 .iter()
-                .take(4)
+                .take(crate::orchestrator::chat::MAX_IMAGES)
                 .filter_map(|item| {
                     let name = item
                         .get("name")
@@ -1474,6 +1536,7 @@ pub async fn stream_turn(
                         .unwrap_or("")
                         .trim()
                         .chars()
+                        .filter(|c| !c.is_control())
                         .take(120)
                         .collect::<String>();
                     let mime_type = item
@@ -1484,12 +1547,19 @@ pub async fn stream_turn(
                         .chars()
                         .take(80)
                         .collect::<String>();
+                    // A cut picture is a broken picture: a picture that is too large is dropped
+                    // later and the model is told, while text is cut at 4 million characters.
+                    let limit = if image_media_type(&mime_type, &name).is_some() {
+                        crate::orchestrator::chat::MAX_IMAGE_BASE64 + 1
+                    } else {
+                        4_000_000
+                    };
                     let data_base64 = item
                         .get("dataBase64")
                         .and_then(Value::as_str)
                         .unwrap_or("")
                         .chars()
-                        .take(4_000_000)
+                        .take(limit)
                         .collect::<String>();
                     if data_base64.is_empty() {
                         None
@@ -1513,6 +1583,17 @@ pub async fn stream_turn(
         })
         .unwrap_or_default();
     let content = with_attached_files(&prompt_raw, &attachments);
+    // Moved, not copied: a picture is megabytes of text.
+    let pictures: Vec<crate::orchestrator::chat::ChatAttachment> = attachments
+        .into_iter()
+        .filter_map(|attachment| {
+            Some(crate::orchestrator::chat::ChatAttachment {
+                media_type: image_media_type(&attachment.mime_type, &attachment.name)?.to_string(),
+                name: attachment.name,
+                data_base64: attachment.data_base64,
+            })
+        })
+        .collect();
 
     // Setup phase: an execute turn with a local checkout gets a run to
     // dispatch into; failures surface as a streamed error after turn_start.
@@ -1614,6 +1695,7 @@ pub async fn stream_turn(
                 .map(|text| text.trim().chars().take(10).collect::<String>())
                 .filter(|text| !text.is_empty()),
             as_agent,
+            attachments: pictures,
         };
         let begun =
             match crate::orchestrator::chat::api::begin_turn(&state, &headers, agent.id, payload)
@@ -1795,6 +1877,33 @@ pub async fn stream_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_order_is_titled_by_its_goal_not_by_its_header() {
+        let order = "---\nmodel: auto\nkind: file\n---\nGOAL:  divide rejects zero.\n1. step";
+        assert_eq!(goal_line(order).as_deref(), Some("divide rejects zero."));
+        assert_eq!(goal_line("---\nmodel: auto\n---\nno goal"), None);
+        assert_eq!(goal_line("GOAL:   "), None);
+    }
+
+    #[test]
+    fn a_picture_is_recognised_by_type_or_by_name_and_stays_out_of_the_text() {
+        assert_eq!(image_media_type("image/png", "x"), Some("image/png"));
+        assert_eq!(image_media_type("image/jpg", "x"), Some("image/jpeg"));
+        assert_eq!(image_media_type("", "Shot.PNG"), Some("image/png"));
+        assert_eq!(image_media_type("application/pdf", "a.pdf"), None);
+        // An SVG is text the model can read, not a picture it is shown.
+        assert_eq!(image_media_type("image/svg+xml", "a.svg"), None);
+
+        let attached = [StreamAttachment {
+            name: "shot.png".into(),
+            mime_type: "image/png".into(),
+            data_base64: "AAAA".into(),
+        }];
+        let text = with_attached_files("Look", &attached);
+        assert!(text.contains("Attached picture shot.png."));
+        assert!(!text.contains("cannot read"), "{text}");
+    }
 
     fn turn_uuid() -> Uuid {
         Uuid::parse_str("11111111-2222-3333-4444-555555555555").expect("uuid")
