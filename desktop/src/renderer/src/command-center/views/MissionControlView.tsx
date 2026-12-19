@@ -2977,8 +2977,8 @@ export function MissionControlView({
                     await loadData();
                     await onRefresh();
                   }}
-                  onCreate={async (projectId, title, parentId) => {
-                    const { task } = await api.createTask({ projectId, title, parentId, status: 'todo' });
+                  onCreate={async (projectId, title, parentId, status = 'todo') => {
+                    const { task } = await api.createTask({ projectId, title, parentId, status });
                     await onRefresh();
                     return task.id;
                   }}
