@@ -1445,9 +1445,27 @@ fn chat_model_id(body: &Value) -> Option<String> {
     Some(format!("{prefix}:{model}"))
 }
 
+/// Proof that the caller signed in, taken before the body is read: the body may be megabytes of
+/// pictures, and nobody who is not signed in gets those buffered.
+pub struct SignedIn;
+
+impl axum::extract::FromRequestParts<AppState> for SignedIn {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        auth_or_node_error(state, &parts.headers)
+            .await
+            .map(|_| Self)
+    }
+}
+
 pub async fn stream_turn(
     State(state): State<AppState>,
     headers: HeaderMap,
+    _signed_in: SignedIn,
     Json(body): Json<Value>,
 ) -> Response {
     let context = match auth_or_node_error(&state, &headers).await {
@@ -1518,6 +1536,7 @@ pub async fn stream_turn(
                         .unwrap_or("")
                         .trim()
                         .chars()
+                        .filter(|c| !c.is_control())
                         .take(120)
                         .collect::<String>();
                     let mime_type = item
@@ -1564,13 +1583,14 @@ pub async fn stream_turn(
         })
         .unwrap_or_default();
     let content = with_attached_files(&prompt_raw, &attachments);
+    // Moved, not copied: a picture is megabytes of text.
     let pictures: Vec<crate::orchestrator::chat::ChatAttachment> = attachments
-        .iter()
+        .into_iter()
         .filter_map(|attachment| {
             Some(crate::orchestrator::chat::ChatAttachment {
-                name: attachment.name.clone(),
                 media_type: image_media_type(&attachment.mime_type, &attachment.name)?.to_string(),
-                data_base64: attachment.data_base64.clone(),
+                name: attachment.name,
+                data_base64: attachment.data_base64,
             })
         })
         .collect();

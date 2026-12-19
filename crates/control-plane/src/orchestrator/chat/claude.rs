@@ -33,6 +33,29 @@ pub const MODELS: [(&str, &str); 3] = [
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 const TURN_LIMIT: Duration = Duration::from_secs(600);
+/// Variables the CLI is given. Everything else the server holds stays with the server.
+const CHILD_VARIABLES: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "TERM",
+    "TMPDIR",
+    "TZ",
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+];
+const CHILD_PREFIXES: &[&str] = &["LC_", "XDG_"];
 const SECRET_VARIABLES: [&str; 3] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -60,6 +83,16 @@ pub fn usage() -> Vec<UsageWindow> {
         .unwrap_or_default()
 }
 
+/// The variables to pass on, out of everything the server has.
+fn child_environment(vars: impl Iterator<Item = (String, String)>) -> Vec<(String, String)> {
+    vars.filter(|(name, _)| {
+        !SECRET_VARIABLES.contains(&name.as_str())
+            && (CHILD_VARIABLES.contains(&name.as_str())
+                || CHILD_PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
+    })
+    .collect()
+}
+
 /// The command line name for a model identifier, or `None` when it is not a Claude one.
 pub fn family(model: &str) -> Option<&str> {
     MODELS
@@ -78,32 +111,62 @@ pub fn binary() -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// Files that stay unreadable even inside the project: secrets and the repository's own store.
-const UNREADABLE: [&str; 11] = [
+/// Files that stay unreadable even inside the project: secrets, credentials and the repository's own
+/// store. A list like this is best effort, so the folder itself is also limited (see `readable_root`).
+const UNREADABLE: &[&str] = &[
     "**/.env*",
+    "**/*.env",
     "**/.git/**",
     "**/.ssh/**",
+    "**/.aws/**",
+    "**/.gnupg/**",
+    "**/.kube/**",
+    "**/.docker/config.json",
+    "**/.claude/**",
+    "**/.mcp.json",
     "**/.npmrc",
     "**/.netrc",
+    "**/.pgpass",
+    "**/.pypirc",
+    "**/.htpasswd",
+    "**/.git-credentials",
+    "**/.vault-token",
+    "**/kubeconfig*",
+    "**/*.tfstate*",
+    "**/*.tfvars",
     "**/*.pem",
     "**/*.key",
+    "**/*.p12",
+    "**/*.pfx",
+    "**/*.jks",
+    "**/*.kdbx",
     "**/id_rsa*",
+    "**/id_dsa*",
+    "**/id_ecdsa*",
     "**/id_ed25519*",
     "**/credentials*",
     "**/secrets.*",
+    "**/secrets/**",
+    "**/token.json",
+    "**/service-account*.json",
 ];
 
 /// What the model is told when it may read the project.
-pub const READ_ACCESS_PROMPT: &str = "# Reading the project\nYou can read this project with the tools Read, Glob and Grep, and only this project: other folders, secrets and the `.git` folder are refused. You cannot change anything and you cannot run anything; Kepler's agents do that when the owner approves your plan. Before you order work on a file, read it, so the order names real functions and real lines. Read quietly: do not describe each tool call, answer once you know. Say plainly when a file was refused or does not exist.";
+pub const READ_ACCESS_PROMPT: &str = "# Reading the project\nYou can read this project with the tools Read, Glob and Grep, and only this project: other folders, secrets and the `.git` folder are refused. You cannot change anything and you cannot run anything; Kepler's agents do that when the owner approves your plan. Before you order work on a file, read it, so the order names real functions and real lines. Read quietly: do not describe each tool call, answer once you know. Say plainly when a file was refused or does not exist. Secrets and credentials are kept out of your reach on a best-effort basis: if you meet one anyway, do not repeat it.";
 
 /// The permission rules that confine the tools to one folder, or `None` when the folder's name
 /// could change what a rule means. Rules with `//` are absolute paths.
 fn read_rules(root: &Path) -> Option<(Vec<String>, Vec<String>)> {
     let text = root.to_str()?;
+    // Letters, digits and the few marks a folder name really has; anything else could mean something
+    // else to the rule parser.
+    let plain = |c: char| c.is_alphanumeric() || " _.,/@:+~-".contains(c);
+    let parts: Vec<&str> = text.split('/').filter(|part| !part.is_empty()).collect();
     if !root.is_absolute()
-        || text
-            .chars()
-            .any(|c| c.is_control() || "*?[]{}()!\\".contains(c))
+        || !text.chars().all(plain)
+        || parts.len() < 3
+        || parts.iter().any(|part| part.trim() != *part)
+        || parts.iter().any(|part| *part == ".." || *part == ".")
     {
         return None;
     }
@@ -140,6 +203,9 @@ fn arguments(
         "--safe-mode",
         "--strict-mcp-config",
         "--no-session-persistence",
+        // No settings file of any folder or user: the rules below are the only ones.
+        "--setting-sources",
+        "",
         "--tools",
         if rules.is_some() {
             "Read,Glob,Grep"
@@ -351,8 +417,11 @@ pub async fn open_stream(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    for variable in SECRET_VARIABLES {
-        command.env_remove(variable);
+    // Only what the CLI needs to find its own login: nothing of the server's configuration, such as
+    // its database address, reaches a process that reads text from projects.
+    command.env_clear();
+    for (name, value) in child_environment(std::env::vars()) {
+        command.env(name, value);
     }
     let mut child = command
         .spawn()
@@ -617,5 +686,47 @@ mod tests {
             ),
             Line::Other
         );
+    }
+
+    #[test]
+    fn the_child_gets_its_login_and_none_of_the_servers_configuration() {
+        let all = [
+            ("PATH", "/usr/bin"),
+            ("HOME", "/home/x"),
+            ("LC_ALL", "C"),
+            ("XDG_CONFIG_HOME", "/home/x/.config"),
+            ("DATABASE_URL", "postgres://secret"),
+            ("KEPLER_DESKTOP_CREDENTIAL", "secret"),
+            ("ANTHROPIC_API_KEY", "secret"),
+        ]
+        .map(|(name, value)| (name.to_string(), value.to_string()));
+        let kept: Vec<String> = child_environment(all.into_iter())
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(kept, ["PATH", "HOME", "LC_ALL", "XDG_CONFIG_HOME"]);
+    }
+
+    #[test]
+    fn a_folder_near_the_top_or_with_odd_characters_gets_no_tools() {
+        for name in [
+            "/",
+            "/home",
+            "/home/someone",
+            "/work/a#b",
+            "/work/a^b",
+            "/work/a b ",
+            "/a/b/../c",
+            "/a/b/./c",
+        ] {
+            assert!(read_rules(Path::new(name)).is_none(), "{name}");
+        }
+        assert!(read_rules(Path::new("/home/someone/work/my project, v2")).is_some());
+    }
+
+    #[test]
+    fn no_settings_file_is_read() {
+        let arguments = arguments("sonnet", None, "/tmp/p.md", None, false);
+        assert_eq!(after(&arguments, "--setting-sources"), [""]);
     }
 }
