@@ -89,6 +89,11 @@ export function chatCliForModel(id: string, clis: readonly ChatCliChoice[]): Cha
 }
 
 /** The label the pill shows for a CLI-encoded selection the legacy model list does not carry. */
+/** What the model button says when no model name is known: still loading, or nothing is chosen. */
+export function unresolvedModelLabel(optionsLoaded: boolean): string {
+  return optionsLoaded ? 'Choose a model' : 'Loading models…';
+}
+
 export function chatModelLabel(id: string, clis: readonly ChatCliChoice[]): string | undefined {
   const decoded = decodeChatModel(id);
   if (!decoded) return undefined;
