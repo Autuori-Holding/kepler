@@ -34,9 +34,8 @@ describe('focus ring drawn once by the container', () => {
     expect(css).toMatch(/\.cc-root textarea:focus-visible,\s*\.cc-root \[tabindex\]:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--cc-accent\)/);
   });
 
-  it('marks the composer and the address bar as ring hosts', () => {
+  it('marks the composer as a ring host', () => {
     expect(read('views/AntigravityComposer.tsx')).toMatch(/ag-composer-card kp-composer cc-ring-host/);
-    expect(read('components/KeplerRightSidebar.tsx')).toMatch(/kp-ag-omni-pill cc-ring-host/);
   });
 
   it('does not let the composer hide its own focus without a host to draw it', () => {

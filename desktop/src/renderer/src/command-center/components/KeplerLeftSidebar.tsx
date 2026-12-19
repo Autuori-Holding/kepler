@@ -56,7 +56,6 @@ import type { LeftNavGroupKey } from '../workspaceLayout';
 import type { AgentStudioMode } from './AgentVerticalizerModal';
 import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, fixedMenuStyle, type MenuAnchor } from '../menuAnchor';
-import { WorkingNow } from './WorkingNow';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
@@ -964,13 +963,6 @@ export function KeplerLeftSidebar({
             </div>
           )}
         </section>
-
-        <WorkingNow
-          rows={agentRows}
-          projects={projects}
-          onOpenAgents={() => onNavigateView('agents', 'team')}
-          onOpenBoard={() => onSetCenterMode('board')}
-        />
 
         {flatConversations.length > 0 && (
           <details className="kp-past-chats">
