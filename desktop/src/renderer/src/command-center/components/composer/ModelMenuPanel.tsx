@@ -65,6 +65,8 @@ const PROVIDER_NAMES: Record<string, string> = {
   'opencode-go': 'Go',
   openvidia: 'OpenVidia',
   'openrouter-free': 'OpenRouter',
+  tokenrouter: 'TokenRouter',
+  orcarouter: 'OrcaRouter',
   locale: 'Local',
 };
 
