@@ -6,7 +6,7 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const GAP = 8;
 const PANEL = 300;
-const FLYOUT = 260;
+const FLYOUT = 320;
 
 export interface Flyout {
   title: string;

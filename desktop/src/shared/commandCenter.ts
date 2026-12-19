@@ -2111,6 +2111,8 @@ export interface HerdrRoutingRecommendation {
 /** What the chat composer may offer, from `GET /api/v1/orchestrator/options`. */
 export interface ChatOptions {
   models: Array<{ id: string; label: string; source: 'claude' | 'endpoint'; available: boolean }>;
+  /** What the configured model server is called, when it is one of ours (`OpenVidia`). */
+  endpoint_name?: string | null;
   default_model: string | null;
   efforts: string[];
   /** Every coding CLI from the Herdr catalog, installed or not. */

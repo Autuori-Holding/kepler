@@ -62,6 +62,7 @@ import {
   resolveThemeId,
   type AutCirThemeId,
 } from './themes';
+import { useDocumentTheme } from './documentTheme';
 
 export type NavView =
   | 'brain'
@@ -132,6 +133,7 @@ export function CommandCenterApp(): ReactElement {
       return DEFAULT_WORKSPACE_THEME;
     }
   });
+  useDocumentTheme(themeId, getThemeById(themeId).mode);
   const desktop = Boolean(window.kepler?.requestCommandCenter);
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);

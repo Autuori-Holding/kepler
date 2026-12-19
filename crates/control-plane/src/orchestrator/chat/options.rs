@@ -65,6 +65,8 @@ pub struct AgentOption {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ChatOptions {
     pub models: Vec<ModelOption>,
+    /// What the configured model server is called in the menu, when it is one of ours.
+    pub endpoint_name: Option<String>,
     /// The model that answers when a message names none.
     pub default_model: Option<String>,
     /// The reasoning efforts a Claude model accepts.
@@ -79,6 +81,71 @@ fn is_chat_model(id: &str) -> bool {
     let id = id.to_ascii_lowercase();
     // The bare name of a gateway is a route of its own, not a model to pick.
     id.contains('/') && !NOT_CHAT.iter().any(|part| id.contains(part))
+}
+
+/// The providers whose models the picker offers for OpenCode, in the order they are listed. Zen and
+/// its Go plan are free only for the models named `...-free`; OpenVidia and the local server cost
+/// nothing; OpenRouter and Experiential are the accounts kept to their `:free` models. The paid
+/// gateways (Vercel, OpenAI, Anthropic, the token routers) are left out on purpose.
+const FREE_PROVIDERS: [&str; 6] = [
+    "opencode",
+    "opencode-go",
+    "openvidia",
+    "openrouter-free",
+    "experiential",
+    "locale",
+];
+
+fn is_free_chat_model(id: &str) -> bool {
+    let Some((provider, name)) = id.split_once('/') else {
+        return false;
+    };
+    let lower = id.to_ascii_lowercase();
+    if name == provider || NOT_CHAT.iter().any(|part| lower.contains(part)) {
+        return false;
+    }
+    match provider {
+        "opencode" | "opencode-go" => lower.ends_with("-free"),
+        "openrouter-free" | "experiential" => lower.ends_with(":free"),
+        "openvidia" | "locale" => true,
+        _ => false,
+    }
+}
+
+/// The free models of OpenCode's own list, grouped by provider in `FREE_PROVIDERS` order and sorted
+/// by name inside each group.
+fn free_opencode_models(all: &[String]) -> Vec<String> {
+    let mut free: Vec<String> = all
+        .iter()
+        .filter(|id| is_free_chat_model(id))
+        .cloned()
+        .collect();
+    free.sort();
+    free.dedup();
+    free.sort_by_key(|id| {
+        let provider = id.split('/').next().unwrap_or_default();
+        FREE_PROVIDERS
+            .iter()
+            .position(|known| *known == provider)
+            .unwrap_or(FREE_PROVIDERS.len())
+    });
+    free
+}
+
+/// What to call the configured model server. OpenVidia is our own engine and listens on port 1919;
+/// `KEPLER_MODEL_ENDPOINT_NAME` names any other one.
+fn endpoint_name(base_url: &str) -> Option<String> {
+    if let Some(name) = std::env::var("KEPLER_MODEL_ENDPOINT_NAME")
+        .ok()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+    {
+        return Some(name);
+    }
+    let host = base_url.split("://").nth(1).unwrap_or(base_url);
+    let host = host.split('/').next().unwrap_or_default();
+    let local = host.starts_with("127.0.0.1") || host.starts_with("localhost");
+    (local && host.ends_with(":1919")).then(|| "OpenVidia".to_string())
 }
 
 fn label(id: &str) -> String {
@@ -167,20 +234,29 @@ pub async fn chat_options(
         })
         .collect();
 
+    let opencode_free = free_opencode_models(&super::opencode::models().await);
     let clis = crate::herdr::catalog::build_catalog(crate::herdr::binary_installed)
         .into_iter()
         .map(|profile| CliOption {
+            models: if profile.id == "opencode" && !opencode_free.is_empty() {
+                opencode_free.clone()
+            } else {
+                profile.models
+            },
             id: profile.id,
             label: profile.name,
             available: profile.binary_installed_locally,
-            models: profile.models,
             models_open: profile.models_open.unwrap_or(false),
             efforts: profile.efforts,
         })
         .collect();
 
+    let endpoint_name = config
+        .as_ref()
+        .and_then(|config| endpoint_name(&config.base_url));
     Ok(Json(ChatOptions {
         models,
+        endpoint_name,
         default_model: config.map(|config| config.model),
         efforts: claude::EFFORTS.iter().map(ToString::to_string).collect(),
         clis,
@@ -207,5 +283,55 @@ mod tests {
             model_ids(&body),
             ["z-ai/glm-5.3-flash", "nvidia/nemotron-3-ultra"]
         );
+    }
+
+    #[test]
+    fn opencode_offers_only_its_free_models_grouped_by_provider() {
+        let all: Vec<String> = [
+            "vercel/openai/gpt-6",
+            "anthropic/claude-haiku-4-5",
+            "opencode/deepseek-v4.1-flash-free",
+            "opencode/paid-model",
+            "opencode-go/iceman-contributor-free",
+            "opencode-go/some-go-model",
+            "openvidia/openvidia",
+            "openvidia/bigcode/starcoder2-15b",
+            "openvidia/z-ai/glm-5.3-flash",
+            "openrouter-free/z-ai/glm-5.3:free",
+            "openrouter-free/z-ai/glm-5.3",
+            "experiential/clef:free",
+            "experiential2/clef:free",
+            "locale/qwen4-35b-a3b-iq2",
+            "tokenrouter/anything:free",
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+        assert_eq!(
+            free_opencode_models(&all),
+            [
+                "opencode/deepseek-v4.1-flash-free",
+                "opencode-go/iceman-contributor-free",
+                "openvidia/z-ai/glm-5.3-flash",
+                "openrouter-free/z-ai/glm-5.3:free",
+                "experiential/clef:free",
+                "locale/qwen4-35b-a3b-iq2",
+            ]
+        );
+    }
+
+    #[test]
+    fn our_own_engine_is_named() {
+        assert_eq!(
+            endpoint_name("http://127.0.0.1:1919/v1").as_deref(),
+            Some("OpenVidia")
+        );
+        assert_eq!(
+            endpoint_name("http://localhost:1919/v1").as_deref(),
+            Some("OpenVidia")
+        );
+        assert_eq!(endpoint_name("https://models.example.com/v1"), None);
+        assert_eq!(endpoint_name("http://127.0.0.1:8091/v1"), None);
     }
 }

@@ -121,7 +121,7 @@
   box-shadow: 0 18px 48px rgb(0 0 0 / 0.42);
 }
 
-.kp-cm-flyout { max-width: 260px; }
+.kp-cm-flyout { max-width: 320px; }
 .kp-cm-panel hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--cc-border); }
 .kp-cm-head { padding: 4px 8px 6px; color: var(--cc-text-3); font-size: 12px; }
 .kp-cm-scroll { min-height: 0; max-height: 46vh; overflow-y: auto; flex-shrink: 1; }

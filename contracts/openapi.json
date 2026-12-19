@@ -27818,6 +27818,13 @@
             },
             "description": "The reasoning efforts a Claude model accepts."
           },
+          "endpoint_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the configured model server is called in the menu, when it is one of ours."
+          },
           "models": {
             "type": "array",
             "items": {
