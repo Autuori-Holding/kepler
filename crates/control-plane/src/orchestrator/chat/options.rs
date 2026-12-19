@@ -116,11 +116,13 @@ fn is_free_chat_model(id: &str) -> bool {
 }
 
 /// The free models of OpenCode's own list, grouped by provider in `FREE_PROVIDERS` order and sorted
-/// by name inside each group.
-fn free_opencode_models(all: &[String]) -> Vec<String> {
+/// by name inside each group. When the model server is listed in its own right (`endpoint_listed`),
+/// OpenVidia is left out here so the menu does not offer the same engine twice.
+fn free_opencode_models(all: &[String], endpoint_listed: bool) -> Vec<String> {
     let mut free: Vec<String> = all
         .iter()
         .filter(|id| is_free_chat_model(id))
+        .filter(|id| !(endpoint_listed && id.starts_with("openvidia/")))
         .cloned()
         .collect();
     free.sort();
@@ -237,7 +239,10 @@ pub async fn chat_options(
         })
         .collect();
 
-    let opencode_free = free_opencode_models(&super::opencode::models().await);
+    let opencode_free = free_opencode_models(
+        &super::opencode::models().await,
+        models.iter().any(|model| model.source == "endpoint"),
+    );
     let clis = crate::herdr::catalog::build_catalog(crate::herdr::binary_installed)
         .into_iter()
         .map(|profile| CliOption {
@@ -317,7 +322,7 @@ mod tests {
         .collect();
 
         assert_eq!(
-            free_opencode_models(&all),
+            free_opencode_models(&all, false),
             [
                 "opencode/deepseek-v4.1-flash-free",
                 "opencode-go/iceman-contributor-free",
@@ -328,6 +333,25 @@ mod tests {
                 "tokenrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
                 "orcarouter/deepseek/deepseek-v4.1-flash-free",
                 "locale/qwen4-35b-a3b-iq2",
+            ]
+        );
+    }
+
+    #[test]
+    fn opencode_does_not_repeat_the_engine_the_menu_already_lists() {
+        let all: Vec<String> = [
+            "opencode/deepseek-v4.1-flash-free",
+            "openvidia/z-ai/glm-5.3-flash",
+            "openrouter-free/z-ai/glm-5.3:free",
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            free_opencode_models(&all, true),
+            [
+                "opencode/deepseek-v4.1-flash-free",
+                "openrouter-free/z-ai/glm-5.3:free",
             ]
         );
     }

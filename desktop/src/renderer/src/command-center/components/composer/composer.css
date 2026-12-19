@@ -163,6 +163,8 @@
 
 .kp-cm-effort { display: flex; flex-wrap: nowrap; gap: 4px; padding: 6px 4px 2px; overflow-x: auto; scrollbar-width: none; }
 
+.kp-cm-chips { flex-wrap: wrap; overflow-x: visible; padding: 2px 4px 6px; }
+
 .kp-cm-effort button {
   flex-shrink: 0;
   padding: 2px 8px;

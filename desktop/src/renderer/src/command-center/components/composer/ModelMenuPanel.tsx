@@ -38,6 +38,43 @@ function FilteredList<T>({ items, name, render }: { items: T[]; name: (item: T) 
   );
 }
 
+/** The providers present in OpenCode's list, in the order the list gives them, with their menu names. */
+export function openCodeProviders(models: string[]): { key: string; name: string }[] {
+  const seen = new Set<string>();
+  const providers: { key: string; name: string }[] = [];
+  for (const model of models) {
+    const key = model.includes('/') ? model.slice(0, model.indexOf('/')) : '';
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    providers.push({ key, name: openCodeParts(model).provider });
+  }
+  return providers;
+}
+
+/** OpenCode's free models: a row of provider chips narrows the list, and the text filter narrows it further. */
+function OpenCodeList({ models, render }: { models: string[]; render: (name: string) => ReactNode }): ReactElement {
+  const [provider, setProvider] = useState('');
+  const providers = openCodeProviders(models);
+  const shown = provider ? models.filter((model) => model.startsWith(`${provider}/`)) : ['', ...models];
+  return (
+    <>
+      {providers.length > 1 && (
+        <div className="kp-cm-effort kp-cm-chips" role="group" aria-label="Provider">
+          <button type="button" aria-pressed={provider === ''} onClick={() => setProvider('')}>
+            All
+          </button>
+          {providers.map((item) => (
+            <button key={item.key} type="button" aria-pressed={provider === item.key} onClick={() => setProvider(item.key)}>
+              {item.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <FilteredList items={shown} name={(name: string) => name || 'its own default'} render={render} />
+    </>
+  );
+}
+
 interface OrchestratorProps {
   anchor: HTMLElement;
   onClose: () => void;
@@ -133,11 +170,15 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
     ? {
         title: flyoutCli.label,
         content: (
-          <FilteredList
-            items={flyoutCli.id === 'claude-code' ? flyoutCli.models : ['', ...flyoutCli.models]}
-            name={(name: string) => name || 'its own default'}
-            render={(name: string) => cliModelRow(flyoutCli, name)}
-          />
+          flyoutCli.id === 'opencode' ? (
+            <OpenCodeList models={flyoutCli.models} render={(name) => cliModelRow(flyoutCli, name)} />
+          ) : (
+            <FilteredList
+              items={flyoutCli.id === 'claude-code' ? flyoutCli.models : ['', ...flyoutCli.models]}
+              name={(name: string) => name || 'its own default'}
+              render={(name: string) => cliModelRow(flyoutCli, name)}
+            />
+          )
         ),
       }
     : sub === 'endpoint'

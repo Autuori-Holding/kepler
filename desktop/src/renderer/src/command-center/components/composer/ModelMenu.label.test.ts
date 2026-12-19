@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cliModelLabel, openCodeParts } from './ModelMenuPanel';
+import { cliModelLabel, openCodeParts, openCodeProviders } from './ModelMenuPanel';
 
 describe('model labels in the menu', () => {
   it('writes the Claude Code families as names', () => {
@@ -20,5 +20,16 @@ describe('model labels in the menu', () => {
     });
     expect(openCodeParts('openrouter-free/z-ai/glm-5.3:free').provider).toBe('OpenRouter');
     expect(openCodeParts('plain').provider).toBe('');
+  });
+
+  it('lists each provider of the OpenCode models once, in the order the list gives them', () => {
+    expect(
+      openCodeProviders(['opencode/a-free', 'opencode/b-free', 'tokenrouter/x/y:free', 'orcarouter/z-free', 'tokenrouter/q:free']),
+    ).toEqual([
+      { key: 'opencode', name: 'Zen' },
+      { key: 'tokenrouter', name: 'TokenRouter' },
+      { key: 'orcarouter', name: 'OrcaRouter' },
+    ]);
+    expect(openCodeProviders([])).toEqual([]);
   });
 });
