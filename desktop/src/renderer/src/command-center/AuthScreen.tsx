@@ -10,7 +10,7 @@ import {
 } from './googleSignIn';
 import type { AuthStatus, OidcProviderPublic, UserPublic } from '../../../shared/commandCenter';
 
-export type AuthScreenMode = 'owner' | 'invite' | 'login';
+export type AuthScreenMode = 'owner' | 'invite' | 'login' | 'register';
 
 const PROVIDER_FALLBACK: Record<OidcProviderPublic['id'], string> = {
   github: 'GitHub',
@@ -74,7 +74,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
   }, [authStatus.oidcProviders, googleConfig]);
   const canSubmit = useMemo(() => {
     if (busy) return false;
-    if (mode === 'login') return !isBlank(email) && !isBlank(password);
+    if (mode === 'login' || mode === 'register') return !isBlank(email) && !isBlank(password);
     if (mode === 'owner') return !isBlank(email) && !isBlank(password) && !isBlank(name) && !isBlank(organization);
     return !isBlank(token) && !isBlank(name) && !isBlank(password);
   }, [busy, mode, email, password, name, organization, token]);
@@ -124,7 +124,9 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
             })
           : mode === 'invite'
             ? await api.acceptTeamInvite({ token: token.trim(), name: name.trim(), password })
-            : await api.login({ email: email.trim(), password });
+            : mode === 'register'
+              ? await api.registerAccount({ email: email.trim(), password })
+              : await api.login({ email: email.trim(), password });
       setSessionToken(result.token);
       if (handBackToDesktop(result.token)) return;
       onAuthenticated(result.user);
@@ -172,13 +174,21 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
   }
 
   const title =
-    mode === 'owner' ? 'Create your Kepler workspace' : mode === 'invite' ? 'Accept your team invitation' : 'Sign in to Kepler';
+    mode === 'owner'
+      ? 'Create your Kepler workspace'
+      : mode === 'invite'
+        ? 'Accept your team invitation'
+        : mode === 'register'
+          ? 'Create your Kepler account'
+          : 'Sign in to Kepler';
   const subtitle =
     mode === 'owner'
       ? 'Claim this deployment, then invite teammates from the Team view.'
       : mode === 'invite'
         ? 'Enter the invitation token you were sent and choose your password.'
-        : authStatus.claimed && authStatus.organizationName
+        : mode === 'register'
+          ? 'This server is open to new accounts. Yours starts as the owner of its own workspace.'
+          : authStatus.claimed && authStatus.organizationName
           ? `Welcome back to ${authStatus.organizationName}.`
           : 'Welcome back to Kepler.';
 
@@ -233,6 +243,21 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
         'Accept invite',
       ),
     );
+  } else if (authStatus.signupOpen) {
+    for (const [key, label] of [['login', 'Sign in'], ['register', 'Create account']] as const) {
+      tabs.push(
+        createElement(
+          'button',
+          {
+            key,
+            type: 'button',
+            className: mode === key ? 'kp-auth-tab is-active' : 'kp-auth-tab',
+            onClick: () => setMode(key),
+          },
+          label,
+        ),
+      );
+    }
   }
 
   const formFields: ReactNode[] = [];
@@ -245,6 +270,9 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
     formFields.push(field('invite-token', 'Invitation token', token, setToken, { autoComplete: 'off' }));
     formFields.push(field('invite-name', 'Your name', name, setName, { autoComplete: 'name' }));
     formFields.push(field('invite-password', 'Password (minimum 10 characters)', password, setPassword, { type: 'password', autoComplete: 'new-password', minLength: 10 }));
+  } else if (mode === 'register') {
+    formFields.push(field('register-email', 'Work email', email, setEmail, { type: 'email', autoComplete: 'email' }));
+    formFields.push(field('register-password', 'Password (minimum 10 characters)', password, setPassword, { type: 'password', autoComplete: 'new-password' }));
   } else {
     formFields.push(field('login-email', 'Work email', email, setEmail, { type: 'email', autoComplete: 'email' }));
     formFields.push(field('login-password', 'Password', password, setPassword, { type: 'password', autoComplete: 'current-password' }));
@@ -266,7 +294,15 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
       createElement(
         'button',
         { className: 'cc-btn cc-btn-primary kp-touch-btn', type: 'submit', disabled: !canSubmit, style: { width: '100%' } },
-        busy ? 'Working…' : mode === 'login' ? 'Sign In' : mode === 'invite' ? 'Redeem Invite & Join Workspace' : 'Initialize Workspace & Sign In',
+        busy
+          ? 'Working…'
+          : mode === 'login'
+            ? 'Sign In'
+            : mode === 'register'
+              ? 'Create Account & Sign In'
+              : mode === 'invite'
+                ? 'Redeem Invite & Join Workspace'
+                : 'Initialize Workspace & Sign In',
       ),
     ),
     providers.length > 0

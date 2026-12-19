@@ -486,6 +486,11 @@ export const api = {
     }),
   oidcLoginUrl: (provider: 'github' | 'google' | 'okta') =>
     `/api/v1/auth/oidc/login/${provider}?return_to=${encodeURIComponent('/app/')}`,
+  registerAccount: (body: { email: string; password: string }) =>
+    request<{ token: string; expiresAt: number; user: UserPublic }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   claimWorkspace: (body: { email: string; name: string; password: string; organizationName?: string }) =>
     request<{ token: string; expiresAt: number; user: UserPublic }>('/auth/claim', {
       method: 'POST',

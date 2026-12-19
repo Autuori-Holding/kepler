@@ -119,6 +119,8 @@ export interface AuthStatus {
   user?: UserPublic;
   oidcProviders?: OidcProviderPublic[];
   passcodeEnabled?: boolean;
+  /** The server accepts new accounts (each one opens its own organization) even though it has an owner. */
+  signupOpen?: boolean;
   erosConfigured: boolean;
   ephemeralEncryptionKey?: boolean;
   desktopAutoAuth?: boolean;
