@@ -7022,3 +7022,115 @@ button.kp-list-row:hover {
 .kp-ag-parity-strip {
   align-items: flex-start;
 }
+
+/* Swarm: the right panel's home. Who is working, across every project. */
+.kp-swarm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-3);
+  padding: var(--cc-space-3) var(--cc-space-4) var(--cc-space-6);
+}
+.kp-swarm-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cc-space-2);
+  padding-bottom: var(--cc-space-3);
+  border-bottom: 1px solid var(--cc-border);
+  text-align: left;
+}
+.kp-swarm-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--cc-text-1);
+}
+.kp-swarm-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kp-swarm-counts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--cc-text-2);
+}
+.kp-swarm-counts li.is-zero {
+  opacity: 0.55;
+}
+.kp-swarm-counts li.is-needs_you {
+  border-color: var(--cc-warn);
+  color: var(--cc-text-1);
+}
+.kp-swarm-counts b {
+  font-weight: 600;
+  color: var(--cc-text-1);
+}
+.kp-swarm-group {
+  display: flex;
+  flex-direction: column;
+}
+.kp-swarm-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cc-space-3);
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kp-swarm-row:hover {
+  background: var(--cc-surface-2, rgba(255, 255, 255, 0.05));
+}
+.kp-swarm-row:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+.kp-swarm-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kp-swarm-row-text strong,
+.kp-swarm-row-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kp-swarm-row-text small {
+  color: var(--cc-text-3);
+  font-size: 12px;
+}
+.kp-swarm-since {
+  color: var(--cc-text-3);
+  font-size: 11px;
+}
+.kp-swarm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cc-space-2);
+  padding: var(--cc-space-4) 0;
+  color: var(--cc-text-2);
+}
+.kp-swarm-empty p {
+  margin: 0;
+  font-size: 13px;
+}
+.kp-swarm-empty p:first-child {
+  color: var(--cc-text-1);
+  font-weight: 600;
+}
