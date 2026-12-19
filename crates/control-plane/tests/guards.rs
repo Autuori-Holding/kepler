@@ -2329,7 +2329,8 @@ async fn pty_sessions_are_owner_scoped_and_stream() {
             Ok(Ok(Some(chunk))) => replay.push_str(&String::from_utf8_lossy(&chunk)),
             _ => break,
         }
-        if replay.contains("exit") {
+        // The shell echoes the typed word `exit`, so only the SSE event proves the session closed.
+        if replay.contains("event: exit") {
             break;
         }
     }
@@ -2337,7 +2338,10 @@ async fn pty_sessions_are_owner_scoped_and_stream() {
         replay.contains("kepler-pty-ok"),
         "replay keeps history: {replay}"
     );
-    assert!(replay.contains("exit"), "exit event after replay: {replay}");
+    assert!(
+        replay.contains("event: exit"),
+        "exit event after replay: {replay}"
+    );
 
     let (status, _) = server
         .post(

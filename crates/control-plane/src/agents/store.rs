@@ -870,8 +870,9 @@ mod tests {
         assert_eq!(first.id, second.id, "a second call is a no-op");
 
         // The backfill finds only the organization that does not have the row yet.
-        let created = store.ensure_orchestrators().await.expect("backfill");
-        assert!(created >= 1, "the organization without the row is seeded");
+        // Other tests run the same backfill in parallel and may seed this organization first, so the
+        // count is not asserted: the row existing afterwards is the contract.
+        store.ensure_orchestrators().await.expect("backfill");
         let backfilled = store
             .get_by_slug(without_orchestrator, ORCHESTRATOR_SLUG)
             .await
