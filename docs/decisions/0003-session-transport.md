@@ -54,7 +54,13 @@ does not use server-sent events.
 - Over HTTPS the cookie is `__Host-kepler_session`, which a browser refuses to accept with a `Domain`
   or from a plain-HTTP page. Two cookies of the name, as a sibling site could plant, mean no session.
   Cookies are not isolated by port: on a shared host, give Kepler its own host name.
-- The OIDC exchange does not set the cookie. Its one-time code can be handed to someone else's browser,
-  and binding it to the browser that started the flow needs a nonce that is not built yet, so an OIDC
-  session still ends with the tab.
-- Still open: rate limiting and the authentication audit log, and cookie auth for live events.
+- Every OIDC sign-in (`GET /auth/oidc/login/{provider}` and `GET /auth/oidc/start/{provider}`) sets a
+  short `HttpOnly` `kepler_oidc` nonce cookie (`SameSite=Lax`, because the provider redirects back with a
+  navigation; `__Host-` over HTTPS) and stores the same nonce with its state. The callback and the
+  exchange both demand the cookie, so a link that carries someone else's code, or a callback that
+  someone else started, gets nothing. The exchange then sets the session cookie. Without an HTTPS
+  signal from the proxy the plain cookie name is used, which a sibling site could plant: set
+  `KEPLER_COOKIE_SECURE=true` in production.
+- Failed sign-ins are counted and answered with `429` past a limit, and every sign-in, refused one and
+  blocked one is written to the audit chain (`api/sign_in_guard.rs`). Counts live in memory.
+- Still open: cookie auth for live events.
