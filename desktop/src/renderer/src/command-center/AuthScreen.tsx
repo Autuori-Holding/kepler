@@ -106,7 +106,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
     );
 
   const notice = (text: string): ReactNode =>
-    createElement('p', { className: 'kp-auth-note', key: text }, text);
+    createElement('p', { className: 'cc-auth-note', key: text }, text);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -200,7 +200,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
         {
           key: 'owner',
           type: 'button',
-          className: mode === 'owner' ? 'kp-auth-tab is-active' : 'kp-auth-tab',
+          className: mode === 'owner' ? 'cc-auth-tab is-active' : 'cc-auth-tab',
           onClick: () => setMode('owner'),
         },
         'Create workspace',
@@ -212,7 +212,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
         {
           key: 'login',
           type: 'button',
-          className: mode === 'login' ? 'kp-auth-tab is-active' : 'kp-auth-tab',
+          className: mode === 'login' ? 'cc-auth-tab is-active' : 'cc-auth-tab',
           onClick: () => setMode('login'),
         },
         'Sign in',
@@ -225,7 +225,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
         {
           key: 'login',
           type: 'button',
-          className: mode === 'login' ? 'kp-auth-tab is-active' : 'kp-auth-tab',
+          className: mode === 'login' ? 'cc-auth-tab is-active' : 'cc-auth-tab',
           onClick: () => setMode('login'),
         },
         'Sign in',
@@ -237,7 +237,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
         {
           key: 'invite',
           type: 'button',
-          className: mode === 'invite' ? 'kp-auth-tab is-active' : 'kp-auth-tab',
+          className: mode === 'invite' ? 'cc-auth-tab is-active' : 'cc-auth-tab',
           onClick: () => setMode('invite'),
         },
         'Accept invite',
@@ -251,7 +251,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
           {
             key,
             type: 'button',
-            className: mode === key ? 'kp-auth-tab is-active' : 'kp-auth-tab',
+            className: mode === key ? 'cc-auth-tab is-active' : 'cc-auth-tab',
             onClick: () => setMode(key),
           },
           label,

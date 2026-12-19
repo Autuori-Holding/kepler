@@ -852,17 +852,17 @@ export function AntigravityComposer({
       )}
 
       <div className="kp-composer-context">
-        <button {...pill('machine')} className="kp-pill" aria-label="Where it runs">
+        <button {...pill('machine')} className="kp-pill" aria-label={`Where it runs: ${single && machine ? machine.label : 'This Computer'}`}>
           {single && machine ? <Server size={ICON_MD} aria-hidden="true" /> : <Monitor size={ICON_MD} aria-hidden="true" />}
           <span>{single && machine ? machine.label : 'This Computer'}</span>
           <ChevronDown size={ICON_SM} aria-hidden="true" />
         </button>
-        <button {...pill('project')} className="kp-pill" aria-label="Project">
+        <button {...pill('project')} className="kp-pill" aria-label={`Project: ${project?.name ?? 'No project'}`}>
           <Folder size={ICON_MD} aria-hidden="true" />
           <span>{project?.name ?? 'No project'}</span>
           <ChevronDown size={ICON_SM} aria-hidden="true" />
         </button>
-        <button {...pill('where')} className="kp-pill" aria-label="How it works">
+        <button {...pill('where')} className="kp-pill" aria-label={`How it works: ${single ? 'Single agent' : 'Orchestrator'}`}>
           <Split size={ICON_MD} aria-hidden="true" />
           <span>{single ? 'Single agent' : 'Orchestrator'}</span>
           <ChevronDown size={ICON_SM} aria-hidden="true" />
@@ -963,7 +963,7 @@ export function AntigravityComposer({
         <span className="kp-composer-space" />
 
         {!single && (
-          <button {...pill('autonomy')} className={`kp-pill${turbo ? ' is-turbo' : ''}`} aria-label="Autonomy">
+          <button {...pill('autonomy')} className={`kp-pill${turbo ? ' is-turbo' : ''}`} aria-label={`Autonomy: ${turbo ? 'Turbo' : 'Review'}`}>
             {turbo ? <Zap size={ICON_MD} aria-hidden="true" /> : <Shield size={ICON_MD} aria-hidden="true" />}
             <span>{turbo ? 'Turbo' : 'Review'}</span>
             <ChevronDown size={ICON_SM} aria-hidden="true" />

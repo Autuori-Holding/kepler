@@ -36,7 +36,7 @@ function serviceList(status: CloudOvhStatus, detailed: boolean): string {
     : pairs.filter(([, on]) => on).map(([name]) => name).join(', ') || 'none detected';
 }
 
-function statusRows(status: CloudOvhStatus): Array<[string, string]> {
+export function statusRows(status: CloudOvhStatus): Array<[string, string]> {
   return [
     ['Status', status.status],
     ['OS', status.os],
@@ -47,7 +47,7 @@ function statusRows(status: CloudOvhStatus): Array<[string, string]> {
     ['RAM', status.ram],
     ['Disk', status.disk],
     ['CPU', status.cpu],
-    ['Arch', status.arch ? 'x86_64' : 'other'],
+    ['Arch Linux', status.arch ? 'yes' : 'no'],
     ['User', status.username],
     ['Services', serviceList(status, true)],
   ];

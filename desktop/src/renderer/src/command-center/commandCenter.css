@@ -537,6 +537,13 @@
   border-color: var(--cc-accent);
 }
 
+.cc-auth-note {
+  margin: 12px 0 0;
+  color: var(--cc-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .cc-auth-sso {
   display: flex;
   flex-wrap: wrap;
@@ -5561,6 +5568,10 @@
   font-size: var(--cc-fs-xs);
   cursor: pointer;
   transition: background var(--cc-dur-fast) ease, color var(--cc-dur-fast) ease;
+}
+
+.kp-topbar-keys::after {
+  content: attr(data-keys);
 }
 
 .kp-topbar-search:hover {

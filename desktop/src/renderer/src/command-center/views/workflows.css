@@ -151,3 +151,13 @@
 .kepler-context-content section { padding-block: 15px; }
 .kepler-context-content section + section { border-top: 1px solid var(--cc-border); }
 .kepler-context-content p { margin: 0 0 9px; }
+
+/* Outside the Workflows tab nothing portals into the dock, which used to leave a blank panel under "Review". */
+.kepler-properties-dock:empty::before {
+  content: 'Nothing to review here. Open the Workflows tab and select a step to see its properties.';
+  display: block;
+  padding: 16px;
+  color: var(--kw-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}

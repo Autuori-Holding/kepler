@@ -5,6 +5,9 @@ import type { TeamAssignableAgent } from '../../../shared/commandCenter';
 import { api } from './apiClient';
 import { agentSlug, installedAgents, readCopy } from './loadout';
 
+/** The 12 specialists Kepler seeds in every organisation. The server recreates them, so they can be turned off but not deleted. */
+export const isBuiltInSpecialist = (agent?: { slug?: string | null }): boolean => /^v\d\d-/.test(agent?.slug ?? '');
+
 export interface AgentListing {
   key: string;
   name: string;
@@ -75,6 +78,9 @@ export function useAgentStore(onToast: (message: string) => void) {
         },
         `${agent.name} removed`,
       ),
+    /** A turned-off specialist stays listed here and leaves the team picker of every new project. */
+    setEnabled: (agent: TeamAssignableAgent, enabled: boolean) =>
+      run(agent.id, () => api.updateAgent(agent.id, { enabled }), `${agent.name} turned ${enabled ? 'on' : 'off'}`),
     create: (name: string, instructions: string) =>
       run('new', () => api.installAgent({ name: name.trim(), slug: agentSlug(name), instructions }), `${name.trim()} created`),
     instructions: async (row: AgentListing): Promise<string> =>

@@ -952,6 +952,11 @@ fn host_ip() -> String {
         .unwrap_or_else(|| "N/A".to_string())
 }
 
+/// Used/total memory and root disk, as `used/total`. The quotes inside the awk program are plain
+/// `"`: a doubled backslash here once made awk fail and the panel showed empty RAM and Disk.
+const RAM_COMMAND: &str = r#"free -h | awk '/^Mem:/ {print $3 "/" $2}'"#;
+const DISK_COMMAND: &str = r#"df -h / | awk 'NR==2 {print $3 "/" $2}'"#;
+
 fn collect_status() -> OvhStatus {
     OvhStatus {
         status: "ok".to_string(),
@@ -961,10 +966,8 @@ fn collect_status() -> OvhStatus {
         kernel: output("uname", &["-r"]).unwrap_or_else(|| "N/A".to_string()),
         uptime: output("uptime", &["-p"]).unwrap_or_else(|| "N/A".to_string()),
         ip: host_ip(),
-        ram: shell("free -h | awk '/^Mem:/ {print $3 \\\"/\\\" $2}'")
-            .unwrap_or_else(|| "N/A".to_string()),
-        disk: shell("df -h / | awk 'NR==2 {print $3 \\\"/\\\" $2}'")
-            .unwrap_or_else(|| "N/A".to_string()),
+        ram: shell(RAM_COMMAND).unwrap_or_else(|| "N/A".to_string()),
+        disk: shell(DISK_COMMAND).unwrap_or_else(|| "N/A".to_string()),
         cpu: output("nproc", &[]).unwrap_or_else(|| "N/A".to_string()),
         arch: fs::metadata("/etc/arch-release").is_ok(),
         services: OvhServices {
@@ -1379,6 +1382,18 @@ pub async fn list_deploy_jobs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn ram_and_disk_probes_report_used_over_total() {
+        for command in [RAM_COMMAND, DISK_COMMAND] {
+            let value = shell(command).unwrap_or_default();
+            let (used, total) = value
+                .split_once('/')
+                .unwrap_or_else(|| panic!("{command:?} printed {value:?}, not used/total"));
+            assert!(!used.is_empty() && !total.is_empty(), "{value:?}");
+        }
+    }
 
     #[test]
     fn os_release_pretty_name_is_parsed() {
