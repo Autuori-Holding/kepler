@@ -1883,14 +1883,7 @@ async fn create_plan_task_card(
         "todo"
     };
     let mut tx = state.db.begin().await?;
-    let seq: i64 = sqlx::query_scalar("SELECT nextval('project_task_card_key_seq')")
-        .fetch_one(&mut *tx)
-        .await?;
-    let key = format!(
-        "{}-{}",
-        crate::project_cards::task_key_prefix(&project.key),
-        seq
-    );
+    let key = crate::project_cards::next_card_key(&mut tx, project.id, &project.key).await?;
     let card_id = Uuid::new_v4();
     let title: String = step.title.chars().take(190).collect();
     sqlx::query(
