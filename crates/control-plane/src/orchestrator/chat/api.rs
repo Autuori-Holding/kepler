@@ -254,6 +254,22 @@ pub(crate) async fn begin_turn(
             .map_err(ApiError::internal)?;
     }
 
+    // The pictures stay with the message, so the thread still shows them after a reload. A failure
+    // here is logged and the chat goes on: the answer matters more than the thumbnail.
+    let kept: Vec<&ChatAttachment> = payload
+        .attachments
+        .iter()
+        .filter(|picture| picture.is_usable_image())
+        .take(MAX_IMAGES)
+        .collect();
+    if !kept.is_empty() {
+        if let Err(error) =
+            store::save_attachments(&state.db, context.organization.id, user_turn.id, &kept).await
+        {
+            tracing::warn!(%error, "failed to keep a message's pictures");
+        }
+    }
+
     // The turn is written before this check: the message was received, and hiding it because the
     // model is absent would be a lie about what the owner said.
     let backend = Backend::choose(payload.model.as_deref(), payload.effort.as_deref())?;

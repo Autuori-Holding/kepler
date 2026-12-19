@@ -127,6 +127,10 @@ export function getSessionToken(): string | null {
   return memoryToken;
 }
 
+/** The one place the page fetches bytes with the session (see `keptPicture.ts`). */
+export const fetchWithSession = (path: string): Promise<Response | null> =>
+  fetch(path, { headers: memoryToken ? { 'X-Kepler-Client': '1', Authorization: `Bearer ${memoryToken}` } : { 'X-Kepler-Client': '1' }, credentials: 'same-origin' }).catch(() => null);
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -1763,7 +1767,7 @@ export interface ClientRichBrainTurn {
   artifacts: ClientBrainArtifact[];
   model?: string;
   verticalId?: string;
-  attachments?: Array<{ name: string; mimeType: string; sizeBytes: number }>;
+  attachments?: Array<{ name: string; mimeType: string; sizeBytes: number; url?: string }>;
   metrics?: ClientBrainTurnMetrics;
   createdAt: string;
 }

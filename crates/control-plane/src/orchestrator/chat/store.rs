@@ -3,7 +3,7 @@ use serde_json::Value;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-use super::{Turn, TurnEvent};
+use super::{ChatAttachment, Turn, TurnEvent};
 
 const TURN_COLUMNS: &str =
     "id, organization_id, project_id, run_id, agent_id, role, content, created_at";
@@ -59,6 +59,97 @@ pub async fn create_turn(
         content: content.to_string(),
         created_at,
     })
+}
+
+/// One picture kept with a message.
+#[derive(Debug, Clone)]
+pub struct StoredAttachment {
+    pub id: Uuid,
+    pub turn_id: Uuid,
+    pub name: String,
+    pub media_type: String,
+    pub size_bytes: i64,
+}
+
+/// Keeps the pictures of a message, so a reloaded thread still shows them. A picture whose text is not
+/// valid base64 is skipped, and the count of those kept is returned.
+pub async fn save_attachments(
+    pool: &PgPool,
+    organization_id: Uuid,
+    turn_id: Uuid,
+    pictures: &[&ChatAttachment],
+) -> anyhow::Result<usize> {
+    use base64::Engine;
+    let mut kept = 0;
+    for (position, picture) in pictures.iter().enumerate() {
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&picture.data_base64)
+        else {
+            continue;
+        };
+        sqlx::query(
+            "INSERT INTO orchestrator_turn_attachments \
+             (turn_id, organization_id, position, name, media_type, data) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(turn_id)
+        .bind(organization_id)
+        .bind(position as i32)
+        .bind(&picture.name)
+        .bind(&picture.media_type)
+        .bind(bytes)
+        .execute(pool)
+        .await?;
+        kept += 1;
+    }
+    Ok(kept)
+}
+
+/// The pictures of these turns, in the order they were attached. Bytes are not read.
+pub async fn list_attachments(
+    pool: &PgPool,
+    organization_id: Uuid,
+    turn_ids: &[Uuid],
+) -> anyhow::Result<Vec<StoredAttachment>> {
+    let rows = sqlx::query(
+        "SELECT id, turn_id, name, media_type, octet_length(data)::bigint \
+         FROM orchestrator_turn_attachments \
+         WHERE organization_id = $1 AND turn_id = ANY($2) ORDER BY turn_id, position",
+    )
+    .bind(organization_id)
+    .bind(turn_ids)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(StoredAttachment {
+                id: row.try_get(0)?,
+                turn_id: row.try_get(1)?,
+                name: row.try_get(2)?,
+                media_type: row.try_get(3)?,
+                size_bytes: row.try_get(4)?,
+            })
+        })
+        .collect()
+}
+
+/// One picture's type and bytes, only inside the organization that owns it.
+pub async fn attachment_data(
+    pool: &PgPool,
+    organization_id: Uuid,
+    turn_id: Uuid,
+    id: Uuid,
+) -> anyhow::Result<Option<(String, Vec<u8>)>> {
+    let row = sqlx::query(
+        "SELECT media_type, data FROM orchestrator_turn_attachments \
+         WHERE id = $1 AND turn_id = $2 AND organization_id = $3",
+    )
+    .bind(id)
+    .bind(turn_id)
+    .bind(organization_id)
+    .fetch_optional(pool)
+    .await?;
+    row.map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+        .transpose()
 }
 
 pub async fn set_content(pool: &PgPool, turn_id: Uuid, content: &str) -> anyhow::Result<()> {

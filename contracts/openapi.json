@@ -7996,6 +7996,65 @@
         }
       }
     },
+    "/api/v1/brain/stream/turns/{turn_id}/attachments/{attachment_id}": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "summary": "A picture the owner attached to a chat message. It is served as the image type it was stored as\nand nothing else, so a page can show it but a browser never runs it.",
+        "operationId": "get_turn_attachment",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "description": "Turn the picture was attached to",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "description": "Picture identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture's bytes (PNG, JPEG, GIF or WebP)",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such picture in this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/workspaces/{workspace_id}": {
       "delete": {
         "tags": [
@@ -39470,6 +39529,11 @@
           "artifacts": {
             "type": "array",
             "items": {}
+          },
+          "attachments": {
+            "type": "array",
+            "items": {},
+            "description": "The pictures the owner attached, each with the address that serves its bytes."
           },
           "content": {
             "type": "string"

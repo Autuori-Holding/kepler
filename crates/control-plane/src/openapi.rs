@@ -231,6 +231,7 @@ use crate::{
         brain::stream::list_workspace_chats,
         brain::stream::list_legacy_chats,
         brain::stream::list_stream_turns,
+        brain::stream::get_turn_attachment,
         brain::stream::patch_stream_session,
         brain::stream::delete_stream_session,
         brain::stream::fork_stream_session,

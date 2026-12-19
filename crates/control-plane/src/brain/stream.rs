@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -39,6 +39,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/brain/stream/sessions/{session_id}/turns",
             get(list_stream_turns),
+        )
+        .route(
+            "/api/v1/brain/stream/turns/{turn_id}/attachments/{attachment_id}",
+            get(get_turn_attachment),
         )
         .route(
             "/api/v1/brain/stream/sessions/{session_id}",
@@ -390,6 +394,9 @@ pub struct RichBrainTurnRecord {
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Value>,
+    /// The pictures the owner attached, each with the address that serves its bytes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Value>,
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
 }
@@ -569,6 +576,58 @@ fn telemetry_for(session_id: &str, turns: &[RichBrainTurnRecord]) -> SessionTele
 
 #[utoipa::path(
     get,
+    path = "/api/v1/brain/stream/turns/{turn_id}/attachments/{attachment_id}",
+    tag = "brain",
+    params(
+        ("turn_id" = Uuid, Path, description = "Turn the picture was attached to"),
+        ("attachment_id" = Uuid, Path, description = "Picture identifier")
+    ),
+    responses(
+        (status = 200, description = "The picture's bytes (PNG, JPEG, GIF or WebP)", content_type = "image/png"),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "No such picture in this organization", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+/// A picture the owner attached to a chat message. It is served as the image type it was stored as
+/// and nothing else, so a page can show it but a browser never runs it.
+pub async fn get_turn_attachment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((turn_id, attachment_id)): Path<(Uuid, Uuid)>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    match crate::orchestrator::chat::store::attachment_data(
+        &state.db,
+        context.organization.id,
+        turn_id,
+        attachment_id,
+    )
+    .await
+    {
+        Ok(Some((media_type, bytes))) => (
+            [
+                (header::CONTENT_TYPE, media_type),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+                (header::CONTENT_DISPOSITION, "inline".to_string()),
+                (
+                    header::CONTENT_SECURITY_POLICY,
+                    "default-src 'none'; sandbox".to_string(),
+                ),
+                (header::CACHE_CONTROL, "private, max-age=3600".to_string()),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Ok(None) => node_error(StatusCode::NOT_FOUND, "Picture not found"),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+#[utoipa::path(
+    get,
     path = "/api/v1/brain/stream/sessions/{session_id}/turns",
     tag = "brain",
     params(("session_id" = String, Path, description = "Stream session identifier")),
@@ -646,6 +705,36 @@ pub async fn list_stream_turns(
             });
     }
 
+    let mut attachments_by_turn: HashMap<Uuid, Vec<Value>> = HashMap::new();
+    if !turn_ids.is_empty() {
+        match crate::orchestrator::chat::store::list_attachments(
+            &state.db,
+            context.organization.id,
+            &turn_ids,
+        )
+        .await
+        {
+            Ok(stored) => {
+                for item in stored {
+                    attachments_by_turn
+                        .entry(item.turn_id)
+                        .or_default()
+                        .push(json!({
+                            "id": item.id,
+                            "name": item.name,
+                            "mimeType": item.media_type,
+                            "sizeBytes": item.size_bytes,
+                            "url": format!(
+                                "/api/v1/brain/stream/turns/{}/attachments/{}",
+                                item.turn_id, item.id
+                            ),
+                        }));
+                }
+            }
+            Err(error) => tracing::warn!(%error, "failed to read the thread's pictures"),
+        }
+    }
+
     let mut turns: Vec<RichBrainTurnRecord> = Vec::with_capacity(turn_rows.len());
     for row in &turn_rows {
         let events = events_by_turn.get(&row.id);
@@ -693,6 +782,7 @@ pub async fn list_stream_turns(
             artifacts,
             model,
             metrics,
+            attachments: attachments_by_turn.remove(&row.id).unwrap_or_default(),
             created_at: row.created_at,
         });
     }
