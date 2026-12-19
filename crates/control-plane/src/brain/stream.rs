@@ -925,11 +925,43 @@ pub async fn delete_stream_session(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
+    // The sidebar also lists `brain_sessions`, so a delete that leaves that row behind leaves the chat
+    // in the list with no turns. A session in a project the caller cannot reach stays where it is.
+    let session_uuid = session_id.parse::<Uuid>().ok();
+    if let Some(session_uuid) = session_uuid {
+        let project: Option<Option<Uuid>> = match sqlx::query_scalar(
+            "SELECT project_id FROM brain_sessions WHERE organization_id = $1 AND id = $2",
+        )
+        .bind(context.organization.id)
+        .bind(session_uuid)
+        .fetch_optional(&state.db)
+        .await
+        {
+            Ok(project) => project,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+        if let Some(project_id) = project {
+            if !crate::governance::can_access_project_id(&state, &context, project_id).await {
+                return node_error(StatusCode::FORBIDDEN, super::plans::ACCESS_DENIED);
+            }
+        }
+    }
     let mut tx = match state.db.begin().await {
         Ok(tx) => tx,
         Err(error) => return ApiError::internal(error).into_response(),
     };
     let org = context.organization.id;
+    if let Some(session_uuid) = session_uuid {
+        if let Err(error) =
+            sqlx::query("DELETE FROM brain_sessions WHERE organization_id = $1 AND id = $2")
+                .bind(org)
+                .bind(session_uuid)
+                .execute(&mut *tx)
+                .await
+        {
+            return ApiError::internal(error).into_response();
+        }
+    }
     let deletes = [
         (
             "DELETE FROM orchestrator_turns WHERE organization_id = $1 AND conversation_id = $2",
