@@ -34,8 +34,8 @@ fn cookie_name(secure: bool) -> &'static str {
     }
 }
 pub const CSRF_HEADER: &str = "x-kepler-client";
-/// Matches the seven days a session lasts on the server.
-const MAX_AGE_SECONDS: u64 = 7 * 24 * 60 * 60;
+/// Matches the days a session lasts on the server after its last use.
+const MAX_AGE_SECONDS: u64 = crate::auth::SESSION_DAYS as u64 * 24 * 60 * 60;
 /// A sign-in answer is a few hundred bytes; anything bigger is not one.
 const SIGN_IN_BODY_LIMIT: usize = 64 * 1024;
 
@@ -142,9 +142,12 @@ fn clear_cookie(secure: bool) -> HeaderValue {
 pub async fn session_cookie(mut request: Request<Body>, next: Next) -> Response {
     let path = request.uri().path().to_string();
     let secure = over_https(request.headers());
+    // The session the cookie carried, so a reload that restores it can renew the cookie's age.
+    let mut cookie_session: Option<String> = None;
 
     if !request.headers().contains_key(header::AUTHORIZATION) {
         if let Some(token) = cookie_token(request.headers(), secure) {
+            cookie_session = Some(token.clone());
             if changes_state(request.method()) && !from_own_page(request.headers()) {
                 return (
                     StatusCode::FORBIDDEN,
@@ -175,6 +178,15 @@ pub async fn session_cookie(mut request: Request<Body>, next: Next) -> Response 
         response
             .headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        // The server pushed the session's end out when it found it valid: the cookie follows, so a
+        // browser that comes back every few weeks is not signed out by the cookie's first date.
+        if response.status().is_success() {
+            if let Some(token) = cookie_session {
+                response
+                    .headers_mut()
+                    .append(header::SET_COOKIE, set_cookie(&token, secure));
+            }
+        }
         return response;
     }
     if SIGN_IN_PATHS.contains(&path.as_str()) && response.status().is_success() {
@@ -341,7 +353,7 @@ mod tests {
             "HttpOnly",
             "SameSite=Strict",
             "Path=/",
-            "Max-Age=604800",
+            "Max-Age=2592000",
             "Secure",
         ] {
             assert!(text.contains(part), "{part} in {text}");

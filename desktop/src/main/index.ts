@@ -8,6 +8,8 @@ import { registerVerifiedAppImageUpdate } from './verifiedAppImageUpdate';
 import { registerVoiceTranscribe } from './voiceTranscribe';
 import { isWorkspacePreview, registerWorkspaceBrowser } from './workspaceBrowser';
 import { registerWorkspaceEditor } from './workspaceEditor';
+import { registerSessionVault } from './sessionVaultIpc';
+import { chooseLinuxKeyring } from './sessionVault';
 
 let main: BrowserWindow | null = null;
 
@@ -53,6 +55,7 @@ function showMain(): void {
 }
 
 const debugSwitches = refuseDebugSwitches(app.commandLine);
+chooseLinuxKeyring(process.platform, app.commandLine);
 if (debugSwitches.length) {
   console.error(`Kepler: refusing to start with ${debugSwitches.map((s) => `--${s}`).join(', ')}; packaged builds don't allow debuggers.`);
   app.exit(1);
@@ -76,6 +79,7 @@ void app.whenReady().then(() => {
   guardWindows(isWorkspacePreview);
   registerWorkspaceBrowser(isMain);
   registerCommandCenterApi(isMain);
+  registerSessionVault(isMain);
   registerVoiceTranscribe(isMain);
   registerWorkspaceEditor(isMain);
   registerVerifiedAppImageUpdate(isMain);

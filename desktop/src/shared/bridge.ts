@@ -14,6 +14,12 @@ export interface KeplerBridge {
   }): Promise<{ status: number; text: string }>;
   /** Opens the central web login in the system browser and resolves with the session token it hands back. */
   browserSignIn?(): Promise<{ token: string }>;
+  /** The desktop session, kept between launches in the system keyring. Absent in the browser. */
+  sessionVault?: {
+    load(): Promise<string | null>;
+    save(token: string): Promise<boolean>;
+    clear(): Promise<void>;
+  };
   streamCommandCenter?(
     input: {
       id: string;

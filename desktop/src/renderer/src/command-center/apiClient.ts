@@ -109,7 +109,9 @@ import type {
   ChatOptions,
 } from '../../../shared/commandCenter';
 
-// Session Bearer token is held strictly in memory (never written to localStorage/sessionStorage).
+// The session Bearer token is held in memory and never written to localStorage/sessionStorage. The
+// desktop app also hands it to the main process, which keeps it in the system keyring so a restart
+// does not sign the person out (`sessionVault`); the browser keeps its own HttpOnly cookie instead.
 let memoryToken: string | null = null;
 
 export interface BoardPeer {
@@ -120,8 +122,17 @@ export interface BoardPeer {
   y: number | null;
 }
 
-export function setSessionToken(token: string | null): void {
+/**
+ * Sets the page's session. The desktop app also keeps it in the system keyring: saved on sign-in and
+ * removed on sign-out. `saved: 'leave'` changes the page only: the sidecar session of a local server is
+ * minted again at every launch and must not be kept, and a 401 in the middle of the page proves little
+ * about the saved copy, which the next launch checks with the server.
+ */
+export function setSessionToken(token: string | null, saved: 'update' | 'leave' = 'update'): void {
   memoryToken = token;
+  const vault = window.kepler?.sessionVault;
+  if (!vault || saved === 'leave') return;
+  void (token ? vault.save(token) : vault.clear()).catch(() => undefined);
 }
 
 export function getSessionToken(): string | null {
@@ -209,11 +220,12 @@ export async function loadInitialWorkspaceSession(desktop: boolean): Promise<{
   if (desktop) {
     try {
       const session = await api.openDesktopWorkspace();
-      setSessionToken(session.token);
+      setSessionToken(session.token, 'leave');
       user = session.user;
     } catch (err) {
       if (!(err instanceof ApiError) || ![401, 403, 404].includes(err.status)) throw err;
     }
+    if (!user) user = await restoreSavedSession();
   } else {
     const exchanged = await completeBrowserAuth();
     if (exchanged) user = exchanged.user;
@@ -231,6 +243,39 @@ export async function loadInitialWorkspaceSession(desktop: boolean): Promise<{
   }
   const authStatus = await api.getAuthStatus();
   return { user, authStatus };
+}
+
+/**
+ * The desktop app has no cookie, so a launch picks up the session the main process saved. Only the
+ * server saying the session is over (401/403) throws it away; an unreachable server leaves it for the
+ * next try, and the caller shows the connection error instead of the sign-in screen.
+ */
+async function restoreSavedSession(): Promise<UserPublic | null> {
+  const vault = window.kepler?.sessionVault;
+  if (!vault) return null;
+  let saved: string | null = null;
+  try {
+    saved = await vault.load();
+  } catch {
+    return null;
+  }
+  if (!saved) return null;
+  memoryToken = saved;
+  try {
+    const session = await api.restoreSession();
+    setSessionToken(session.token);
+    return session.user;
+  } catch (err) {
+    memoryToken = null;
+    // Only a 401 from the server's own session route says the session is over; a 403 can come from a
+    // proxy or a captive portal on the way.
+    if (err instanceof ApiError && err.status === 401) {
+      await vault.clear().catch(() => undefined);
+      return null;
+    }
+    if (err instanceof ApiError && err.status === 403) return null;
+    throw err;
+  }
 }
 
 function textField(body: Record<string, unknown>, key: string): string | undefined {

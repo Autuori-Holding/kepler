@@ -38,6 +38,11 @@ const bridge: KeplerBridge = {
   },
   requestCommandCenter: (input) => ipcRenderer.invoke('command-center:request', input),
   browserSignIn: () => ipcRenderer.invoke('command-center:browser-sign-in') as Promise<{ token: string }>,
+  sessionVault: {
+    load: () => ipcRenderer.invoke('session-vault:load') as Promise<string | null>,
+    save: (token) => ipcRenderer.invoke('session-vault:save', token) as Promise<boolean>,
+    clear: () => ipcRenderer.invoke('session-vault:clear') as Promise<void>,
+  },
   streamCommandCenter: async (input, onEvent) => {
     const off = listen<{ id: string; chunk?: string; done?: boolean; error?: string; status?: number; text?: string }>(
       'command-center:stream:event',

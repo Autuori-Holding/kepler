@@ -71,7 +71,7 @@ async fn signing_in_sets_an_http_only_strict_cookie_holding_the_session() {
     let Some(server) = server().await else { return };
     let signed = server.register().await;
     assert_eq!(signed.cookie, format!("kepler_session={}", signed.token));
-    for part in ["HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=604800"] {
+    for part in ["HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=2592000"] {
         assert!(
             signed.set_cookie.contains(part),
             "{part} in {}",
@@ -105,6 +105,15 @@ async fn a_reloaded_page_gets_its_session_back_from_the_cookie_alone() {
         .await
         .expect("restore");
     assert_eq!(restored.status(), StatusCode::OK);
+    // A page that comes back renews the cookie's age along with the session's.
+    let renewed = restored
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    assert!(renewed.starts_with(&signed.cookie), "{renewed}");
+    assert!(renewed.contains("Max-Age=2592000"), "{renewed}");
     let body: Value = restored.json().await.expect("json");
     assert_eq!(body["token"], signed.token);
     assert!(body["user"]["email"].as_str().is_some());

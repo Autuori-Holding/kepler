@@ -551,7 +551,7 @@ export function CommandCenterApp(): ReactElement {
     const results = await Promise.allSettled(requests);
     const error = results.find((result) => result.status === 'rejected')?.reason;
     if (error instanceof ApiError && error.status === 401) {
-      setSessionToken(null);
+      setSessionToken(null, 'leave');
       setUser(null);
       void loadAuthStatus();
     } else if (error) {
