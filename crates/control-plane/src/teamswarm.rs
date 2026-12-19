@@ -4,11 +4,15 @@
 //! this endpoint for its state: the command runs with `--stato-json`, its JSON is checked for shape
 //! and size and handed on. Nothing is written back, and nothing the tool prints reaches a client
 //! unless it parsed as one JSON object.
+//!
+//! The board belongs to the machine, not to an organization, so it is shown to one organization:
+//! the one named by `KEPLER_TEAMSWARM_ORG`, or the only one on a server that has just one.
 
 use std::{
+    future::Future,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Mutex,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -16,28 +20,44 @@ use axum::{extract::State, http::HeaderMap, routing::get, Json, Router};
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::Value;
-use tokio::{io::AsyncReadExt, process::Command};
+use tokio::{io::AsyncReadExt, process::Command, sync::Mutex};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
-use crate::{api::guards, error::ApiError, state::AppState};
+use crate::{api::guards, auth::AuthContext, error::ApiError, state::AppState};
 
 /// How long one run of the tool may take.
 const RUN_LIMIT: Duration = Duration::from_secs(10);
-/// A busy panel asks every few seconds; the tool is only run this often.
+/// A busy panel asks every few seconds; the tool is run at most this often, failures included.
 const KEEP: Duration = Duration::from_secs(3);
 /// More than this is not a noticeboard.
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+/// What the tool gets from the server's environment. Database and secret variables stay behind.
+const PASSED_ENV: [&str; 10] = [
+    "PATH",
+    "HOME",
+    "USER",
+    "LANG",
+    "LC_ALL",
+    "TMPDIR",
+    "XDG_RUNTIME_DIR",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+];
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TeamSwarmState {
-    /// Whether this server knows where TeamSwarm is. When false the panel shows nothing about it.
+    /// Whether this server knows where TeamSwarm is and shows it to this organization. When false
+    /// the panel shows nothing about it.
     pub configured: bool,
     /// Whether the last run produced a state.
     pub ok: bool,
     /// Why it did not, in words that name no path or host.
     pub error: Option<String>,
+    /// When TeamSwarm was last run, not when this request came.
     pub fetched_at: Option<String>,
-    /// The noticeboard exactly as TeamSwarm prints it: agents, tasks, messages, worktrees, gate.
+    /// The noticeboard as TeamSwarm prints it: agents, tasks, messages, worktrees, gate.
     #[schema(value_type = Option<Object>)]
     pub state: Option<Value>,
 }
@@ -53,25 +73,32 @@ impl TeamSwarmState {
         }
     }
 
-    fn failed(reason: &str) -> Self {
-        Self {
-            configured: true,
-            ok: false,
-            error: Some(reason.to_string()),
-            fetched_at: Some(Utc::now().to_rfc3339()),
-            state: None,
+    fn from_run(run: &Run) -> Self {
+        match &run.result {
+            Ok(value) => Self {
+                configured: true,
+                ok: true,
+                error: None,
+                fetched_at: Some(run.fetched_at.clone()),
+                state: Some(value.as_ref().clone()),
+            },
+            Err(reason) => Self {
+                configured: true,
+                ok: false,
+                error: Some((*reason).to_string()),
+                fetched_at: Some(run.fetched_at.clone()),
+                state: None,
+            },
         }
     }
+}
 
-    fn with(state: Value) -> Self {
-        Self {
-            configured: true,
-            ok: true,
-            error: None,
-            fetched_at: Some(Utc::now().to_rfc3339()),
-            state: Some(state),
-        }
-    }
+/// The last run, kept for `KEEP`.
+#[derive(Clone)]
+struct Run {
+    at: Instant,
+    fetched_at: String,
+    result: Result<Arc<Value>, &'static str>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -93,37 +120,66 @@ pub async fn teamswarm_state(
     headers: HeaderMap,
 ) -> Result<Json<TeamSwarmState>, ApiError> {
     // The board carries what agents say to each other: not for a viewer.
-    guards::require_writer(&state, &headers).await?;
+    let context = guards::require_writer(&state, &headers).await?;
     let Some(command) = std::env::var_os("KEPLER_TEAMSWARM_CMD")
         .map(PathBuf::from)
         .filter(|path| !path.as_os_str().is_empty())
     else {
         return Ok(Json(TeamSwarmState::unconfigured()));
     };
+    if !shown_to(&state, &context).await? {
+        return Ok(Json(TeamSwarmState::unconfigured()));
+    }
     let project = std::env::var("KEPLER_TEAMSWARM_PROJECT")
         .ok()
         .filter(|name| !name.is_empty());
 
-    static CACHE: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
-    if let Some((at, value)) = CACHE.lock().ok().and_then(|cache| cache.clone()) {
-        if at.elapsed() < KEEP {
-            return Ok(Json(TeamSwarmState::with(value)));
-        }
+    static LAST: Mutex<Option<Run>> = Mutex::const_new(None);
+    let run = latest(&LAST, KEEP, || async {
+        run_state(&command, project.as_deref(), RUN_LIMIT).await
+    })
+    .await;
+    Ok(Json(TeamSwarmState::from_run(&run)))
+}
+
+/// One organization sees the board: the one in `KEPLER_TEAMSWARM_ORG`, or the only one there is.
+async fn shown_to(state: &AppState, context: &AuthContext) -> Result<bool, ApiError> {
+    if let Ok(named) = std::env::var("KEPLER_TEAMSWARM_ORG") {
+        return Ok(named
+            .trim()
+            .parse::<Uuid>()
+            .is_ok_and(|id| id == context.organization.id));
     }
-    let answer = match run_state(&command, project.as_deref(), RUN_LIMIT).await {
-        Ok(value) => {
-            if let Ok(mut cache) = CACHE.lock() {
-                *cache = Some((Instant::now(), value.clone()));
-            }
-            TeamSwarmState::with(value)
-        }
-        Err(reason) => TeamSwarmState::failed(reason),
+    let organizations: i64 = sqlx::query_scalar("SELECT count(*) FROM organizations")
+        .fetch_one(&state.db)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(organizations == 1)
+}
+
+/// The last run when it is younger than `keep`, otherwise a new one. The lock is held while the tool
+/// runs, so every request that arrives meanwhile waits for that one run instead of starting its own,
+/// and a failure is kept as long as a success.
+async fn latest<F, Fut>(slot: &Mutex<Option<Run>>, keep: Duration, run: F) -> Run
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<Value, &'static str>>,
+{
+    let mut last = slot.lock().await;
+    if let Some(found) = last.as_ref().filter(|found| found.at.elapsed() < keep) {
+        return found.clone();
+    }
+    let fresh = Run {
+        at: Instant::now(),
+        fetched_at: Utc::now().to_rfc3339(),
+        result: run().await.map(Arc::new),
     };
-    Ok(Json(answer))
+    *last = Some(fresh.clone());
+    fresh
 }
 
 /// Runs `<command> --stato-json [--progetto <name>]` and returns the one JSON object it prints.
-/// A `.mjs` entry point runs under `node`.
+/// A `.mjs` entry point runs under `node`. The tool sees a small part of the server's environment.
 pub async fn run_state(
     command: &Path,
     project: Option<&str>,
@@ -139,6 +195,12 @@ pub async fn run_state(
     process.arg("--stato-json");
     if let Some(name) = project {
         process.arg("--progetto").arg(name);
+    }
+    process.env_clear();
+    for key in PASSED_ENV {
+        if let Some(value) = std::env::var_os(key) {
+            process.env(key, value);
+        }
     }
     process
         .stdin(Stdio::null())
@@ -191,18 +253,25 @@ pub async fn run_state(
     if !value.is_object() || value.get("errore").is_some() {
         return Err("TeamSwarm reported a problem.");
     }
-    strip_paths(&mut value);
+    remove_key(&mut value, "percorso");
     Ok(value)
 }
 
 /// The panel has no use for where a worktree sits on the host, and a client should not learn it.
-fn strip_paths(value: &mut Value) {
-    if let Some(entries) = value.get_mut("worktrees").and_then(Value::as_array_mut) {
-        for entry in entries {
-            if let Some(object) = entry.as_object_mut() {
-                object.remove("percorso");
+fn remove_key(value: &mut Value, key: &str) {
+    match value {
+        Value::Object(object) => {
+            object.remove(key);
+            for inner in object.values_mut() {
+                remove_key(inner, key);
             }
         }
+        Value::Array(items) => {
+            for inner in items {
+                remove_key(inner, key);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -294,5 +363,70 @@ mod tests {
             run_state(&big, None, LIMIT).await.unwrap_err(),
             "TeamSwarm's answer is too large."
         );
+    }
+
+    #[tokio::test]
+    async fn the_tool_does_not_see_the_servers_secrets() {
+        std::env::set_var("KEPLER_TEAMSWARM_TEST_SECRET", "hunter2");
+        let tool = script(
+            "env",
+            r#"printf '{"seen":"%s"}' "${KEPLER_TEAMSWARM_TEST_SECRET:-nothing}""#,
+        );
+        let value = run_state(&tool, None, LIMIT).await.expect("a state");
+        assert_eq!(value["seen"], "nothing");
+    }
+
+    #[tokio::test]
+    async fn drops_host_paths_wherever_they_sit() {
+        let tool = script(
+            "deep",
+            r#"echo '{"a":{"percorso":"/x","list":[{"percorso":"/y","keep":1}]}}'"#,
+        );
+        let value = run_state(&tool, None, LIMIT).await.expect("a state");
+        assert!(value["a"].get("percorso").is_none());
+        assert!(value["a"]["list"][0].get("percorso").is_none());
+        assert_eq!(value["a"]["list"][0]["keep"], 1);
+    }
+
+    #[tokio::test]
+    async fn many_requests_share_one_run_and_a_failure_is_kept_too() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let slot: Mutex<Option<Run>> = Mutex::const_new(None);
+        let runs = AtomicUsize::new(0);
+        let keep = Duration::from_secs(60);
+        let ask = || {
+            latest(&slot, keep, || async {
+                runs.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                Err("TeamSwarm stopped with an error.")
+            })
+        };
+        let answers = tokio::join!(ask(), ask(), ask(), ask());
+        assert_eq!(runs.load(Ordering::SeqCst), 1, "one run serves everyone");
+        assert!(answers.0.result.is_err() && answers.3.result.is_err());
+        assert_eq!(answers.0.fetched_at, answers.3.fetched_at);
+        ask().await;
+        assert_eq!(
+            runs.load(Ordering::SeqCst),
+            1,
+            "a failure is not retried at once"
+        );
+    }
+
+    #[tokio::test]
+    async fn asks_again_once_the_answer_is_old() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let slot: Mutex<Option<Run>> = Mutex::const_new(None);
+        let runs = AtomicUsize::new(0);
+        let keep = Duration::from_millis(30);
+        for _ in 0..2 {
+            latest(&slot, keep, || async {
+                runs.fetch_add(1, Ordering::SeqCst);
+                Ok(serde_json::json!({}))
+            })
+            .await;
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
     }
 }

@@ -16698,27 +16698,50 @@ async fn listed_chats(server: &Server, token: &str) -> Vec<Value> {
 
 guarded_test! {
 #[tokio::test]
-async fn teamswarm_state_needs_an_account_and_says_when_it_is_not_set_up() {
+async fn teamswarm_state_is_for_writers_of_the_one_organization_it_is_set_for() {
+    use std::os::unix::fs::PermissionsExt;
     let Some(server) = server().await else {
         return;
     };
-    let (status, _) = server
-        .call(Method::GET, "/api/v1/teamswarm/state", None, Value::Null)
-        .await;
+    async fn get(server: &Server, token: Option<&str>) -> (StatusCode, Value) {
+        server
+            .call(Method::GET, "/api/v1/teamswarm/state", token, Value::Null)
+            .await
+    }
+    let (status, _) = get(&server, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let owner = server.register().await;
-    let (status, state) = server
-        .call(
-            Method::GET,
-            "/api/v1/teamswarm/state",
-            Some(&owner.token),
-            Value::Null,
-        )
-        .await;
+    let org = org_of(&server, &owner).await;
+    let (_, viewer) = same_org_user(&server, org, owner.user_id, "viewer").await;
+    let (status, _) = get(&server, Some(&viewer)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "a viewer does not read the board");
+
+    // Not set up: the answer says so and carries nothing.
+    let (status, state) = get(&server, Some(&owner.token)).await;
     assert_eq!(status, StatusCode::OK, "{state}");
     assert_eq!(state["configured"], false);
-    assert_eq!(state["ok"], false);
     assert!(state["state"].is_null());
+
+    // Set up for the owner's organization: that organization sees it, another does not.
+    let dir = std::env::temp_dir().join(format!("kepler-teamswarm-it-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let tool = dir.join("teamswarm");
+    std::fs::write(&tool, "#!/bin/sh\necho '{\"progetto\":\"demo\"}'\n").expect("tool");
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    std::env::set_var("KEPLER_TEAMSWARM_CMD", &tool);
+    std::env::set_var("KEPLER_TEAMSWARM_ORG", org.to_string());
+    let other = server.register().await;
+    let (status, mine) = get(&server, Some(&owner.token)).await;
+    let (other_status, theirs) = get(&server, Some(&other.token)).await;
+    std::env::remove_var("KEPLER_TEAMSWARM_CMD");
+    std::env::remove_var("KEPLER_TEAMSWARM_ORG");
+    assert_eq!(status, StatusCode::OK, "{mine}");
+    assert_eq!(mine["configured"], true, "{mine}");
+    assert_eq!(mine["ok"], true, "{mine}");
+    assert_eq!(mine["state"]["progetto"], "demo");
+    assert_eq!(other_status, StatusCode::OK);
+    assert_eq!(theirs["configured"], false, "another organization must not see the board");
+    assert!(theirs["state"].is_null());
 }
 }

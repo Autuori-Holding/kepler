@@ -42166,7 +42166,7 @@
         "properties": {
           "configured": {
             "type": "boolean",
-            "description": "Whether this server knows where TeamSwarm is. When false the panel shows nothing about it."
+            "description": "Whether this server knows where TeamSwarm is and shows it to this organization. When false\nthe panel shows nothing about it."
           },
           "error": {
             "type": [
@@ -42179,7 +42179,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "When TeamSwarm was last run, not when this request came."
           },
           "ok": {
             "type": "boolean",
@@ -42190,7 +42191,7 @@
               "object",
               "null"
             ],
-            "description": "The noticeboard exactly as TeamSwarm prints it: agents, tasks, messages, worktrees, gate."
+            "description": "The noticeboard as TeamSwarm prints it: agents, tasks, messages, worktrees, gate."
           }
         }
       },
