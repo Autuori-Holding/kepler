@@ -40,6 +40,20 @@ const ROLES: Array<[string, string]> = [
   ['monitor', 'Monitors'],
 ];
 
+/** What the browser asks before a project goes: say what goes with it, not only its name. */
+export function deleteProjectPrompt(name: string): string {
+  return `Delete project "${name}" with its Brain notes, team and task cards? This cannot be undone.`;
+}
+
+/**
+ * The agent a crumb or a Brain view shows before anyone picks one: the one picked for this project,
+ * else the coordinator (the Orchestrator), else the first member. Never a worker by list order.
+ */
+export function defaultMember(team: ContextMember[] | null | undefined, pickedId?: string): ContextMember | undefined {
+  if (!team?.length) return undefined;
+  return team.find((member) => member.agentId === pickedId) ?? team.find((member) => member.role === 'coordinator') ?? team[0];
+}
+
 function memberActions(projectId: string, member: ContextMember, actions: ContextActions): MenuNode[] {
   const id = `${projectId}:${member.agentId}`;
   return [

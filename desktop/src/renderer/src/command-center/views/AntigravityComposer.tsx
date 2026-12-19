@@ -59,7 +59,7 @@ import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel } from '../components/composer/ModelMenu';
 
 const ModelMenu = lazy(() => import('../components/composer/ModelMenuPanel').then((module) => ({ default: module.ModelMenu })));
-import { chatModelLabel, decodeChatModel, isOfferedChatModel } from '../composerCliChoices';
+import { chatModelLabel, decodeChatModel, isOfferedChatModel, unresolvedModelLabel } from '../composerCliChoices';
 import { initialVoiceState, stepVoice, stripWakePrefix, type VoiceEvent, type VoicePhase } from '../../../../shared/voiceSession';
 import { decodeSegmentToMono16k, encodeWavPcm16, rmsLevel } from '../../../../shared/voiceAudio';
 import { FolderPicker } from '../components/FolderPicker';
@@ -555,7 +555,7 @@ export function AntigravityComposer({
   const modelPillName = `Model: ${
     single
       ? `${cli?.name ?? dockCliId}${cliModel ? ` ${cliModel}` : ''}`
-      : `${agentName ? `${agentName} · ` : ''}${model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? 'Model'}${
+      : `${agentName ? `${agentName} · ` : ''}${model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}${
           model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0 ? ` ${effortLabel(effort)}` : ''
         }`
   }`;
@@ -973,7 +973,7 @@ export function AntigravityComposer({
           ) : (
             <>
               {agentName && <Bot size={ICON_MD} aria-hidden="true" />}
-              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? 'Model'}</span>
+              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}</span>
               {(model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0) && (
                 <>
                   {' '}

@@ -127,7 +127,7 @@ import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
 import { KeplerTopBar } from '../components/KeplerTopBar';
 import { ContextBar } from '../components/ContextBar';
-import type { ContextTarget } from '../contextMenu';
+import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
 import { SettingsDialog } from '../components/SettingsDialog';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
@@ -2096,7 +2096,7 @@ export function MissionControlView({
   const handleDeleteProject = useCallback(
     async (projectId: string) => {
       const project = projects.find((item) => item.id === projectId);
-      if (!window.confirm(`Delete project "${project?.name ?? projectId}"? This cannot be undone.`)) return;
+      if (!window.confirm(deleteProjectPrompt(project?.name ?? projectId))) return;
       try {
         await api.deleteProject(projectId);
         if (focusedProjectId === projectId) onSelectProject(null);
