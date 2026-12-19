@@ -43,6 +43,7 @@ use crate::{
         api::auth::oidc_exchange,
         api::auth::logout,
         api::auth::me,
+        api::auth::restore_session,
         api::auth::desktop_session,
         api::auth::list_service_tokens,
         api::auth::create_service_token,

@@ -266,6 +266,33 @@ pub async fn me(
     }))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/session",
+    tag = "auth",
+    responses(
+        (status = 200, description = "The signed-in session, so a reloaded page can carry on", body = AuthResponse),
+        (status = 401, description = "No valid session", body = ApiError)
+    )
+)]
+/// A reloaded browser page asks who it is signed in as. The session cookie has already been turned
+/// into a bearer header by the cookie layer, so this answers exactly like the sign-in did.
+pub async fn restore_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<AuthResponse>, ApiError> {
+    let context = require_auth(&state, &headers).await?;
+    let token =
+        bearer_token(&headers).ok_or_else(|| ApiError::unauthorized("Missing bearer token"))?;
+    let user = public_user_or_fallback(&state, &context).await?;
+    Ok(Json(AuthResponse {
+        user,
+        organization: context.organization,
+        role: context.role.as_str().to_string(),
+        token,
+    }))
+}
+
 /// The Command Center's public user for a resolved session, with a context-only fallback
 /// for the brief moment between membership creation and the identity row being readable.
 async fn public_user_or_fallback(
@@ -1522,6 +1549,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
         .route("/api/v1/auth/me", get(me))
+        .route("/api/v1/auth/session", post(restore_session))
         .route("/api/v1/auth/status", get(status))
         .route("/api/v1/auth/claim", post(claim))
         .route("/api/v1/auth/google", post(google_sign_in))

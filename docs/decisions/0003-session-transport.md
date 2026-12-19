@@ -1,6 +1,6 @@
 # 0003: Session transport
 
-- **Status:** Proposed
+- **Status:** Accepted (browser cookie shipped 2026-12-19; live events still wait for their own change)
 - **Date:** 2026-12-08
 
 ## Context
@@ -30,3 +30,24 @@ non-browser clients. Logout clears both. Live events authenticate with the cooki
 
 Until this is accepted, the current bearer session is the supported transport and the web client
 does not use server-sent events.
+
+## As built
+
+- The cookie is `kepler_session`, `HttpOnly`, `SameSite=Strict`, `Path=/`, seven days like the
+  session. It holds the same token a bearer client sends, so the store still keeps only hashes. It
+  gets `Secure` when the request arrived over HTTPS (`X-Forwarded-Proto`) or when
+  `KEPLER_COOKIE_SECURE=true`.
+- One layer (`api/session_cookie.rs`) turns the cookie into an `Authorization` header when the request
+  has none, so no route changed. A request that carries `Authorization` is never touched.
+- CSRF: instead of a token, a request that changes state and relies on the cookie must carry the
+  `X-Kepler-Client` header the client already sends. A cross-site page cannot send it without a
+  preflight, and the server's CORS answer does not allow it. When the browser sends `Sec-Fetch-Site`
+  it must be `same-origin`; without it, an `Origin` must match `Host`. Together with `SameSite=Strict`
+  this closes cross-site requests without a second secret to store.
+- `POST /api/v1/auth/session` answers a reloaded page with the session behind its cookie, including
+  the bearer token, because the page still needs it for the desktop bridge and the WebSocket. A script
+  running on our own origin could ask for it too, as it could already read the in-memory token, so the
+  cookie protects the credential at rest and across reloads, not against script injection.
+- Sign-in routes set the cookie, `POST /auth/logout` clears it. The desktop app and API clients keep
+  using `Authorization` and never see a cookie.
+- Still open: rate limiting and the authentication audit log, and cookie auth for live events.

@@ -3,6 +3,7 @@ pub mod fallback;
 pub mod guards;
 pub mod health;
 pub mod projects;
+pub mod session_cookie;
 pub mod team;
 
 use std::sync::OnceLock;
@@ -68,6 +69,7 @@ fn is_open_to_viewers(method: &Method, path: &str) -> bool {
             | "/api/v1/auth/login"
             | "/api/v1/auth/google"
             | "/api/v1/auth/logout"
+            | "/api/v1/auth/session"
             | "/api/v1/desktop/session"
             | "/api/v1/model-routes/resolve"
             | "/api/v1/governor/continuous/scan"
@@ -209,5 +211,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .fallback(fallback::handle)
         .layer(middleware::from_fn_with_state(state, viewers_read_only))
+        // After the viewer check in request order: the cookie becomes a bearer header first.
+        .layer(middleware::from_fn(session_cookie::session_cookie))
         .layer(middleware::from_fn(cors))
 }
