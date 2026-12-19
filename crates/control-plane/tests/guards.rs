@@ -16730,8 +16730,12 @@ async fn teamswarm_state_is_for_writers_of_the_one_organization_it_is_set_for() 
     std::fs::write(&tool, "#!/bin/sh\necho '{\"progetto\":\"demo\"}'\n").expect("tool");
     std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     std::env::set_var("KEPLER_TEAMSWARM_CMD", &tool);
-    std::env::set_var("KEPLER_TEAMSWARM_ORG", org.to_string());
     let other = server.register().await;
+    // Without a named organization only the first one claimed on the server sees the board, and
+    // this account's organization is the newest.
+    let (_, unnamed) = get(&server, Some(&other.token)).await;
+    assert_eq!(unnamed["configured"], false, "{unnamed}");
+    std::env::set_var("KEPLER_TEAMSWARM_ORG", org.to_string());
     let (status, mine) = get(&server, Some(&owner.token)).await;
     let (other_status, theirs) = get(&server, Some(&other.token)).await;
     std::env::remove_var("KEPLER_TEAMSWARM_CMD");

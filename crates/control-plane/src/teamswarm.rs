@@ -6,7 +6,7 @@
 //! unless it parsed as one JSON object.
 //!
 //! The board belongs to the machine, not to an organization, so it is shown to one organization:
-//! the one named by `KEPLER_TEAMSWARM_ORG`, or the only one on a server that has just one.
+//! the one named by `KEPLER_TEAMSWARM_ORG`, or else the first one that was claimed on the server.
 
 use std::{
     future::Future,
@@ -142,7 +142,9 @@ pub async fn teamswarm_state(
     Ok(Json(TeamSwarmState::from_run(&run)))
 }
 
-/// One organization sees the board: the one in `KEPLER_TEAMSWARM_ORG`, or the only one there is.
+/// One organization sees the board: the one in `KEPLER_TEAMSWARM_ORG`, or else the first one that
+/// was claimed (the operator's). A server also holds an empty default organization, so counting
+/// organizations would never single one out.
 async fn shown_to(state: &AppState, context: &AuthContext) -> Result<bool, ApiError> {
     if let Ok(named) = std::env::var("KEPLER_TEAMSWARM_ORG") {
         return Ok(named
@@ -150,11 +152,15 @@ async fn shown_to(state: &AppState, context: &AuthContext) -> Result<bool, ApiEr
             .parse::<Uuid>()
             .is_ok_and(|id| id == context.organization.id));
     }
-    let organizations: i64 = sqlx::query_scalar("SELECT count(*) FROM organizations")
-        .fetch_one(&state.db)
-        .await
-        .map_err(ApiError::internal)?;
-    Ok(organizations == 1)
+    let first: Option<Uuid> = sqlx::query_scalar(
+        "SELECT o.id FROM organizations o \
+         WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.organization_id = o.id) \
+         ORDER BY o.created_at ASC, o.id ASC LIMIT 1",
+    )
+    .fetch_optional(&state.db)
+    .await
+    .map_err(ApiError::internal)?;
+    Ok(first == Some(context.organization.id))
 }
 
 /// The last run when it is younger than `keep`, otherwise a new one. The lock is held while the tool
