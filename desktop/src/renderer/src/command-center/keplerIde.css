@@ -7134,3 +7134,101 @@ button.kp-list-row:hover {
   color: var(--cc-text-1);
   font-weight: 600;
 }
+
+/* TeamSwarm's noticeboard, under the Kepler workers */
+.kp-swarm-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-1);
+  padding-top: var(--cc-space-3);
+  border-top: 1px solid var(--cc-border);
+}
+.kp-swarm-tool-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cc-space-2);
+}
+.kp-swarm-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cc-text-1);
+}
+.kp-swarm-subtitle span {
+  font-weight: 400;
+  color: var(--cc-text-3);
+}
+.kp-swarm-gate {
+  font-size: 11px;
+  color: var(--cc-text-3);
+}
+.kp-swarm-gate.is-rosso,
+.kp-swarm-gate.is-fallito {
+  color: var(--cc-danger);
+}
+.kp-swarm-gate.is-verde,
+.kp-swarm-gate.is-ok {
+  color: var(--cc-accent);
+}
+.kp-swarm-tool-counts {
+  margin: 0 0 var(--cc-space-1);
+  font-size: 12px;
+  color: var(--cc-text-3);
+}
+.kp-swarm-row.is-static {
+  cursor: default;
+}
+.kp-swarm-row.is-static:hover {
+  background: transparent;
+}
+.kp-swarm-alerts,
+.kp-swarm-tasks,
+.kp-swarm-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 var(--cc-space-2);
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.kp-swarm-alerts li {
+  padding: 6px 8px;
+  border-left: 2px solid var(--cc-warn);
+  color: var(--cc-text-2);
+}
+.kp-swarm-alerts li.is-red {
+  border-left-color: var(--cc-danger);
+}
+.kp-swarm-tasks li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cc-space-2);
+  padding: 4px 8px;
+  color: var(--cc-text-2);
+}
+.kp-swarm-tasks small {
+  flex: none;
+  color: var(--cc-text-3);
+}
+.kp-swarm-board li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--cc-text-2);
+  overflow-wrap: anywhere;
+}
+.kp-swarm-board li.is-unread {
+  background: var(--cc-surface-2, rgba(255, 255, 255, 0.05));
+}
+.kp-swarm-board b {
+  font-weight: 600;
+  color: var(--cc-text-1);
+}
+.kp-swarm-board em {
+  font-style: normal;
+  color: var(--cc-warn);
+}
