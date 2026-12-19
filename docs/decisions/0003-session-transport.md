@@ -33,8 +33,9 @@ does not use server-sent events.
 
 ## As built
 
-- The cookie is `kepler_session`, `HttpOnly`, `SameSite=Strict`, `Path=/`, seven days like the
-  session. It holds the same token a bearer client sends, so the store still keeps only hashes. It
+- The cookie is `kepler_session`, `HttpOnly`, `SameSite=Strict`, `Path=/`, thirty days like the
+  session, which is pushed out again when it is used (at most once a day) and ends half a year after
+  sign-in whatever happens. A page that restores its session from the cookie renews the cookie too. It holds the same token a bearer client sends, so the store still keeps only hashes. It
   gets `Secure` when the request arrived over HTTPS (`X-Forwarded-Proto`) or when
   `KEPLER_COOKIE_SECURE=true`.
 - One layer (`api/session_cookie.rs`) turns the cookie into an `Authorization` header when the request

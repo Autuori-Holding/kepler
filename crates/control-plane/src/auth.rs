@@ -7,6 +7,13 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+/// How long a session lasts after its last use. A person stays signed in until they sign out, so
+/// every request that finds the session more than a day old pushes its end out again.
+pub const SESSION_DAYS: i64 = 30;
+/// A session never outlives this many days from sign-in, however often it is used: a token stolen
+/// once cannot be kept alive for ever, and the person signs in again twice a year.
+pub const SESSION_MAX_DAYS: i64 = 180;
+
 #[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
 pub struct User {
     pub id: Uuid,
@@ -176,6 +183,7 @@ struct AuthContextRow {
     organization_name: String,
     organization_created_at: DateTime<Utc>,
     role: String,
+    session_expires_at: DateTime<Utc>,
 }
 
 #[derive(Clone)]
@@ -401,7 +409,7 @@ impl AuthStore {
     async fn create_session(&self, user_id: Uuid) -> anyhow::Result<(String, DateTime<Utc>)> {
         let token = generate_token();
         let token_hash = hash_token(&token);
-        let expires_at = Utc::now() + Duration::days(7);
+        let expires_at = Utc::now() + Duration::days(SESSION_DAYS);
 
         sqlx::query("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)")
             .bind(user_id)
@@ -795,17 +803,21 @@ impl AuthStore {
                 o.id AS organization_id,
                 o.name AS organization_name,
                 o.created_at AS organization_created_at,
-                m.role
+                m.role,
+                s.expires_at AS session_expires_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             JOIN memberships m ON m.user_id = u.id
             JOIN organizations o ON o.id = m.organization_id
-            WHERE s.token_hash = $1 AND s.expires_at > now()
+            WHERE s.token_hash = $1
+              AND s.expires_at > now()
+              AND s.created_at > now() - make_interval(days => $2)
             ORDER BY m.created_at
             LIMIT 1
             "#,
         )
         .bind(&token_hash)
+        .bind(SESSION_MAX_DAYS as i32)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -813,6 +825,24 @@ impl AuthStore {
             Some(row) => row,
             None => return Ok(None),
         };
+
+        // Sliding expiry: a session with less than 29 of its 30 days left is pushed out again, so the
+        // write happens at most once a day per session and the common request costs no second query.
+        // A failed write never fails the request that found the session valid, and the sign-in's own
+        // date still ends it (`SESSION_MAX_DAYS`).
+        if row.session_expires_at < Utc::now() + Duration::days(SESSION_DAYS - 1) {
+            if let Err(error) = sqlx::query(
+                "UPDATE sessions SET expires_at = now() + make_interval(days => $2) \
+                 WHERE token_hash = $1 AND expires_at > now()",
+            )
+            .bind(&token_hash)
+            .bind(SESSION_DAYS as i32)
+            .execute(&self.pool)
+            .await
+            {
+                tracing::warn!(%error, "could not extend the session");
+            }
+        }
 
         let role = match row.role.as_str() {
             "owner" => Role::Owner,
@@ -874,7 +904,7 @@ impl AuthStore {
         let token_hash = hash_token(&token);
         let session_id = Uuid::new_v4();
         let now = Utc::now();
-        let expires_at = now + Duration::days(7);
+        let expires_at = now + Duration::days(SESSION_DAYS);
 
         sqlx::query(
             "INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4, $5)",

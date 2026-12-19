@@ -16749,3 +16749,95 @@ async fn teamswarm_state_is_for_writers_of_the_one_organization_it_is_set_for() 
     assert!(theirs["state"].is_null());
 }
 }
+
+guarded_test! {
+#[tokio::test]
+async fn a_session_in_use_does_not_run_out() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let token_hash = {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(owner.token.as_bytes()))
+    };
+    let ends = |hash: String| {
+        let pool = server.state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+                "SELECT expires_at FROM sessions WHERE token_hash = $1",
+            )
+            .bind(hash)
+            .fetch_one(&pool)
+            .await
+            .expect("the session row")
+        }
+    };
+
+    // A fresh session lasts a month.
+    let fresh = ends(token_hash.clone()).await - chrono::Utc::now();
+    assert!(fresh > chrono::Duration::days(29), "{fresh}");
+
+    // Used with two days left, it is pushed out to a month again.
+    sqlx::query("UPDATE sessions SET expires_at = now() + interval '2 days' WHERE token_hash = $1")
+        .bind(&token_hash)
+        .execute(&server.state.db)
+        .await
+        .expect("age the session");
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/auth/me", Some(&owner.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let renewed = ends(token_hash.clone()).await - chrono::Utc::now();
+    assert!(renewed > chrono::Duration::days(29), "{renewed}");
+
+    // One that already ran out stays out: use does not bring it back.
+    sqlx::query("UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE token_hash = $1")
+        .bind(&token_hash)
+        .execute(&server.state.db)
+        .await
+        .expect("expire the session");
+    let (status, _) = server
+        .call(Method::GET, "/api/v1/auth/me", Some(&owner.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(ends(token_hash).await < chrono::Utc::now());
+}
+}
+
+guarded_test! {
+#[tokio::test]
+async fn a_session_ends_half_a_year_after_sign_in_however_often_it_is_used() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let call = |token: String| {
+        let server = &server;
+        async move {
+            server
+                .call(Method::GET, "/api/v1/auth/me", Some(&token), Value::Null)
+                .await
+                .0
+        }
+    };
+    sqlx::query(
+        "UPDATE sessions SET created_at = now() - interval '179 days', expires_at = now() + interval '3 days' \
+         WHERE user_id = $1",
+    )
+    .bind(owner.user_id)
+    .execute(&server.state.db)
+    .await
+    .expect("age the session");
+    assert_eq!(call(owner.token.clone()).await, StatusCode::OK);
+    sqlx::query(
+        "UPDATE sessions SET created_at = now() - interval '181 days' \
+         WHERE user_id = $1",
+    )
+    .bind(owner.user_id)
+    .execute(&server.state.db)
+    .await
+    .expect("age the session further");
+    assert_eq!(call(owner.token).await, StatusCode::UNAUTHORIZED);
+}
+}
