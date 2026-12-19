@@ -1,5 +1,5 @@
 // Who is doing what, the way Herdr tells it: needs you, working, waiting, done, idle.
-import type { EngineeringVertical, HerdrSession, Project, Repository, Task, TaskStatus } from '../../../shared/commandCenter';
+import type { Agent, AgentRun, EngineeringVertical, HerdrSession, Project, Repository, Task, TaskStatus } from '../../../shared/commandCenter';
 
 export type AttentionState = 'needs_you' | 'working' | 'waiting' | 'done' | 'idle';
 
@@ -133,6 +133,19 @@ function taskState(task: Task): { state: AttentionState; detail: string } | null
   }
 }
 
+/** A run that is moving or waiting for an approval. Queued, finished and stopped runs are not agents at work. */
+function runState(run: AgentRun): { state: AttentionState; detail: string } | null {
+  if (run.status === 'running') return { state: 'working', detail: run.summary };
+  if (run.status === 'awaiting_approval') return { state: 'needs_you', detail: `Approval: ${run.summary}` };
+  return null;
+}
+
+/** Runs and agent names that rows may also come from. Workers the Orchestrator launches are runs, not board cards. */
+export interface LiveWork {
+  runs: AgentRun[];
+  agents: Agent[];
+}
+
 /** Every agent worth a row, newest first inside each state. Work without a project is not listed. */
 export function agentRows(
   sessions: HerdrSession[],
@@ -141,6 +154,7 @@ export function agentRows(
   repositories: Repository[],
   verticals: EngineeringVertical[],
   now = Date.now(),
+  live: LiveWork = { runs: [], agents: [] },
 ): AgentRow[] {
   const name = (verticalId: string | undefined, fallback: string): string => verticals.find((v) => v.id === verticalId)?.name ?? fallback;
   const rows: AgentRow[] = [];
@@ -158,6 +172,15 @@ export function agentRows(
     // "auto" says how the worker was chosen, not who it is.
     const who = name(task.verticalId, task.workerName && task.workerName !== 'auto' ? task.workerName : task.key);
     rows.push({ key: task.id, ...found, name: who, faceId: task.verticalId || task.id, projectId: task.projectId, at: task.updatedAt });
+  }
+  // A run that a board card already shows (the card lists it) is one agent, not two.
+  const shown = new Set(tasks.flatMap((task) => task.linkedRunIds ?? []));
+  for (const run of live.runs) {
+    const found = runState(run);
+    if (!found || shown.has(run.id) || !run.projectId || !projects.some((p) => p.id === run.projectId)) continue;
+    const who = live.agents.find((agent) => agent.id === run.agentId)?.name ?? 'Orchestrator';
+    const at = run.events.at(-1)?.timestamp ?? run.startedAt;
+    rows.push({ key: `run:${run.id}`, ...found, name: who, faceId: run.agentId || run.id, projectId: run.projectId, at });
   }
 
   rows.sort((a, b) => b.at.localeCompare(a.at));

@@ -1,11 +1,21 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { EngineeringVertical, Project, Repository, Task } from '../../../shared/commandCenter';
+import type { Agent, AgentRun, EngineeringVertical, Project, Repository, Task } from '../../../shared/commandCenter';
 import { agentNews, agentRows, type AgentRow, type AgentState } from './agentStatus';
 import { useLiveSessions } from './useLiveSessions';
 
-export function useAgentRows(tasks: Task[], projects: Project[], repositories: Repository[], verticals: EngineeringVertical[]): AgentRow[] {
+export function useAgentRows(
+  tasks: Task[],
+  projects: Project[],
+  repositories: Repository[],
+  verticals: EngineeringVertical[],
+  runs: AgentRun[],
+  agents: Agent[],
+): AgentRow[] {
   const sessions = useLiveSessions();
-  return useMemo(() => agentRows(sessions, tasks, projects, repositories, verticals), [sessions, tasks, projects, repositories, verticals]);
+  return useMemo(
+    () => agentRows(sessions, tasks, projects, repositories, verticals, Date.now(), { runs, agents }),
+    [sessions, tasks, projects, repositories, verticals, runs, agents],
+  );
 }
 
 /** Like Herdr: a message when an agent starts waiting or finishes, and the count in the tab title. */

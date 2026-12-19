@@ -125,7 +125,6 @@
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-
 /* Dracula Pro */
 [data-cc-theme='dracula-pro'] {
   color-scheme: dark;
@@ -190,7 +189,6 @@
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-
 [data-cc-theme='light'] {
   color-scheme: light;
   --cc-bg: #ffffff;
@@ -221,7 +219,6 @@
   --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
-
 
 /* Catppuccin Latte */
 [data-cc-theme='catppuccin-latte'] {
@@ -4437,54 +4434,6 @@
   overflow: auto;
 }
 
-.vdo-editor-layout {
-  display: grid;
-  grid-template-columns: minmax(9rem, 17rem) minmax(0, 1fr);
-  gap: 1rem;
-}
-
-.vdo-editor-layout aside {
-  max-height: 70vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
-.vdo-editor-layout aside ul {
-  list-style: none;
-  padding: 0;
-}
-
-.vdo-editor-layout aside button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.vdo-editor-layout aside button {
-  max-width: 100%;
-}
-
-.vdo-editor-file-toolbar {
-  padding-block: 0.5rem;
-}
-
-.vdo-editor-file-toolbar code {
-  overflow-wrap: anywhere;
-}
-
-.vdo-editor-diff pre {
-  max-height: 25rem;
-  overflow: auto;
-}
-
-@media (max-width: 767px) {
-  .vdo-editor-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .vdo-editor-layout aside {
-    max-height: 14rem;
-  }
-}
-
 /* VDO Studio docks */
 .vdo-studio .ag-sidebar {
   width: 238px;
@@ -4521,61 +4470,6 @@
   min-width: 0;
   overflow: auto;
   padding: 12px 16px;
-}
-
-.vdo-editor-layout-docked {
-  display: block;
-}
-
-.vdo-editor-workspace [role='status']:empty {
-  display: none;
-}
-
-.vdo-editor-workspace .cm-editor {
-  min-height: 16rem;
-}
-
-.vdo-explorer-dock {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 10px 12px;
-}
-
-.vdo-file-explorer {
-  display: grid;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.vdo-file-explorer > strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vdo-file-explorer label,
-.vdo-file-explorer input {
-  display: block;
-  width: 100%;
-}
-
-.vdo-file-explorer ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-
-.vdo-file-explorer .ag-ghost-btn {
-  justify-content: flex-start;
-  width: 100%;
-}
-
-.vdo-file-explorer .ag-ghost-btn span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .vdo-statusbar,
@@ -4653,16 +4547,7 @@
   }
 }
 
-.vdo-task-dock {
-  flex-shrink: 0;
-  overflow: auto;
-  padding: 8px 12px;
-  background: var(--cc-surface);
-  border-top: 1px solid var(--cc-border);
-}
-
-.vdo-studio .ag-terminal-drawer,
-.vdo-task-dock {
+.vdo-studio .ag-terminal-drawer {
   max-height: 42%;
 }
 
@@ -4693,39 +4578,8 @@
   }
 }
 
-.vdo-center-view:has(.vdo-editor-workspace) {
-  display: flex;
-  flex-direction: column;
-}
-
 .vdo-center-view[hidden] {
   display: none;
-}
-
-.vdo-editor-workspace,
-.vdo-editor-layout-docked,
-.vdo-editor-layout-docked > section {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-.vdo-code-surface {
-  flex: 1;
-  min-height: 12rem;
-  margin-top: 6px;
-  border: 1px solid var(--cc-border);
-}
-
-.vdo-code-surface .cm-editor {
-  height: 100%;
-  min-height: 0;
-}
-
-.vdo-code-surface .cm-scroller {
-  max-height: none;
 }
 
 .vdo-studio .ag-hero-inner {
@@ -4783,36 +4637,6 @@
   white-space: nowrap;
   font-size: var(--cc-fs-xs);
   font-weight: 650;
-}
-
-.vdo-file-explorer > details > summary {
-  cursor: pointer;
-  padding-block: 4px;
-}
-
-.vdo-file-explorer > details > form {
-  display: grid;
-  gap: 6px;
-  margin-block: 6px;
-}
-
-.vdo-local-terminal {
-  height: 190px;
-  min-width: 0;
-  overflow: hidden;
-  padding: 6px;
-  margin-block: 8px;
-  background: var(--cc-term-bg);
-}
-
-.vdo-code-suggestions {
-  max-height: 135px;
-  overflow: auto;
-  padding-block: 4px;
-}
-
-.vdo-code-suggestions .vdo-workspace-actions {
-  margin-block: 4px;
 }
 
 /* ============================================================================

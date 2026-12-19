@@ -4,7 +4,6 @@ import {
   Bot,
   Brain,
   Cloud,
-  Code2,
   FolderKanban,
   MessageSquare,
   Network,
@@ -75,8 +74,7 @@ export type NavView =
   | 'projects'
   | 'workflows'
   | 'settings'
-  | 'cloud'
-  | 'editor';
+  | 'cloud';
 
 interface NavHistoryEntry {
   view: NavView;
@@ -97,7 +95,6 @@ const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof
   { id: 'cloud', label: 'Cloud', group: 'System', icon: Cloud },
   { id: 'automations', label: 'Automations', group: 'System', icon: Workflow },
   { id: 'plugins', label: 'Plugins', group: 'System', icon: Puzzle },
-  { id: 'editor', label: 'Editor', group: 'System', icon: Code2 },
   { id: 'settings', label: 'Settings', group: 'System', icon: Settings },
 ];
 
@@ -110,8 +107,7 @@ function isStudioView(
   | 'swarm'
   | 'plugins'
   | 'workflows'
-  | 'settings'
-  | 'editor' {
+  | 'settings' {
   return (
     view === 'agents' ||
     view === 'mission_control' ||
@@ -119,8 +115,7 @@ function isStudioView(
     view === 'swarm' ||
     view === 'plugins' ||
     view === 'workflows' ||
-    view === 'settings' ||
-    view === 'editor'
+    view === 'settings'
   );
 }
 
@@ -406,9 +401,6 @@ export function CommandCenterApp(): ReactElement {
           applyNavEntry({ ...cur, view: 'cloud', cloudTab: nextCloudTab }, true);
           return;
         }
-        case 'editor':
-          applyNavEntry({ ...cur, view: 'editor' }, true);
-          return;
         default:
           applyNavEntry({ ...cur, view: 'mission_control' }, true);
       }

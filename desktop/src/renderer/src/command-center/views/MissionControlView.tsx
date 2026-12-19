@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { WorkspaceEditorView } from './WorkspaceEditorView';
 import { WorkspaceBrowser } from './WorkspaceBrowser';
 import {
   useCallback,
@@ -222,7 +221,6 @@ interface Props {
     | 'workflows'
     | 'swarm'
     | 'settings'
-    | 'editor'
     | 'module';
   workspaceTitle: string;
   navigationRevision: number;
@@ -243,7 +241,6 @@ type CenterMode =
   | 'workflows'
   | 'swarm'
   | 'module'
-  | 'editor'
   | 'agent_thread'
   | 'board'
   | 'settings';
@@ -347,7 +344,7 @@ export function MissionControlView({
   // Phase 12 & SOTA — Streaming Central Brain, Checkpoints, Conversation Meta, Onboarding, Settings Dialog, Live Web Shell
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
   const [newProjectOpen, setNewProjectOpen] = useState(false);
-  const agentStates = useAgentRows(tasks, projects, repositories, verticals);
+  const agentStates = useAgentRows(tasks, projects, repositories, verticals, runs, agents);
   useAgentAlerts(agentStates, onToast);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
@@ -503,22 +500,14 @@ export function MissionControlView({
 
   const [traceOpen, setTraceOpen] = useState(true);
   const [centerMode, setCenterMode] = useState<CenterMode>(requestedView === 'mission_control' ? 'agent_thread' : requestedView);
-  const [folderRequest, setFolderRequest] = useState(0);
   const [workflowsOpened, setWorkflowsOpened] = useState(
     requestedView === 'workflows' || requestedView === 'automations',
   );
-  const [editorOpened, setEditorOpened] = useState(requestedView === 'editor');
-  const [editorHint, setEditorHint] = useState<string>();
-  const [editorOpenFileHint, setEditorOpenFileHint] = useState<{ path: string; line?: number; rev: number }>();
-  const [taskHost, setTaskHost] = useState<HTMLDivElement | null>(null);
-  const [tasksOpen, setTasksOpen] = useState(false);
-  const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null);
   const boardRequestedRef = useRef(false);
   useEffect(() => {
     const board = boardRequestedRef.current && requestedView === 'mission_control';
     boardRequestedRef.current = false;
     setCenterMode(board ? 'board' : requestedView === 'mission_control' ? 'agent_thread' : requestedView);
-    if (requestedView === 'editor') setEditorOpened(true);
     if (requestedView === 'workflows' || requestedView === 'automations') {
       setWorkflowsOpened(true);
       setLayoutPrefs((prev) => ({ ...prev, rightTab: 'inspector' }));
@@ -528,12 +517,6 @@ export function MissionControlView({
     }
   }, [requestedView, navigationRevision]);
 
-  function openEditor(directory?: string) {
-    if (directory) setEditorHint(directory);
-    setEditorOpened(true);
-    setCenterMode('editor');
-    onNavigate('editor');
-  }
   const missionSelectionKey = `kepler:mission:${currentUser.id}`;
   const [initialSelection] = useState<{ workflow?: string; plan?: string; session?: string }>(() => {
     try { return JSON.parse(localStorage.getItem(missionSelectionKey) ?? '{}') ?? {}; }
@@ -543,7 +526,6 @@ export function MissionControlView({
   const [browserOpen, setBrowserOpen] = useState(false);
   const [browserUrl, setBrowserUrl] = useState<string | undefined>(undefined);
   const [browserUrlSeq, setBrowserUrlSeq] = useState(0);
-  const [editorPreview, setEditorPreview] = useState<{ url: string; root: string }>();
   const setInspectorOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setBrowserOpen(false);
     setLayoutPrefs((prev) => {
@@ -560,7 +542,6 @@ export function MissionControlView({
     });
   }, []);
   const openBrowserPanel = useCallback((url?: string) => {
-    setEditorPreview(undefined);
     if (url !== undefined) {
       setBrowserUrl(url);
       setBrowserUrlSeq((v) => v + 1);
@@ -571,15 +552,6 @@ export function MissionControlView({
     setBrowserOpen(true);
     setRightOpen(true);
   }, [setRightOpen, setSidebarOpen]);
-  const openEditorFile = useCallback((filePath: string, line?: number) => {
-    setEditorOpenFileHint((prev) => ({
-      path: filePath,
-      line,
-      rev: (prev?.rev ?? 0) + 1,
-    }));
-    setEditorOpened(true);
-    onNavigate('editor');
-  }, [onNavigate]);
   const [workflowLibraryHost, setWorkflowLibraryHost] = useState<HTMLDivElement | null>(null);
   const [workflowPropertiesHost, setWorkflowPropertiesHost] = useState<HTMLDivElement | null>(null);
   const [sidebarFilter, setSidebarFilter] = useState('');
@@ -956,7 +928,7 @@ export function MissionControlView({
   }, [activePlan, activeWorkflow, herdrSessions]);
   const activeSession = missionSessions.find((session) => session.id === selectedSessionId) ??
     missionSessions.find((session) => session.state !== 'stopped') ?? missionSessions[0] ?? null;
-  const previewSession = editorPreview && editorPreview.root !== activeSession?.workingDirectory ? null : activeSession;
+  const previewSession = activeSession;
   const cliNameById = useMemo(() => {
     const m = new Map<string, HerdrCliProfile>();
     for (const c of herdrCatalog) m.set(c.id, c);
@@ -2276,7 +2248,6 @@ export function MissionControlView({
       : centerMode === 'plugins' ? 'Customizations'
       : centerMode === 'swarm' ? 'Swarm'
       : centerMode === 'board' ? 'Task board'
-      : centerMode === 'editor' ? 'Editor'
       : centerMode === 'settings' ? 'Settings'
       : activeWorkflow
         ? activeWorkflow.title
@@ -2706,7 +2677,6 @@ export function MissionControlView({
         canGoForward={canGoForward}
         onGoBack={onGoBack}
         onGoForward={onGoForward}
-        setExplorerHost={setExplorerHost}
         setWorkflowLibraryHost={setWorkflowLibraryHost}
         onCollapse={() => setSidebarOpen(false)}
         onExpand={() => setSidebarOpen(true)}
@@ -2720,9 +2690,7 @@ export function MissionControlView({
           if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onSetCenterMode={(mode) => {
-          if (mode === 'editor') {
-            openEditor(adaptiveContext.primaryRepo?.localPath);
-          } else if (mode === 'workflows' || mode === 'automations') {
+          if (mode === 'workflows' || mode === 'automations') {
             setWorkflowsOpened(true);
             setRightTab('inspector');
             onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
@@ -2897,7 +2865,6 @@ export function MissionControlView({
             onSelectTheme(next.id);
           }}
           onToggleBrowser={() => {
-            setEditorPreview(undefined);
             setBrowserOpen((prev) => {
               const next = !prev;
               if (next) {
@@ -2909,9 +2876,7 @@ export function MissionControlView({
           }}
           onOpenPalette={onOpenPalette}
           onSetCenterMode={(mode) => {
-            if (mode === 'editor') {
-              openEditor(adaptiveContext.primaryRepo?.localPath);
-            } else if (mode === 'workflows' || mode === 'automations') {
+            if (mode === 'workflows' || mode === 'automations') {
               setWorkflowsOpened(true);
               setRightTab('inspector');
               onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
@@ -3089,37 +3054,6 @@ export function MissionControlView({
                 />
               </div>
             )}
-            {editorOpened && (
-              <div className="vdo-center-view" hidden={centerMode !== 'editor'}>
-                <WorkspaceEditorView
-                  projectId={adaptiveContext.currentProject?.id}
-                  plugins={storePlugins}
-                  onWorkspaceAttached={async () => {
-                    await Promise.all([loadData(), onRefresh()]);
-                  }}
-                  directoryHint={editorHint}
-                  openFileHint={editorOpenFileHint}
-                  explorerHost={explorerHost}
-                  folderRequest={folderRequest}
-                  onOpenPreview={(url, root) => {
-                    setEditorPreview({ url, root });
-                    setBrowserUrl(url);
-                    setBrowserUrlSeq((v) => v + 1);
-                    setBrowserOpen(true);
-                    setRightOpen(true);
-                  }}
-                  onAskAboutFolder={canManage ? askAboutFolder : undefined}
-                  taskHost={taskHost}
-                  tasksOpen={tasksOpen && !terminalOpen}
-                  onToggleTasks={() => {
-                    setTasksOpen(terminalOpen || !tasksOpen);
-                    setTerminalOpen(false);
-                  }}
-                  active={centerMode === 'editor'}
-                />
-              </div>
-            )}
-
             {/* MODE 1A: PURE ANTIGRAVITY AGENTS CHAT STAGE */}
             {loading && isHeroEmpty ? (
               <div className="kp-thread-shell" style={{ padding: '24px 16px' }}>
@@ -3193,7 +3127,6 @@ export function MissionControlView({
                           void Promise.all([loadData(), onRefresh()]);
                         }}
                         onRepromptTurn={handleRepromptTurn}
-                        onOpenFile={(filePath, line) => openEditorFile(filePath, line)}
                         onOpenReview={() => {
                           setInspectorTab('artifacts');
                           setInspectorOpen(true);
@@ -3613,31 +3546,6 @@ export function MissionControlView({
               </>
             )}
 
-            {centerMode === 'editor' && tasksOpen && !terminalOpen && (
-              <div
-                className="ag-resizer-h"
-                role="separator"
-                tabIndex={0}
-                aria-orientation="horizontal"
-                aria-label="Resize task output"
-                aria-valuemin={TERMINAL_HEIGHT_MIN}
-                aria-valuemax={TERMINAL_HEIGHT_MAX}
-                aria-valuenow={terminalHeight}
-                onMouseDown={startTerminalResize}
-                onKeyDown={(event) => {
-                  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown' && event.key !== 'Home' && event.key !== 'End') return;
-                  event.preventDefault();
-                  setTerminalHeight((h) => {
-                    if (event.key === 'Home') return TERMINAL_HEIGHT_MIN;
-                    if (event.key === 'End') return TERMINAL_HEIGHT_MAX;
-                    return h + (event.key === 'ArrowUp' ? 8 : -8);
-                  });
-                }}
-              />
-            )}
-            <div className="vdo-task-dock" ref={setTaskHost} style={{ height: terminalHeight }}
-              hidden={centerMode !== 'editor' || !tasksOpen || terminalOpen} />
-
             {/* DRAGGABLE HORIZONTAL RESIZER + COLLAPSIBLE BOTTOM LIVE SHELL & HERDR PTY DRAWER */}
             {terminalOpen && (
               <>
@@ -3725,8 +3633,6 @@ export function MissionControlView({
                                 </button>
                               </>
                             )}
-                            <button type="button" className="cc-btn cc-btn-sm"
-                              onClick={() => openEditor(activeSession.workingDirectory)}>Editor</button>
                           </>
                         )}
                         {activeSession.state === 'stopped' && activeSession.baseCommitSha && !activeSession.worktreeClosedAt && canManage && (
@@ -3998,8 +3904,8 @@ export function MissionControlView({
             }}
             browserContent={
               <WorkspaceBrowser
-                key={JSON.stringify([previewSession?.id, editorPreview?.root])}
-                initialUrl={browserUrl ?? editorPreview?.url}
+                key={previewSession?.id ?? 'none'}
+                initialUrl={browserUrl}
                 initialUrlSeq={browserUrlSeq}
                 width={inspectorWidth}
                 obscured={paletteOpen || (sidebarOpen && leftIsOverlay())}
