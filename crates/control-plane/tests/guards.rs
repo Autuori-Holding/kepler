@@ -4910,7 +4910,25 @@ async fn audit_chain_records_vertical_changes_and_detects_tampering() {
         .await;
     assert_eq!(status, StatusCode::OK, "{verified}");
     assert_eq!(verified["valid"], true, "{verified}");
-    assert_eq!(verified["totalEvents"], 0, "{verified}");
+    // The owner's own sign-up is the first line of the chain. It is written just after the answer, so
+    // wait for it before counting.
+    let mut total = verified["totalEvents"].clone();
+    for _ in 0..50 {
+        if total.as_i64().is_some_and(|count| count >= 1) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let (_, again) = server
+            .call(
+                Method::GET,
+                "/api/v1/audit-logs/verify",
+                Some(&owner.token),
+                Value::Null,
+            )
+            .await;
+        total = again["totalEvents"].clone();
+    }
+    assert!(total.as_i64().is_some_and(|count| count >= 1), "{verified}");
 
     let (status, created) = server
         .post(
@@ -4936,6 +4954,8 @@ async fn audit_chain_records_vertical_changes_and_detects_tampering() {
         .await;
     assert_eq!(status, StatusCode::OK);
 
+    // The sign-in lines are written just after their answers; let the last one land.
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let (status, logged) = server
         .call(
             Method::GET,
@@ -4946,17 +4966,25 @@ async fn audit_chain_records_vertical_changes_and_detects_tampering() {
         .await;
     assert_eq!(status, StatusCode::OK, "{logged}");
     let entries = logged["auditLogs"].as_array().expect("entries");
-    assert_eq!(entries.len(), 2, "{logged}");
-    // Newest first; the chain reads oldest→newest back to GENESIS.
-    assert_eq!(entries[0]["action"], "vertical:update", "{logged}");
-    assert_eq!(entries[0]["prevHash"], entries[1]["entryHash"], "{logged}");
-    assert_eq!(entries[1]["prevHash"], "GENESIS", "{logged}");
-    assert_eq!(entries[1]["action"], "vertical:create", "{logged}");
-    assert_eq!(
-        entries[1]["actorEmail"],
-        entries[1]["actorEmail"].as_str().unwrap(),
-        "{logged}"
-    );
+    // Sign-ins are in the chain too (the owner's sign-up, the member's sign-in), written just after
+    // their answers, so their place among the vertical lines is not fixed. The chain is read newest
+    // first and every line points at the one before it.
+    let actions: Vec<&str> = entries
+        .iter()
+        .map(|entry| entry["action"].as_str().unwrap_or_default())
+        .collect();
+    let verticals: Vec<&str> = actions
+        .iter()
+        .copied()
+        .filter(|action| action.starts_with("vertical:"))
+        .collect();
+    assert_eq!(verticals, ["vertical:update", "vertical:create"], "{logged}");
+    assert!(actions.contains(&"auth.register"), "{logged}");
+    for pair in entries.windows(2) {
+        assert_eq!(pair[0]["prevHash"], pair[1]["entryHash"], "{logged}");
+    }
+    let oldest = entries.last().expect("an oldest entry");
+    assert_eq!(oldest["prevHash"], "GENESIS", "{logged}");
 
     let (status, verified) = server
         .call(
@@ -4968,10 +4996,10 @@ async fn audit_chain_records_vertical_changes_and_detects_tampering() {
         .await;
     assert_eq!(status, StatusCode::OK, "{verified}");
     assert_eq!(verified["valid"], true, "{verified}");
-    assert_eq!(verified["totalEvents"], 2, "{verified}");
+    assert_eq!(verified["totalEvents"], entries.len(), "{verified}");
 
     // Tamper with the oldest entry: verification must name it.
-    let genesis_id = text(&entries[1]["id"]);
+    let genesis_id = text(&oldest["id"]);
     sqlx::query(
         "UPDATE audit_events SET details = 'tampered' WHERE organization_id = $1 AND id = $2",
     )
