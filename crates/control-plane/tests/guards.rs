@@ -16638,3 +16638,60 @@ async fn brain_semantic_search_follows_the_pgvector_capability_flag() {
     }
 }
 }
+
+guarded_test! {
+#[tokio::test]
+async fn deleting_a_conversation_removes_it_from_the_chat_list() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Past chats" }))
+        .await;
+    let (status, created) = server
+        .post(
+            "/api/v1/brain/sessions",
+            &owner,
+            json!({ "projectId": text(&project["id"]), "title": "Throwaway chat" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let session_id = text(&created["session"]["id"]);
+
+    let before = listed_chats(&server, &owner.token).await;
+    assert!(
+        before.iter().any(|chat| text(&chat["sessionId"]) == session_id),
+        "{before:?}"
+    );
+
+    let (status, deleted) = server
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/brain/stream/sessions/{session_id}"),
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+
+    let after = listed_chats(&server, &owner.token).await;
+    assert!(
+        !after.iter().any(|chat| text(&chat["sessionId"]) == session_id),
+        "{after:?}"
+    );
+}
+}
+
+async fn listed_chats(server: &Server, token: &str) -> Vec<Value> {
+    let (status, listed) = server
+        .call(
+            Method::GET,
+            "/api/v1/workspace/chats",
+            Some(token),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    listed["chats"].as_array().cloned().unwrap_or_default()
+}
