@@ -7,7 +7,7 @@ import { taskAttention, taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
 import { AttentionBadge } from '../components/AttentionBadge';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
-import { BOARD_COLUMNS, buildLanes, filterBoard, nextStatus, type LaneBy } from '../hyperBoard';
+import { BOARD_COLUMNS, buildLanes, emptyLane, filterBoard, nextStatus, type LaneBy } from '../hyperBoard';
 import './hyperBoard.css';
 
 const Whiteboard = lazy(() => import('./Whiteboard').then((m) => ({ default: m.Whiteboard })));
@@ -18,11 +18,11 @@ interface HyperBoardProps {
   agents: Agent[];
   members: UserPublic[];
   repositories?: Repository[];
-  /** The project chosen in the header: the board opens on it. */
+  /** The project chosen in the header: the board belongs to it, as the Brain does. */
   projectId?: string;
   onMove: (taskId: string, status: TaskStatus) => Promise<void>;
   /** Resolves to the new card's id, so it opens ready to be filled in. */
-  onCreate: (projectId: string, title: string, parentId?: string) => Promise<string>;
+  onCreate: (projectId: string, title: string, parentId?: string, status?: TaskStatus) => Promise<string>;
   onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
   onOpenSession?: (session: HerdrSession) => void;
@@ -33,8 +33,8 @@ interface HyperBoardProps {
 }
 
 const LANES: ReadonlyArray<{ id: LaneBy; label: string }> = [
+  { id: 'none', label: 'All cards' },
   { id: 'agent', label: 'By agent' },
-  { id: 'project', label: 'By project' },
   { id: 'priority', label: 'By priority' },
 ];
 
@@ -60,27 +60,22 @@ function useNow(running: boolean): number {
 
 export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, onMove, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
   const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
-  const [laneBy, setLaneBy] = useState<LaneBy>(projectId ? 'agent' : 'project');
-  const [project, setProject] = useState(projectId ?? '');
-  const [newProject, setNewProject] = useState(projectId ?? projects[0]?.id ?? '');
+  const [laneBy, setLaneBy] = useState<LaneBy>('none');
   const [query, setQuery] = useState('');
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [adding, setAdding] = useState<TaskStatus | null>(null);
+  const [quick, setQuick] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setProject(projectId ?? '');
-    if (projectId) setNewProject(projectId);
-  }, [projectId]);
+  // The board is the header project's, like the Brain: no second project picker here.
+  const project = projectId && projects.some((p) => p.id === projectId) ? projectId : (projects[0]?.id ?? '');
 
-  useEffect(() => {
-    if (!newProject || !projects.some((p) => p.id === newProject)) setNewProject(projects[0]?.id ?? '');
-  }, [projects, newProject]);
-
-  const shown = useMemo(() => filterBoard(tasks, { projectId: project || undefined, query }), [tasks, project, query]);
-  const lanes = useMemo(() => buildLanes(shown, laneBy, { agents, projects }), [shown, laneBy, agents, projects]);
+  const shown = useMemo(() => filterBoard(tasks, { projectId: project, query }), [tasks, project, query]);
+  const built = useMemo(() => buildLanes(shown, laneBy, { agents, projects }), [shown, laneBy, agents, projects]);
+  const lanes = built.length > 0 ? built : [emptyLane()];
   const running = shown.filter((t) => t.status === 'in_progress');
   const now = useNow(running.length > 0);
   const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? id;
@@ -95,10 +90,16 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   };
   const create = (): void => {
     const title = draft.trim();
-    const target = newProject || project;
-    if (!title || !target) return;
+    if (!title || !project) return;
     setDraft('');
-    attempt(onCreate(target, title).then(setOpenId));
+    attempt(onCreate(project, title).then(setOpenId));
+  };
+  /** A card typed into a column starts in that column, and the field stays for the next one. */
+  const createIn = (status: TaskStatus): void => {
+    const title = quick.trim();
+    if (!title || !project) return;
+    setQuick('');
+    attempt(onCreate(project, title, undefined, status).then(() => undefined));
   };
 
   const card = (task: Task): ReactElement => {
@@ -130,7 +131,6 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
       >
         <header>
           <span className="kp-hb-key">{task.key}</span>
-          {!project && laneBy !== 'project' && <span className="kp-hb-tag">{projectName(task.projectId)}</span>}
           <AttentionBadge state={taskAttention(task.status)} label={taskStatusLabel(task.status)} className="kp-hb-status" />
           <span className="kp-hb-age">{elapsed(task.updatedAt, now)}</span>
         </header>
@@ -169,22 +169,9 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           <button type="button" aria-pressed={view === 'live'} onClick={() => setView('live')}>
             Live{running.length > 0 ? ` · ${running.length}` : ''}
           </button>
-          <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => { setView('whiteboard'); setProject(project || projects[0]?.id || ''); }}>Whiteboard</button>
+          <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => setView('whiteboard')}>Whiteboard</button>
         </div>
-        <select
-          className="cc-input"
-          aria-label="Filter by project"
-          value={project}
-          onChange={(e) => {
-            setProject(e.target.value);
-            if (e.target.value) setNewProject(e.target.value);
-          }}
-        >
-          {view !== 'whiteboard' && <option value="">All projects</option>}
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-        </select>
+        {project && <span className="kp-hb-scope" title="The board of the project chosen at the top">{projectName(project)}</span>}
         {view === 'board' && (
           <div className="kp-hb-seg" role="group" aria-label="Swimlanes">
             {LANES.map((lane) => (
@@ -196,21 +183,15 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           <>
             <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder="Search key or title" value={query} onChange={(e) => setQuery(e.target.value)} />
             <form className="kp-hb-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
-              <select className="cc-input" aria-label="New task project" value={newProject} onChange={(e) => setNewProject(e.target.value)}>
-                {!newProject && <option value="">Pick a project</option>}
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
               <input
                 className="cc-input"
                 aria-label="New task title"
-                placeholder={newProject ? `New task in ${projectName(newProject)}` : 'Add a project to create a task'}
+                placeholder={project ? `New task in ${projectName(project)}` : 'Add a project to create a task'}
                 value={draft}
-                disabled={!newProject}
+                disabled={!project}
                 onChange={(e) => setDraft(e.target.value)}
               />
-              <button type="submit" className="kp-hb-btn" disabled={!newProject || !draft.trim()}>
+              <button type="submit" className="kp-hb-btn" disabled={!project || !draft.trim()}>
                 <Plus size={14} aria-hidden="true" /> Add
               </button>
             </form>
@@ -260,35 +241,68 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
             </section>
           ))}
         </div>
-      ) : lanes.length === 0 ? (
-        projects.length === 0 ? (
-          <div className="kp-hb-empty" role="status">
-            <p>Cards live in a project. Create your first project, then add, edit and delete cards here.</p>
-            {onNewProject && (
-              <button type="button" className="kp-hb-btn" onClick={onNewProject}>
-                <Plus size={14} aria-hidden="true" /> Create a project
-              </button>
-            )}
-          </div>
-        ) : (
-          <p className="kp-hb-empty">No cards {query ? 'match this search' : 'yet'}. Add one above, or launch a plan from the Orchestrator.</p>
-        )
+      ) : projects.length === 0 ? (
+        <div className="kp-hb-empty" role="status">
+          <p>Cards live in a project. Create your first project, then add, edit and delete cards here.</p>
+          {onNewProject && (
+            <button type="button" className="kp-hb-btn" onClick={onNewProject}>
+              <Plus size={14} aria-hidden="true" /> Create a project
+            </button>
+          )}
+        </div>
       ) : (
         <div className="kp-hb-scroll">
-          <div className="kp-hb-head" aria-hidden="true">
+          {shown.length === 0 && (
+            <p className="kp-hb-hint" role="status">
+              No cards {query ? 'match this search' : 'yet'} in {projectName(project)}. Type a title above to add one. Open a card to edit or delete it.
+            </p>
+          )}
+          <div className="kp-hb-head">
             {BOARD_COLUMNS.map((column) => (
-              <span key={column.status}>{column.label} <b>{shown.filter((t) => t.status === column.status).length}</b></span>
+              <span key={column.status}>
+                <span className="kp-hb-colname">
+                  {column.label} <b>{shown.filter((t) => t.status === column.status).length}</b>
+                  <button
+                    type="button"
+                    className="kp-hb-colplus"
+                    aria-label={`Add a card to ${column.label}`}
+                    aria-expanded={adding === column.status}
+                    onClick={() => {
+                      setQuick('');
+                      setAdding(adding === column.status ? null : column.status);
+                    }}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                  </button>
+                </span>
+                {adding === column.status && (
+                  <input
+                    className="cc-input kp-hb-quick"
+                    aria-label={`New card in ${column.label}`}
+                    placeholder="Title, then Enter"
+                    value={quick}
+                    autoFocus
+                    onChange={(e) => setQuick(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') createIn(column.status);
+                      if (e.key === 'Escape') setAdding(null);
+                    }}
+                  />
+                )}
+              </span>
             ))}
           </div>
           {lanes.map((lane) => (
             <section key={lane.id} className="kp-hb-lane" aria-label={lane.label}>
-              <h3>
-                {lane.label}
-                <span className="kp-hb-progress" role="img" aria-label={`${lane.done} of ${lane.total} done`}>
-                  <i style={{ width: `${(lane.done / lane.total) * 100}%` }} />
-                </span>
-                <small>{lane.done}/{lane.total}</small>
-              </h3>
+              {laneBy !== 'none' && (
+                <h3>
+                  {lane.label}
+                  <span className="kp-hb-progress" role="img" aria-label={`${lane.done} of ${lane.total} done`}>
+                    <i style={{ width: `${(lane.done / lane.total) * 100}%` }} />
+                  </span>
+                  <small>{lane.done}/{lane.total}</small>
+                </h3>
+              )}
               <div className="kp-hb-cells">
                 {BOARD_COLUMNS.map((column) => {
                   const cell = `${lane.id}:${column.status}`;

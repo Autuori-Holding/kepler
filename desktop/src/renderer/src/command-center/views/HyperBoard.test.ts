@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The board lets a card be added to the project chosen in the add form, even when the filter is on another one.
+// The board belongs to the project chosen at the top: a card typed in the add form lands in that project.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,16 +62,13 @@ afterEach(() => {
 });
 
 describe('HyperBoard add form', () => {
-  it('keeps the project filter and creates in the project chosen in the add form', async () => {
+  it('creates the card in the header project, with no project picker of its own', async () => {
     const onCreate = vi.fn(async () => 'n1');
     await render(onCreate);
 
-    const filter = host.querySelector<HTMLSelectElement>('[aria-label="Filter by project"]')!;
-    expect(filter.value).toBe('p2');
-    const addProject = host.querySelector<HTMLSelectElement>('[aria-label="New task project"]')!;
-    expect(addProject.value).toBe('p2');
+    expect(host.querySelector('[aria-label="Filter by project"]')).toBeNull();
+    expect(host.querySelector('[aria-label="New task project"]')).toBeNull();
 
-    act(() => setValue(addProject, 'p1'));
     act(() => setValue(host.querySelector<HTMLInputElement>('[aria-label="New task title"]')!, 'Write the release note'));
     await settle();
     const add = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Add')!;
@@ -79,7 +76,6 @@ describe('HyperBoard add form', () => {
     act(() => add.click());
     await settle();
 
-    expect(onCreate).toHaveBeenCalledWith('p1', 'Write the release note');
-    expect(filter.value).toBe('p2');
+    expect(onCreate).toHaveBeenCalledWith('p2', 'Write the release note');
   });
 });

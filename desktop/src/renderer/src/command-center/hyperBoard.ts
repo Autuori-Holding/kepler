@@ -10,7 +10,7 @@ export const BOARD_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string }>
   { status: 'done', label: 'Done' },
 ];
 
-export type LaneBy = 'agent' | 'project' | 'priority';
+export type LaneBy = 'none' | 'agent' | 'project' | 'priority';
 
 export interface BoardFilter {
   projectId?: string;
@@ -33,6 +33,7 @@ const PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }> = [
   { id: 'low', label: 'Low' },
 ];
 const UNASSIGNED = 'unassigned';
+const ALL = 'all';
 const WORKER = 'worker:';
 const rank = (priority: TaskPriority): number => PRIORITIES.findIndex((p) => p.id === priority);
 
@@ -52,8 +53,9 @@ export function buildLanes(
   names: { agents: readonly Agent[]; projects: readonly Project[] },
 ): Lane[] {
   const laneId = (task: Task): string =>
-    laneBy === 'agent' ? (task.assigneeAgentId ?? (task.workerName ? `${WORKER}${task.workerName}` : UNASSIGNED)) : laneBy === 'project' ? task.projectId : task.priority;
+    laneBy === 'none' ? ALL : laneBy === 'agent' ? (task.assigneeAgentId ?? (task.workerName ? `${WORKER}${task.workerName}` : UNASSIGNED)) : laneBy === 'project' ? task.projectId : task.priority;
   const label = (id: string): string => {
+    if (laneBy === 'none') return 'Cards';
     if (laneBy === 'priority') return PRIORITIES.find((p) => p.id === id)?.label ?? id;
     if (id === UNASSIGNED) return 'Unassigned';
     if (id.startsWith(WORKER)) return id.slice(WORKER.length);
@@ -87,6 +89,12 @@ export function buildLanes(
     if (b.id === UNASSIGNED) return -1;
     return a.label.localeCompare(b.label);
   });
+}
+
+/** The columns with no card in them, so a board with nothing on it still shows where cards go. */
+export function emptyLane(): Lane {
+  const cells = Object.fromEntries(BOARD_COLUMNS.map((c) => [c.status, [] as Task[]])) as Record<TaskStatus, Task[]>;
+  return { id: ALL, label: 'Cards', cells, total: 0, done: 0 };
 }
 
 export function nextStatus(status: TaskStatus, direction: -1 | 1): TaskStatus | null {
