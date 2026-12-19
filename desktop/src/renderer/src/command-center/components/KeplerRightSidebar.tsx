@@ -232,6 +232,11 @@ export function KeplerRightSidebar({
     }
   }
 
+  // Hooks first: the browser branch below returns early, and a hook after it would be skipped.
+  const showWorkflowProperties = showsWorkflowProperties({ workflowsOpened, centerMode, panelView });
+  // TeamSwarm is asked only while its section can be seen: panel open, on its home, browser not covering it.
+  const teamSwarm = useTeamSwarm(open && panelView === 'home' && !browserOpen && !showWorkflowProperties);
+
   if (browserOpen && open) {
     const enhancedBrowser = isValidElement(browserContent)
       ? cloneElement(
@@ -261,10 +266,6 @@ export function KeplerRightSidebar({
       </aside>
     );
   }
-
-  const showWorkflowProperties = showsWorkflowProperties({ workflowsOpened, centerMode, panelView });
-  // TeamSwarm is asked only while its section can be seen: panel open, on its home, browser not covering it.
-  const teamSwarm = useTeamSwarm(open && panelView === 'home' && !browserOpen && !showWorkflowProperties);
 
   const subviewTitle = panelView === 'review' ? 'Review' : panelView === 'side_question' ? 'Side Question' : '';
 
