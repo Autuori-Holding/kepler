@@ -1379,20 +1379,24 @@ mod tests {
             .expect("organization");
         // Two projects whose keys share the six-letter prefix: they collided on the old global UNIQUE key.
         for (id, key) in [(first, "longername1"), (second, "longername2")] {
-            sqlx::query("INSERT INTO projects (id, organization_id, name, key) VALUES ($1, $2, $3, $4)")
-                .bind(id)
-                .bind(organization)
-                .bind(key)
-                .bind(key)
-                .execute(&pool)
-                .await
-                .expect("project");
+            sqlx::query(
+                "INSERT INTO projects (id, organization_id, name, key) VALUES ($1, $2, $3, $4)",
+            )
+            .bind(id)
+            .bind(organization)
+            .bind(key)
+            .bind(key)
+            .execute(&pool)
+            .await
+            .expect("project");
         }
         let add = |project: Uuid, project_key: &'static str| {
             let pool = pool.clone();
             async move {
                 let mut tx = pool.begin().await.expect("transaction");
-                let key = next_card_key(&mut tx, project, project_key).await.expect("key");
+                let key = next_card_key(&mut tx, project, project_key)
+                    .await
+                    .expect("key");
                 sqlx::query(
                     "INSERT INTO project_task_cards (organization_id, project_id, key, title, created_by) \
                      VALUES ($1, $2, $3, 'card', $4)",
