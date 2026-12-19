@@ -85,14 +85,16 @@ fn is_chat_model(id: &str) -> bool {
 
 /// The providers whose models the picker offers for OpenCode, in the order they are listed. Zen and
 /// its Go plan are free only for the models named `...-free`; OpenVidia and the local server cost
-/// nothing; OpenRouter and Experiential are the accounts kept to their `:free` models. The paid
-/// gateways (Vercel, OpenAI, Anthropic, the token routers) are left out on purpose.
-const FREE_PROVIDERS: [&str; 6] = [
+/// nothing; OpenRouter, Experiential, TokenRouter and OrcaRouter are the accounts kept to their
+/// `:free` and `-free` models. The paid gateways (Vercel, OpenAI, Anthropic) are left out on purpose.
+const FREE_PROVIDERS: [&str; 8] = [
     "opencode",
     "opencode-go",
     "openvidia",
     "openrouter-free",
     "experiential",
+    "tokenrouter",
+    "orcarouter",
     "locale",
 ];
 
@@ -107,6 +109,7 @@ fn is_free_chat_model(id: &str) -> bool {
     match provider {
         "opencode" | "opencode-go" => lower.ends_with("-free"),
         "openrouter-free" | "experiential" => lower.ends_with(":free"),
+        "tokenrouter" | "orcarouter" => lower.ends_with(":free") || lower.ends_with("-free"),
         "openvidia" | "locale" => true,
         _ => false,
     }
@@ -302,7 +305,12 @@ mod tests {
             "experiential/clef:free",
             "experiential2/clef:free",
             "locale/qwen4-35b-a3b-iq2",
-            "tokenrouter/anything:free",
+            "tokenrouter/deepseek/deepseek-v4.1-flash-1214-free",
+            "tokenrouter/deepseek/deepseek-v4.1-flash-1017",
+            "tokenrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            "orcarouter/deepseek/deepseek-v4.1-flash-free",
+            "orcarouter/orcarouter/free",
+            "tokenlab/DeepSeek-V4.1-Flash",
         ]
         .iter()
         .map(ToString::to_string)
@@ -316,6 +324,9 @@ mod tests {
                 "openvidia/z-ai/glm-5.3-flash",
                 "openrouter-free/z-ai/glm-5.3:free",
                 "experiential/clef:free",
+                "tokenrouter/deepseek/deepseek-v4.1-flash-1214-free",
+                "tokenrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+                "orcarouter/deepseek/deepseek-v4.1-flash-free",
                 "locale/qwen4-35b-a3b-iq2",
             ]
         );
