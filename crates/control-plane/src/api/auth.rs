@@ -582,12 +582,16 @@ struct OidcStateEntry {
     provider: String,
     return_to: String,
     created: Instant,
+    /// Set when the browser itself started the sign-in: the same value sits in a cookie of that
+    /// browser, so only it can finish what it began.
+    nonce: Option<String>,
 }
 
 #[derive(Clone)]
 struct OidcLoginCode {
     token: String,
     expires_at: Instant,
+    nonce: Option<String>,
 }
 
 static OIDC_STATES: OnceLock<Mutex<HashMap<String, OidcStateEntry>>> = OnceLock::new();
@@ -599,6 +603,44 @@ fn oidc_states() -> &'static Mutex<HashMap<String, OidcStateEntry>> {
 
 fn oidc_login_codes() -> &'static Mutex<HashMap<String, OidcLoginCode>> {
     OIDC_LOGIN_CODES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The cookie that ties an OIDC sign-in to the browser that began it. It is sent back on the
+/// provider's redirect (a top-level navigation, so `Lax`), and it lives only as long as the code does.
+/// Without it, a link carrying someone else's code would sign a person into someone else's account.
+const OIDC_NONCE_COOKIE: &str = "kepler_oidc";
+const OIDC_NONCE_COOKIE_SECURE: &str = "__Host-kepler_oidc";
+
+fn oidc_nonce_cookie_name(secure: bool) -> &'static str {
+    if secure {
+        OIDC_NONCE_COOKIE_SECURE
+    } else {
+        OIDC_NONCE_COOKIE
+    }
+}
+
+fn oidc_nonce_cookie(nonce: &str, secure: bool) -> HeaderValue {
+    HeaderValue::from_str(&format!(
+        "{}={nonce}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600{}",
+        oidc_nonce_cookie_name(secure),
+        if secure { "; Secure" } else { "" }
+    ))
+    .expect("a nonce of hex digits is a valid header value")
+}
+
+fn clear_oidc_nonce_cookie(secure: bool) -> HeaderValue {
+    HeaderValue::from_str(&format!(
+        "{}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        oidc_nonce_cookie_name(secure),
+        if secure { "; Secure" } else { "" }
+    ))
+    .expect("a fixed cookie is a valid header value")
+}
+
+/// The nonce this browser holds, when it holds exactly one.
+fn oidc_nonce_of(headers: &HeaderMap) -> Option<String> {
+    let secure = super::session_cookie::over_https(headers);
+    super::session_cookie::named_cookie(headers, oidc_nonce_cookie_name(secure))
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -748,6 +790,7 @@ pub async fn oidc_start(headers: HeaderMap, Path(provider): Path<String>) -> Res
                 provider: provider.clone(),
                 return_to: "/app/".to_string(),
                 created: Instant::now(),
+                nonce: None,
             },
         );
     }
@@ -800,6 +843,7 @@ pub async fn oidc_login(
         );
     };
     let state_token = Uuid::new_v4().simple().to_string();
+    let nonce = Uuid::new_v4().simple().to_string();
     let return_to = safe_return_to(query.return_to.as_deref());
     {
         let mut states = oidc_states().lock().expect("oidc states lock");
@@ -811,6 +855,7 @@ pub async fn oidc_login(
                 provider: provider.clone(),
                 return_to,
                 created: Instant::now(),
+                nonce: Some(nonce.clone()),
             },
         );
     }
@@ -822,6 +867,10 @@ pub async fn oidc_login(
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        oidc_nonce_cookie(&nonce, super::session_cookie::over_https(&headers)),
+    );
     response
 }
 
@@ -1001,6 +1050,10 @@ pub async fn oidc_callback(
     if entry.provider != provider {
         return redirect_with_query(&entry.return_to, "login_error", "state_mismatch");
     }
+    // The browser that comes back must be the one that left.
+    if entry.nonce.is_some() && oidc_nonce_of(&headers) != entry.nonce {
+        return redirect_with_query(&entry.return_to, "login_error", "state_mismatch");
+    }
     if query.error.is_some() {
         return redirect_with_query(&entry.return_to, "login_error", "cancelled");
     }
@@ -1038,6 +1091,7 @@ pub async fn oidc_callback(
                     OidcLoginCode {
                         token,
                         expires_at: now + Duration::from_secs(120),
+                        nonce: entry.nonce.clone(),
                     },
                 );
             }
@@ -1070,6 +1124,7 @@ pub struct OidcExchangePayload {
 )]
 pub async fn oidc_exchange(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(payload): Json<OidcExchangePayload>,
 ) -> Response {
     let code = payload.code.trim();
@@ -1086,6 +1141,12 @@ pub async fn oidc_exchange(
     let Some(item) = item.filter(|item| item.expires_at > Instant::now()) else {
         return node_error(StatusCode::UNAUTHORIZED, "Invalid or expired login code");
     };
+    // A code that was begun in a browser is spent only by that browser. A link that carries someone
+    // else's code lands here without the cookie and gets nothing.
+    let browser_bound = item.nonce.is_some();
+    if browser_bound && oidc_nonce_of(&headers) != item.nonce {
+        return node_error(StatusCode::UNAUTHORIZED, "Invalid or expired login code");
+    }
     let context = match state.auth.authenticate(&item.token).await {
         Ok(Some(context)) => context,
         Ok(None) => return node_error(StatusCode::UNAUTHORIZED, "Invalid or expired session"),
@@ -1095,13 +1156,23 @@ pub async fn oidc_exchange(
         Ok(user) => user,
         Err(error) => return error.into_response(),
     };
-    Json(AuthResponse {
+    let secure = super::session_cookie::over_https(&headers);
+    let session_cookie = super::session_cookie::set_cookie(&item.token, secure);
+    let mut response = Json(AuthResponse {
         user,
         organization: context.organization,
         role: context.role.as_str().to_string(),
         token: item.token,
     })
-    .into_response()
+    .into_response();
+    // Only a browser that proved it began the sign-in keeps the session across a reload.
+    if browser_bound {
+        let headers = response.headers_mut();
+        headers.append(header::SET_COOKIE, session_cookie);
+        headers.append(header::SET_COOKIE, clear_oidc_nonce_cookie(secure));
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    response
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1666,5 +1737,148 @@ mod return_to_tests {
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
         let location = response.headers().get(header::LOCATION).expect("location");
         assert_eq!(location, "/app/?tab=login&login_code=a%2Fb%26c");
+    }
+}
+
+#[cfg(test)]
+mod oidc_nonce_tests {
+    use super::*;
+
+    fn headers_with(cookie: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_str(cookie).expect("cookie"),
+        );
+        headers
+    }
+
+    #[test]
+    fn the_nonce_cookie_cannot_be_read_by_scripts_and_travels_on_the_provider_redirect() {
+        let value = oidc_nonce_cookie("abc123", false);
+        let text = value.to_str().expect("text");
+        assert!(text.starts_with("kepler_oidc=abc123;"), "{text}");
+        for part in ["HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=600"] {
+            assert!(text.contains(part), "{part} in {text}");
+        }
+        assert!(!text.contains("Secure"));
+        let secure = oidc_nonce_cookie("abc123", true);
+        let text = secure.to_str().expect("text");
+        assert!(text.starts_with("__Host-kepler_oidc=abc123;"), "{text}");
+        assert!(text.contains("; Secure"));
+    }
+
+    #[test]
+    fn two_nonce_cookies_mean_none() {
+        assert_eq!(
+            oidc_nonce_of(&headers_with("kepler_oidc=abc")).as_deref(),
+            Some("abc")
+        );
+        assert_eq!(
+            oidc_nonce_of(&headers_with("kepler_oidc=abc; kepler_oidc=def")),
+            None
+        );
+        assert_eq!(oidc_nonce_of(&headers_with("theme=dark")), None);
+    }
+
+    /// The exchange runs through the real router. It needs PostgreSQL, like the other database cases.
+    #[tokio::test]
+    async fn a_code_begun_in_a_browser_is_spent_only_by_that_browser() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            eprintln!("KEPLER_TEST_DATABASE_URL is unset: skipping the OIDC exchange case");
+            return;
+        };
+        let state = crate::state::AppState::new(&url).await.expect("database");
+        let email = format!("oidc-{}@example.invalid", Uuid::new_v4());
+        state
+            .auth
+            .register(&email, "kepler-test-pass")
+            .await
+            .expect("register");
+        let token = state
+            .auth
+            .login(&email, "kepler-test-pass")
+            .await
+            .expect("login");
+        let router = crate::api::router(state.clone()).with_state(state);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let base = format!("http://{}", listener.local_addr().expect("address"));
+        tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+
+        let mint = |code: &str, nonce: Option<&str>| {
+            oidc_login_codes().lock().expect("codes").insert(
+                code.to_string(),
+                OidcLoginCode {
+                    token: token.clone(),
+                    expires_at: Instant::now() + Duration::from_secs(60),
+                    nonce: nonce.map(str::to_string),
+                },
+            );
+        };
+        let exchange = |code: &str, cookie: Option<&str>| {
+            let mut request = reqwest::Client::new()
+                .post(format!("{base}/api/v1/auth/oidc/exchange"))
+                .json(&json!({ "code": code }));
+            if let Some(cookie) = cookie {
+                request = request.header("cookie", cookie);
+            }
+            request.send()
+        };
+        let cookies = |response: &reqwest::Response| -> Vec<String> {
+            response
+                .headers()
+                .get_all("set-cookie")
+                .iter()
+                .filter_map(|value| value.to_str().ok().map(str::to_string))
+                .collect()
+        };
+        let tag = Uuid::new_v4().simple().to_string();
+
+        // A link that carries someone else's code: no cookie, no session, and the code is spent.
+        let stolen = format!("stolen-{tag}");
+        mint(&stolen, Some("noncea"));
+        let response = exchange(&stolen, None).await.expect("exchange");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert!(cookies(&response).is_empty());
+        let again = exchange(&stolen, Some("kepler_oidc=noncea"))
+            .await
+            .expect("exchange");
+        assert_eq!(again.status(), StatusCode::UNAUTHORIZED, "the code is gone");
+
+        // Another browser's cookie does not do either.
+        let wrong = format!("wrong-{tag}");
+        mint(&wrong, Some("noncea"));
+        let response = exchange(&wrong, Some("kepler_oidc=nonceb"))
+            .await
+            .expect("exchange");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        // The browser that began the sign-in gets the session and the cookie that keeps it.
+        let own = format!("own-{tag}");
+        mint(&own, Some("noncea"));
+        let response = exchange(&own, Some("kepler_oidc=noncea"))
+            .await
+            .expect("exchange");
+        assert_eq!(response.status(), StatusCode::OK);
+        let set = cookies(&response);
+        assert!(
+            set.iter()
+                .any(|line| line.starts_with(&format!("kepler_session={token};"))),
+            "{set:?}"
+        );
+        assert!(
+            set.iter()
+                .any(|line| line.starts_with("kepler_oidc=;") && line.contains("Max-Age=0")),
+            "the nonce is cleared: {set:?}"
+        );
+
+        // A code from the JSON start flow has no browser to bind to and sets no cookie.
+        let loose = format!("loose-{tag}");
+        mint(&loose, None);
+        let response = exchange(&loose, None).await.expect("exchange");
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(cookies(&response).is_empty());
     }
 }

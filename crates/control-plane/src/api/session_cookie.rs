@@ -39,8 +39,8 @@ const MAX_AGE_SECONDS: u64 = 7 * 24 * 60 * 60;
 /// A sign-in answer is a few hundred bytes; anything bigger is not one.
 const SIGN_IN_BODY_LIMIT: usize = 64 * 1024;
 
-/// Routes whose success answer carries a new session token. The OIDC exchange is not one of them:
-/// its one-time code can be handed to someone else's browser, so a session from it stays in the tab.
+/// Routes whose success answer carries a new session token. The OIDC exchange is not one of them: it
+/// sets the cookie itself, and only when the code was begun in the browser that spends it.
 const SIGN_IN_PATHS: &[&str] = &[
     "/api/v1/auth/register",
     "/api/v1/auth/login",
@@ -55,10 +55,9 @@ fn changes_state(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
 
-/// The value of our cookie in a `Cookie` header, when it looks like a session token. Two cookies of
-/// that name mean someone planted one from another site, so there is no session at all.
-pub(crate) fn cookie_token(headers: &HeaderMap, secure: bool) -> Option<String> {
-    let name = cookie_name(secure);
+/// The value of the cookie `name` in a `Cookie` header, when it looks like a token of letters and
+/// digits. Two cookies of that name mean someone planted one from another site, so there is none.
+pub(crate) fn named_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     let mut values = headers
         .get_all(header::COOKIE)
         .iter()
@@ -74,6 +73,11 @@ pub(crate) fn cookie_token(headers: &HeaderMap, secure: bool) -> Option<String> 
     Some(first.to_string()).filter(|value| {
         !value.is_empty() && value.len() <= 256 && value.bytes().all(|b| b.is_ascii_alphanumeric())
     })
+}
+
+/// The session token in our cookie.
+pub(crate) fn cookie_token(headers: &HeaderMap, secure: bool) -> Option<String> {
+    named_cookie(headers, cookie_name(secure))
 }
 
 /// Whether a request that can change state comes from our own page.
@@ -117,7 +121,7 @@ pub(crate) fn over_https(headers: &HeaderMap) -> bool {
         )
 }
 
-fn set_cookie(token: &str, secure: bool) -> HeaderValue {
+pub(crate) fn set_cookie(token: &str, secure: bool) -> HeaderValue {
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
         "{name}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={MAX_AGE_SECONDS}{secure}",

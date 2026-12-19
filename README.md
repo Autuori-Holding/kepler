@@ -116,6 +116,11 @@ the same allowlist/existing-user rule and returns a one-time code that
 `POST /api/v1/auth/oidc/exchange` turns into a session. The desktop app opens the central web login in
 the system browser and receives the session on a one-shot loopback listener.
 
+Failed sign-ins are limited: eight wrong passwords for one account, or thirty failures from one
+address, in fifteen minutes answer `429` with `Retry-After`, and every sign-in lands in the audit log
+(`GET /api/v1/audit-logs`). Behind a reverse proxy set `KEPLER_TRUST_PROXY=true` so the address is the
+last `X-Forwarded-For` entry; without it every person looks like the proxy.
+
 The orchestrator talks to one OpenAI-compatible endpoint. Set `KEPLER_MODEL_BASE_URL` and
 `KEPLER_MODEL` for the control plane, plus `KEPLER_MODEL_API_KEY` when the provider needs one. Without
 the first two, sending a message answers 501: nothing is invented.
